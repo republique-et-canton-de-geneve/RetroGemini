@@ -11,6 +11,8 @@ import ProposalNumber from './ProposalNumber';
 import { numberTopicProposals } from './proposalNumbering';
 import { sessionParticipants } from './sessionRoster';
 import TicketOriginBadge from './TicketOriginBadge';
+import ActionReviewPanel, { ActionReviewButton } from './ActionReviewPanel';
+import { buildActionReviewRequest, reviewableProposals, useActionReviews } from './actionReview';
 
 interface DiscussItem {
   id: string;
@@ -59,6 +61,10 @@ interface Props {
   /** Signal that the current user stopped editing a proposal (e.g. on blur) */
   onProposalActivityStop?: () => void;
   setPhase: (phase: string) => void;
+  /** The facilitator may ask the AI to review a topic's proposals (`actionReview.ts`). */
+  aiEnabled?: boolean;
+  /** Put an AI suggestion to the vote on a topic, as a proposal; the draft in the field is kept. */
+  onProposeSuggestion?: (topicId: string, text: string) => void;
 }
 
 const DiscussPhase: React.FC<Props> = ({
@@ -90,7 +96,9 @@ const DiscussPhase: React.FC<Props> = ({
   handleDirectAddAction,
   onProposalDraftChange,
   onProposalActivityStop,
-  setPhase
+  setPhase,
+  aiEnabled = false,
+  onProposeSuggestion
 }) => {
   const { t, tp, tRich } = useTranslation();
   const showVoteTypes = session.settings.showParticipantVotes ?? false;
@@ -99,6 +107,9 @@ const DiscussPhase: React.FC<Props> = ({
   const leftSet = new Set(session.leftUsers ?? []);
   // The people the board lists, where it finds a card's author.
   const people = sessionParticipants(session.participants, currentUser);
+  const actionReviews = useActionReviews();
+  // Only the topic in focus shows its proposals, so one button at a time.
+  const reviewButtonRef = React.useRef<HTMLButtonElement>(null);
 
   return (
     <div className="flex flex-col h-full overflow-hidden bg-slate-50">
@@ -162,6 +173,9 @@ const DiscussPhase: React.FC<Props> = ({
             })
             : columnHue(itemColumn));
           const isActive = activeDiscussTicket === item.id;
+          // What the facilitator's AI review reads, and its answer for this topic.
+          const reviewable = reviewableProposals(session.actions, (action) => proposalNumbers.has(action.id));
+          const topicReview = actionReviews.reviews[item.id];
 
           return (
             <div
@@ -231,18 +245,25 @@ const DiscussPhase: React.FC<Props> = ({
                     {itemOriginColumn && <TicketOriginBadge column={itemOriginColumn} />}
                   </div>
 
+                  {/* Each card of the group is its own small white card: as
+                      lines of text, a card that wrapped read as two. A list,
+                      so a screen reader says how many there are. */}
                   {item.type === 'group' && subItems.length > 0 && (
-                    <div className="mt-3 pl-3 border-l-2 border-slate-300">
+                    <ul className="mt-3 space-y-1.5" aria-label={t('phases.discuss.groupCards')}>
                       {subItems.map((sub) => {
                         const subOriginColumn = getTicketOriginColumn(sub, session.columns);
                         return (
-                          <div key={sub.id} className="text-sm text-slate-600 mb-1 wrap-break-word">
+                          <li key={sub.id} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 wrap-break-word">
                             {sub.text}
-                            {subOriginColumn && <TicketOriginBadge column={subOriginColumn} className="ml-2 align-middle" />}
-                          </div>
+                            {subOriginColumn && (
+                              <div className="mt-1.5">
+                                <TicketOriginBadge column={subOriginColumn} />
+                              </div>
+                            )}
+                          </li>
                         );
                       })}
-                    </div>
+                    </ul>
                   )}
                 </div>
                 <button
@@ -279,7 +300,24 @@ const DiscussPhase: React.FC<Props> = ({
               {activeDiscussTicket === item.id && (
                 <div className="bg-slate-50 border-t border-slate-200 p-4 rounded-b-xl">
                   <div className="mb-4">
-                    <h4 className="text-xs font-semibold tracking-wide text-slate-600 uppercase mb-2">{t('phases.discuss.proposals')}</h4>
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                      <h4 className="text-xs font-semibold tracking-wide text-slate-600 uppercase">{t('phases.discuss.proposals')}</h4>
+                      {isFacilitator && aiEnabled && reviewable.length > 0 && (
+                        <ActionReviewButton
+                          ref={reviewButtonRef}
+                          loading={topicReview?.status === 'loading'}
+                          onClick={() => {
+                            void actionReviews.run(item.id, buildActionReviewRequest(
+                              session,
+                              item,
+                              item.type === 'group' ? subItems : [item.ref],
+                              reviewable,
+                              sortedItems.filter((other) => other.id !== item.id).map((other) => other.text)
+                            ));
+                          }}
+                        />
+                      )}
+                    </div>
                     {/* Single list in creation order: accepting or rejecting keeps each row in place */}
                     {session.actions
                       .filter((action) => proposalNumbers.has(action.id))
@@ -364,6 +402,22 @@ const DiscussPhase: React.FC<Props> = ({
                           />
                         );
                       })}
+                    {isFacilitator && topicReview && (
+                      <ActionReviewPanel
+                        topicId={item.id}
+                        review={topicReview}
+                        proposals={reviewable}
+                        proposalNumbers={proposalNumbers}
+                        onPropose={(key, text) => {
+                          onProposeSuggestion?.(item.id, text);
+                          actionReviews.markProposed(item.id, key);
+                        }}
+                        onClose={() => {
+                          actionReviews.close(item.id);
+                          reviewButtonRef.current?.focus();
+                        }}
+                      />
+                    )}
                   </div>
                   <div className="flex gap-2">
                     <input

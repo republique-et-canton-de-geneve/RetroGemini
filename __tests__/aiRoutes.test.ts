@@ -22,7 +22,8 @@ const createAiServiceMock = () => ({
   suggestGroupTitle: vi.fn(async () => 'Suggested title'),
   suggestTicketGroups: vi.fn(async () => ({ groups: [] })),
   generateRetroSummary: vi.fn(async () => 'Summary'),
-  generateReleaseAnalysis: vi.fn(async () => 'analysis')
+  generateReleaseAnalysis: vi.fn(async () => 'analysis'),
+  reviewActionProposals: vi.fn(async () => ({ reviews: [] }))
 });
 
 type SessionClaims = { teamId: string; visitorId: string | null; createdAt: number; sessionEpoch?: string | null } | null;
@@ -61,6 +62,11 @@ const aiEndpoints = [
     path: '/api/ai/generate-release-analysis',
     body: { retrospectives: [{ id: 'r1' }] },
     serviceCall: 'generateReleaseAnalysis'
+  },
+  {
+    path: '/api/ai/review-actions',
+    body: { topic: { title: 'Communication' }, proposals: [{ id: 'p1', text: 'Mieux communiquer' }] },
+    serviceCall: 'reviewActionProposals'
   }
 ] as const;
 
@@ -242,5 +248,58 @@ describe('AI route authentication', () => {
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({ error: 'too_many_retrospectives', maxRetrospectives: 50 });
     expect(aiService.generateReleaseAnalysis).not.toHaveBeenCalled();
+  });
+  // The review of a Discuss topic's proposals (46.0) is answered for one topic:
+  // what reaches the AI is bounded, whatever a client sends.
+  it('refuses an action review with nothing to review', async () => {
+    const { app, aiService } = createApp();
+    for (const proposals of [undefined, [], [{ id: 'p1', text: '   ' }], [{ id: 42, text: 'x' }]]) {
+      const response = await request(app, '/api/ai/review-actions', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ sessionToken: 'valid-token', topic: { title: 'T' }, proposals })
+      });
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({ error: 'missing_proposals' });
+    }
+    expect(aiService.reviewActionProposals).not.toHaveBeenCalled();
+  });
+
+  it('bounds what an action review hands the AI', async () => {
+    const { app, aiService } = createApp();
+    const response = await request(app, '/api/ai/review-actions', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        sessionToken: 'valid-token',
+        retroName: 'r'.repeat(500),
+        language: 'de',
+        topic: { title: 't'.repeat(900), column: 42, isGroup: 'yes' },
+        cards: [
+          ...Array.from({ length: 45 }, (_, index) => ({ text: `card ${index}`, comments: Array.from({ length: 15 }, (__, c) => `comment ${c}`) })),
+          { text: 7 }
+        ],
+        proposals: [
+          ...Array.from({ length: 25 }, (_, index) => ({ id: `p${index}`, text: 'x'.repeat(900), accepted: index === 0 })),
+          null
+        ],
+        otherTopics: [...Array.from({ length: 45 }, (_, index) => `topic ${index}`), { title: 'not text' }]
+      })
+    });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ reviews: [] });
+    const [args] = aiService.reviewActionProposals.mock.calls[0] as unknown as [{
+      retroName: string; language: string; topic: { title: string; column?: string; isGroup: boolean };
+      cards: { text: string; comments: string[] }[]; proposals: { id: string; text: string; accepted: boolean }[]; otherTopics: string[];
+    }];
+    expect(args.retroName).toHaveLength(200);
+    expect(args.language).toBe('en');
+    expect(args.topic).toEqual({ title: 't'.repeat(500), column: undefined, isGroup: false });
+    expect(args.cards).toHaveLength(30);
+    expect(args.cards[0].comments).toHaveLength(10);
+    expect(args.proposals).toHaveLength(20);
+    expect(args.proposals[0]).toEqual({ id: 'p0', text: 'x'.repeat(500), accepted: true });
+    expect(args.otherTopics).toHaveLength(30);
   });
 });

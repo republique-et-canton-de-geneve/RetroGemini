@@ -41,6 +41,11 @@ const dashboard: Record<keyof typeof en, string> = {
 
   // Start New Retrospective dialog
   'dashboard.newRetro.title': 'Démarrer une nouvelle rétrospective',
+  // The numbers of the last retro's name that go up (46.0).
+  'dashboard.newRetro.nameNumbers': 'Nombres à incrémenter',
+  'dashboard.newRetro.nameNumbersHint':
+    'D’après le nom de la dernière rétrospective\u00a0: les nombres activés augmentent de un, les autres restent tels quels.',
+  'dashboard.newRetro.nameNumber': '{number} (nombre {position} sur {count})',
   'dashboard.newRetro.close': 'Fermer la fenêtre de nouvelle rétrospective',
   'dashboard.newRetro.anonymousHint': 'Masquer le nom des auteurs sur les cartes de cette rétro.',
   'dashboard.newRetro.boardTypeLabel': 'Type de tableau',

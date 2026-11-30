@@ -84,8 +84,18 @@ if [ -n "${CLAUDE_ENV_FILE:-}" ] && [ -z "${PW_CHROMIUM_PATH:-}" ]; then
 fi
 
 # ── 3. gstack ──────────────────────────────────────────────────
+# --loadout lite: gstack's smaller render, ten coaching pieces of every skill's
+# preamble left out (about 4 KB of each skill loaded). gstack measured it on
+# Claude Opus 5.5, the model these sessions run on, with no loss. A container
+# cached with the full render is moved to it once.
+GSTACK_SETUP_FLAGS="--team --plan-tune-hooks=no --loadout lite --quiet"
 if [ -d "$GSTACK_DIR/bin" ]; then
   echo "[session-start] gstack already installed."
+  if [ "$("$GSTACK_DIR/bin/gstack-config" get claude_loadout 2>/dev/null)" != "lite" ]; then
+    ( cd "$GSTACK_DIR" && ./setup $GSTACK_SETUP_FLAGS >/dev/null 2>&1 ) \
+      && echo "[session-start] gstack moved to the lite loadout." \
+      || echo "[session-start] WARNING: gstack could not move to the lite loadout; the full one stays."
+  fi
 else
   echo "[session-start] installing gstack (required by AGENTS.md)..."
   mkdir -p "$HOME/.claude/skills"
@@ -94,7 +104,7 @@ else
        https://github.com/garrytan/gstack.git "$GSTACK_DIR" >/dev/null 2>&1; then
     # --team: gstack re-checks itself for updates at each session start.
     # --plan-tune-hooks=no: keeps the install non-interactive.
-    if ( cd "$GSTACK_DIR" && ./setup --team --plan-tune-hooks=no --quiet >/dev/null 2>&1 ); then
+    if ( cd "$GSTACK_DIR" && ./setup $GSTACK_SETUP_FLAGS >/dev/null 2>&1 ); then
       echo "[session-start] gstack ready."
     else
       # Remove the clone when setup fails. `bin/` is part of the repository, so

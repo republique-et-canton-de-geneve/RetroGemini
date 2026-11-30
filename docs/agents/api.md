@@ -68,8 +68,9 @@ that take a team credential (`/api/send-invite`, `/api/wifi-config`,
 | `/api/ai/suggest-groups` | POST | AI-suggested ticket clusters for facilitator review during the Group phase (requires a valid team session token in the body) |
 | `/api/ai/generate-retro-summary` | POST | AI-generated retrospective summary (requires a valid team session token in the body) |
 | `/api/ai/generate-release-analysis` | POST | AI-generated synthesis across multiple retrospectives (release-level analysis; requires a valid team session token in the body) |
+| `/api/ai/review-actions` | POST | AI review of the actions proposed on one Discuss topic (46.0): each proposal judged `concrete`, `vague` or `not_an_action`, with up to three concrete actions for one that is not. Requires a valid team session token; the route bounds what reaches the LLM (20 proposals, 30 cards, 10 comments a card, texts cut), and answers `400 missing_proposals` with none. Only the facilitator's screen offers it, as it offers the group suggestions: like every AI route, the server checks the team, not the role (stated residual). The answer stays on the facilitator's screen (`components/session/actionReview.ts`); a suggestion they propose becomes an ordinary proposal |
 
-All four `/api/ai/*` routes answer an upstream failure with `500 { error: 'ai_error' }`
+All five `/api/ai/*` routes answer an upstream failure with `500 { error: 'ai_error' }`
 and **no detail field**. The underlying message describes the deployment's internal
 LLM — a Node transport error names its host, IP and port, and `aiService` wraps a
 non-2xx as `AI API error <status>: <first 200 chars of the upstream body>` — while

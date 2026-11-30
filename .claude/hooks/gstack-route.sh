@@ -21,7 +21,8 @@ fi
 cat <<'ROUTING'
 Before acting, pick the gstack command that fits this prompt and use it. Route:
 - reported bug / "why does X happen" -> /investigate
-- change is written, about to land -> /review (then /ship to bump VERSION, commit, push, open the PR)
+- change is written, about to land -> /ship (it reviews the diff itself: no /review first)
+- a diff to review that is not being shipped now -> /review
 - security question or audit -> /cso
 - "what is the state of the code" / quality baseline -> /health
 - test the running app, find and fix bugs -> /qa (/qa-only to report without fixing)
@@ -30,6 +31,7 @@ Before acting, pick the gstack command that fits this prompt and use it. Route:
 - writing or refreshing docs after a change -> /document-release
 State the command you chose in one line before running it. If genuinely none
 fits (a pure question, a one-line edit), say "no gstack command fits: <reason>"
-and proceed — but do not skip this choice silently.
+and proceed — but do not skip this choice silently. Run the skill's own steps
+and nothing more: no extra review, check, agent or workflow on top of it.
 ROUTING
 exit 0

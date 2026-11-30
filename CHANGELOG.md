@@ -5,6 +5,11 @@ All notable changes to RetroGemini will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 Version follows `X.Y` format where X increments for new features and Y for bug fixes.
 
+## [46.0] - 2026-11-30
+
+### Added
+- Tell each card of a group apart in the Discuss phase, where every card now sits in its own box; as a facilitator, ask the AI to review the actions proposed on a topic: it flags the ones that are goals or too vague to carry out and suggests concrete actions you can put to the vote; and when starting a retrospective, choose which numbers of the last one's name go up, such as the sprint of the release and the sprint number but not the release, a choice kept for the next ones
+
 ## [45.0] - 2026-11-19
 
 ### Added

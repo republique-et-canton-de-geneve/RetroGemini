@@ -1,9 +1,9 @@
 /**
  * AI Service - OpenAI-compatible LLM integration for RetroGemini.
  *
- * Provides two capabilities when AI is configured and enabled:
- * 1. Suggest a concise group title based on grouped ticket texts
- * 2. Generate a retrospective summary based on all session data
+ * Provides these capabilities when AI is configured and enabled: a group
+ * title, ticket groupings, a retrospective summary, a release analysis, and
+ * the review of the actions proposed on a Discuss topic.
  *
  * The service talks to any OpenAI-compatible chat completion endpoint.
  * Supports self-signed TLS certificates for internal/air-gapped deployments.
@@ -16,6 +16,9 @@ import { cutCodeUnits } from '../../utils/textCut.js';
 // timeout, not a deadline, and no size cap applies: the AI calls behave as
 // they did before the transport was shared with the Jira client.
 const AI_REQUEST_TIMEOUT_MS = 30000;
+
+// What the review of a Discuss topic's proposals says of each one.
+const REVIEW_VERDICTS = new Set(['concrete', 'vague', 'not_an_action']);
 
 const createAiService = ({ dataStore }) => {
   /**
@@ -134,6 +137,30 @@ const createAiService = ({ dataStore }) => {
     }
 
     return { content: parts.join('').trim(), truncated: finishReason === 'length' };
+  };
+
+  /**
+   * Read the JSON object an LLM was asked to reply with: markdown fences and
+   * prose around it are tolerated, since models add them despite the
+   * instruction. Returns null when no object can be read.
+   */
+  const parseJsonObject = (raw) => {
+    if (!raw) return null;
+    let cleaned = raw.trim();
+    if (cleaned.startsWith('```')) {
+      cleaned = cleaned.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '').trim();
+    }
+    const firstBrace = cleaned.indexOf('{');
+    const lastBrace = cleaned.lastIndexOf('}');
+    if (firstBrace !== -1 && lastBrace !== -1 && lastBrace > firstBrace) {
+      cleaned = cleaned.substring(firstBrace, lastBrace + 1);
+    }
+    try {
+      const parsed = JSON.parse(cleaned);
+      return parsed && typeof parsed === 'object' ? parsed : null;
+    } catch {
+      return null;
+    }
   };
 
   /**
@@ -496,28 +523,7 @@ const createAiService = ({ dataStore }) => {
     ];
 
     const raw = await chatCompletion(ai, messages, { temperature: 0.2, maxTokens: 800 });
-    if (!raw) return { groups: [] };
-
-    // Strip markdown fences if the LLM ignored the instruction.
-    let cleaned = raw.trim();
-    if (cleaned.startsWith('```')) {
-      cleaned = cleaned.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '').trim();
-    }
-
-    // Some models prepend prose; pull out the first JSON object we find.
-    const firstBrace = cleaned.indexOf('{');
-    const lastBrace = cleaned.lastIndexOf('}');
-    if (firstBrace !== -1 && lastBrace !== -1 && lastBrace > firstBrace) {
-      cleaned = cleaned.substring(firstBrace, lastBrace + 1);
-    }
-
-    let parsed;
-    try {
-      parsed = JSON.parse(cleaned);
-    } catch {
-      return { groups: [] };
-    }
-
+    const parsed = parseJsonObject(raw);
     if (!parsed || !Array.isArray(parsed.groups)) {
       return { groups: [] };
     }
@@ -545,12 +551,98 @@ const createAiService = ({ dataStore }) => {
     return { groups: sanitizedGroups };
   };
 
+  /**
+   * Review the actions proposed on one Discuss topic (46.0). Each proposal is
+   * judged `concrete`, `vague` (too broad to carry out) or `not_an_action` (a
+   * goal or a wish, "Communicate better"); one that is not concrete comes back
+   * with a short reason and up to three concrete actions grounded in the
+   * topic's cards. Only the facilitator's screen asks, and shows the answer.
+   *
+   * Input (bounded by the route): { retroName, language: 'en' | 'fr', topic:
+   * { title, column?, isGroup }, cards: [{ text, comments }], proposals:
+   * [{ id, text, accepted }], otherTopics: [title] }.
+   * Returns { reviews: [{ id, verdict, reason, suggestions }] }, one review at
+   * most per proposal sent, or null when AI is disabled.
+   */
+  const reviewActionProposals = async ({ retroName, language, topic, cards, proposals, otherTopics } = {}) => {
+    const ai = await getAiSettings();
+    if (!ai) return null;
+    if (!Array.isArray(proposals) || proposals.length === 0) return { reviews: [] };
+
+    const lines = [`Retrospective: "${retroName || 'Untitled'}"`];
+    const where = topic?.column ? ` — column "${topic.column}"` : '';
+    lines.push(`Topic (${topic?.isGroup ? 'a group of cards' : 'a card'}): "${topic?.title || ''}"${where}`);
+    if (Array.isArray(cards) && cards.length > 0) {
+      lines.push('Cards of the topic:');
+      for (const card of cards) {
+        lines.push(`- ${card.text}`);
+        for (const comment of card.comments || []) lines.push(`  - comment: ${comment}`);
+      }
+    }
+    if (Array.isArray(otherTopics) && otherTopics.length > 0) {
+      lines.push('Other topics of this retrospective, for context only:');
+      for (const title of otherTopics) lines.push(`- ${title}`);
+    }
+    lines.push('Proposed actions to review:');
+    for (const proposal of proposals) {
+      lines.push(`- [${proposal.id}] ${proposal.text}${proposal.accepted ? ' (already accepted)' : ''}`);
+    }
+
+    const fallbackLanguage = language === 'fr' ? 'French' : 'English';
+    const messages = [
+      {
+        role: 'system',
+        content:
+          'You are an experienced agile coach. A retrospective facilitator asks you to check the actions the team proposed on one discussion topic, ' +
+          'so that every action the team keeps is one it can actually carry out. Judge each proposal: ' +
+          '"concrete": a specific action someone can start right away; it says what will be done, and the team will know when it is done. ' +
+          '"vague": it points at a real action but is too broad or imprecise to carry out (no clear deliverable, scope or way to know it is done). ' +
+          '"not_an_action": a goal, a wish, a value or a complaint ("Communicate better", "Be more agile"), not something one can do. ' +
+          'For each proposal that is not concrete, give a one-sentence reason and 2 to 3 concrete actions that reach its intent, grounded in the topic and its cards: ' +
+          'each starts with a verb, says what will be done and how the team will know it is done, fits before the next retrospective, and has at most 25 words. ' +
+          'Never invent names, tools or facts the cards do not mention. For a concrete proposal, leave the reason empty and give no suggestions. ' +
+          `Write the reasons and suggestions in the language of the cards and proposals; if unsure, in ${fallbackLanguage}. ` +
+          'Reply with valid JSON only — no markdown, no prose, no code fences. ' +
+          'Schema: {"reviews":[{"id":"<proposal id>","verdict":"concrete"|"vague"|"not_an_action","reason":"...","suggestions":["..."]}]}. ' +
+          'Review every proposal exactly once, with the ids given.'
+      },
+      { role: 'user', content: `${lines.join('\n')}\n\nRespond now with the JSON object only.` }
+    ];
+
+    const raw = await chatCompletion(ai, messages, { temperature: 0.3, maxTokens: 2000 });
+    const parsed = parseJsonObject(raw);
+    if (!parsed || !Array.isArray(parsed.reviews)) return { reviews: [] };
+
+    const asked = new Set(proposals.map((proposal) => proposal.id));
+    const reviewed = new Set();
+    const reviews = [];
+    for (const review of parsed.reviews) {
+      if (!review || typeof review !== 'object') continue;
+      const { id, verdict } = review;
+      if (typeof id !== 'string' || !asked.has(id) || reviewed.has(id)) continue;
+      if (!REVIEW_VERDICTS.has(verdict)) continue;
+      reviewed.add(id);
+      // Shown on the facilitator's screen, and a suggestion becomes a
+      // proposal's text: never half an emoji (utils/textCut.js).
+      const reason = typeof review.reason === 'string' ? cutCodeUnits(review.reason.trim(), 300) : '';
+      const suggestions = verdict === 'concrete' || !Array.isArray(review.suggestions)
+        ? []
+        : review.suggestions
+          .filter((suggestion) => typeof suggestion === 'string' && suggestion.trim())
+          .map((suggestion) => cutCodeUnits(suggestion.trim(), 300))
+          .slice(0, 3);
+      reviews.push({ id, verdict, reason, suggestions });
+    }
+    return { reviews };
+  };
+
   return {
     getAiSettings,
     suggestGroupTitle,
     suggestTicketGroups,
     generateRetroSummary,
-    generateReleaseAnalysis
+    generateReleaseAnalysis,
+    reviewActionProposals
   };
 };
 

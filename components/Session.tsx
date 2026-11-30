@@ -2840,7 +2840,9 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
   };
 
   // --- Discuss & Proposals ---
-  const handleAddProposal = (linkedId: string, proposalText: string = newProposalText) => {
+  // A proposal put on a topic. An AI suggestion the facilitator proposes
+  // (DiscussPhase's review) takes this path alone: the draft stays as typed.
+  const pushProposal = (linkedId: string, proposalText: string) => {
       const text = proposalText.trim();
       if(!text) return;
       const proposalId = generateLocalId();
@@ -2857,6 +2859,11 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
               createdAt: new Date().toISOString()
           });
       });
+  };
+
+  const handleAddProposal = (linkedId: string, proposalText: string = newProposalText) => {
+      if(!proposalText.trim()) return;
+      pushProposal(linkedId, proposalText);
       if (linkedId === ROTI_FOLLOW_UP_LINK_ID) {
         setNewCloseProposalText('');
       } else {
@@ -4901,6 +4908,8 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
                   onProposalDraftChange={(value, field) => reportMyDraft('proposal', value, field)}
                   onProposalActivityStop={stopMyActivity}
                   setPhase={setPhase}
+                  aiEnabled={aiEnabled}
+                  onProposeSuggestion={pushProposal}
                 />
               )}
               {session.phase === 'REVIEW' && (

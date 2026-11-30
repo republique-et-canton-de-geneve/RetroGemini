@@ -410,6 +410,11 @@ export interface RetroSession extends RevisionStamped {
   // icebreaker were created in it, and "Random" keeps drawing questions from it.
   // Absent on retros created before it existed, which were all English.
   templateLanguage?: Language;
+  // Which numbers of `name` go up by one in the next retro's proposed name,
+  // one entry per run of digits, in order (utils/sessionName.ts): chosen in
+  // "Start New Retrospective". Absent when the name had fewer than two
+  // numbers, or the retro predates 46.0. Facilitator-only.
+  nameIncrements?: boolean[];
   settings: RetroSettings;
   tickets: Ticket[];
   groups: Group[];

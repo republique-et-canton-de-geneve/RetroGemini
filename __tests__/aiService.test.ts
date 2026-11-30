@@ -432,4 +432,104 @@ describe('aiService', () => {
     });
   });
 
+  // The facilitator's review of the actions proposed on a Discuss topic (46.0):
+  // each proposal judged concrete, vague or not an action, and the ones that
+  // are not concrete given a few concrete actions to propose instead.
+  describe('reviewActionProposals', () => {
+    const enabled = () => mockDataStore.loadGlobalSettings.mockResolvedValue({
+      ai: { enabled: true, apiUrl: 'https://llm.example.com/v1' }
+    });
+    const reply = (content: unknown) =>
+      setupMockResponse(200, JSON.stringify({ choices: [{ message: { content: typeof content === 'string' ? content : JSON.stringify(content) } }] }));
+    const input = {
+      retroName: 'AFC R&S 3/7 2703-Sprint 189',
+      language: 'fr',
+      topic: { title: 'Communication', column: 'Went badly', isGroup: true },
+      cards: [
+        { text: 'We learn about releases too late', comments: ['Again this sprint'] },
+        { text: 'PO and devs talk past each other', comments: [] }
+      ],
+      proposals: [
+        { id: 'p1', text: 'Mieux communiquer', accepted: false },
+        { id: 'p2', text: 'Weekly 15-minute PO/dev sync on Monday, run by Léa', accepted: true }
+      ],
+      otherTopics: ['CI is slow']
+    };
+
+    it('returns null when AI is not configured', async () => {
+      mockDataStore.loadGlobalSettings.mockResolvedValue({});
+      expect(await aiService.reviewActionProposals(input)).toBeNull();
+      expect(mockRequest).not.toHaveBeenCalled();
+    });
+
+    it('reviews nothing, without calling the AI, when nothing is proposed', async () => {
+      enabled();
+      expect(await aiService.reviewActionProposals({ ...input, proposals: [] })).toEqual({ reviews: [] });
+      expect(mockRequest).not.toHaveBeenCalled();
+    });
+
+    it('hands the AI the topic, its cards, their comments and every proposal', async () => {
+      enabled();
+      reply({ reviews: [] });
+
+      await aiService.reviewActionProposals(input);
+
+      const written = JSON.parse(mockRequest.mock.results[0].value.write.mock.calls[0][0]);
+      const [system, user] = written.messages;
+      expect(system.content).toMatch(/not_an_action/);
+      expect(system.content).toMatch(/French/);
+      for (const expected of [
+        'AFC R&S 3/7 2703-Sprint 189', 'Communication', 'Went badly', 'We learn about releases too late',
+        'Again this sprint', 'PO and devs talk past each other', '[p1] Mieux communiquer',
+        '[p2] Weekly 15-minute PO/dev sync on Monday, run by Léa (already accepted)', 'CI is slow'
+      ]) {
+        expect(user.content).toContain(expected);
+      }
+    });
+
+    it('keeps one review per proposal it was asked about, at most three suggestions, and none for a concrete action', async () => {
+      enabled();
+      reply({
+        reviews: [
+          { id: 'p1', verdict: 'not_an_action', reason: ' A goal, not an action. ', suggestions: ['A', ' B ', '', 42, 'C', 'D'] },
+          { id: 'p2', verdict: 'concrete', reason: '', suggestions: ['dropped'] },
+          { id: 'ghost', verdict: 'vague', reason: 'invented id', suggestions: ['x'] },
+          { id: 'p1', verdict: 'vague', reason: 'a second review of p1', suggestions: ['y'] }
+        ]
+      });
+
+      expect(await aiService.reviewActionProposals(input)).toEqual({
+        reviews: [
+          { id: 'p1', verdict: 'not_an_action', reason: 'A goal, not an action.', suggestions: ['A', 'B', 'C'] },
+          { id: 'p2', verdict: 'concrete', reason: '', suggestions: [] }
+        ]
+      });
+    });
+
+    it('drops a review whose verdict it does not know, and cuts a long suggestion', async () => {
+      enabled();
+      reply({
+        reviews: [
+          { id: 'p1', verdict: 'maybe', reason: 'unknown verdict', suggestions: ['x'] },
+          { id: 'p2', verdict: 'vague', reason: 'No owner, no date.', suggestions: [`${'s'.repeat(299)}😀 tail`] }
+        ]
+      });
+
+      expect(await aiService.reviewActionProposals(input)).toEqual({
+        reviews: [{ id: 'p2', verdict: 'vague', reason: 'No owner, no date.', suggestions: ['s'.repeat(299)] }]
+      });
+    });
+
+    it('reads a reply wrapped in a fence and prose, and reviews nothing from an unreadable one', async () => {
+      enabled();
+      reply('Here you go:\n```json\n{"reviews":[{"id":"p1","verdict":"vague","reason":"Too broad.","suggestions":["Do X"]}]}\n```');
+      expect(await aiService.reviewActionProposals(input)).toEqual({
+        reviews: [{ id: 'p1', verdict: 'vague', reason: 'Too broad.', suggestions: ['Do X'] }]
+      });
+
+      reply('not json at all');
+      expect(await aiService.reviewActionProposals(input)).toEqual({ reviews: [] });
+    });
+  });
+
 });
