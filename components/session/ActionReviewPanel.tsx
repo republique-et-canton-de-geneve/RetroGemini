@@ -45,7 +45,11 @@ ActionReviewButton.displayName = 'ActionReviewButton';
 interface PanelProps {
   topicId: string;
   review: TopicActionReview;
-  /** The topic's actions as they are now: a review of one deleted since is not drawn. */
+  /**
+   * The topic's numbered proposals as they are now, rejected and accepted
+   * ones included: a review of one deleted since is not drawn, and rejecting
+   * one keeps its suggestions on offer.
+   */
   proposals: ActionItem[];
   proposalNumbers: Map<string, number>;
   onPropose: (key: string, text: string) => void;
@@ -67,6 +71,16 @@ const ActionReviewPanel: React.FC<PanelProps> = ({ topicId, review, proposals, p
     }
     return [{ entry, proposal }];
   });
+  // One live region from the request to the answer (WCAG 4.1.3): it says the
+  // review is under way, then what came back. A list appearing says nothing.
+  const outcome = review.status === 'loading'
+    ? t('phases.discuss.aiReview.loading')
+    : review.status === 'done' && review.reviews.length === 0
+      ? t('phases.discuss.aiReview.empty')
+      : review.status === 'done' && rows.length > 0
+        ? tp('phases.discuss.aiReview.reviewed', rows.length)
+        : '';
+  const outcomeShown = review.status === 'loading' || (review.status === 'done' && review.reviews.length === 0);
 
   return (
     <section aria-labelledby={headingId} data-testid="action-review" className="mt-3 rounded-xl border border-violet-200 bg-white p-3 sm:p-4">
@@ -86,14 +100,9 @@ const ActionReviewPanel: React.FC<PanelProps> = ({ topicId, review, proposals, p
       </div>
       <p className="mt-1 text-xs text-slate-600">{t('phases.discuss.aiReview.privateHint')}</p>
 
-      {review.status === 'loading' && (
-        <p role="status" className="mt-3 text-sm text-slate-700">{t('phases.discuss.aiReview.loading')}</p>
-      )}
+      <p role="status" className={outcomeShown ? 'mt-3 text-sm text-slate-700' : 'sr-only'}>{outcome}</p>
       {review.status === 'error' && (
         <p role="alert" className="mt-3 text-sm text-amber-800">{t('phases.discuss.aiReview.failed')}</p>
-      )}
-      {review.status === 'done' && rows.length === 0 && changed === 0 && (
-        <p role="status" className="mt-3 text-sm text-slate-700">{t('phases.discuss.aiReview.empty')}</p>
       )}
       {review.status === 'done' && rows.length > 0 && (
         <ul className="mt-3 space-y-3">

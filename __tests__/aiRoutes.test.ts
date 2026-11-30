@@ -265,6 +265,19 @@ describe('AI route authentication', () => {
     expect(aiService.reviewActionProposals).not.toHaveBeenCalled();
   });
 
+  it('answers an action review with 404 when AI is off', async () => {
+    const aiService = createAiServiceMock();
+    aiService.reviewActionProposals.mockResolvedValueOnce(null as never);
+    const { app } = createApp({ aiService });
+    const response = await request(app, '/api/ai/review-actions', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ sessionToken: 'valid-token', topic: { title: 'T' }, proposals: [{ id: 'p1', text: 'Mieux communiquer' }] })
+    });
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual({ error: 'ai_not_enabled' });
+  });
+
   it('bounds what an action review hands the AI', async () => {
     const { app, aiService } = createApp();
     const response = await request(app, '/api/ai/review-actions', {

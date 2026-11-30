@@ -194,6 +194,53 @@ describe('Discuss: the AI review of a topic’s proposals', () => {
     expect(within(panel).getByText('1 proposal changed since this review. Review again to check it.')).toBeTruthy();
   });
 
+  // Rejecting "Mieux communiquer" is the natural next step after "Not an
+  // action": its concrete suggestions must stay on offer (red team, PR #582).
+  it('keeps the review of a proposal the facilitator then rejects, suggestions included', async () => {
+    answer(REVIEWS);
+    const view = renderDiscuss();
+    fireEvent.click(screen.getByRole('button', { name: 'Review with AI' }));
+    await screen.findByText('A goal, not something one can do.');
+
+    const rejected = PROPOSALS.map((proposal) => (proposal.id === 'p1' ? { ...proposal, rejected: true } : proposal));
+    view.rerender(<DiscussPhase {...discussProps({ actions: rejected })} />);
+
+    const panel = screen.getByRole('region', { name: 'AI review of the proposals' });
+    expect(within(panel).getByText('Not an action')).toBeTruthy();
+    expect(within(panel).getByRole('button', { name: 'Propose “Hold a 15-minute release briefing each Monday”' })).toBeTruthy();
+    expect(within(panel).queryByText('The AI gave no review this time. Try again.')).toBeNull();
+  });
+
+  it('closes back to the proposal field once no proposal is left to review', async () => {
+    answer({ reviews: [REVIEWS.reviews[0]] });
+    const only = [action('p1', 'Mieux communiquer')];
+    const view = renderDiscuss({ actions: only });
+    fireEvent.click(screen.getByRole('button', { name: 'Review with AI' }));
+    await screen.findByText('A goal, not something one can do.');
+
+    view.rerender(<DiscussPhase {...discussProps({ actions: [{ ...only[0], rejected: true }] })} />);
+    expect(screen.queryByRole('button', { name: 'Review with AI' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Close the AI review' }));
+    expect(document.activeElement).toBe(screen.getByPlaceholderText('Propose an action...'));
+  });
+
+  // One live region, kept from the request to the answer, says the outcome
+  // (WCAG 4.1.3): the verdict list appearing tells a screen reader nothing.
+  it('says in one live region that the review is under way, then what it found', async () => {
+    let release: (value: Response) => void = () => {};
+    vi.mocked(appFetch).mockImplementationOnce(() => new Promise<Response>((resolve) => { release = resolve; }));
+    renderDiscuss();
+    fireEvent.click(screen.getByRole('button', { name: 'Review with AI' }));
+
+    const panel = await screen.findByRole('region', { name: 'AI review of the proposals' });
+    const status = within(panel).getByRole('status');
+    expect(status.textContent).toBe('The AI is reviewing the proposals…');
+
+    release({ ok: true, status: 200, json: async () => REVIEWS } as Response);
+    await waitFor(() => expect(status.textContent).toBe('2 proposals reviewed'));
+    expect(within(panel).getByRole('status')).toBe(status);
+  });
+
   it('says when the review failed, and closes back to its button', async () => {
     answer({ error: 'ai_error' }, false);
     renderDiscuss();

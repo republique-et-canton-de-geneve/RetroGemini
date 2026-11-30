@@ -301,9 +301,13 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
       ? nextSessionName(lastRetroName, countsUp)
       : getSuggestedName(lastRetroName || undefined, getDefaultRetroName(contentLanguage));
 
+  // The toggles rewrite the name only while it is still the proposed one: a
+  // name the facilitator typed is theirs, as the language switch leaves it.
   const handleNameCountsUpChange = (next: boolean[]) => {
+    if (retroName === nextSessionName(lastRetroName, nameCountsUp)) {
+      setRetroName(nextSessionName(lastRetroName, next));
+    }
     setNameCountsUp(next);
-    setRetroName(nextSessionName(lastRetroName, next));
   };
 
   const handleOpenNewRetroModal = () => {

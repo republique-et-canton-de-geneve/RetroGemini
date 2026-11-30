@@ -84,6 +84,26 @@ describe('Start New Retrospective — the numbers that go up', () => {
     );
   });
 
+  // A name the facilitator typed is theirs: the toggles then only choose what
+  // goes up next time, as the language switch leaves a typed name alone
+  // (red team, PR #582).
+  it('leaves a typed name alone, and still keeps the choice for next time', () => {
+    const dialog = renderDashboard([retro('AFC R&S 7/7 2703-Sprint 193')]);
+    fireEvent.change(nameField(), { target: { value: 'AFC R&S 1/7 2704-Sprint 194' } });
+
+    fireEvent.click(numbers(dialog)[0]);
+    expect(nameField().value).toBe('AFC R&S 1/7 2704-Sprint 194');
+    expect(numbers(dialog)[0]).toHaveAttribute('aria-pressed', 'true');
+
+    fireEvent.click(within(dialog).getByTestId('retro-template-start_stop_continue'));
+    expect(dataService.createSession).toHaveBeenCalledWith(
+      'team-1',
+      'AFC R&S 1/7 2704-Sprint 194',
+      expect.any(Array),
+      expect.objectContaining({ nameIncrements: [true, false, false, true] })
+    );
+  });
+
   it('opens on the choice stored on the last retro', () => {
     renderDashboard([retro('AFC R&S 4/7 2703-Sprint 190', [true, false, false, true])]);
     expect(nameField().value).toBe('AFC R&S 5/7 2703-Sprint 191');

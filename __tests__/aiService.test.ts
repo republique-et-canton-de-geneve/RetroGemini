@@ -418,6 +418,17 @@ describe('aiService', () => {
       expect(result?.groups).toEqual([{ title: 'd'.repeat(79), ticketIds: ['t1', 't2'] }]);
     });
 
+    it('makes a group title well-formed text before it is stored', async () => {
+      mockDataStore.loadGlobalSettings.mockResolvedValue({
+        ai: { enabled: true, apiUrl: 'https://llm.example.com/v1' }
+      });
+      const llmReply = JSON.stringify({ groups: [{ title: 'Release \ud83d', ticketIds: ['t1', 't2'] }] });
+      setupMockResponse(200, JSON.stringify({ choices: [{ message: { content: llmReply } }] }));
+
+      const result = await aiService.suggestTicketGroups([{ id: 't1', text: 'a' }, { id: 't2', text: 'b' }]);
+      expect(result?.groups).toEqual([{ title: 'Release \ufffd', ticketIds: ['t1', 't2'] }]);
+    });
+
     it('returns an empty list when the LLM emits unparseable output', async () => {
       mockDataStore.loadGlobalSettings.mockResolvedValue({
         ai: { enabled: true, apiUrl: 'https://llm.example.com/v1' }
@@ -561,6 +572,19 @@ describe('aiService', () => {
       replies([{ content: '{"reviews":[{"id":"p1","verdict":"vague","reason":"x', finishReason: 'length' }]);
 
       await expect(aiService.reviewActionProposals(input)).rejects.toThrow(/output limit/);
+    });
+
+    // A lone surrogate escape the model writes decodes to text PostgreSQL's
+    // jsonb refuses once a suggestion is proposed and stored
+    // (docs/agents/data-persistence.md; red team, PR #582).
+    it('makes the reason and the suggestions well-formed text', async () => {
+      enabled();
+      reply({ reviews: [{ id: 'p1', verdict: 'vague', reason: 'Too broad \ud83d', suggestions: ['Do X \udc00 now'] }] });
+
+      const result = await aiService.reviewActionProposals(input);
+      expect(result?.reviews[0].reason).toBe('Too broad \ufffd');
+      expect(result?.reviews[0].suggestions).toEqual(['Do X \ufffd now']);
+      expect(result?.reviews[0].suggestions[0].isWellFormed()).toBe(true);
     });
 
     it('reads a reply wrapped in a fence and prose, and reviews nothing from an unreadable one', async () => {

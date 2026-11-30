@@ -108,8 +108,11 @@ const DiscussPhase: React.FC<Props> = ({
   // The people the board lists, where it finds a card's author.
   const people = sessionParticipants(session.participants, currentUser);
   const actionReviews = useActionReviews();
-  // Only the topic in focus shows its proposals, so one button at a time.
+  // Only the topic in focus shows its proposals, so one button and one
+  // proposal field at a time: closing the review goes back to the button, or
+  // to the field once no proposal is left to review.
   const reviewButtonRef = React.useRef<HTMLButtonElement>(null);
+  const proposalFieldRef = React.useRef<HTMLInputElement>(null);
 
   return (
     <div className="flex flex-col h-full overflow-hidden bg-slate-50">
@@ -406,7 +409,7 @@ const DiscussPhase: React.FC<Props> = ({
                       <ActionReviewPanel
                         topicId={item.id}
                         review={topicReview}
-                        proposals={reviewable}
+                        proposals={session.actions.filter((action) => proposalNumbers.has(action.id))}
                         proposalNumbers={proposalNumbers}
                         onPropose={(key, text) => {
                           onProposeSuggestion?.(item.id, text);
@@ -414,13 +417,14 @@ const DiscussPhase: React.FC<Props> = ({
                         }}
                         onClose={() => {
                           actionReviews.close(item.id);
-                          reviewButtonRef.current?.focus();
+                          (reviewButtonRef.current ?? proposalFieldRef.current)?.focus();
                         }}
                       />
                     )}
                   </div>
                   <div className="flex gap-2">
                     <input
+                      ref={proposalFieldRef}
                       type="text"
                       className="grow min-w-0 border border-slate-400 rounded-lg px-3 py-2 text-sm outline-hidden focus:border-indigo-600 focus:ring-4 focus:ring-indigo-600/15 bg-white text-slate-900 placeholder:text-slate-500"
                       placeholder={t('phases.discuss.proposePlaceholder')}

@@ -174,6 +174,8 @@ const phases = {
   'phases.discuss.aiReview.loading': 'The AI is reviewing the proposals…',
   'phases.discuss.aiReview.failed': 'The review could not be done. Try again in a moment.',
   'phases.discuss.aiReview.empty': 'The AI gave no review this time. Try again.',
+  'phases.discuss.aiReview.reviewed_one': '{count} proposal reviewed',
+  'phases.discuss.aiReview.reviewed_other': '{count} proposals reviewed',
   'phases.discuss.aiReview.changed_one': '{count} proposal changed since this review. Review again to check it.',
   'phases.discuss.aiReview.changed_other': '{count} proposals changed since this review. Review again to check them.',
   'phases.discuss.aiReview.close': 'Close the AI review',

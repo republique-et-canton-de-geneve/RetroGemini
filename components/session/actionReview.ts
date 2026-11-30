@@ -54,17 +54,17 @@ export const reviewableProposals = (actions: ActionItem[], onTopic: (action: Act
  * No author: the review needs what was said, never who said it.
  */
 export const buildActionReviewRequest = (
-  session: Pick<RetroSession, 'name' | 'templateLanguage' | 'columns'>,
+  retro: Pick<RetroSession, 'name' | 'templateLanguage' | 'columns'>,
   topic: ReviewTopic,
   cards: Ticket[],
   proposals: ActionItem[],
   otherTopics: string[]
 ) => ({
-  retroName: session.name,
-  language: session.templateLanguage ?? 'en',
+  retroName: retro.name,
+  language: retro.templateLanguage ?? 'en',
   topic: {
     title: topic.text,
-    column: session.columns.find((column) => column.id === topic.ref.colId)?.title,
+    column: retro.columns.find((column) => column.id === topic.ref.colId)?.title,
     isGroup: topic.type === 'group'
   },
   cards: cards.map((card) => ({

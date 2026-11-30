@@ -532,8 +532,10 @@ const createAiService = ({ dataStore }) => {
     const sanitizedGroups = [];
     for (const g of parsed.groups) {
       if (!g || typeof g !== 'object') continue;
-      // Never half an emoji: the title is stored (utils/textCut.js).
-      const title = typeof g.title === 'string' ? cutCodeUnits(g.title.trim(), 80) : '';
+      // Never half an emoji: the title is stored (utils/textCut.js). A lone
+      // surrogate the model escaped is replaced first: PostgreSQL's jsonb
+      // refuses one in a stored record (docs/agents/data-persistence.md).
+      const title = typeof g.title === 'string' ? cutCodeUnits(g.title.toWellFormed().trim(), 80) : '';
       if (!Array.isArray(g.ticketIds)) continue;
       const ids = [];
       for (const rawId of g.ticketIds) {
@@ -633,13 +635,15 @@ const createAiService = ({ dataStore }) => {
       if (!REVIEW_VERDICTS.has(verdict)) continue;
       reviewed.add(id);
       // Shown on the facilitator's screen, and a suggestion becomes a
-      // proposal's text: never half an emoji (utils/textCut.js).
-      const reason = typeof review.reason === 'string' ? cutCodeUnits(review.reason.trim(), 300) : '';
+      // proposal's text, stored: never half an emoji (utils/textCut.js), and
+      // never a lone surrogate the model escaped, which PostgreSQL's jsonb
+      // refuses in a stored record (docs/agents/data-persistence.md).
+      const reason = typeof review.reason === 'string' ? cutCodeUnits(review.reason.toWellFormed().trim(), 300) : '';
       const suggestions = verdict === 'concrete' || !Array.isArray(review.suggestions)
         ? []
         : review.suggestions
           .filter((suggestion) => typeof suggestion === 'string' && suggestion.trim())
-          .map((suggestion) => cutCodeUnits(suggestion.trim(), 300))
+          .map((suggestion) => cutCodeUnits(suggestion.toWellFormed().trim(), 300))
           .slice(0, 3);
       reviews.push({ id, verdict, reason, suggestions });
     }
