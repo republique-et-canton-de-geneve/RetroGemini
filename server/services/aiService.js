@@ -82,8 +82,13 @@ const createAiService = ({ dataStore }) => {
 
     const data = JSON.parse(response.body);
     const choice = data.choices?.[0];
+    const content = choice?.message?.content ?? '';
     return {
-      content: choice?.message?.content ?? '',
+      // A lone UTF-16 surrogate the server escaped alone (half an emoji) is
+      // replaced here, for every caller: stored as a group title or a
+      // summary, PostgreSQL's jsonb refuses the team record holding it, and
+      // the list of every team fails with it (docs/agents/data-persistence.md).
+      content: typeof content === 'string' ? content.toWellFormed() : content,
       finishReason: choice?.finish_reason ?? null
     };
   };

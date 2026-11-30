@@ -312,6 +312,35 @@ describe('aiService', () => {
     });
   });
 
+  // A lone UTF-16 surrogate the AI server escaped alone (half an emoji) would
+  // be stored as a group title or a summary, and PostgreSQL's jsonb refuses
+  // the team record holding it: the list of every team fails with it
+  // (docs/agents/data-persistence.md). Every reply is made well-formed.
+  describe('model text is well-formed before anyone stores it', () => {
+    beforeEach(() => {
+      mockDataStore.loadGlobalSettings.mockResolvedValue({
+        ai: { enabled: true, apiUrl: 'https://llm.example.com/v1' }
+      });
+    });
+
+    it('replaces a lone surrogate in a suggested group title', async () => {
+      setupMockResponse(200, '{"choices":[{"message":{"content":"Release \\ud83d"}}]}');
+      const title = await aiService.suggestGroupTitle(['Slow release', 'Late release']);
+      expect(title).toBe('Release �');
+      expect(title?.isWellFormed()).toBe(true);
+    });
+
+    it('replaces a lone surrogate in a retrospective summary', async () => {
+      setupMockResponse(200, '{"choices":[{"message":{"content":"A calm sprint \\udc00 overall."}}]}');
+      const summary = await aiService.generateRetroSummary({
+        name: 'Sprint 12',
+        columns: [{ id: 'c1', title: 'Went well' }],
+        tickets: [{ id: 't1', colId: 'c1', text: 'Pairing' }]
+      });
+      expect(summary).toBe('A calm sprint � overall.');
+    });
+  });
+
   describe('suggestTicketGroups', () => {
     it('returns null when AI is not configured', async () => {
       mockDataStore.loadGlobalSettings.mockResolvedValue({});
