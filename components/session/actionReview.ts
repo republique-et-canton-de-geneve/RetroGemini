@@ -30,6 +30,11 @@ export interface TopicActionReview {
   reviews: ActionReview[];
   /** `${proposalId}:${index}` of each suggestion already proposed. */
   proposed: string[];
+  /**
+   * Each proposal's text as it was sent. A saved edit keeps the proposal's
+   * id, so a verdict is drawn only beside the text it was given.
+   */
+  reviewedTexts: Record<string, string>;
 }
 
 interface ReviewTopic {
@@ -92,7 +97,10 @@ export const useActionReviews = () => {
   const run = useCallback(async (topicId: string, request: ReturnType<typeof buildActionReviewRequest>) => {
     const requestNumber = (latestRequest.current[topicId] ?? 0) + 1;
     latestRequest.current[topicId] = requestNumber;
-    setReviews((all) => ({ ...all, [topicId]: { status: 'loading', reviews: [], proposed: [] } }));
+    const reviewedTexts = Object.fromEntries(request.proposals.map((proposal) => [proposal.id, proposal.text]));
+    const settled = (status: TopicActionReview['status'], reviews: ActionReview[] = []): TopicActionReview =>
+      ({ status, reviews, proposed: [], reviewedTexts });
+    setReviews((all) => ({ ...all, [topicId]: settled('loading') }));
     let next: TopicActionReview;
     try {
       const sentToken = dataService.getSessionToken();
@@ -102,15 +110,15 @@ export const useActionReviews = () => {
         body: JSON.stringify({ sessionToken: sentToken, ...request })
       });
       if (response.ok) {
-        next = { status: 'done', reviews: readReviews(await response.json()), proposed: [] };
+        next = settled('done', readReviews(await response.json()));
       } else {
         // Decision D3b: a password change signs the session out, which the
         // session screen then says.
         void noteRevokedResponse(response, sentToken);
-        next = { status: 'error', reviews: [], proposed: [] };
+        next = settled('error');
       }
     } catch {
-      next = { status: 'error', reviews: [], proposed: [] };
+      next = settled('error');
     }
     if (latestRequest.current[topicId] !== requestNumber) return;
     setReviews((all) => ({ ...all, [topicId]: next }));

@@ -45,47 +45,47 @@ const PROPOSALS = [
   action('p3', 'Rejected idea', { rejected: true })
 ];
 
-const renderDiscuss = ({ user = facilitator, aiEnabled = true, actions = PROPOSALS, onProposeSuggestion = vi.fn() } = {}) => {
+const discussProps = ({ user = facilitator, aiEnabled = true, actions = PROPOSALS, onProposeSuggestion = vi.fn() } = {}) => {
   const current = session(actions);
   return {
-    onProposeSuggestion,
-    ...render(
-      <DiscussPhase
-        session={current}
-        currentUser={user}
-        participantsCount={2}
-        isFacilitator={user.role === 'facilitator'}
-        sortedItems={[
-          { id: 'g1', text: 'Communication', votes: 5, type: 'group', ref: current.groups[0] },
-          { id: 't3', text: 'CI is slow', votes: 2, type: 'ticket', ref: current.tickets[2] }
-        ]}
-        activeDiscussTicket="g1"
-        setActiveDiscussTicket={vi.fn()}
-        updateSession={vi.fn()}
-        handleToggleNextTopicVote={vi.fn()}
-        discussRefs={{ current: {} }}
-        editingProposalId={null}
-        editingProposalText=""
-        setEditingProposalText={vi.fn()}
-        handleSaveProposalEdit={vi.fn()}
-        handleCancelProposalEdit={vi.fn()}
-        handleStartEditProposal={vi.fn()}
-        handleDeleteProposal={vi.fn()}
-        handleVoteProposal={vi.fn()}
-        handleAcceptProposal={vi.fn()}
-        handleUndoAcceptProposal={vi.fn()}
-        handleRejectProposal={vi.fn()}
-        handleUndoRejectProposal={vi.fn()}
-        handleAddProposal={vi.fn()}
-        newProposalText=""
-        setNewProposalText={vi.fn()}
-        handleDirectAddAction={vi.fn()}
-        setPhase={vi.fn()}
-        aiEnabled={aiEnabled}
-        onProposeSuggestion={onProposeSuggestion}
-      />
-    )
+    session: current,
+    currentUser: user,
+    participantsCount: 2,
+    isFacilitator: user.role === 'facilitator',
+    sortedItems: [
+      { id: 'g1', text: 'Communication', votes: 5, type: 'group' as const, ref: current.groups[0] },
+      { id: 't3', text: 'CI is slow', votes: 2, type: 'ticket' as const, ref: current.tickets[2] }
+    ],
+    activeDiscussTicket: 'g1',
+    setActiveDiscussTicket: vi.fn(),
+    updateSession: vi.fn(),
+    handleToggleNextTopicVote: vi.fn(),
+    discussRefs: { current: {} },
+    editingProposalId: null,
+    editingProposalText: '',
+    setEditingProposalText: vi.fn(),
+    handleSaveProposalEdit: vi.fn(),
+    handleCancelProposalEdit: vi.fn(),
+    handleStartEditProposal: vi.fn(),
+    handleDeleteProposal: vi.fn(),
+    handleVoteProposal: vi.fn(),
+    handleAcceptProposal: vi.fn(),
+    handleUndoAcceptProposal: vi.fn(),
+    handleRejectProposal: vi.fn(),
+    handleUndoRejectProposal: vi.fn(),
+    handleAddProposal: vi.fn(),
+    newProposalText: '',
+    setNewProposalText: vi.fn(),
+    handleDirectAddAction: vi.fn(),
+    setPhase: vi.fn(),
+    aiEnabled,
+    onProposeSuggestion
   };
+};
+
+const renderDiscuss = (options: Parameters<typeof discussProps>[0] = {}) => {
+  const props = discussProps(options);
+  return { onProposeSuggestion: props.onProposeSuggestion, ...render(<DiscussPhase {...props} />) };
 };
 
 const answer = (body: unknown, ok = true) =>
@@ -176,6 +176,24 @@ describe('Discuss: the AI review of a topic’s proposals', () => {
     }
   });
 
+  // A saved edit keeps the proposal's id: the verdict given to the old text
+  // must not stand beside the new one (Codex review, PR #582).
+  it('leaves out a proposal edited since the review, and says how many changed', async () => {
+    answer(REVIEWS);
+    const view = renderDiscuss();
+    fireEvent.click(screen.getByRole('button', { name: 'Review with AI' }));
+    await screen.findByText('A goal, not something one can do.');
+
+    const edited = PROPOSALS.map((proposal) => (proposal.id === 'p1' ? { ...proposal, text: 'Share the release calendar every Monday' } : proposal));
+    view.rerender(<DiscussPhase {...discussProps({ actions: edited })} />);
+
+    const panel = screen.getByRole('region', { name: 'AI review of the proposals' });
+    expect(within(panel).queryByText('A goal, not something one can do.')).toBeNull();
+    expect(within(panel).queryByText('Not an action')).toBeNull();
+    expect(within(panel).getByText('Concrete action')).toBeTruthy();
+    expect(within(panel).getByText('1 proposal changed since this review. Review again to check it.')).toBeTruthy();
+  });
+
   it('says when the review failed, and closes back to its button', async () => {
     answer({ error: 'ai_error' }, false);
     renderDiscuss();
@@ -186,5 +204,35 @@ describe('Discuss: the AI review of a topic’s proposals', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Close the AI review' }));
     await waitFor(() => expect(screen.queryByRole('region', { name: 'AI review of the proposals' })).toBeNull());
     expect(document.activeElement).toBe(run);
+  });
+});
+
+// Value: protects=a slower earlier review answer never overwrites a newer one, and a malformed review is never drawn; fails_when=the latestRequest guard or readReviews filter is removed; why_new=tests above send one request with well-formed reviews; seam=none; no_claim=server and AI answers (appFetch mocked; unit only)
+describe('useActionReviews: answers that arrive late or malformed', () => {
+  it('keeps the newer answer when an older one arrives after it, and drops reviews it cannot draw', async () => {
+    const { renderHook, act } = await import('@testing-library/react');
+    const { useActionReviews } = await import('../components/session/actionReview');
+    let releaseFirst: (value: Response) => void = () => {};
+    vi.mocked(appFetch)
+      .mockImplementationOnce(() => new Promise<Response>((resolve) => { releaseFirst = resolve; }))
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ reviews: [
+        { id: 'p1', verdict: 'vague', reason: 'Too broad.', suggestions: ['Do X'] },
+        { id: 'p2', verdict: 'maybe', reason: '', suggestions: [] },
+        { id: 'p3', verdict: 'vague', reason: 'r', suggestions: [42] }
+      ] }) } as Response);
+    const request = { retroName: 'R', language: 'en' as const, topic: { title: 'T', column: undefined, isGroup: false }, cards: [], proposals: [{ id: 'p1', text: 'a', accepted: false }], otherTopics: [] };
+    const { result } = renderHook(() => useActionReviews());
+
+    let first: Promise<void> = Promise.resolve();
+    await act(async () => { first = result.current.run('g1', request); });
+    await act(async () => { await result.current.run('g1', request); });
+    expect(result.current.reviews.g1.reviews.map((review) => review.id)).toEqual(['p1']);
+
+    await act(async () => {
+      releaseFirst({ ok: true, status: 200, json: async () => ({ reviews: [{ id: 'old', verdict: 'concrete', reason: '', suggestions: [] }] }) } as Response);
+      await first;
+    });
+    expect(result.current.reviews.g1.status).toBe('done');
+    expect(result.current.reviews.g1.reviews.map((review) => review.id)).toEqual(['p1']);
   });
 });

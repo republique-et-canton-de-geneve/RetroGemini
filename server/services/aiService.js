@@ -609,8 +609,18 @@ const createAiService = ({ dataStore }) => {
       { role: 'user', content: `${lines.join('\n')}\n\nRespond now with the JSON object only.` }
     ];
 
-    const raw = await chatCompletion(ai, messages, { temperature: 0.3, maxTokens: 2000 });
-    const parsed = parseJsonObject(raw);
+    // Twenty vague proposals, each with a reason and three suggestions, can
+    // reach the output limit, and a reply cut there loses its closing
+    // brackets. It is continued where it stopped, as the release analysis is;
+    // one still unfinished is an error (`ai_error`), never an empty review.
+    const { content, truncated } = await chatCompletionWithContinuation(
+      ai,
+      messages,
+      { temperature: 0.3, maxTokens: 2000 },
+      { maxContinuations: 2 }
+    );
+    if (truncated) throw new Error('AI action review was cut at the output limit');
+    const parsed = parseJsonObject(content);
     if (!parsed || !Array.isArray(parsed.reviews)) return { reviews: [] };
 
     const asked = new Set(proposals.map((proposal) => proposal.id));

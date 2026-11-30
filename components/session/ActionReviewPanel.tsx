@@ -53,11 +53,19 @@ interface PanelProps {
 }
 
 const ActionReviewPanel: React.FC<PanelProps> = ({ topicId, review, proposals, proposalNumbers, onPropose, onClose }) => {
-  const { t } = useTranslation();
+  const { t, tp } = useTranslation();
   const headingId = `action-review-${topicId}`;
+  // A proposal deleted since the review is not drawn; one edited since is
+  // counted instead: its verdict was given to another text.
+  let changed = 0;
   const rows = review.reviews.flatMap((entry) => {
     const proposal = proposals.find((action) => action.id === entry.id);
-    return proposal ? [{ entry, proposal }] : [];
+    if (!proposal) return [];
+    if (proposal.text !== review.reviewedTexts[entry.id]) {
+      changed += 1;
+      return [];
+    }
+    return [{ entry, proposal }];
   });
 
   return (
@@ -84,7 +92,7 @@ const ActionReviewPanel: React.FC<PanelProps> = ({ topicId, review, proposals, p
       {review.status === 'error' && (
         <p role="alert" className="mt-3 text-sm text-amber-800">{t('phases.discuss.aiReview.failed')}</p>
       )}
-      {review.status === 'done' && rows.length === 0 && (
+      {review.status === 'done' && rows.length === 0 && changed === 0 && (
         <p role="status" className="mt-3 text-sm text-slate-700">{t('phases.discuss.aiReview.empty')}</p>
       )}
       {review.status === 'done' && rows.length > 0 && (
@@ -139,6 +147,9 @@ const ActionReviewPanel: React.FC<PanelProps> = ({ topicId, review, proposals, p
             );
           })}
         </ul>
+      )}
+      {review.status === 'done' && changed > 0 && (
+        <p className="mt-3 text-sm text-slate-700">{tp('phases.discuss.aiReview.changed', changed)}</p>
       )}
     </section>
   );

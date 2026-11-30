@@ -520,6 +520,49 @@ describe('aiService', () => {
       });
     });
 
+    // A batch of vague proposals can reach the output limit (Codex review,
+    // PR #582): the cut reply lost its closing brackets and read as an empty
+    // review. It is continued where it stopped, as the release analysis is.
+    const replies = (contents: Array<{ content: string; finishReason?: string }>) => {
+      let call = 0;
+      mockRequest.mockImplementation((_protocol: string, _options: any, callback: any) => {
+        const current = contents[Math.min(call, contents.length - 1)];
+        call += 1;
+        const res = new EventEmitter() as any;
+        res.statusCode = 200;
+        setTimeout(() => {
+          callback(res);
+          res.emit('data', Buffer.from(JSON.stringify({ choices: [{ message: { content: current.content }, finish_reason: current.finishReason ?? 'stop' }] })));
+          res.emit('end');
+        }, 0);
+        const req = new EventEmitter() as any;
+        req.write = vi.fn();
+        req.end = vi.fn();
+        req.destroy = vi.fn();
+        return req;
+      });
+    };
+
+    it('continues a reply cut at the output limit, and reads the whole of it', async () => {
+      enabled();
+      replies([
+        { content: '{"reviews":[{"id":"p1","verdict":"not_an_action","reason":"A goal.","sugg', finishReason: 'length' },
+        { content: 'estions":["Do X"]}]}' }
+      ]);
+
+      expect(await aiService.reviewActionProposals(input)).toEqual({
+        reviews: [{ id: 'p1', verdict: 'not_an_action', reason: 'A goal.', suggestions: ['Do X'] }]
+      });
+      expect(mockRequest).toHaveBeenCalledTimes(2);
+    });
+
+    it('fails, rather than answering an empty review, when the reply stays cut', async () => {
+      enabled();
+      replies([{ content: '{"reviews":[{"id":"p1","verdict":"vague","reason":"x', finishReason: 'length' }]);
+
+      await expect(aiService.reviewActionProposals(input)).rejects.toThrow(/output limit/);
+    });
+
     it('reads a reply wrapped in a fence and prose, and reviews nothing from an unreadable one', async () => {
       enabled();
       reply('Here you go:\n```json\n{"reviews":[{"id":"p1","verdict":"vague","reason":"Too broad.","suggestions":["Do X"]}]}\n```');

@@ -151,6 +151,8 @@ const phases: Record<keyof typeof en, string> = {
   'phases.discuss.aiReview.loading': "L'IA examine les propositions…",
   'phases.discuss.aiReview.failed': "La revue n'a pas pu être faite. Réessayez dans un instant.",
   'phases.discuss.aiReview.empty': "L'IA n'a rendu aucune revue cette fois. Réessayez.",
+  'phases.discuss.aiReview.changed_one': '{count} proposition a changé depuis cette revue. Relancez la revue pour la vérifier.',
+  'phases.discuss.aiReview.changed_other': '{count} propositions ont changé depuis cette revue. Relancez la revue pour les vérifier.',
   'phases.discuss.aiReview.close': "Fermer la revue par l'IA",
   'phases.discuss.aiReview.verdict.concrete': 'Action concrète',
   'phases.discuss.aiReview.verdict.vague': 'Trop vague pour être menée',
