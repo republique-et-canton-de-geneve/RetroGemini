@@ -67,6 +67,19 @@ spending a week's credits in a few hours. What it means in practice:
 - **What every session loads stays small.** `AGENTS.md` is read whole by every
   session and every subagent, and the routing hook's text by every prompt: a
   rule one area needs goes in its file of `docs/agents/`.
+- **What `/ship` costs here, measured on PR #582 (46.0, a 1,900-line diff).**
+  Its review plan classed the diff `gate`/`auth` because `.claude/hooks/session-start.sh`
+  matches an auth path, which set a full depth. One round of its panel read about
+  800K tokens: red team 296K, adversarial 229K, targeted reader 159K, batched
+  specialist 111K. After two rounds, a code change gets a whole further round
+  over the full diff (its "read-only final review"), not one reader. Ask the
+  owner, with these figures, before a round beyond the first: they chose a lean
+  second round and skipped the final one there.
+- **Where `/ship` does not fit this repository.** `gstack-version-bump` cannot parse
+  the X.Y `VERSION` (`no parsable version`): `AGENTS.md`'s versioning rule
+  applies and Step 12 is not run. Its `gh pr view` calls are refused in a web
+  session (GraphQL), so Steps 1 (carry), 10 (bot triage) and 18 skip: answer the
+  review bots by hand through `gh api`.
 
 ### Enforcement — how this survives a fresh container
 
