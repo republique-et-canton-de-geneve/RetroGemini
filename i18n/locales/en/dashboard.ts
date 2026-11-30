@@ -42,6 +42,11 @@ const dashboard = {
 
   // Start New Retrospective dialog
   'dashboard.newRetro.title': 'Start New Retrospective',
+  // The numbers of the last retro's name that go up (46.0).
+  'dashboard.newRetro.nameNumbers': 'Numbers to increment',
+  'dashboard.newRetro.nameNumbersHint':
+    "From the last retrospective's name: the numbers pressed go up by one, the others stay as they are.",
+  'dashboard.newRetro.nameNumber': '{number} (number {position} of {count})',
   'dashboard.newRetro.close': 'Close new retrospective dialog',
   'dashboard.newRetro.anonymousHint': 'Hide author names on tickets for this retro.',
   'dashboard.newRetro.boardTypeLabel': 'Board type',

@@ -15,7 +15,9 @@ import TeamFeedback from './TeamFeedback';
 import { submitTeamFeedback, type FeedbackSubmitResult } from '../services/feedbackSubmission';
 import DashboardActionsTab from './dashboard/DashboardActionsTab';
 import DashboardTabs, { DashboardTab } from './dashboard/DashboardTabs';
-import { getSuggestedName } from './dashboard/dashboardUtils';
+import { getSuggestedName, isDateLike } from './dashboard/dashboardUtils';
+import NameNumbersPicker from './dashboard/NameNumbersPicker';
+import { countsUpFor, nameParts, nextSessionName } from '../utils/sessionName';
 import { localizeDecimal } from '../i18n/formatNumber';
 import { sortActionsByClosure, sortActionsByRecency } from './dashboard/actionSorting';
 import { retroImpactSummaries } from './dashboard/actionImpact';
@@ -229,6 +231,9 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
   const [customCols, setCustomCols] = useState<Column[]>(() => getCustomTemplateStarterColumns(templateLanguage));
   const [templateName, setTemplateName] = useState('');
   const [retroName, setRetroName] = useState('');
+  // Which numbers of the last retro's name go up in the proposed one
+  // (utils/sessionName.ts). Reset each time the dialog opens.
+  const [nameCountsUp, setNameCountsUp] = useState<boolean[]>([]);
   const [isAnonymous, setIsAnonymous] = useState(false);
   // A guided retrospective, or an open board (utils/openBoard.ts): every card
   // activity on one screen, kept open. Reset each time the dialog opens.
@@ -285,13 +290,32 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
           : sortActionsByRecency(matching);
   })();
 
-  const suggestRetroName = (contentLanguage: Language) =>
-    getSuggestedName(team.retrospectives[0]?.name, getDefaultRetroName(contentLanguage));
+  // A last name with two numbers or more ("AFC R&S 3/7 2703-Sprint 189") is
+  // shown with a toggle per number, and the proposed name follows them; any
+  // other keeps the rule it always had, its last number up by one.
+  const lastRetroName = team.retrospectives[0]?.name ?? '';
+  const offersNameNumbers = !isDateLike(lastRetroName)
+    && nameParts(lastRetroName).filter(part => part.number).length >= 2;
+  const suggestRetroName = (contentLanguage: Language, countsUp: boolean[] = nameCountsUp) =>
+    offersNameNumbers
+      ? nextSessionName(lastRetroName, countsUp)
+      : getSuggestedName(lastRetroName || undefined, getDefaultRetroName(contentLanguage));
+
+  // The toggles rewrite the name only while it is still the proposed one: a
+  // name the facilitator typed is theirs, as the language switch leaves it.
+  const handleNameCountsUpChange = (next: boolean[]) => {
+    if (retroName === nextSessionName(lastRetroName, nameCountsUp)) {
+      setRetroName(nextSessionName(lastRetroName, next));
+    }
+    setNameCountsUp(next);
+  };
 
   const handleOpenNewRetroModal = () => {
     const nextLanguage = initialTemplateLanguage(team.retrospectives[0], language);
     handleTemplateLanguageChange(nextLanguage);
-    setRetroName(suggestRetroName(nextLanguage));
+    const countsUp = countsUpFor(lastRetroName, team.retrospectives[0]?.nameIncrements);
+    setNameCountsUp(countsUp);
+    setRetroName(suggestRetroName(nextLanguage, countsUp));
     setIsAnonymous(false);
     setBoardType('guided');
     setShowNewRetroModal(true);
@@ -407,10 +431,15 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
     // Deep copy cols
     const safeCols = JSON.parse(JSON.stringify(cols));
     const finalName = retroName.trim() || getDefaultRetroName(templateLanguage);
+    // The numbers chosen are kept for the next retro, while its name still
+    // has one number per choice.
+    const keepsNameNumbers = offersNameNumbers
+      && nameParts(finalName).filter(part => part.number).length === nameCountsUp.length;
     const session = dataService.createSession(team.id, finalName, safeCols, {
       isAnonymous,
       templateLanguage,
-      ...(boardType === 'open' ? { openBoard: true } : {})
+      ...(boardType === 'open' ? { openBoard: true } : {}),
+      ...(keepsNameNumbers ? { nameIncrements: nameCountsUp } : {})
     });
     
     // Save template if name provided during creation of CUSTOM
@@ -783,6 +812,9 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
                         onChange={(e) => setRetroName(e.target.value)}
                         className={`${FIELD} font-medium`}
                       />
+                      {offersNameNumbers && (
+                        <NameNumbersPicker baseName={lastRetroName} countsUp={nameCountsUp} onChange={handleNameCountsUpChange} />
+                      )}
                   </div>
 
                   {!isCreatingCustom ? (

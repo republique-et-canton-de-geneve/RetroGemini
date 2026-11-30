@@ -1,9 +1,9 @@
 /**
  * AI Service - OpenAI-compatible LLM integration for RetroGemini.
  *
- * Provides two capabilities when AI is configured and enabled:
- * 1. Suggest a concise group title based on grouped ticket texts
- * 2. Generate a retrospective summary based on all session data
+ * Provides these capabilities when AI is configured and enabled: a group
+ * title, ticket groupings, a retrospective summary, a release analysis, and
+ * the review of the actions proposed on a Discuss topic.
  *
  * The service talks to any OpenAI-compatible chat completion endpoint.
  * Supports self-signed TLS certificates for internal/air-gapped deployments.
@@ -16,6 +16,9 @@ import { cutCodeUnits } from '../../utils/textCut.js';
 // timeout, not a deadline, and no size cap applies: the AI calls behave as
 // they did before the transport was shared with the Jira client.
 const AI_REQUEST_TIMEOUT_MS = 30000;
+
+// What the review of a Discuss topic's proposals says of each one.
+const REVIEW_VERDICTS = new Set(['concrete', 'vague', 'not_an_action']);
 
 const createAiService = ({ dataStore }) => {
   /**
@@ -79,8 +82,13 @@ const createAiService = ({ dataStore }) => {
 
     const data = JSON.parse(response.body);
     const choice = data.choices?.[0];
+    const content = choice?.message?.content ?? '';
     return {
-      content: choice?.message?.content ?? '',
+      // A lone UTF-16 surrogate the server escaped alone (half an emoji) is
+      // replaced here, for every caller: stored as a group title or a
+      // summary, PostgreSQL's jsonb refuses the team record holding it, and
+      // the list of every team fails with it (docs/agents/data-persistence.md).
+      content: typeof content === 'string' ? content.toWellFormed() : content,
       finishReason: choice?.finish_reason ?? null
     };
   };
@@ -133,7 +141,31 @@ const createAiService = ({ dataStore }) => {
       });
     }
 
-    return { content: parts.join('').trim(), truncated: finishReason === 'length' };
+    return { content: parts.join('').trim(), truncated: finishReason === 'length', rounds: parts.length };
+  };
+
+  /**
+   * Read the JSON object an LLM was asked to reply with: markdown fences and
+   * prose around it are tolerated, since models add them despite the
+   * instruction. Returns null when no object can be read.
+   */
+  const parseJsonObject = (raw) => {
+    if (!raw) return null;
+    let cleaned = raw.trim();
+    if (cleaned.startsWith('```')) {
+      cleaned = cleaned.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '').trim();
+    }
+    const firstBrace = cleaned.indexOf('{');
+    const lastBrace = cleaned.lastIndexOf('}');
+    if (firstBrace !== -1 && lastBrace !== -1 && lastBrace > firstBrace) {
+      cleaned = cleaned.substring(firstBrace, lastBrace + 1);
+    }
+    try {
+      const parsed = JSON.parse(cleaned);
+      return parsed && typeof parsed === 'object' ? parsed : null;
+    } catch {
+      return null;
+    }
   };
 
   /**
@@ -496,28 +528,7 @@ const createAiService = ({ dataStore }) => {
     ];
 
     const raw = await chatCompletion(ai, messages, { temperature: 0.2, maxTokens: 800 });
-    if (!raw) return { groups: [] };
-
-    // Strip markdown fences if the LLM ignored the instruction.
-    let cleaned = raw.trim();
-    if (cleaned.startsWith('```')) {
-      cleaned = cleaned.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '').trim();
-    }
-
-    // Some models prepend prose; pull out the first JSON object we find.
-    const firstBrace = cleaned.indexOf('{');
-    const lastBrace = cleaned.lastIndexOf('}');
-    if (firstBrace !== -1 && lastBrace !== -1 && lastBrace > firstBrace) {
-      cleaned = cleaned.substring(firstBrace, lastBrace + 1);
-    }
-
-    let parsed;
-    try {
-      parsed = JSON.parse(cleaned);
-    } catch {
-      return { groups: [] };
-    }
-
+    const parsed = parseJsonObject(raw);
     if (!parsed || !Array.isArray(parsed.groups)) {
       return { groups: [] };
     }
@@ -526,8 +537,10 @@ const createAiService = ({ dataStore }) => {
     const sanitizedGroups = [];
     for (const g of parsed.groups) {
       if (!g || typeof g !== 'object') continue;
-      // Never half an emoji: the title is stored (utils/textCut.js).
-      const title = typeof g.title === 'string' ? cutCodeUnits(g.title.trim(), 80) : '';
+      // Never half an emoji: the title is stored (utils/textCut.js). A lone
+      // surrogate the model escaped is replaced first: PostgreSQL's jsonb
+      // refuses one in a stored record (docs/agents/data-persistence.md).
+      const title = typeof g.title === 'string' ? cutCodeUnits(g.title.toWellFormed().trim(), 80) : '';
       if (!Array.isArray(g.ticketIds)) continue;
       const ids = [];
       for (const rawId of g.ticketIds) {
@@ -545,12 +558,132 @@ const createAiService = ({ dataStore }) => {
     return { groups: sanitizedGroups };
   };
 
+  /**
+   * Review the actions proposed on one Discuss topic (46.0). Each proposal is
+   * judged `concrete`, `vague` (too broad to carry out) or `not_an_action` (a
+   * goal or a wish, "Communicate better"); one that is not concrete comes back
+   * with a short reason and up to three concrete actions grounded in the
+   * topic's cards. Only the facilitator's screen asks, and shows the answer.
+   *
+   * Input (bounded by the route): { retroName, language: 'en' | 'fr', topic:
+   * { title, column?, isGroup }, cards: [{ text, comments }], proposals:
+   * [{ id, text, accepted }], otherTopics: [title] }.
+   * Returns { reviews: [{ id, verdict, reason, suggestions }] }, one review at
+   * most per proposal sent, or null when AI is disabled.
+   */
+  const reviewActionProposals = async ({ retroName, language, topic, cards, proposals, otherTopics } = {}) => {
+    const ai = await getAiSettings();
+    if (!ai) return null;
+    if (!Array.isArray(proposals) || proposals.length === 0) return { reviews: [] };
+
+    const lines = [`Retrospective: "${retroName || 'Untitled'}"`];
+    const where = topic?.column ? ` — column "${topic.column}"` : '';
+    lines.push(`Topic (${topic?.isGroup ? 'a group of cards' : 'a card'}): "${topic?.title || ''}"${where}`);
+    if (Array.isArray(cards) && cards.length > 0) {
+      lines.push('Cards of the topic:');
+      for (const card of cards) {
+        lines.push(`- ${card.text}`);
+        for (const comment of card.comments || []) lines.push(`  - comment: ${comment}`);
+      }
+    }
+    if (Array.isArray(otherTopics) && otherTopics.length > 0) {
+      lines.push('Other topics of this retrospective, for context only:');
+      for (const title of otherTopics) lines.push(`- ${title}`);
+    }
+    lines.push('Proposed actions to review:');
+    for (const proposal of proposals) {
+      lines.push(`- [${proposal.id}] ${proposal.text}${proposal.accepted ? ' (already accepted)' : ''}`);
+    }
+
+    const fallbackLanguage = language === 'fr' ? 'French' : 'English';
+    const messages = [
+      {
+        role: 'system',
+        // The coaching rules follow the owner's test of 46.0: the next step
+        // of a retrospective assigns owners, so a missing one is never a
+        // fault here, and a practice is made real by documenting it in the
+        // team's working agreements, the usual home of a retrospective's
+        // standing norms. The Scrum Guide (2020) sizes an improvement for the
+        // next Sprint Backlog: an action is finished within one sprint.
+        content:
+          'You are an experienced agile coach. A retrospective facilitator asks you to check the actions the team proposed on one discussion topic, ' +
+          'so that every action the team keeps is one it can carry out during the next sprint. ' +
+          'An action is a one-off step the team can finish during the next sprint, alongside its work, and whose result anyone can check at the next retrospective: done or not done. ' +
+          'It starts with a verb and says what will be done or produced. ' +
+          'Owners and dates are not part of this review: the next step of the retrospective assigns each action its owner, and every action is meant for the next sprint. ' +
+          'Never call a proposal vague because it names no owner, person, role or date, never say who should carry it out, and put no owner or date in a suggestion. ' +
+          'A practice is not an action: a habit, a rule or a way of working the team means to keep ("from now on", "always", "each time", "before every", "stop doing") has no end and is never done. ' +
+          'The action that makes a practice real is for the team to agree on it and write it into its team practices, its working agreements: ' +
+          '"Document in our team practices: <the practice, stated precisely>". A proposal that does this is concrete. ' +
+          'Judge each proposal: ' +
+          '"concrete": an action as defined above. ' +
+          '"vague": it points at a real action but is too broad, too imprecise or too big to finish in one sprint (no clear result or scope). ' +
+          '"not_an_action": a goal, a wish, a value, a complaint or a practice ("Communicate better", "Be more agile", "Stop rejecting ideas before trying them"). ' +
+          'For each proposal that is not concrete, give a one-sentence reason and 2 to 3 actions, as defined above, that reach its intent, grounded in the topic and its cards; each has at most 25 words. ' +
+          'A suggestion is never a practice: when the answer is a new way of working, one suggestion documents it ("Document in our team practices: …") and the others are one-off steps. ' +
+          'For a proposal too big for one sprint, suggest its first step that fits in one. ' +
+          'When the cause lies outside the team\'s reach (another team, management), suggest the step the team itself can take: a specific request, a proposal to prepare, a point to raise. ' +
+          'Never invent names, tools or facts the cards do not mention. For a concrete proposal, leave the reason empty and give no suggestions. ' +
+          `Write the reasons and suggestions in the language of the cards and proposals; if unsure, in ${fallbackLanguage}. ` +
+          'Reply with valid JSON only — no markdown, no prose, no code fences. ' +
+          'Schema: {"reviews":[{"id":"<proposal id>","verdict":"concrete"|"vague"|"not_an_action","reason":"...","suggestions":["..."]}]}. ' +
+          'Review every proposal exactly once, with the ids given.'
+      },
+      { role: 'user', content: `${lines.join('\n')}\n\nRespond now with the JSON object only.` }
+    ];
+
+    // Twenty vague proposals, each with a reason and three suggestions, can
+    // reach the output limit, and a reply cut there loses its closing
+    // brackets. It is continued where it stopped, as the release analysis is.
+    // The reply is read first: a model that finished its JSON and kept
+    // writing to the limit still answers. Only a reply that cannot be read
+    // after being cut or continued is an error (`ai_error`), never an empty
+    // review; one read whole in one round that holds no reviews reviews nothing.
+    const { content, truncated, rounds } = await chatCompletionWithContinuation(
+      ai,
+      messages,
+      { temperature: 0.3, maxTokens: 2000 },
+      { maxContinuations: 2 }
+    );
+    const parsed = parseJsonObject(content);
+    if (!parsed || !Array.isArray(parsed.reviews)) {
+      if (truncated) throw new Error('AI action review was cut at the output limit');
+      if (rounds > 1) throw new Error('AI action review could not be read once continued');
+      return { reviews: [] };
+    }
+
+    const asked = new Set(proposals.map((proposal) => proposal.id));
+    const reviewed = new Set();
+    const reviews = [];
+    for (const review of parsed.reviews) {
+      if (!review || typeof review !== 'object') continue;
+      const { id, verdict } = review;
+      if (typeof id !== 'string' || !asked.has(id) || reviewed.has(id)) continue;
+      if (!REVIEW_VERDICTS.has(verdict)) continue;
+      reviewed.add(id);
+      // Shown on the facilitator's screen, and a suggestion becomes a
+      // proposal's text, stored: never half an emoji (utils/textCut.js), and
+      // never a lone surrogate the model escaped, which PostgreSQL's jsonb
+      // refuses in a stored record (docs/agents/data-persistence.md).
+      const reason = typeof review.reason === 'string' ? cutCodeUnits(review.reason.toWellFormed().trim(), 300) : '';
+      const suggestions = verdict === 'concrete' || !Array.isArray(review.suggestions)
+        ? []
+        : review.suggestions
+          .filter((suggestion) => typeof suggestion === 'string' && suggestion.trim())
+          .map((suggestion) => cutCodeUnits(suggestion.toWellFormed().trim(), 300))
+          .slice(0, 3);
+      reviews.push({ id, verdict, reason, suggestions });
+    }
+    return { reviews };
+  };
+
   return {
     getAiSettings,
     suggestGroupTitle,
     suggestTicketGroups,
     generateRetroSummary,
-    generateReleaseAnalysis
+    generateReleaseAnalysis,
+    reviewActionProposals
   };
 };
 

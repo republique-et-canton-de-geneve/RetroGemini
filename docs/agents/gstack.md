@@ -29,7 +29,8 @@ silently:
 | The prompt is about… | Command |
 |---|---|
 | a reported bug, "why does X happen" | `/investigate` |
-| a change that is written and about to land | `/review`, then `/ship` |
+| a change that is written and about to land | `/ship` — its Step 9 is the pre-landing review: never `/review` first |
+| a diff to review that is not being shipped now (a PR, work in progress) | `/review` |
 | security — an audit, a finding, a threat question | `/cso` |
 | "what state is the code in", a quality baseline | `/health` |
 | exercising the running app and fixing what breaks | `/qa` (`/qa-only` to report only) |
@@ -43,7 +44,42 @@ State the chosen command in one line before running it. When none genuinely fits
 proceed. What is **not** acceptable is answering as if gstack did not exist.
 
 `/health` and `/cso` are the two the hardening work leans on
-(`HARDENING_STATUS.md` §0 asks for them by name), and `/review` before landing.
+(`HARDENING_STATUS.md` §0 asks for them by name), and `/ship`'s own review before landing.
+
+### Cost — what the skill prescribes, nothing more (46.0)
+
+The maintainer's rule (2026-11-30), in `AGENTS.md`: run a skill's own steps and
+add no review, check, verification agent or workflow on top. Sessions had been
+spending a week's credits in a few hours. What it means in practice:
+
+- **`/ship` reviews the diff itself.** Its Step 9 (`ship/sections/review-army.md`)
+  sizes the review with `gstack-review-plan` and never skips it, whatever an
+  earlier `/review` found. The routing table used to say "`/review`, then
+  `/ship`", which paid for two reviews of every change. `/review` is for a diff
+  that is not being shipped now.
+- **The `lite` loadout.** `session-start.sh` installs gstack with `--loadout lite`
+  and moves a container cached with the full render to it once. It leaves out
+  ten coaching pieces of the shared preamble, about 4 KB of every skill loaded
+  (`/review` 60.8 → 56.3 KB, `/ship` 62.0 → 57.6 KB, measured 2026-11-30).
+  gstack measured it on Claude Opus 5.5, the model these sessions run on, with
+  no loss (its `docs/loadouts.md`). A session on a smaller model can return to
+  the full render with `./setup --loadout full` in the gstack checkout.
+- **What every session loads stays small.** `AGENTS.md` is read whole by every
+  session and every subagent, and the routing hook's text by every prompt: a
+  rule one area needs goes in its file of `docs/agents/`.
+- **What `/ship` costs here, measured on PR #582 (46.0, a 1,900-line diff).**
+  Its review plan classed the diff `gate`/`auth` because `.claude/hooks/session-start.sh`
+  matches an auth path, which set a full depth. One round of its panel read about
+  800K tokens: red team 296K, adversarial 229K, targeted reader 159K, batched
+  specialist 111K. After two rounds, a code change gets a whole further round
+  over the full diff (its "read-only final review"), not one reader. Ask the
+  owner, with these figures, before a round beyond the first: they chose a lean
+  second round and skipped the final one there.
+- **Where `/ship` does not fit this repository.** `gstack-version-bump` cannot parse
+  the X.Y `VERSION` (`no parsable version`): `AGENTS.md`'s versioning rule
+  applies and Step 12 is not run. Its `gh pr view` calls are refused in a web
+  session (GraphQL), so Steps 1 (carry), 10 (bot triage) and 18 skip: answer the
+  review bots by hand through `gh api`.
 
 ### Enforcement — how this survives a fresh container
 
@@ -51,7 +87,7 @@ Three hooks in `.claude/settings.json`, all committed:
 
 | Hook | Event | Job |
 |---|---|---|
-| `session-start.sh` | `SessionStart` | Installs npm deps **and** gstack in a Claude Code on the web container, and records the maintainer's answers to gstack's one-time questions (below). Idempotent; skipped on local machines (`CLAUDE_CODE_REMOTE`). |
+| `session-start.sh` | `SessionStart` | Installs npm deps **and** gstack (`lite` loadout, see *Cost*) in a Claude Code on the web container, and records the maintainer's answers to gstack's one-time questions (below). Idempotent; skipped on local machines (`CLAUDE_CODE_REMOTE`). |
 | `gstack-route.sh` | `UserPromptSubmit` | Injects the routing table above into every prompt. |
 | `check-gstack.sh` | `PreToolUse` on `Skill` | gstack's own team-mode guard: denies skill use when gstack is missing. |
 
@@ -96,10 +132,13 @@ Skills install under short names (`/qa`, `/review`, `/ship`) — as of gstack
 `git pull` refreshes the install; `--team` also makes gstack self-update at each
 session start. Use `~/.claude/skills/gstack/...` for gstack file paths.
 
-> `gstack-team-init` appends its own section to `CLAUDE.md`, which is a symlink to
-> `AGENTS.md`, so the text lands in the single source of truth. Verify the
-> symlink survived with `ls -l CLAUDE.md`; if a tool replaced it with a regular
-> file, move the section into `AGENTS.md` and recreate the link:
+> `gstack-team-init` appends its own section to `CLAUDE.md` unless the file
+> already holds a `## gstack` heading. `AGENTS.md`'s section is headed
+> `## gstack: AI tooling` for that reason: the appended one (a manual-install
+> reminder the three hooks above already enforce) was removed in 46.0 to keep
+> what every session loads small. `CLAUDE.md` is a symlink to `AGENTS.md`:
+> verify it survived with `ls -l CLAUDE.md`; if a tool replaced it with a
+> regular file, move any new text into `AGENTS.md` and recreate the link:
 > `rm CLAUDE.md && ln -s AGENTS.md CLAUDE.md`.
 
 To remove gstack later: `~/.claude/skills/gstack/bin/gstack-uninstall` (global),

@@ -1401,7 +1401,8 @@ export const dataService = {
     name: string,
     templateCols: Column[],
     // `openBoard`: every card activity on one screen, no phases (utils/openBoard.ts).
-    options?: { isAnonymous?: boolean; templateLanguage?: Language; openBoard?: boolean }
+    // `nameIncrements`: which numbers of the name go up next time (utils/sessionName.ts).
+    options?: { isAnonymous?: boolean; templateLanguage?: Language; openBoard?: boolean; nameIncrements?: boolean[] }
   ): RetroSession => {
     const team = getAuthenticatedTeam();
     if (!team || team.id !== teamId) throw new Error('Team not found');
@@ -1429,6 +1430,7 @@ export const dataService = {
       icebreakerQuestion: icebreakerQuestion,
       columns: templateCols,
       templateLanguage,
+      ...(options?.nameIncrements ? { nameIncrements: [...options.nameIncrements] } : {}),
       settings: {
         isAnonymous: options?.isAnonymous ?? false,
         // The cards hidden while they are written, five votes each. A board

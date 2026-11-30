@@ -1,7 +1,25 @@
 import rateLimit from 'express-rate-limit';
+import { cutCodeUnits } from '../../utils/textCut.js';
 
 const MAX_RELEASE_ANALYSIS_RETROSPECTIVES = 50;
 const MAX_RELEASE_ANALYSIS_PROMPT_CHARS = 4000;
+
+// What the review of one Discuss topic's proposals may hand the AI (46.0).
+const REVIEW_LIMITS = {
+  proposals: 20,
+  proposalChars: 500,
+  cards: 30,
+  cardChars: 1000,
+  comments: 10,
+  commentChars: 500,
+  otherTopics: 30,
+  topicChars: 500,
+  otherTopicChars: 200,
+  retroNameChars: 200
+};
+
+/** Trimmed text cut at `max` code units, or '' for anything that is not text. */
+const boundedText = (value, max) => (typeof value === 'string' ? cutCodeUnits(value.trim(), max) : '');
 
 const registerAiRoutes = ({ app, tokenService, teamService, aiService }) => {
   // Product decision: authenticated team members are never rate limited on AI
@@ -125,6 +143,62 @@ const registerAiRoutes = ({ app, tokenService, teamService, aiService }) => {
       res.json({ summary });
     } catch (err) {
       failAiRequest(res, 'AI generate retro summary', err);
+    }
+  });
+
+  // The facilitator's review of the actions proposed on the Discuss topic in
+  // focus (46.0). Only the facilitator's screen offers it, as it offers the
+  // group suggestions: like every AI route, the server checks the team, not
+  // the role.
+  app.post('/api/ai/review-actions', aiActionLimiter, async (req, res) => {
+    try {
+      if (!(await authenticateTeamRequest(req, res))) return;
+
+      const { retroName, language, topic, cards, proposals, otherTopics } = req.body || {};
+      const safeProposals = (Array.isArray(proposals) ? proposals : [])
+        .filter((p) => p && typeof p.id === 'string' && p.id && typeof p.text === 'string' && p.text.trim())
+        .slice(0, REVIEW_LIMITS.proposals)
+        .map((p) => ({
+          id: p.id.slice(0, 100),
+          text: boundedText(p.text, REVIEW_LIMITS.proposalChars),
+          accepted: p.accepted === true
+        }));
+      if (safeProposals.length === 0) {
+        return res.status(400).json({ error: 'missing_proposals' });
+      }
+      const safeCards = (Array.isArray(cards) ? cards : [])
+        .filter((card) => card && typeof card.text === 'string' && card.text.trim())
+        .slice(0, REVIEW_LIMITS.cards)
+        .map((card) => ({
+          text: boundedText(card.text, REVIEW_LIMITS.cardChars),
+          comments: (Array.isArray(card.comments) ? card.comments : [])
+            .filter((comment) => typeof comment === 'string' && comment.trim())
+            .slice(0, REVIEW_LIMITS.comments)
+            .map((comment) => boundedText(comment, REVIEW_LIMITS.commentChars))
+        }));
+      const safeOtherTopics = (Array.isArray(otherTopics) ? otherTopics : [])
+        .filter((title) => typeof title === 'string' && title.trim())
+        .slice(0, REVIEW_LIMITS.otherTopics)
+        .map((title) => boundedText(title, REVIEW_LIMITS.otherTopicChars));
+
+      const result = await aiService.reviewActionProposals({
+        retroName: boundedText(retroName, REVIEW_LIMITS.retroNameChars),
+        language: language === 'fr' ? 'fr' : 'en',
+        topic: {
+          title: boundedText(topic?.title, REVIEW_LIMITS.topicChars),
+          column: typeof topic?.column === 'string' ? boundedText(topic.column, REVIEW_LIMITS.otherTopicChars) : undefined,
+          isGroup: topic?.isGroup === true
+        },
+        cards: safeCards,
+        proposals: safeProposals,
+        otherTopics: safeOtherTopics
+      });
+      if (result === null) {
+        return res.status(404).json({ error: 'ai_not_enabled' });
+      }
+      res.json(result);
+    } catch (err) {
+      failAiRequest(res, 'AI review actions', err);
     }
   });
 

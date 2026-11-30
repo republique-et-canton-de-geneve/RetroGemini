@@ -36,6 +36,9 @@ const PROTECTED_SESSION_FIELDS = [
   // `columns` — a participant flipping it would change the facilitator's
   // session content.
   'templateLanguage',
+  // Which numbers of the retro's name go up in the next retro's proposed name
+  // (utils/sessionName.ts). Chosen by the facilitator who started the retro.
+  'nameIncrements',
   'dimensions',
   // Which closed actions this retro puts to the team. Facilitator-built, and
   // persisted with the retro as the record of what has already been asked — so

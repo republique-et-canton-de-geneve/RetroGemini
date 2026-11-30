@@ -111,8 +111,10 @@ describe('DiscussPhase - ticket origin column badge', () => {
     const badges = container.querySelectorAll('[data-testid="ticket-origin-badge"]');
     expect(badges.length).toBe(1);
     expect(badges[0].textContent).toContain('from Went wrong');
-    // The badge is attached to the moved ticket, not the native one
-    expect(badges[0].closest('div')!.textContent).toContain('Slow reviews');
+    // The badge is attached to the moved ticket, not the native one: inside
+    // its own card, an item of the group's list since 46.0.
+    expect(badges[0].closest('li')!.textContent).toContain('Slow reviews');
+    expect(badges[0].closest('li')!.textContent).not.toContain('Fast releases');
   });
 
   it('shows no origin badge for tickets discussed in their own column', () => {

@@ -97,6 +97,12 @@ describe('restoreProtectedFields', () => {
     ]));
   });
 
+  // Which numbers of a retro's name go up decides the next retro's proposed
+  // name (46.0): the facilitator chooses it when starting the retro.
+  it('protects the numbers a retro name moves up', () => {
+    expect(PROTECTED_SESSION_FIELDS).toContain('nameIncrements');
+  });
+
   it('restores every facilitator-only setting and keeps the timer runtime fields', () => {
     for (const field of PROTECTED_SETTINGS_FIELDS) {
       const auth = authoritative();

@@ -4,6 +4,11 @@ French translation of `CHANGELOG.md`, shown in the "What's New" list to readers
 whose interface is in French. `CHANGELOG.md` is the source; this file only
 translates the releases it already lists.
 
+## [46.0] - 2026-11-30
+
+### Added
+- Distinguez chaque carte d'un groupe dans la phase Discussion, où chaque carte a désormais son propre cadre ; en tant que facilitateur, demandez à l'IA de revoir les actions proposées sur un sujet : elle signale celles qui sont des objectifs ou trop vagues pour être menées et suggère des actions concrètes à soumettre au vote ; et au démarrage d'une rétrospective, choisissez les nombres du nom de la précédente qui augmentent, par exemple le sprint de la release et le numéro de sprint mais pas la release, un choix conservé pour les suivantes
+
 ## [45.0] - 2026-11-19
 
 ### Added

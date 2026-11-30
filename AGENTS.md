@@ -11,11 +11,11 @@ Rules for AI coding assistants (Claude, ChatGPT, Gemini, Copilot, Cursor…) wor
 - **Backend**: Express 5 + Socket.IO + SQLite/PostgreSQL
 - **Deployment**: Docker + Railway/Kubernetes/OpenShift, with rolling updates
 
-## AI tooling: gstack (Claude Code only)
+## gstack: AI tooling (Claude Code only)
 
 - Every prompt starts by choosing a gstack command: the `.claude/hooks/gstack-route.sh` hook adds the routing table to each prompt. State the command in one line, or `no gstack command fits: <reason>`. Other assistants cannot run gstack: for them the table only describes what a thorough answer covers.
 - gstack's one-time questions are already answered (telemetry off, cross-project learnings off): never ask them. `session-start.sh` installs the dependencies and gstack in a web container; never commit `check-gstack.sh` without it.
-- **Cost.** The diffs here are large. Use the lightest depth that answers the question. Start a multi-agent fan-out (a workflow, a full `/review` army, a red team) only when the owner asks for one, and say what it will cost first.
+- **Cost: do what the skill prescribes, nothing more.** Run the gstack skill's own steps and add no review, check, verification agent or workflow on top: never `/review` before `/ship`, which reviews the diff itself. The diffs here are large: use the lightest depth that answers. A fan-out the skill does not prescribe (a workflow, a red team, a second review) only when the owner asks, with its cost said first.
 - Hooks, settings and the manual install: [`docs/agents/gstack.md`](docs/agents/gstack.md).
 
 ## Rules for every change
@@ -122,27 +122,3 @@ Each file of `docs/agents/` keeps its area's rules, decisions, stated residuals 
 | avatars, the picker, the one-time hint | `avatars.md` |
 | the Jira integration | `jira.md` |
 | privileged actions and `security_events` | `audit-trail.md` |
-
-## gstack (REQUIRED — global install)
-
-**Before doing ANY work, verify gstack is installed:**
-
-```bash
-test -d ~/.claude/skills/gstack/bin && echo "GSTACK_OK" || echo "GSTACK_MISSING"
-```
-
-If GSTACK_MISSING: STOP. Do not proceed. Tell the user:
-
-> gstack is required for all AI-assisted work in this repo.
-> Install it:
-> ```bash
-> git clone --depth 1 https://github.com/garrytan/gstack.git ~/.claude/skills/gstack
-> cd ~/.claude/skills/gstack && ./setup --team
-> ```
-> Then restart your AI coding tool.
-
-Do not skip skills, ignore gstack errors, or work around missing gstack.
-
-Using gstack skills: After install, skills like /qa, /ship, /review, /investigate,
-and /browse are available. Use /browse for all web browsing.
-Use ~/.claude/skills/gstack/... for gstack file paths (the global path).

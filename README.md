@@ -61,7 +61,7 @@ Render's free web services sleep after 15 minutes without traffic and use an eph
 | Live collaboration | Real-time WebSocket sync, participant presence, who is writing or proposing an action shown at the top of the participants panel, each person's votes left in the Vote phase, an avatar each person can choose (hidden in anonymous sessions), anonymous brainstorming, comments, grouping, and voting |
 | Continuous improvement | Action proposals, assignees, carry-over between sessions, ROTI follow-up, reports, and team health trends |
 | Team administration | Password-protected workspaces with a mandatory recovery email, member management, invitations, favorites, search, feedback hub, backup, and restore (the whole store or a single team, also from a backup file) |
-| Optional AI | OpenAI-compatible ticket grouping, retrospective summaries, and cross-retrospective release analysis |
+| Optional AI | OpenAI-compatible ticket grouping, a review of the actions proposed in Discuss, retrospective summaries, and cross-retrospective release analysis |
 | Optional Jira | Create the actions of a retrospective or health check as Jira issues in one click, from the Review step or the Dashboard, on Jira Data Center or Jira Cloud, each action then linked to its issue |
 | Enterprise deployment | SQLite or PostgreSQL, multi-pod Socket.IO adapters, Redis support, rolling-update recovery, proxies, custom CAs, Kubernetes, and OpenShift |
 | Privacy | Self-hosted assets, no CDN dependency, offline and air-gapped operation, non-root container, and organization-controlled storage |

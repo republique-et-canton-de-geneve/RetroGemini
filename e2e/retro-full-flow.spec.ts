@@ -70,6 +70,26 @@ test.describe('Full Retrospective Flow', () => {
   });
 
   test('Complete retro session with facilitator and participant', async () => {
+    // The facilitator's AI review of a topic's proposals (46.0), on a canned
+    // answer: the deployment under test has no LLM. Only the facilitator's
+    // page sees AI as on; its other AI calls reach the real server, which
+    // answers that AI is off, and change nothing.
+    await facilitator.route('**/api/ai-status', (route) => route.fulfill({
+      status: 200, contentType: 'application/json', body: JSON.stringify({ enabled: true })
+    }));
+    await facilitator.route('**/api/ai/review-actions', async (route, request) => {
+      const { proposals } = JSON.parse(request.postData() || '{}') as { proposals: { id: string }[] };
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          reviews: proposals.map(({ id }) => ({
+            id, verdict: 'vague', reason: 'No slot and no owner.', suggestions: ['Book a 30-minute code review slot every Tuesday']
+          }))
+        })
+      });
+    });
+
     // ================================================================
     // STEP 1: Create Team
     // ================================================================
@@ -698,6 +718,21 @@ test.describe('Full Retrospective Flow', () => {
     // Each proposal carries its number, so the room can say "about proposal 1"
     await expect(facilitator.locator('[data-proposal-number="1"]')).toBeVisible({ timeout: 5_000 });
     await expect(participant.locator('[data-proposal-number="1"]')).toBeVisible({ timeout: 5_000 });
+
+    // The facilitator asks the AI to review the proposals; only they see the
+    // answer. A suggestion they propose reaches everyone as proposal 2, and
+    // is deleted again so the rest of the flow reads one proposal.
+    await expect(participant.getByRole('button', { name: 'Review with AI' })).toHaveCount(0);
+    await facilitator.getByRole('button', { name: 'Review with AI' }).click();
+    const aiReview = facilitator.getByRole('region', { name: 'AI review of the proposals' });
+    await expect(aiReview.getByText('Too vague to carry out')).toBeVisible({ timeout: 5_000 });
+    await aiReview.getByRole('button', { name: 'Propose “Book a 30-minute code review slot every Tuesday”' }).click();
+    await expect(participant.getByText('Book a 30-minute code review slot every Tuesday')).toBeVisible({ timeout: 5_000 });
+    await expect(participant.locator('[data-proposal-number="2"]')).toBeVisible({ timeout: 5_000 });
+    await expect(aiReview.getByRole('button', { name: 'Proposed “Book a 30-minute code review slot every Tuesday”' })).toBeVisible();
+    await facilitator.getByRole('button', { name: 'Close the AI review' }).click();
+    await facilitator.getByRole('button', { name: 'Delete proposal' }).nth(1).click();
+    await expect(participant.getByText('Book a 30-minute code review slot every Tuesday')).toHaveCount(0, { timeout: 5_000 });
 
     // Before voting, the proposal shows a clear "Vote needed" reminder
     await expect(participant.getByText('Vote needed').first()).toBeVisible({ timeout: 5_000 });
