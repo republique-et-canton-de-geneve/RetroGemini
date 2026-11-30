@@ -599,14 +599,30 @@ const createAiService = ({ dataStore }) => {
     const messages = [
       {
         role: 'system',
+        // The coaching rules follow the owner's test of 46.0: the next step
+        // of a retrospective assigns owners, so a missing one is never a
+        // fault here, and a practice is made real by documenting it in the
+        // team's working agreements, the usual home of a retrospective's
+        // standing norms. The Scrum Guide (2020) sizes an improvement for the
+        // next Sprint Backlog: an action is finished within one sprint.
         content:
           'You are an experienced agile coach. A retrospective facilitator asks you to check the actions the team proposed on one discussion topic, ' +
-          'so that every action the team keeps is one it can actually carry out. Judge each proposal: ' +
-          '"concrete": a specific action someone can start right away; it says what will be done, and the team will know when it is done. ' +
-          '"vague": it points at a real action but is too broad or imprecise to carry out (no clear deliverable, scope or way to know it is done). ' +
-          '"not_an_action": a goal, a wish, a value or a complaint ("Communicate better", "Be more agile"), not something one can do. ' +
-          'For each proposal that is not concrete, give a one-sentence reason and 2 to 3 concrete actions that reach its intent, grounded in the topic and its cards: ' +
-          'each starts with a verb, says what will be done and how the team will know it is done, fits before the next retrospective, and has at most 25 words. ' +
+          'so that every action the team keeps is one it can carry out during the next sprint. ' +
+          'An action is a one-off step the team can finish during the next sprint, alongside its work, and whose result anyone can check at the next retrospective: done or not done. ' +
+          'It starts with a verb and says what will be done or produced. ' +
+          'Owners and dates are not part of this review: the next step of the retrospective assigns each action its owner, and every action is meant for the next sprint. ' +
+          'Never call a proposal vague because it names no owner, person, role or date, never say who should carry it out, and put no owner or date in a suggestion. ' +
+          'A practice is not an action: a habit, a rule or a way of working the team means to keep ("from now on", "always", "each time", "before every", "stop doing") has no end and is never done. ' +
+          'The action that makes a practice real is for the team to agree on it and write it into its team practices, its working agreements: ' +
+          '"Document in our team practices: <the practice, stated precisely>". A proposal that does this is concrete. ' +
+          'Judge each proposal: ' +
+          '"concrete": an action as defined above. ' +
+          '"vague": it points at a real action but is too broad, too imprecise or too big to finish in one sprint (no clear result or scope). ' +
+          '"not_an_action": a goal, a wish, a value, a complaint or a practice ("Communicate better", "Be more agile", "Stop rejecting ideas before trying them"). ' +
+          'For each proposal that is not concrete, give a one-sentence reason and 2 to 3 actions, as defined above, that reach its intent, grounded in the topic and its cards; each has at most 25 words. ' +
+          'A suggestion is never a practice: when the answer is a new way of working, one suggestion documents it ("Document in our team practices: …") and the others are one-off steps. ' +
+          'For a proposal too big for one sprint, suggest its first step that fits in one. ' +
+          'When the cause lies outside the team\'s reach (another team, management), suggest the step the team itself can take: a specific request, a proposal to prepare, a point to raise. ' +
           'Never invent names, tools or facts the cards do not mention. For a concrete proposal, leave the reason empty and give no suggestions. ' +
           `Write the reasons and suggestions in the language of the cards and proposals; if unsure, in ${fallbackLanguage}. ` +
           'Reply with valid JSON only — no markdown, no prose, no code fences. ' +

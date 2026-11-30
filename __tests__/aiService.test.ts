@@ -527,6 +527,26 @@ describe('aiService', () => {
       }
     });
 
+    // The owner's test of 46.0 (2026-11-30): a reason held a missing owner
+    // against a proposal, though the next step assigns owners, and the
+    // suggestions for "Arrêter de bloquer avant d'avoir essayé" were
+    // practices themselves ("Propose an alternative before rejecting an idea").
+    it('asks for actions the team finishes in the next sprint, never judges the owner, and turns a practice into documenting it', async () => {
+      enabled();
+      reply({ reviews: [] });
+
+      await aiService.reviewActionProposals(input);
+
+      const written = JSON.parse(mockRequest.mock.results[0].value.write.mock.calls[0][0]);
+      const system: string = written.messages[0].content;
+      expect(system).toMatch(/finish during the next sprint/);
+      expect(system).toMatch(/the next step of the retrospective assigns each action its owner/);
+      expect(system).toMatch(/Never call a proposal vague because it names no owner/);
+      expect(system).toMatch(/A practice is not an action/);
+      expect(system).toMatch(/"Document in our team practices: /);
+      expect(system).toMatch(/A suggestion is never a practice/);
+    });
+
     it('keeps one review per proposal it was asked about, at most three suggestions, and none for a concrete action', async () => {
       enabled();
       reply({
