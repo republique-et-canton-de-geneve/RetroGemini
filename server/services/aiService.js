@@ -136,7 +136,7 @@ const createAiService = ({ dataStore }) => {
       });
     }
 
-    return { content: parts.join('').trim(), truncated: finishReason === 'length' };
+    return { content: parts.join('').trim(), truncated: finishReason === 'length', rounds: parts.length };
   };
 
   /**
@@ -613,17 +613,23 @@ const createAiService = ({ dataStore }) => {
 
     // Twenty vague proposals, each with a reason and three suggestions, can
     // reach the output limit, and a reply cut there loses its closing
-    // brackets. It is continued where it stopped, as the release analysis is;
-    // one still unfinished is an error (`ai_error`), never an empty review.
-    const { content, truncated } = await chatCompletionWithContinuation(
+    // brackets. It is continued where it stopped, as the release analysis is.
+    // The reply is read first: a model that finished its JSON and kept
+    // writing to the limit still answers. Only a reply that cannot be read
+    // after being cut or continued is an error (`ai_error`), never an empty
+    // review; one read whole in one round that holds no reviews reviews nothing.
+    const { content, truncated, rounds } = await chatCompletionWithContinuation(
       ai,
       messages,
       { temperature: 0.3, maxTokens: 2000 },
       { maxContinuations: 2 }
     );
-    if (truncated) throw new Error('AI action review was cut at the output limit');
     const parsed = parseJsonObject(content);
-    if (!parsed || !Array.isArray(parsed.reviews)) return { reviews: [] };
+    if (!parsed || !Array.isArray(parsed.reviews)) {
+      if (truncated) throw new Error('AI action review was cut at the output limit');
+      if (rounds > 1) throw new Error('AI action review could not be read once continued');
+      return { reviews: [] };
+    }
 
     const asked = new Set(proposals.map((proposal) => proposal.id));
     const reviewed = new Set();

@@ -191,7 +191,34 @@ describe('Discuss: the AI review of a topic’s proposals', () => {
     expect(within(panel).queryByText('A goal, not something one can do.')).toBeNull();
     expect(within(panel).queryByText('Not an action')).toBeNull();
     expect(within(panel).getByText('Concrete action')).toBeTruthy();
-    expect(within(panel).getByText('1 proposal changed since this review. Review again to check it.')).toBeTruthy();
+    // Said in the live region, so a screen reader hears it too.
+    expect(within(panel).getByRole('status').textContent)
+      .toBe('1 proposal reviewed. 1 proposal changed since this review. Review again to check it.');
+  });
+
+  // Every reviewed proposal deleted since: the panel says so, never nothing
+  // (adversarial review, PR #582).
+  it('says so when every reviewed proposal is gone', async () => {
+    answer(REVIEWS);
+    const view = renderDiscuss();
+    fireEvent.click(screen.getByRole('button', { name: 'Review with AI' }));
+    await screen.findByText('A goal, not something one can do.');
+
+    view.rerender(<DiscussPhase {...discussProps({ actions: [action('p9', 'A new idea')] })} />);
+    const panel = screen.getByRole('region', { name: 'AI review of the proposals' });
+    expect(within(panel).getByRole('status').textContent).toBe('The proposals reviewed are no longer on this topic.');
+  });
+
+  // The review button is disabled while the review runs: closing then must
+  // land on the proposal field, never on the page body (WCAG 2.4.3).
+  it('closes back to the proposal field while the review still runs', async () => {
+    vi.mocked(appFetch).mockImplementationOnce(() => new Promise<Response>(() => {}));
+    renderDiscuss();
+    fireEvent.click(screen.getByRole('button', { name: 'Review with AI' }));
+    await screen.findByRole('region', { name: 'AI review of the proposals' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close the AI review' }));
+    expect(document.activeElement).toBe(screen.getByPlaceholderText('Propose an action...'));
   });
 
   // Rejecting "Mieux communiquer" is the natural next step after "Not an
@@ -237,7 +264,7 @@ describe('Discuss: the AI review of a topic’s proposals', () => {
     expect(status.textContent).toBe('The AI is reviewing the proposals…');
 
     release({ ok: true, status: 200, json: async () => REVIEWS } as Response);
-    await waitFor(() => expect(status.textContent).toBe('2 proposals reviewed'));
+    await waitFor(() => expect(status.textContent).toBe('2 proposals reviewed.'));
     expect(within(panel).getByRole('status')).toBe(status);
   });
 

@@ -72,15 +72,20 @@ const ActionReviewPanel: React.FC<PanelProps> = ({ topicId, review, proposals, p
     return [{ entry, proposal }];
   });
   // One live region from the request to the answer (WCAG 4.1.3): it says the
-  // review is under way, then what came back. A list appearing says nothing.
-  const outcome = review.status === 'loading'
-    ? t('phases.discuss.aiReview.loading')
-    : review.status === 'done' && review.reviews.length === 0
-      ? t('phases.discuss.aiReview.empty')
-      : review.status === 'done' && rows.length > 0
-        ? tp('phases.discuss.aiReview.reviewed', rows.length)
-        : '';
-  const outcomeShown = review.status === 'loading' || (review.status === 'done' && review.reviews.length === 0);
+  // review is under way, then what came back, and what changed since. A list
+  // appearing says nothing. Shown whenever it says more than the list does.
+  let outcome = '';
+  if (review.status === 'loading') {
+    outcome = t('phases.discuss.aiReview.loading');
+  } else if (review.status === 'done') {
+    const parts: string[] = [];
+    if (review.reviews.length === 0) parts.push(t('phases.discuss.aiReview.empty'));
+    if (rows.length > 0) parts.push(tp('phases.discuss.aiReview.reviewed', rows.length));
+    if (changed > 0) parts.push(tp('phases.discuss.aiReview.changed', changed));
+    if (parts.length === 0) parts.push(t('phases.discuss.aiReview.gone'));
+    outcome = parts.join(' ');
+  }
+  const outcomeShown = outcome !== '' && !(rows.length > 0 && changed === 0);
 
   return (
     <section aria-labelledby={headingId} data-testid="action-review" className="mt-3 rounded-xl border border-violet-200 bg-white p-3 sm:p-4">
@@ -156,9 +161,6 @@ const ActionReviewPanel: React.FC<PanelProps> = ({ topicId, review, proposals, p
             );
           })}
         </ul>
-      )}
-      {review.status === 'done' && changed > 0 && (
-        <p className="mt-3 text-sm text-slate-700">{tp('phases.discuss.aiReview.changed', changed)}</p>
       )}
     </section>
   );

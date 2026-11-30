@@ -567,6 +567,31 @@ describe('aiService', () => {
       expect(mockRequest).toHaveBeenCalledTimes(2);
     });
 
+    // A model that finishes its JSON and keeps writing to the output limit
+    // must still be read (adversarial review, PR #582): "cut" is not "unfinished".
+    it('reads a complete review even when the model kept writing to the output limit', async () => {
+      enabled();
+      replies([
+        { content: '{"reviews":[{"id":"p1","verdict":"vague","reason":"Too broad.","suggestions":["Do X"]}]}\n\nSome closing notes', finishReason: 'length' },
+        { content: ' that go on', finishReason: 'length' },
+        { content: ' and on', finishReason: 'length' }
+      ]);
+
+      expect(await aiService.reviewActionProposals(input)).toEqual({
+        reviews: [{ id: 'p1', verdict: 'vague', reason: 'Too broad.', suggestions: ['Do X'] }]
+      });
+    });
+
+    it('fails, rather than answering an empty review, when a continued reply cannot be read', async () => {
+      enabled();
+      replies([
+        { content: '{"reviews":[{"id":"p1","verdict":"vague"', finishReason: 'length' },
+        { content: '```json\n{"reviews":[]}' }
+      ]);
+
+      await expect(aiService.reviewActionProposals(input)).rejects.toThrow(/could not be read/);
+    });
+
     it('fails, rather than answering an empty review, when the reply stays cut', async () => {
       enabled();
       replies([{ content: '{"reviews":[{"id":"p1","verdict":"vague","reason":"x', finishReason: 'length' }]);

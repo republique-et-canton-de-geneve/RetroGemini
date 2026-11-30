@@ -417,7 +417,10 @@ const DiscussPhase: React.FC<Props> = ({
                         }}
                         onClose={() => {
                           actionReviews.close(item.id);
-                          (reviewButtonRef.current ?? proposalFieldRef.current)?.focus();
+                          // The button is disabled while the review runs, and a
+                          // disabled button takes no focus: the field then does.
+                          const button = reviewButtonRef.current;
+                          (button && !button.disabled ? button : proposalFieldRef.current)?.focus();
                         }}
                       />
                     )}
