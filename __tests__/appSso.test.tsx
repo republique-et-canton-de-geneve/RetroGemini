@@ -68,8 +68,11 @@ const team: Team = {
   globalActions: []
 } as unknown as Team;
 
-const tokenVia = (via: string | null) =>
-  `rg1.${btoa(JSON.stringify({ teamId: 'team-1', iat: 1, ...(via ? { via } : {}) })).replace(/=+$/, '')}.sig`;
+// A team token as the server writes it, with these claims besides its team:
+// `via` says how the team was opened. The claims go in as an object: CodeQL
+// reads a call given a string such as 'team-password' as returning a password.
+const tokenWith = (claims: { via?: string } = {}) =>
+  `rg1.${btoa(JSON.stringify({ teamId: 'team-1', iat: 1, ...claims })).replace(/=+$/, '')}.sig`;
 
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -108,7 +111,7 @@ afterEach(() => {
 
 describe('linking the team opened with its own access', () => {
   it('links a facilitator signed in with the team password, once', async () => {
-    const sessionToken = tokenVia('team-password');
+    const sessionToken = tokenWith({ via: 'team-password' });
     vi.mocked(dataService.getSessionToken).mockReturnValue(sessionToken);
     saveSession(facilitator, sessionToken);
     render(<App />);
@@ -117,7 +120,7 @@ describe('linking the team opened with its own access', () => {
   });
 
   it('links a member as a member, whatever opened the session but single sign-on', async () => {
-    const sessionToken = tokenVia('invite');
+    const sessionToken = tokenWith({ via: 'invite' });
     vi.mocked(dataService.getSessionToken).mockReturnValue(sessionToken);
     saveSession(participant, sessionToken);
     render(<App />);
@@ -128,7 +131,7 @@ describe('linking the team opened with its own access', () => {
   it('links a member only once the roster that holds them is written', async () => {
     let written: () => void = () => {};
     vi.mocked(dataService.whenPersisted).mockReturnValueOnce(new Promise<void>((resolve) => { written = resolve; }));
-    const sessionToken = tokenVia('invite');
+    const sessionToken = tokenWith({ via: 'invite' });
     vi.mocked(dataService.getSessionToken).mockReturnValue(sessionToken);
     saveSession(participant, sessionToken);
     render(<App />);
@@ -145,7 +148,7 @@ describe('linking the team opened with its own access', () => {
       [facilitator, null, 'Dashboard of Rocket Squad'],
       [participant, 'sso', 'Session as Pat']
     ] as const) {
-      const sessionToken = tokenVia(via);
+      const sessionToken = tokenWith(via ? { via } : {});
       vi.mocked(dataService.getSessionToken).mockReturnValue(sessionToken);
       saveSession(user, sessionToken);
       const view = render(<App />);
@@ -163,7 +166,7 @@ describe('linking the team opened with its own access', () => {
   it('tries a link that failed again later, a few times', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     routes['/api/auth/oidc/link'] = () => json(503, { error: 'unavailable' });
-    const sessionToken = tokenVia('team-password');
+    const sessionToken = tokenWith({ via: 'team-password' });
     vi.mocked(dataService.getSessionToken).mockReturnValue(sessionToken);
     saveSession(facilitator, sessionToken);
     const view = render(<App />);
@@ -182,7 +185,7 @@ describe('linking the team opened with its own access', () => {
 
   it('links nothing while nobody is signed in', async () => {
     routes['/api/auth/oidc/session'] = () => json(200, { ...SIGNED_IN, user: null });
-    const sessionToken = tokenVia('team-password');
+    const sessionToken = tokenWith({ via: 'team-password' });
     vi.mocked(dataService.getSessionToken).mockReturnValue(sessionToken);
     saveSession(facilitator, sessionToken);
     render(<App />);
@@ -195,8 +198,8 @@ describe('linking the team opened with its own access', () => {
 describe('opening a linked team from the login screen', () => {
   const linkedAs = (role: 'facilitator' | 'participant') => {
     routes['/api/auth/oidc/session'] = () => json(200, { ...SIGNED_IN, teams: [{ teamId: 'team-1', teamName: 'Rocket Squad', role, status: 'ok' }] });
-    routes['/api/auth/oidc/enter'] = () => json(200, { team, sessionToken: tokenVia('sso'), role, memberId: role === 'participant' ? 'p-1' : null });
-    vi.mocked(dataService.getSessionToken).mockReturnValue(tokenVia('sso'));
+    routes['/api/auth/oidc/enter'] = () => json(200, { team, sessionToken: tokenWith({ via: 'sso' }), role, memberId: role === 'participant' ? 'p-1' : null });
+    vi.mocked(dataService.getSessionToken).mockReturnValue(tokenWith({ via: 'sso' }));
   };
 
   it('opens the Dashboard for the team\'s facilitator', async () => {
@@ -204,7 +207,7 @@ describe('opening a linked team from the login screen', () => {
     render(<App />);
     fireEvent.click(await screen.findByRole('button', { name: 'Rocket Squad facilitator' }));
     expect(await screen.findByText('Dashboard of Rocket Squad')).toBeInTheDocument();
-    expect(dataService.openTeamWithSessionToken).toHaveBeenCalledWith(team, tokenVia('sso'));
+    expect(dataService.openTeamWithSessionToken).toHaveBeenCalledWith(team, tokenWith({ via: 'sso' }));
     // Opened by single sign-on: already linked, nothing to ask.
     expect(posted('/api/auth/oidc/link')).toEqual([]);
   });
@@ -218,7 +221,7 @@ describe('opening a linked team from the login screen', () => {
 
   it('never shows a member gone from the roster as the facilitator', async () => {
     linkedAs('participant');
-    routes['/api/auth/oidc/enter'] = () => json(200, { team, sessionToken: tokenVia('sso'), role: 'participant', memberId: 'gone' });
+    routes['/api/auth/oidc/enter'] = () => json(200, { team, sessionToken: tokenWith({ via: 'sso' }), role: 'participant', memberId: 'gone' });
     render(<App />);
     fireEvent.click(await screen.findByRole('button', { name: 'Rocket Squad participant' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('This team could not be opened. Please try again.');
@@ -229,7 +232,7 @@ describe('opening a linked team from the login screen', () => {
 
 describe('signing out', () => {
   it('ends the single sign-on with the header\'s Logout', async () => {
-    const sessionToken = tokenVia('team-password');
+    const sessionToken = tokenWith({ via: 'team-password' });
     vi.mocked(dataService.getSessionToken).mockReturnValue(sessionToken);
     saveSession(facilitator, sessionToken);
     render(<App />);
@@ -246,7 +249,7 @@ describe('signing out', () => {
   // loaded. On a shared computer its Logout must end that sign-in all the same.
   it('ends it even when this tab never saw the sign-in', async () => {
     routes['/api/auth/oidc/session'] = () => json(429, { error: 'too_many_requests' });
-    const sessionToken = tokenVia('team-password');
+    const sessionToken = tokenWith({ via: 'team-password' });
     vi.mocked(dataService.getSessionToken).mockReturnValue(sessionToken);
     saveSession(facilitator, sessionToken);
     render(<App />);
@@ -263,7 +266,7 @@ describe('signing out', () => {
     const assign = vi.fn();
     vi.stubGlobal('location', { ...window.location, assign });
     routes['/api/auth/oidc/logout'] = () => json(200, { signedOut: true, endSessionUrl: 'https://sso.example.org/logout' });
-    const sessionToken = tokenVia('team-password');
+    const sessionToken = tokenWith({ via: 'team-password' });
     vi.mocked(dataService.getSessionToken).mockReturnValue(sessionToken);
     saveSession(facilitator, sessionToken);
     render(<App />);
@@ -282,7 +285,7 @@ describe('signing out', () => {
   it('leaves the login screen as it was when single sign-on is off', async () => {
     routes['/api/auth/oidc/session'] = () => json(200, { enabled: false });
     routes['/api/auth/oidc/logout'] = () => json(404, { error: 'sso_disabled' });
-    const sessionToken = tokenVia('team-password');
+    const sessionToken = tokenWith({ via: 'team-password' });
     vi.mocked(dataService.getSessionToken).mockReturnValue(sessionToken);
     saveSession(facilitator, sessionToken);
     render(<App />);
@@ -298,7 +301,7 @@ describe('an invitation remembered across a sign-in', () => {
   it('opens on the way back from the provider, signed in', async () => {
     rememberInviteForSso({ id: team.id, name: team.name, inviteCredential: 'cred', memberId: 'p-1' });
     window.history.replaceState({}, '', '/?sso=signed-in');
-    const sessionToken = tokenVia('invite');
+    const sessionToken = tokenWith({ via: 'invite' });
     vi.mocked(dataService.getSessionToken).mockReturnValue(sessionToken);
     vi.mocked(dataService.importTeam).mockResolvedValue(team);
     vi.mocked(dataService.autoJoinFromInvite).mockReturnValue({ team, user: participant });
@@ -315,7 +318,7 @@ describe('an invitation remembered across a sign-in', () => {
     routes['/api/auth/oidc/session'] = () => json(200, { ...SIGNED_IN, user: null });
     rememberInviteForSso({ id: team.id, name: team.name, inviteCredential: 'cred', memberId: 'p-1' });
     window.history.replaceState({}, '', '/?sso=error&reason=denied');
-    vi.mocked(dataService.getSessionToken).mockReturnValue(tokenVia('invite'));
+    vi.mocked(dataService.getSessionToken).mockReturnValue(tokenWith({ via: 'invite' }));
     vi.mocked(dataService.importTeam).mockResolvedValue(team);
     vi.mocked(dataService.autoJoinFromInvite).mockReturnValue({ team, user: participant });
     render(<App />);

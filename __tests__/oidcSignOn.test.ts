@@ -858,4 +858,21 @@ describe('signing out at the provider too (OIDC_PROVIDER_LOGOUT)', () => {
       await app.close();
     }
   });
+
+  // The header's Logout always sends the sign-out (a tab may not know of a
+  // sign-in its browser holds): someone who opened their team with its
+  // password, and never signed in here, stays in the application. Sent to the
+  // provider, they would be asked to end their sign-in at every application
+  // of the realm, or land on an error page on a network that cannot reach it.
+  it('leaves the provider alone for someone who never signed in here', async () => {
+    const app = await startApp({ name: 'provider-logout-none', env: providerEnv({ OIDC_PROVIDER_LOGOUT: 'true' }) });
+    try {
+      const browser = createBrowser();
+      const out = await postJson(browser, `${app.origin}/api/auth/oidc/logout`, {});
+      expect(out.status).toBe(200);
+      expect(await out.json()).toEqual({ signedOut: true, endSessionUrl: null });
+    } finally {
+      await app.close();
+    }
+  });
 });

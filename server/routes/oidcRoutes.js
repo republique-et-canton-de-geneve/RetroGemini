@@ -491,9 +491,14 @@ export const registerOidcRoutes = ({
     if (!req.is('application/json')) return res.status(415).json({ error: 'json_required' });
     const callbackUrl = callbackUrlFor(req);
     if (!callbackUrl) return res.status(400).json({ error: 'invalid_request' });
+    // Read before the cookie is cleared. The provider's sign-out is for
+    // someone this request shows signed in: the header's Logout sends this
+    // for everyone (a tab may not know of a sign-in its browser holds), and
+    // someone who never signed in here stays in the application.
+    const identity = identityOf(req);
     const names = cookieNamesFor(callbackUrl);
     res.clearCookie(names.identity, cookieOptions(names.secure));
-    const endSessionUrl = await service.endSessionUrl({ postLogoutRedirectUri: appBaseOf(callbackUrl).href });
+    const endSessionUrl = identity ? await service.endSessionUrl({ postLogoutRedirectUri: appBaseOf(callbackUrl).href }) : null;
     return res.json({ signedOut: true, endSessionUrl });
   });
 };

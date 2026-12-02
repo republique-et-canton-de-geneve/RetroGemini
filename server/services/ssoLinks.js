@@ -154,7 +154,14 @@ export const withLink = (record, { identity, teamId, role, memberId = null, sess
     return { record: base, changed: false, role: null, refused: 'limit' };
   }
 
-  base.teams[teamId] = storedLink({ role, memberId, sessionEpoch, linkedAt: now });
+  // Defined, not assigned: whatever the key, it becomes an own property of
+  // this record's map and never reaches a prototype.
+  Object.defineProperty(base.teams, teamId, {
+    value: storedLink({ role, memberId, sessionEpoch, linkedAt: now }),
+    enumerable: true,
+    writable: true,
+    configurable: true
+  });
   return { record: base, changed: true, role };
 };
 

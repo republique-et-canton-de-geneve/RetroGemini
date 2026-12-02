@@ -229,6 +229,8 @@ export const unlinkSsoTeam = async (teamId: string): Promise<void> => {
  */
 export const signOutSso = async (): Promise<string | null> => {
   signOuts += 1;
+  // This sign-out's number: a later one, started meanwhile, keeps its own wait.
+  const mine = signOuts;
   const request = post('logout', {});
   pendingSignOut = request;
   try {
@@ -236,7 +238,7 @@ export const signOutSso = async (): Promise<string | null> => {
     publish({ ...state, user: null, teams: [] });
     return isText(data.endSessionUrl) ? data.endSessionUrl : null;
   } finally {
-    if (pendingSignOut === request) pendingSignOut = null;
+    if (signOuts === mine) pendingSignOut = null;
   }
 };
 

@@ -236,7 +236,10 @@ every team of everyone linked to it.
   confirmation, which is acceptable for a sign-out) once the writes queued
   before the sign-out are sent, three seconds at most (`leaveForEndSession`):
   `dataService.logout()` keeps the credentials for them, but a page that has
-  left sends nothing.
+  left sends nothing. The route answers that address only when the request
+  carried a current identity cookie, read before it is cleared: someone who
+  opened a team with its password and never signed in here stays in the
+  application (`endSessionUrl: null`), as before single sign-on.
 - **Leaving a team** — a participant leaving a session, a deleted team, a
   revoked or expired team session — keeps the single sign-on, so the login
   screen shows the person's other teams.

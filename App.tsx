@@ -492,7 +492,8 @@ const App: React.FC = () => {
   const handleLeaveTeam = useCallback(() => signOut({ keepNewerSession: false }), [signOut]);
   // The header's Logout ends the single sign-on too (docs/agents/sso.md): on a
   // shared computer the next person must not find this person's teams one
-  // click away. With OIDC_PROVIDER_LOGOUT the provider's session ends as well.
+  // click away. With OIDC_PROVIDER_LOGOUT the provider's session ends as well,
+  // when the server sees a sign-in: someone who never signed in stays here.
   // Sent whatever this tab's snapshot says: a sign-in made in another tab, or
   // a read that failed as the page loaded, leaves it saying nobody while the
   // browser holds the cookie. Off, the server answers 404 and nothing changes.
