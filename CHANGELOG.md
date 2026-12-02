@@ -5,6 +5,11 @@ All notable changes to RetroGemini will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 Version follows `X.Y` format where X increments for new features and Y for bug fixes.
 
+## [47.0] - 2026-12-02
+
+### Added
+- Sign in with your organization's account when your administrator turns on single sign-on: the teams you open once with their password or an invitation link are added to your account, then listed at every later sign-in and opened in one click, as the facilitator or as the member you joined as
+
 ## [46.0] - 2026-11-30
 
 ### Added

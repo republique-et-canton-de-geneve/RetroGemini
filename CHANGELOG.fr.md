@@ -4,6 +4,11 @@ French translation of `CHANGELOG.md`, shown in the "What's New" list to readers
 whose interface is in French. `CHANGELOG.md` is the source; this file only
 translates the releases it already lists.
 
+## [47.0] - 2026-12-02
+
+### Added
+- Connectez-vous avec le compte de votre organisation lorsque votre administrateur active l'authentification unique : les équipes que vous ouvrez une fois avec leur mot de passe ou un lien d'invitation sont ajoutées à votre compte, puis listées à chaque connexion suivante et ouvertes en un clic, en tant que facilitateur ou sous le nom de membre choisi en les rejoignant
+
 ## [46.0] - 2026-11-30
 
 ### Added
