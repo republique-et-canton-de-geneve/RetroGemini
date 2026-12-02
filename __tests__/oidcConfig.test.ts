@@ -94,6 +94,9 @@ describe('parseOidcConfig', () => {
     const intranet = parseOidcConfig({ ...BASE, OIDC_ISSUER_URL: 'http://keycloak.intranet:8080/realms/x' });
     expect(intranet.enabled).toBe(true);
     expect(insecureIssuerWarning(intranet)).toMatch(/plain http/);
+    // Nothing authenticates the provider's answers then: the ID token's
+    // signature is not checked again, TLS being what vouches for it.
+    expect(insecureIssuerWarning(intranet)).toMatch(/can sign in as anyone/);
     expect(insecureIssuerWarning(parseOidcConfig({ ...BASE, OIDC_ISSUER_URL: 'http://127.0.0.1:8080/realms/x' }))).toBeNull();
     expect(insecureIssuerWarning(parseOidcConfig({ ...BASE, OIDC_ISSUER_URL: 'http://localhost:8080/realms/x' }))).toBeNull();
     expect(insecureIssuerWarning(parseOidcConfig(BASE))).toBeNull();

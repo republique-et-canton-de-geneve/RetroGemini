@@ -168,7 +168,7 @@ All configuration is provided through environment variables. See [`.env.example`
 | `TRUST_PROXY` | Express trust-proxy setting | `1` in production |
 | `LOG_FORMAT` | `json` writes one line of JSON per log record — timestamp, level, source, message and the request/socket correlation id — which a cluster log aggregator can query; `text` keeps the human-readable console output. Secrets are redacted in both | `json` in production, `text` otherwise |
 | `OIDC_ENABLED` | `true` turns on the optional [single sign-on](#single-sign-on-openid-connect); off, the application is exactly as without it. Requires a stable `SESSION_TOKEN_SECRET` | Disabled |
-| `OIDC_ISSUER_URL` | The OpenID provider's issuer, exactly as its discovery document names it (Keycloak: `https://<host>/realms/<realm>`) | None |
+| `OIDC_ISSUER_URL` | The OpenID provider's issuer, exactly as its discovery document names it (Keycloak: `https://<host>/realms/<realm>`). Use `https`: plain `http` is accepted for an intranet without TLS, but then anyone on the network path can sign in as anyone | None |
 | `OIDC_CLIENT_ID` | The client registered at the provider | None |
 | `OIDC_CLIENT_SECRET` | Its secret; unset for a public client, which proves itself with PKCE alone | None |
 | `OIDC_TOKEN_AUTH_METHOD` | `client_secret_basic`, `client_secret_post` or `none` | `client_secret_basic` with a secret, `none` without |

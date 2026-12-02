@@ -35,8 +35,10 @@ const trimmed = (value) => (typeof value === 'string' ? value.trim() : '');
  *
  * Plain HTTP is accepted: this application also runs on intranets without TLS,
  * where the provider may be reached the same way. The server warns at startup
- * when the provider is (`insecureIssuerWarning`), since the client secret and
- * the tokens then cross the network unencrypted.
+ * when the provider is (`insecureIssuerWarning`): the client secret and the
+ * tokens then cross the network unencrypted, and nothing authenticates the
+ * provider's answers, since the ID token is trusted because TLS vouches for
+ * the token endpoint it comes from (`oidcService.js`).
  */
 const parseEndpointUrl = (raw, name) => {
   const value = trimmed(raw);
@@ -63,7 +65,7 @@ const parseEndpointUrl = (raw, name) => {
  */
 export const insecureIssuerWarning = (config) => {
   if (!config?.enabled || config.issuer.protocol !== 'http:' || LOOPBACK_HOSTS.has(config.issuer.hostname)) return null;
-  return '[SSO] OIDC_ISSUER_URL uses plain http: the client secret and the tokens cross the network unencrypted. Use https wherever the provider offers it.';
+  return '[SSO] OIDC_ISSUER_URL uses plain http: the client secret and the tokens cross the network unencrypted, and nothing authenticates the provider\'s answers, so anyone on the network path between this server and the provider can sign in as anyone. Use https wherever the provider offers it.';
 };
 
 /** The scopes as one space-separated list that always asks for `openid`. */

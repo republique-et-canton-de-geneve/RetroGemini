@@ -57,11 +57,15 @@ which value keeps it off — never the client secret, which
 `structuredLog.js` redacts by value too.
 
 **HTTP.** The provider may be reached over plain HTTP (an intranet without
-TLS); the server warns at startup unless it is on the machine itself. The
-redirect address follows the application's own scheme.
+TLS); the server warns at startup unless it is on the machine itself, and
+says what it costs: the ID token is trusted because TLS vouches for the token
+endpoint it comes from (its signature is not checked again, see *The
+sign-in*), so over plain HTTP anyone on the network path between the server
+and the provider can sign in as anyone. The redirect address follows the
+application's own scheme.
 
-**Network and trust.** The server calls the provider (discovery, the token,
-UserInfo and its signing keys) through Node's `fetch`: an internal CA goes in
+**Network and trust.** The server calls the provider (discovery, the token
+and UserInfo) through Node's `fetch`: an internal CA goes in
 `NODE_EXTRA_CA_CERTS`, a proxy needs `NODE_USE_ENV_PROXY=1` with
 `HTTPS_PROXY` / `NO_PROXY`, as for Jira and the AI endpoint (*Deployment*). The
 browser goes to the provider itself; the CSP is untouched, since a sign-in is a
@@ -88,8 +92,11 @@ What every provider needs, here in Keycloak's words:
   dedicated realm). RetroGemini grants nothing to a sign-in on its own: it
   opens only the teams its person linked with the team's own access.
 
-Elsewhere: Entra ID's issuer is `https://login.microsoftonline.com/<tenant id>/v2.0`
-(set `OIDC_TOKEN_AUTH_METHOD=client_secret_post`), ADFS's
+Elsewhere: Entra ID's issuer is `https://login.microsoftonline.com/<tenant id>/v2.0`,
+with the tenant's id (a GUID), never its domain name, `organizations` or
+`common`: the ID tokens name the id, and a sign-in whose ID token names
+another issuer than `OIDC_ISSUER_URL` is refused (`reason=failed`, the server
+log naming both). Set `OIDC_TOKEN_AUTH_METHOD=client_secret_post` there. ADFS's
 `https://<adfs host>/adfs`, Okta's `https://<org>.okta.com/oauth2/default`.
 
 ## The sign-in
@@ -103,8 +110,16 @@ Elsewhere: Entra ID's issuer is `https://login.microsoftonline.com/<tenant id>/v
 2. **`GET /api/auth/oidc/callback`** — the provider's answer. The flow cookie
    is cleared whatever happens (one answer per sign-in), its `state` compared
    before anything is sent anywhere, then `openid-client` exchanges the code
-   and checks the ID token (signature from the published keys, `iss`, `aud`,
-   `exp`, `nonce`, the `iss` response parameter). A profile missing from the
+   and checks the ID token's claims (`iss`, `aud`, `exp`, `iat`, `nonce`, the
+   `iss` response parameter). Not its signature: the token comes straight
+   from the token endpoint, which TLS authenticates (OpenID Connect Core
+   3.1.3.7); a check against the published keys would refuse the providers
+   that sign with the client secret (HS256) and protect nothing over plain
+   HTTP, where whoever answers for the token endpoint answers for the keys
+   too. An ID token whose issuer is
+   not `OIDC_ISSUER_URL` (the library lets Entra ID and Azure AD B2C tokens
+   name another) is refused, both issuers in the log: its cookie would be
+   refused on every later request. A profile missing from the
    ID token is completed from UserInfo, best-effort. The server sets the
    identity cookie and sends the browser to `<base>?sso=signed-in`; a failure
    goes to `<base>?sso=error&reason=…` (`denied`, `expired`, `unavailable`,
@@ -152,6 +167,11 @@ The client sends it by itself (`App.tsx`) whenever a team screen is open, a
 person is signed in, and the session was not opened by single sign-on: after a
 password login, a team creation, an invitation join, or a sign-in made while a
 team was already open. The proof is a current session token of that team.
+It is sent once per team, member and token in a page; one that fails (a pod
+restarting, a pod of the previous release answering the route with the
+application's page during a rolling update) is sent again after 5 s, 30 s and
+2 min while the team stays open (`SSO_LINK_RETRY_MS`), then left until the
+next page load or token.
 
 - **A facilitator link needs a session opened with the team password.** Team
   session tokens carry an additive `via` claim (`team-password`, `invite`,
@@ -194,7 +214,11 @@ team's current name; a link to a deleted team leaves the record there.
 
 - **The header's Logout** ends the team session and the single sign-on: on a
   shared computer the next person must not find this person's teams one click
-  away. With `OIDC_PROVIDER_LOGOUT=true` the browser then goes to the
+  away. It sends `POST /api/auth/oidc/logout` whatever the tab believes: a
+  sign-in made in another tab, or a `/session` read that failed as the page
+  loaded, leaves the tab saying nobody while the browser holds the cookie
+  (off, the route answers 404 and nothing changes). With
+  `OIDC_PROVIDER_LOGOUT=true` the browser then goes to the
   provider's `end_session_endpoint` (`client_id` and
   `post_logout_redirect_uri`, no `id_token_hint`: Keycloak then asks for a
   confirmation, which is acceptable for a sign-out).
@@ -248,6 +272,11 @@ team's current name; a link to a deleted team leaves the record there.
 - **The console does not show the links.** An operator reads them in the
   database: `SELECT key, value FROM kv_store WHERE key LIKE 'oidc-identity:%'`.
 - **Rate limits are per pod**, like every limiter of the application.
+- **A provider over plain HTTP authenticates nothing** (the owner's decision,
+  2026-12-02, after the 47.0 review): accepted for intranets without TLS, with
+  the startup warning that anyone on the network path can sign in as anyone.
+  The ID token's signature is not checked (see *The sign-in*), which is what
+  OpenID Connect allows when TLS vouches for the token endpoint.
 
 ## Tests that guard it
 

@@ -1,6 +1,6 @@
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import App from '../App';
 import { dataService } from '../services/dataService';
 import { clearSessionRevoked } from '../services/sessionRevocation';
@@ -157,6 +157,29 @@ describe('linking the team opened with its own access', () => {
     expect(posted('/api/auth/oidc/link')).toEqual([]);
   });
 
+  // Not linked: a pod restarting, or one of the previous release during a
+  // rolling update answering the route with the application's page. Tried
+  // again a little later, a few times, while the team stays open; then left.
+  it('tries a link that failed again later, a few times', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    routes['/api/auth/oidc/link'] = () => json(503, { error: 'unavailable' });
+    const sessionToken = tokenVia('team-password');
+    vi.mocked(dataService.getSessionToken).mockReturnValue(sessionToken);
+    saveSession(facilitator, sessionToken);
+    const view = render(<App />);
+    await screen.findByText('Dashboard of Rocket Squad');
+    await waitFor(() => expect(posted('/api/auth/oidc/link')).toHaveLength(1));
+    for (const [waitMs, attempts] of [[5_000, 2], [30_000, 3], [120_000, 4]]) {
+      await act(async () => { await vi.advanceTimersByTimeAsync(waitMs); });
+      await waitFor(() => expect(posted('/api/auth/oidc/link')).toHaveLength(attempts));
+    }
+    await act(async () => { await vi.advanceTimersByTimeAsync(60 * 60_000); });
+    expect(posted('/api/auth/oidc/link')).toHaveLength(4);
+    view.unmount();
+    act(() => { vi.runOnlyPendingTimers(); });
+    vi.useRealTimers();
+  });
+
   it('links nothing while nobody is signed in', async () => {
     routes['/api/auth/oidc/session'] = () => json(200, { ...SIGNED_IN, user: null });
     const sessionToken = tokenVia('team-password');
@@ -216,6 +239,35 @@ describe('signing out', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Logout Team' }));
     await waitFor(() => expect(posted('/api/auth/oidc/logout')).toEqual([{}]));
     expect(await screen.findByRole('link', { name: 'Sign in with Keycloak' })).toBeInTheDocument();
+  });
+
+  // A tab can say nobody is signed in while the browser holds a sign-in: one
+  // made in another tab after this one loaded, or a read that failed as it
+  // loaded. On a shared computer its Logout must end that sign-in all the same.
+  it('ends it even when this tab never saw the sign-in', async () => {
+    routes['/api/auth/oidc/session'] = () => json(429, { error: 'too_many_requests' });
+    const sessionToken = tokenVia('team-password');
+    vi.mocked(dataService.getSessionToken).mockReturnValue(sessionToken);
+    saveSession(facilitator, sessionToken);
+    render(<App />);
+    await screen.findByText('Dashboard of Rocket Squad');
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/auth/oidc/session', expect.anything()));
+    fireEvent.click(screen.getByRole('button', { name: 'Logout Team' }));
+    await waitFor(() => expect(posted('/api/auth/oidc/logout')).toEqual([{}]));
+  });
+
+  it('leaves the login screen as it was when single sign-on is off', async () => {
+    routes['/api/auth/oidc/session'] = () => json(200, { enabled: false });
+    routes['/api/auth/oidc/logout'] = () => json(404, { error: 'sso_disabled' });
+    const sessionToken = tokenVia('team-password');
+    vi.mocked(dataService.getSessionToken).mockReturnValue(sessionToken);
+    saveSession(facilitator, sessionToken);
+    render(<App />);
+    await screen.findByText('Dashboard of Rocket Squad');
+    fireEvent.click(screen.getByRole('button', { name: 'Logout Team' }));
+    await waitFor(() => expect(posted('/api/auth/oidc/logout')).toEqual([{}]));
+    expect(screen.queryByRole('link', { name: /^Sign in with/ })).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });
 

@@ -4,9 +4,16 @@
  *
  * The authorization code flow with PKCE (S256), `state` and `nonce`, through
  * `openid-client`, an OpenID Certified relying-party library: discovery, the
- * token exchange, the ID token's signature (from the provider's published
- * keys) and every claim check (`iss`, `aud`, `exp`, `iat`, `nonce`, the `iss`
- * response parameter when the provider sends it) are its job, not ours.
+ * token exchange and every claim check of the ID token (`iss`, `aud`, `exp`,
+ * `iat`, `nonce`, the `iss` response parameter when the provider sends it)
+ * are its job, not ours.
+ *
+ * The ID token's signature is not checked again: the token comes straight
+ * from the provider's token endpoint, which TLS authenticates (OpenID Connect
+ * Core 3.1.3.7). Checking it against the published keys would refuse the
+ * providers that sign with the client secret (HS256) and protect nothing over
+ * plain HTTP, where whoever can answer for the token endpoint can answer for
+ * the keys too: the server says so at startup (`insecureIssuerWarning`).
  *
  * ## What lives where
  *
@@ -126,7 +133,8 @@ export const createOidcService = ({ config, tokenService, now = () => Date.now()
         clientAuthentication(),
         {
           // Plain HTTP only where the operator configured it (an intranet
-          // without TLS, a provider started beside the app); the server warned.
+          // without TLS, a provider started beside the app); the server warned
+          // that anyone on the path can then sign in as anyone.
           execute: config.issuer.protocol === 'http:' ? [oidc.allowInsecureRequests] : [],
           timeout: PROVIDER_TIMEOUT_SECONDS
         }

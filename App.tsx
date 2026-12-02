@@ -15,7 +15,6 @@ import { isSessionInProgress } from './utils/sessionStatus';
 import { memberAvatar, memberAvatarId, mergeMemberAvatars } from './utils/avatars.js';
 import { isSessionRevoked, newerToken, onSessionRevokedChange, onSessionTokenChanged } from './services/sessionRevocation';
 import {
-  getSsoState,
   linkSsoTeam,
   refreshSso,
   sessionTokenVia,
@@ -28,6 +27,9 @@ import {
 import type { Notice } from './i18n/notice';
 
 const LAST_SEEN_VERSION_KEY = 'retro-last-seen-version';
+// The waits before a single sign-on link that failed is asked again (see the
+// link effect below): a pod restarts in seconds, a rolling update in minutes.
+const SSO_LINK_RETRY_MS = [5_000, 30_000, 120_000];
 // Shared with dataService, which patches the blob's teamPassword in place
 // when the team password is rotated.
 const STORAGE_KEY = OPEN_SESSION_STORAGE_KEY;
@@ -490,9 +492,11 @@ const App: React.FC = () => {
   // The header's Logout ends the single sign-on too (docs/agents/sso.md): on a
   // shared computer the next person must not find this person's teams one
   // click away. With OIDC_PROVIDER_LOGOUT the provider's session ends as well.
+  // Sent whatever this tab's snapshot says: a sign-in made in another tab, or
+  // a read that failed as the page loaded, leaves it saying nobody while the
+  // browser holds the cookie. Off, the server answers 404 and nothing changes.
   const handleLogout = useCallback(() => {
     signOut({ keepNewerSession: false });
-    if (!getSsoState().user) return;
     signOutSso()
       .then((endSessionUrl) => {
         if (endSessionUrl) window.location.assign(endSessionUrl);
@@ -758,7 +762,12 @@ const App: React.FC = () => {
   // A session opened by single sign-on is already linked, and only a session
   // opened with the team password links a facilitator: the server refuses any
   // other, so the request is not sent.
+  // A link that failed (a pod restarting, one of the previous release during a
+  // rolling update) is asked again after each of these waits, then left: the
+  // next page load or token asks afresh.
   const ssoLinked = useRef(new Set<string>());
+  const ssoLinkFailures = useRef(new Map<string, number>());
+  const [ssoLinkRetry, setSsoLinkRetry] = useState(0);
   const openTeamId = currentTeam?.id ?? null;
   const openUserId = currentUser?.id ?? null;
   const openUserRole = currentUser?.role ?? null;
@@ -776,8 +785,17 @@ const App: React.FC = () => {
     // A member who has just joined is still on the way to the roster (the
     // queued `/members` write): the link waits for it, or the server, which
     // checks the member is on the roster, would not find them.
-    void (asFacilitator ? link() : dataService.whenPersisted().then(link));
-  }, [ssoSignedIn, teamScreen, openTeamId, openUserId, openUserRole, tokenVersion]);
+    void (asFacilitator ? link() : dataService.whenPersisted().then(link)).then((linked) => {
+      if (linked) return;
+      const failures = (ssoLinkFailures.current.get(key) ?? 0) + 1;
+      ssoLinkFailures.current.set(key, failures);
+      if (failures > SSO_LINK_RETRY_MS.length) return;
+      window.setTimeout(() => {
+        ssoLinked.current.delete(key);
+        setSsoLinkRetry((retries) => retries + 1);
+      }, SSO_LINK_RETRY_MS[failures - 1]);
+    });
+  }, [ssoSignedIn, teamScreen, openTeamId, openUserId, openUserRole, tokenVersion, ssoLinkRetry]);
 
   const handleOpenSession = (sessionId: string) => {
     if (currentUser?.role === 'participant') return;

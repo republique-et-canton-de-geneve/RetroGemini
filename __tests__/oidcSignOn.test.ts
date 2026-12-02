@@ -118,8 +118,18 @@ const providerEnv = (overrides: Record<string, string> = {}) => ({
   ...overrides
 });
 
-/** One application, as `server.js` wires it, on a fresh store. */
-const startApp = async ({ env = providerEnv(), name = 'app' }: { env?: Record<string, string>; name?: string } = {}) => {
+type SingleSignOn = ReturnType<typeof createSingleSignOn>;
+
+/**
+ * One application, as `server.js` wires it, on a fresh store. `adjustSso`
+ * stands in for what the provider's library may answer that the fake
+ * provider cannot produce.
+ */
+const startApp = async ({ env = providerEnv(), name = 'app', adjustSso = (sso: SingleSignOn) => sso }: {
+  env?: Record<string, string>;
+  name?: string;
+  adjustSso?: (sso: SingleSignOn) => SingleSignOn;
+} = {}) => {
   process.env.DATA_STORE_PATH = join(dir, `${name}-${Math.random().toString(36).slice(2)}.sqlite`);
   const dataStore = createDataStore({ rootDir: dir });
   await dataStore.initDatabase();
@@ -128,7 +138,7 @@ const startApp = async ({ env = providerEnv(), name = 'app' }: { env?: Record<st
   const recorded: Json[] = [];
   const securityEvents = { record: vi.fn(async (_req: unknown, event: Json) => { recorded.push(event); }) };
   const log = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
-  const sso = createSingleSignOn({ env, tokenService, log });
+  const sso = adjustSso(createSingleSignOn({ env, tokenService, log }));
 
   const app = express();
   app.use(express.json());
@@ -604,6 +614,45 @@ describe('a sign-in that does not complete ends on the application, not signed i
       provider.overrideIdToken(rewrite);
       await expectError(browser, callbackUrl, 'failed');
       provider.overrideIdToken(null);
+    }
+  });
+
+  // Entra ID and Azure AD B2C: openid-client accepts a discovered issuer that
+  // is not the configured URL (a tenant named by its domain, `organizations`),
+  // and the ID token then names the tenant's id. Refused at the callback, with
+  // both issuers in the log, rather than answered as a sign-in whose cookie
+  // every later request refuses.
+  it('refuses a sign-in from an issuer the configuration does not name, and says which', async () => {
+    const tenantIssuer = 'https://login.microsoftonline.com/0f0e0d0c-0b0a-4000-8000-000000000000/v2.0';
+    const tenant = await startApp({
+      name: 'tenant',
+      adjustSso: (sso) => {
+        const service = sso.service as NonNullable<SingleSignOn['service']>;
+        return {
+          ...sso,
+          service: {
+            ...service,
+            completeLogin: async (input: Parameters<typeof service.completeLogin>[0]) => ({ ...(await service.completeLogin(input)), issuer: tenantIssuer })
+          }
+        };
+      }
+    });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const browser = createBrowser();
+      provider.setNextUser('alice');
+      const start = await browser.request(`${tenant.origin}/api/auth/oidc/login`);
+      const atProvider = await browser.request(start.headers.get('location') as string);
+      provider.setNextUser(null);
+      const callback = await browser.request(atProvider.headers.get('location') as string);
+      expect(callback.headers.get('location')).toBe('/?sso=error&reason=failed');
+      expect(browser.jar.has('rg-sso')).toBe(false);
+      const logged = warn.mock.calls.flat().join(' ');
+      expect(logged).toContain(tenantIssuer);
+      expect(logged).toContain(provider.issuer);
+    } finally {
+      warn.mockRestore();
+      await tenant.close();
     }
   });
 

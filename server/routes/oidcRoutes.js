@@ -293,6 +293,15 @@ export const registerOidcRoutes = ({
 
     try {
       const identity = await service.completeLogin({ flow: sealedFlow, query });
+      // openid-client accepts a discovered issuer that is not the configured
+      // URL for Entra ID and Azure AD B2C (a tenant named by its domain, or
+      // `organizations`), and the ID token then names another issuer. Its
+      // cookie would be refused on every request (`identityOf`): a sign-in
+      // that ends signed out with nothing said. Refused here, both named.
+      if (!fromThisProvider(identity)) {
+        console.warn(`[SSO] A sign-in came back from issuer ${identity.issuer}, not OIDC_ISSUER_URL ${config.issuer.href}: refused. Set OIDC_ISSUER_URL to the issuer the provider's ID tokens name (for Entra ID, with the tenant's id)`);
+        return res.redirect(302, withSsoParams(appBase, 'error', 'failed'));
+      }
       // What the provider says now replaces what the record held. Best-effort:
       // it only feeds the console's reading of the record.
       await dataStore.updateSsoIdentity(identity.identityId, (current) =>
