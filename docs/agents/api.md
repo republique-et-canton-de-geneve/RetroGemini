@@ -110,7 +110,7 @@ signature alone, so a revoked holder pays one tiny read and a 401 per call.
 
 ### Single sign-on (`/api/auth/oidc/*`)
 
-Optional, off unless `OIDC_ENABLED=true` (see *Single sign-on*, `docs/agents/sso.md`). Who is signed in travels in an HttpOnly cookie (`__Host-rg-sso` over HTTPS, `rg-sso` over HTTP; a name sent twice reads as none), never in a body. Off, `/session` answers `{ enabled: false }`, the two GET routes send the browser back with `?sso=error&reason=disabled`, and the POST routes answer `404 sso_disabled`. Every POST route answers `415 json_required` to a body that is not JSON (what a form of another site could send with the cookie) and `401 sso_not_signed_in` without a sign-in.
+Optional, off unless `OIDC_ENABLED=true` (see *Single sign-on*, `docs/agents/sso.md`). Who is signed in travels in an HttpOnly cookie (`__Host-rg-sso` over HTTPS, `rg-sso` over HTTP; a name sent twice reads as none), never in a body. Off, `/session` answers `{ enabled: false }`, the two GET routes send the browser back with `?sso=error&reason=disabled`, and the POST routes answer `404 sso_disabled`. Every POST route answers `415 json_required` to a body that is not JSON (what a form of another site could send with the cookie), and every one but `/logout` answers `401 sso_not_signed_in` without a sign-in.
 
 | Endpoint | Method | Description |
 |----------|--------|-------------|

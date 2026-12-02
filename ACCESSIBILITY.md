@@ -33,7 +33,7 @@ the colours of what the audit cannot open (last row).
 | `eslint-plugin-jsx-a11y` | Accessibility rules across the whole React tree, inside the repository's two-way lint budget | `eslint.config.js`, `scripts/lint.mjs` |
 | Measured colour pairs, in the unit suites | What a screen paints, measured with axe-core's own colour engine against the colours the build actually ships: Tailwind's palette and then the application's own theme tokens (`index.css`), a translucent background blended over the one behind it, and a colour the helper cannot name (an arbitrary value, a gradient, an opacity) refused rather than guessed. Each token's job is stated as a pair (muted text, a control's edge, the brand on its tints, the initials of each person's tone); a card's colours are measured for hundreds of column colours, the facilitator's and random ones; every field's edge in `components/` is read from the source and measured against its fill. This is the layer that reaches what the e2e audit never opens: a hover, a tooltip, a state only one kind of link shows | `__tests__/helpers/tailwindTheme.ts`, `__tests__/lookTokens.test.ts`, `__tests__/cardTones.test.ts`, `__tests__/fieldEdgeContrast.test.ts`, `__tests__/participantColors.test.ts` and the `*Look.test.tsx` suites |
 
-**Current measurement (2026-11-20): zero serious or critical axe violations
+**Current measurement (2026-12-02): zero serious or critical axe violations
 on every audited state — 43 in all: sixteen in the main flows, eight console
 states and three console dialogs, seven Jira screens, the backup import card,
 the open board and its settings dialog, the avatar picker, the avatar hint in
@@ -45,8 +45,9 @@ since 41.0, the four multi-participant states and the console since
 2026-10-22, the open board since it joined (42.0), its settings dialog
 since it joined (42.1), the Brainstorm phase while a participant writes
 and the Vote phase's participants panel since they joined (43.0), the
-avatar picker since it joined (45.0), and the avatar hint's two states and
-the team list as tiles since they joined (45.3). The cap
+avatar picker since it joined (45.0), the avatar hint's two states and
+the team list as tiles since they joined (45.3), and the login screen with
+single sign-on, signed out and signed in, since they joined (47.0). The cap
 for every state is one table, `BASELINE` in `e2e/helpers/axe.ts`, and each
 `color-contrast` finding is printed with its colour pairs and ratios, so a fix
 can be checked against the surface it lands on. The lint budget carries 11 accessibility warnings (recounted 2026-11-23, four fewer since the participants count of both session headers became a plain count), listed by
@@ -240,8 +241,9 @@ Stated because a documented gap is honest and silence is not.
    step outside the Jira scope, and the health
    check's Discuss and Review phases are checked by the lint rules but have no
    axe run. (The open board, its settings dialog, the avatar picker, the
-   avatar hint in its two states and the login screen's team list as tiles are
-   audited by their own specs.) The 45.0 restyle measured the colours of most of
+   avatar hint in its two states, the login screen's team list as tiles and
+   the login screen with single sign-on are audited by their own specs.)
+   The 45.0 restyle measured the colours of most of
    those screens in the unit suites instead (*How it is tested*, last row), which
    covers contrast and nothing else axe checks. **This gap has now cost something measurable:** the nameless switch
    in the row above is a defect axe *does* report, sitting on a dialog the audit

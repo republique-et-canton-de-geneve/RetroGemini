@@ -83,7 +83,10 @@
    the dashboard (`avatar-hint-dashboard`, 45.3);
    `e2e/login-team-picker.spec.ts` the login screen's team list as tiles, in
    French, the whole page (`login-team-grid`, 45.3: the main flows' `login`
-   reads whatever list the server holds, which may be short); and
+   reads whatever list the server holds, which may be short);
+   `e2e-prod/sso.spec.ts` the login screen with single sign-on on, the whole
+   page, served by `server.js` under its CSP, signed out and signed in
+   (`sso-login-signed-out`, `sso-login-signed-in`, 47.0); and
    `e2e/admin-team-merge.spec.ts` / `e2e/admin-team-restore.spec.ts` the merge,
    delete and one-team-restore dialogs and the backup import card, scoped, so
    any new serious or critical rule on those screens fails the pull request.

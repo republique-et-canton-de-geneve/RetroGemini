@@ -402,7 +402,7 @@ Four things to check, each a silent failure otherwise:
   mount). The address is derived from each request through `TRUST_PROXY`, whose
   production default (`1`) is right behind one Route or Ingress; a provider that
   answers *Invalid redirect_uri* names the address it was sent.
-- **The pods can reach the provider** (discovery, token, keys, UserInfo):
+- **The pods can reach the provider** (discovery, token, UserInfo):
   an egress rule if the namespace restricts egress, `NODE_USE_ENV_PROXY=1` with
   `HTTPS_PROXY` / `NO_PROXY` behind a proxy, and the provider's CA in
   `NODE_EXTRA_CA_CERTS` (the trusted-CA templates above serve it too).
@@ -744,13 +744,17 @@ the request produced, so the platform's aggregator query is
 
 Three things to know before an investigation rests on it:
 
-- **The trail names an action, not a person.** One shared super-admin password
-  means `actor = 'super-admin'` is as specific as it gets. See `SECURITY.md`.
+- **The trail names an action, not a person**, single sign-on aside. One shared
+  super-admin password means `actor = 'super-admin'` is as specific as it gets.
+  The single sign-on rows (`team.sso-link`, `team.sso-unlink`) name
+  `actor = 'sso:<the provider's subject>'`, the provider's identifier for one
+  person. See `SECURITY.md`.
 - **Append-only is an application guarantee, not a database one.** Nothing in
   the codebase updates or deletes these rows; anyone with `psql` can.
 - **There is no retention rule and no purge.** The table grows, bounded by the
   rate limiters in front of the routes rather than by policy. It also stores
-  **source IP addresses**. Both are the same position the rest of the product
+  **source IP addresses**, and the single sign-on rows' subject identifiers,
+  both personal data. Both are the same position the rest of the product
   takes for an internal deployment, and both are things to revisit if it ever
   becomes reachable from outside.
 

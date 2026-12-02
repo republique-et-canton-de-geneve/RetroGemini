@@ -29,7 +29,7 @@ If you discover a security vulnerability, please report it responsibly:
 - **Security headers**: X-Frame-Options, X-Content-Type-Options, etc.
 - **Health endpoints**: `/health` and `/ready` for monitoring. Both are anonymous by necessity (the kubelet carries no credential). `/health` reports the cross-pod Socket.IO adapter's strategy and whether it is active, which is deployment configuration rather than a secret — the environment variables that select it are documented publicly. It deliberately does **not** return the underlying error text, which names internal hosts, ports and database grants; that detail goes to the pod log and the super-admin log ring
 - **Rate limiting**: Per-IP limits on authentication, password-reset and feedback-notification endpoints; unauthenticated calls to AI endpoints are also throttled per IP (authenticated team requests are not limited)
-- **Response compression**: JSON answers of 1 KiB and more are gzipped by the application (`server/services/jsonCompression.js`), and the bundle is precompressed at build time. BREACH-style attacks do not apply, and the decisive reason is that **no credential is ambient**: the server sets no cookie, and team and super-admin tokens travel in the JSON body, read from `localStorage` by the app's own script. A cross-site page therefore cannot make a victim's browser send an authenticated request, which is exactly what the attack needs (many requests reflecting attacker input next to the victim's secret, whose sizes it measures). In depth: the session token in the login and create answers is minted fresh on every call; `/invite-credential` and `/wifi-config` answer under 1 KiB, so they are never compressed, and carry no caller input; super-admin answers carry no team-controlled secret; and on a plain-HTTP deployment an observer reads the bodies directly, so compression reveals nothing more. If a cookie-borne credential is ever introduced, revisit this before anything else
+- **Response compression**: JSON answers of 1 KiB and more are gzipped by the application (`server/services/jsonCompression.js`), and the bundle is precompressed at build time. BREACH-style attacks do not apply, and the decisive reason is that **no credential a cross-site page can use is ambient**: team and super-admin tokens travel in the JSON body, read from `localStorage` by the app's own script. The one cookie the server sets, the single sign-on identity cookie (only with `OIDC_ENABLED=true`, 47.0, `docs/agents/sso.md`), was weighed against this: it is `SameSite=Lax`, so a cross-site page's own requests never carry it (only a top-level navigation does); the routes that act on it are `POST` routes that accept JSON alone (`415 json_required`), which a cross-site page cannot send with credentials, since the API grants no CORS preflight; and the one `GET` route it opens, `/api/auth/oidc/session`, answers who is signed in and their linked teams, never a token, and reflects no input. A cross-site page therefore cannot make a victim's browser send an authenticated request, which is exactly what the attack needs (many requests reflecting attacker input next to the victim's secret, whose sizes it measures). In depth: the session token in the login, create and single sign-on `enter` answers is minted fresh on every call; `/invite-credential` and `/wifi-config` answer under 1 KiB, so they are never compressed, and carry no caller input; super-admin answers carry no team-controlled secret; and on a plain-HTTP deployment an observer reads the bodies directly, so compression reveals nothing more. If another cookie-borne credential is ever introduced, or the identity cookie loses `SameSite=Lax` or its routes their JSON-only rule, revisit this before anything else
 
 ### Session Tokens
 
@@ -365,10 +365,11 @@ Two mechanisms, because neither covers the other:
 
 - **By value.** The process knows its own `SESSION_TOKEN_SECRET`,
   `SUPER_ADMIN_PASSWORD`, `POSTGRES_PASSWORD`, `SMTP_PASS`, `REDIS_PASSWORD`,
-  `WIFI_PASSWORD`, `DATABASE_URL` and `REDIS_URL`. Any line containing one is
-  blanked whatever wording produced it — an interpolated connection string, a
-  helpful error message, a dumped config object. Only values of 8 characters or
-  more, so a variable holding `true` cannot blank that word out of every line.
+  `WIFI_PASSWORD`, `DATABASE_URL`, `REDIS_URL` and `OIDC_CLIENT_SECRET`. Any
+  line containing one is blanked whatever wording produced it — an interpolated
+  connection string, a helpful error message, a dumped config object. Only
+  values of 8 characters or more, so a variable holding `true` cannot blank that
+  word out of every line.
 - **By key pattern.** For the secrets the process does *not* hold — the
   operator's LLM API key lives in the database, so no value sweep can see it —
   any key whose name ends in `password`, `passwd`, `api_key`, `apikey`,
@@ -413,7 +414,9 @@ reconfiguration, the console's Jira connection (`jira-settings.update`: the
 address every team's token is sent to, and whether certificates are checked), a
 team's Jira token being saved, replaced or removed (`team.jira-token-change`,
 with `cleared` and the credential that authenticated, `via`; never the token or
-the email — see *Jira tokens*), and **clearing the log viewer**. That last one is not in the
+the email — see *Jira tokens*), a team linked to or removed from a person's
+single sign-on (`team.sso-link`, `team.sso-unlink`, actor
+`sso:<the provider's subject>`), and **clearing the log viewer**. That last one is not in the
 audit finding's own list and belongs there: wiping the log ring is the one
 action whose purpose can be to remove evidence, and the row survives it, because
 the row is in the database and the ring is in memory.
@@ -430,10 +433,16 @@ where, and whether it worked*. They do not answer *which person*, because one
 credential is shared. That is a deliberate choice for a deployment whose
 administrators can be named by the institution; per-administrator credentials
 are a product change, not a configuration one. It stops being defensible the
-day the credential is held by people who cannot be named individually.
+day the credential is held by people who cannot be named individually. The
+single sign-on rows (47.0) are the exception: `team.sso-link` and
+`team.sso-unlink` name their actor `sso:<the provider's subject>`, the
+provider's identifier for one person, attributed by that person's sign-in at
+the provider rather than by a shared credential.
 
-**It stores IP addresses, which is new personal data.** The source IP is what
-makes a failed-authentication row worth having, and it is the only new personal
+**It stores personal data: IP addresses, and with single sign-on a person's
+identifier.** The source IP is what makes a failed-authentication row worth
+having. The `sso:` actor is pseudonymous (the row holds no name or address,
+but the provider maps the subject to one person). These are the only personal
 data this table introduces. There is no retention rule and no purge — the same
 position as the rest of the product (see the retention note below), and for the
 same reason: an internal deployment for staff of the institution. The volume is
