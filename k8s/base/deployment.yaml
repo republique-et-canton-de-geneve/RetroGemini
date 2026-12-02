@@ -131,6 +131,64 @@ spec:
                   name: retrogemini-wifi
                   key: WIFI_PASSWORD
                   optional: true
+            # Single sign-on through OpenID Connect (optional - off unless the
+            # retrogemini-oidc Secret sets OIDC_ENABLED to "true"). Every key is
+            # optional, so an environment without the Secret starts as before.
+            # See k8s/README.md, "Single sign-on (optional)".
+            - name: OIDC_ENABLED
+              valueFrom:
+                secretKeyRef:
+                  name: retrogemini-oidc
+                  key: OIDC_ENABLED
+                  optional: true
+            - name: OIDC_ISSUER_URL
+              valueFrom:
+                secretKeyRef:
+                  name: retrogemini-oidc
+                  key: OIDC_ISSUER_URL
+                  optional: true
+            - name: OIDC_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: retrogemini-oidc
+                  key: OIDC_CLIENT_ID
+                  optional: true
+            - name: OIDC_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: retrogemini-oidc
+                  key: OIDC_CLIENT_SECRET
+                  optional: true
+            - name: OIDC_TOKEN_AUTH_METHOD
+              valueFrom:
+                secretKeyRef:
+                  name: retrogemini-oidc
+                  key: OIDC_TOKEN_AUTH_METHOD
+                  optional: true
+            - name: OIDC_SCOPES
+              valueFrom:
+                secretKeyRef:
+                  name: retrogemini-oidc
+                  key: OIDC_SCOPES
+                  optional: true
+            - name: OIDC_REDIRECT_URI
+              valueFrom:
+                secretKeyRef:
+                  name: retrogemini-oidc
+                  key: OIDC_REDIRECT_URI
+                  optional: true
+            - name: OIDC_PROVIDER_NAME
+              valueFrom:
+                secretKeyRef:
+                  name: retrogemini-oidc
+                  key: OIDC_PROVIDER_NAME
+                  optional: true
+            - name: OIDC_PROVIDER_LOGOUT
+              valueFrom:
+                secretKeyRef:
+                  name: retrogemini-oidc
+                  key: OIDC_PROVIDER_LOGOUT
+                  optional: true
             # Backup configuration (plain values - safe to re-apply)
             - name: BACKUP_ENABLED
               value: "true"

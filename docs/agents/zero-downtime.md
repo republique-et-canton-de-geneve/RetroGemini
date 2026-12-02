@@ -21,6 +21,12 @@ with the server-rendered public base while preserving root access.
 3. **Test with rolling updates** - Verify that ongoing sessions survive pod restarts
 4. **Use the existing sync patterns** - Follow the `pendingJoin`, `queuedSession`, and auto-rejoin patterns in `syncService.ts`
 
+Single sign-on (*Single sign-on*, `sso.md`) keeps to the same rule: the sign-in
+state travels in a cookie every pod can open (sealed with a key derived from
+`SESSION_TOKEN_SECRET`), the provider is discovered lazily by each pod, and the
+team session token's `via` claim is additive, so a pod of the previous release
+accepts the new tokens.
+
 ### Architecture for High Availability
 - **Multi-pod support**: Use Redis or PostgreSQL Socket.IO adapter for cross-pod communication
 - **Session persistence**: All session state is saved to database on every update

@@ -1,0 +1,258 @@
+import React from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import App from '../App';
+import { dataService } from '../services/dataService';
+import { clearSessionRevoked } from '../services/sessionRevocation';
+import { rememberInviteForSso, resetSsoForTests } from '../services/ssoService';
+import { Team, User } from '../types';
+
+// `RequestInit` is a DOM global ESLint's environment does not name here.
+type FetchInit = NonNullable<Parameters<typeof fetch>[1]>;
+
+/**
+ * Single sign-on, as App wires it (`docs/agents/sso.md`):
+ *  - a team opened with its own access while someone is signed in is linked
+ *    to their account — as its facilitator only with the team password, as a
+ *    member otherwise — and a team opened by single sign-on is not linked again;
+ *  - a linked team opens from the login screen as a password login (the
+ *    facilitator) or an invitation (a member) would;
+ *  - the header's Logout ends the single sign-on too;
+ *  - an invitation remembered across a sign-in opens on the way back.
+ *
+ * `dataService` is mocked, as in the other App suites; the network the SSO
+ * service reaches is a fetch stub answering by route.
+ */
+
+vi.mock('../services/dataService', () => ({
+  OPEN_SESSION_STORAGE_KEY: 'retro-open-session',
+  dataService: {
+    hydrateFromServer: vi.fn(() => Promise.resolve()),
+    refreshFromServer: vi.fn(() => Promise.resolve()),
+    getAllTeams: vi.fn(() => []),
+    listTeams: vi.fn(() => Promise.resolve([])),
+    getTeam: vi.fn(),
+    getSessionToken: vi.fn(),
+    restoreSession: vi.fn(),
+    persistParticipants: vi.fn(),
+    logout: vi.fn(),
+    importTeam: vi.fn(),
+    autoJoinFromInvite: vi.fn(),
+    ensureSessionPlaceholder: vi.fn(),
+    ensureHealthCheckPlaceholder: vi.fn(),
+    openTeamWithSessionToken: vi.fn((team: Team) => team),
+    whenPersisted: vi.fn(() => Promise.resolve())
+  }
+}));
+
+vi.mock('../components/Dashboard', () => ({
+  default: ({ team }: { team: Team }) => <p>Dashboard of {team.name}</p>
+}));
+
+vi.mock('../components/Session', () => ({
+  default: ({ currentUser }: { currentUser: User }) => <p>Session as {currentUser.name}</p>
+}));
+
+const STORAGE_KEY = 'retro-open-session';
+
+const facilitator: User = { id: 'admin-1', name: 'Facilitator', color: 'bg-indigo-500', role: 'facilitator' };
+const participant: User = { id: 'p-1', name: 'Pat', color: 'bg-rose-500', role: 'participant' };
+
+const team: Team = {
+  id: 'team-1',
+  name: 'Rocket Squad',
+  members: [facilitator, participant],
+  customTemplates: [],
+  retrospectives: [{ id: 'retro-1', teamId: 'team-1', name: 'Sprint 1', status: 'IN_PROGRESS', phase: 'BRAINSTORM', tickets: [], groups: [], actions: [], participants: [], columns: [], date: '2026-12-01' } as unknown as Team['retrospectives'][number]],
+  healthChecks: [],
+  globalActions: []
+} as unknown as Team;
+
+const tokenVia = (via: string | null) =>
+  `rg1.${btoa(JSON.stringify({ teamId: 'team-1', iat: 1, ...(via ? { via } : {}) })).replace(/=+$/, '')}.sig`;
+
+const json = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+
+type Route = (init?: FetchInit) => Response;
+let routes: Record<string, Route>;
+let fetchMock: ReturnType<typeof vi.fn>;
+const posted = (url: string) => fetchMock.mock.calls.filter(([called]) => called === url).map(([, init]) => JSON.parse(String(init?.body)));
+
+const SIGNED_IN = { enabled: true, providerName: 'Keycloak', user: { name: 'Ada', email: 'ada@example.org' }, teams: [] };
+
+const saveSession = (user: User, sessionToken: string) => {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify({ teamId: team.id, userId: user.id, userName: user.name, view: 'DASHBOARD', sessionToken }));
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  resetSsoForTests();
+  localStorage.clear();
+  sessionStorage.clear();
+  clearSessionRevoked();
+  window.history.replaceState({}, '', '/');
+  routes = {
+    '/api/auth/oidc/session': () => json(200, SIGNED_IN),
+    '/api/auth/oidc/link': () => json(200, { linked: true, teams: [{ teamId: 'team-1', teamName: 'Rocket Squad', role: 'facilitator', status: 'ok' }] }),
+    '/api/auth/oidc/logout': () => json(200, { signedOut: true, endSessionUrl: null })
+  };
+  fetchMock = vi.fn(async (url: string, init?: FetchInit) => (routes[url] ? routes[url](init) : json(200, { version: '47.0', announcements: [] })));
+  vi.stubGlobal('fetch', fetchMock);
+  vi.mocked(dataService.restoreSession).mockResolvedValue({ team });
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe('linking the team opened with its own access', () => {
+  it('links a facilitator signed in with the team password, once', async () => {
+    const sessionToken = tokenVia('team-password');
+    vi.mocked(dataService.getSessionToken).mockReturnValue(sessionToken);
+    saveSession(facilitator, sessionToken);
+    render(<App />);
+    await screen.findByText('Dashboard of Rocket Squad');
+    await waitFor(() => expect(posted('/api/auth/oidc/link')).toEqual([{ teamId: 'team-1', sessionToken }]));
+  });
+
+  it('links a member as a member, whatever opened the session but single sign-on', async () => {
+    const sessionToken = tokenVia('invite');
+    vi.mocked(dataService.getSessionToken).mockReturnValue(sessionToken);
+    saveSession(participant, sessionToken);
+    render(<App />);
+    await screen.findByText('Session as Pat');
+    await waitFor(() => expect(posted('/api/auth/oidc/link')).toEqual([{ teamId: 'team-1', sessionToken, memberId: 'p-1' }]));
+  });
+
+  it('links a member only once the roster that holds them is written', async () => {
+    let written: () => void = () => {};
+    vi.mocked(dataService.whenPersisted).mockReturnValueOnce(new Promise<void>((resolve) => { written = resolve; }));
+    const sessionToken = tokenVia('invite');
+    vi.mocked(dataService.getSessionToken).mockReturnValue(sessionToken);
+    saveSession(participant, sessionToken);
+    render(<App />);
+    await screen.findByText('Session as Pat');
+    await waitFor(() => expect(dataService.whenPersisted).toHaveBeenCalled());
+    expect(posted('/api/auth/oidc/link')).toEqual([]);
+    written();
+    await waitFor(() => expect(posted('/api/auth/oidc/link')).toHaveLength(1));
+  });
+
+  it('never asks to link a facilitator without the password, nor a team single sign-on opened', async () => {
+    for (const [user, via, screenText] of [
+      [facilitator, 'invite', 'Dashboard of Rocket Squad'],
+      [facilitator, null, 'Dashboard of Rocket Squad'],
+      [participant, 'sso', 'Session as Pat']
+    ] as const) {
+      const sessionToken = tokenVia(via);
+      vi.mocked(dataService.getSessionToken).mockReturnValue(sessionToken);
+      saveSession(user, sessionToken);
+      const view = render(<App />);
+      await screen.findByText(screenText);
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/auth/oidc/session', expect.anything()));
+      view.unmount();
+      resetSsoForTests();
+    }
+    expect(posted('/api/auth/oidc/link')).toEqual([]);
+  });
+
+  it('links nothing while nobody is signed in', async () => {
+    routes['/api/auth/oidc/session'] = () => json(200, { ...SIGNED_IN, user: null });
+    const sessionToken = tokenVia('team-password');
+    vi.mocked(dataService.getSessionToken).mockReturnValue(sessionToken);
+    saveSession(facilitator, sessionToken);
+    render(<App />);
+    await screen.findByText('Dashboard of Rocket Squad');
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/auth/oidc/session', expect.anything()));
+    expect(posted('/api/auth/oidc/link')).toEqual([]);
+  });
+});
+
+describe('opening a linked team from the login screen', () => {
+  const linkedAs = (role: 'facilitator' | 'participant') => {
+    routes['/api/auth/oidc/session'] = () => json(200, { ...SIGNED_IN, teams: [{ teamId: 'team-1', teamName: 'Rocket Squad', role, status: 'ok' }] });
+    routes['/api/auth/oidc/enter'] = () => json(200, { team, sessionToken: tokenVia('sso'), role, memberId: role === 'participant' ? 'p-1' : null });
+    vi.mocked(dataService.getSessionToken).mockReturnValue(tokenVia('sso'));
+  };
+
+  it('opens the Dashboard for the team\'s facilitator', async () => {
+    linkedAs('facilitator');
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Rocket Squad facilitator' }));
+    expect(await screen.findByText('Dashboard of Rocket Squad')).toBeInTheDocument();
+    expect(dataService.openTeamWithSessionToken).toHaveBeenCalledWith(team, tokenVia('sso'));
+    // Opened by single sign-on: already linked, nothing to ask.
+    expect(posted('/api/auth/oidc/link')).toEqual([]);
+  });
+
+  it('joins what a member joins', async () => {
+    linkedAs('participant');
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Rocket Squad participant' }));
+    expect(await screen.findByText('Session as Pat')).toBeInTheDocument();
+  });
+
+  it('never shows a member gone from the roster as the facilitator', async () => {
+    linkedAs('participant');
+    routes['/api/auth/oidc/enter'] = () => json(200, { team, sessionToken: tokenVia('sso'), role: 'participant', memberId: 'gone' });
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Rocket Squad participant' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('This team could not be opened. Please try again.');
+    expect(screen.queryByText('Dashboard of Rocket Squad')).toBeNull();
+    expect(dataService.logout).toHaveBeenCalled();
+  });
+});
+
+describe('signing out', () => {
+  it('ends the single sign-on with the header\'s Logout', async () => {
+    const sessionToken = tokenVia('team-password');
+    vi.mocked(dataService.getSessionToken).mockReturnValue(sessionToken);
+    saveSession(facilitator, sessionToken);
+    render(<App />);
+    await screen.findByText('Dashboard of Rocket Squad');
+    await waitFor(() => expect(posted('/api/auth/oidc/link')).toHaveLength(1));
+    routes['/api/auth/oidc/session'] = () => json(200, { ...SIGNED_IN, user: null });
+    fireEvent.click(screen.getByRole('button', { name: 'Logout Team' }));
+    await waitFor(() => expect(posted('/api/auth/oidc/logout')).toEqual([{}]));
+    expect(await screen.findByRole('link', { name: 'Sign in with Keycloak' })).toBeInTheDocument();
+  });
+});
+
+describe('an invitation remembered across a sign-in', () => {
+  it('opens on the way back from the provider, signed in', async () => {
+    rememberInviteForSso({ id: team.id, name: team.name, inviteCredential: 'cred', memberId: 'p-1' });
+    window.history.replaceState({}, '', '/?sso=signed-in');
+    const sessionToken = tokenVia('invite');
+    vi.mocked(dataService.getSessionToken).mockReturnValue(sessionToken);
+    vi.mocked(dataService.importTeam).mockResolvedValue(team);
+    vi.mocked(dataService.autoJoinFromInvite).mockReturnValue({ team, user: participant });
+    render(<App />);
+    expect(await screen.findByText('Session as Pat')).toBeInTheDocument();
+    expect(dataService.importTeam).toHaveBeenCalledWith(expect.objectContaining({ id: team.id, inviteCredential: 'cred' }));
+    expect(window.location.search).toBe('');
+    await waitFor(() => expect(posted('/api/auth/oidc/link')).toEqual([{ teamId: 'team-1', sessionToken, memberId: 'p-1' }]));
+    // The saved session of the page before was not restored over it.
+    expect(dataService.restoreSession).not.toHaveBeenCalled();
+  });
+
+  it('opens too when the sign-in was cancelled, without linking', async () => {
+    routes['/api/auth/oidc/session'] = () => json(200, { ...SIGNED_IN, user: null });
+    rememberInviteForSso({ id: team.id, name: team.name, inviteCredential: 'cred', memberId: 'p-1' });
+    window.history.replaceState({}, '', '/?sso=error&reason=denied');
+    vi.mocked(dataService.getSessionToken).mockReturnValue(tokenVia('invite'));
+    vi.mocked(dataService.importTeam).mockResolvedValue(team);
+    vi.mocked(dataService.autoJoinFromInvite).mockReturnValue({ team, user: participant });
+    render(<App />);
+    expect(await screen.findByText('Session as Pat')).toBeInTheDocument();
+    expect(posted('/api/auth/oidc/link')).toEqual([]);
+  });
+
+  it('shows why a sign-in came back without one on the team list', async () => {
+    routes['/api/auth/oidc/session'] = () => json(200, { ...SIGNED_IN, user: null });
+    window.history.replaceState({}, '', '/?sso=error&reason=unavailable');
+    render(<App />);
+    const region = await screen.findByRole('region', { name: 'Single sign-on' });
+    expect(within(region).getByRole('alert')).toHaveTextContent('The sign-in service cannot be reached right now.');
+  });
+});

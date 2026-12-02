@@ -30,7 +30,9 @@ const SECRET_ENV_VARS = [
   'REDIS_PASSWORD',
   'WIFI_PASSWORD',
   'DATABASE_URL',
-  'REDIS_URL'
+  'REDIS_URL',
+  // The single sign-on client's secret (docs/agents/sso.md).
+  'OIDC_CLIENT_SECRET'
 ];
 
 /**

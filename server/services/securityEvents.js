@@ -80,6 +80,14 @@ const SECURITY_ACTIONS = Object.freeze({
   // included. Recorded with whether it was cleared and how the caller
   // authenticated, never with the token or the account's email.
   TEAM_JIRA_TOKEN_CHANGE: 'team.jira-token-change',
+  // Single sign-on (docs/agents/sso.md): a person's OpenID sign-in now opens
+  // a team without its password, until the password changes. The actor is
+  // `sso:<the provider's subject>`, which the provider maps back to a person;
+  // recorded with the role and the credential that proved the access, never
+  // a token. The removal is recorded too, for the trail to say when the
+  // access ended.
+  TEAM_SSO_LINK: 'team.sso-link',
+  TEAM_SSO_UNLINK: 'team.sso-unlink',
   // Not in H45's own list, and it belongs there: wiping the log viewer is the
   // one action whose *purpose* can be to remove evidence, so a trail that does
   // not record it has a hole exactly where it matters. The row survives the

@@ -17,6 +17,7 @@ The application uses a **per-team KV store** architecture to eliminate write con
 | `jira-settings` | The deployment's Jira connection `{ enabled, baseUrl, allowSelfSignedCerts }`, written by the console. A key of its own, read strictly (see *Jira*); not in archives |
 | `team-secret:{teamId}` | A team's sealed Jira token, `{ jira: { v, iv, tag, ct, baseUrl, connectedAs, deploymentType, version, setAt, refusedAt? } }`. Never on the team record, never sent to a client, not in archives (see *Jira*) |
 | `team-auth:{teamId}` | The team's session epoch, `{ v: 1, sessionEpoch, revokedAt }` (decision D3b). Absent until the first password change (epoch `'0'`). Never on the team record, never sent to a client, not in archives (see *the session epoch* below) |
+| `oidc-identity:{id}` | One single sign-on identity and the teams it opens, `{ v: 1, issuer, subject, name, email, createdAt, lastSignInAt, teams: { [teamId]: { role, memberId?, sessionEpoch, linkedAt } } }`, `id` the base64url SHA-256 of `issuer + "\n" + subject`. Created at the first link, removed with the last; written only through `updateSsoIdentity` (row lock). Never on the team record, not in archives: a link remembers the team's session epoch instead, so a password change — or a restore that changes the password — retires it (see *Single sign-on*) |
 
 **Two things are SQL tables rather than KV records, and both for the same
 reason: a restore rewrites the KV store wholesale.** `backups` holds the archives

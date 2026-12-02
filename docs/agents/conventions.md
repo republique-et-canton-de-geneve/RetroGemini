@@ -28,11 +28,12 @@
 │   ├── session/        # The pieces both session screens share, phases, votes, panel, header
 │   ├── dashboard/      # Dashboard tabs and dialogs; dashboardLook.ts holds its recipes
 │   ├── admin/          # Super-admin console dialogs and cards
-│   └── jira/           # Jira controls, settings card and status hook (see Jira)
+│   ├── jira/           # Jira controls, settings card and status hook (see Jira)
+│   └── login/          # The login screen's single sign-on panel and hint (see Single sign-on)
 ├── utils/              # Pure rules shared by screens (and server, for the .js ones): cardTones, columnHue, cardHue, avatars…
 ├── public/fonts/       # Self-hosted Geist, Geist Mono and the icon font (see Offline)
 ├── i18n/               # EN/FR interface dictionaries, language detection, bilingual retro content
-├── services/           # Business logic (dataService, syncService)
+├── services/           # Business logic (dataService, syncService, ssoService)
 ├── __tests__/          # Test files
 ├── loadtest/           # Load-test harness (see loadtest/README.md)
 ├── .github/workflows/  # CI/CD pipelines

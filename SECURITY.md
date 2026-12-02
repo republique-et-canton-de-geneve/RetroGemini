@@ -55,6 +55,22 @@ If you discover a security vulnerability, please report it responsibly:
 - The credential never contains or reveals the team password. Older invite links that embed the plaintext password keep working through the password-verify path until stage 7d removes it
 - **A stable `SESSION_TOKEN_SECRET` is required for durable invite links**: without it the signing secret is process-local and random, so newly minted invite links (like sessions) stop working after every restart or when routed to another pod. The server logs an explicit startup warning in that configuration. The secret is deliberately never stored in the database or in backups — a leaked backup must not allow forging session tokens or invite credentials
 
+### Single Sign-On (OpenID Connect)
+
+Optional and off unless `OIDC_ENABLED=true` (`docs/agents/sso.md`).
+
+- **The authorization code flow with PKCE (`S256`), `state` and `nonce`**, through `openid-client`, an OpenID Certified relying-party library, which checks the ID token's signature against the provider's published keys and its `iss`, `aud`, `exp`, `iat` and `nonce` claims. Nothing of the sign-in is stored on the server until it completes: `state`, `nonce` and the PKCE verifier travel in a ten-minute cookie encrypted with AES-256-GCM, which also binds the provider's answer to the browser that asked
+- **Who signed in is an HttpOnly cookie** holding a signed `sso-identity` token (twelve hours), a type no team session token passes for. Over HTTPS both cookies are `__Host-` prefixed (`Secure`, `Path=/`, no `Domain`), so a site on a sibling subdomain cannot plant its own sign-in; a cookie name sent twice reads as no sign-in. The POST routes demand a JSON body, which no other site can send with the cookie without a CORS preflight this server never answers
+- **It refuses to run on a weak signing secret**: without a stable `SESSION_TOKEN_SECRET`, or with a template's example value, single sign-on stays off — a forged identity cookie would open every team linked to that person
+- **A sign-in grants nothing by itself.** It opens only the teams its person linked with the team's own access: the team password links a team as its facilitator (the session token's `via` claim says the password opened it), an invitation link as one of its members. A link remembers the team's session epoch, so changing the team password retires every link to the team, as it revokes every session and invitation link; a participant taken off the roster loses theirs. Who may sign in at all is decided at the provider
+- **Audit**: linking and unlinking are recorded (`team.sso-link`, `team.sso-unlink`) with the provider's subject as the actor
+- **Personal data**: each person who linked a team has one row, `oidc-identity:{id}`, holding the provider's issuer and subject, the name and email it gave at the last sign-in, and the links. It is created at the first link and removed with the last, is never on a team record or in a backup archive, and has no other retention rule, like the rest of the product
+- **Residuals, stated on purpose:**
+  - **Disabling a person at the provider** stops their next sign-in; their identity cookie lives at most twelve hours and a team session it opened its usual seven days. Changing the team password cuts both
+  - **Which member a participant is** is as soft as on the join screen: anyone holding an invitation link may choose any member who is not the facilitator, and a sign-in then remembers that choice
+  - **Over plain HTTP** the cookies cannot be `Secure` or `__Host-` prefixed: a planted copy is caught only when it duplicates the real one. Use HTTPS
+  - **Signing out of RetroGemini leaves the provider's session alone** unless `OIDC_PROVIDER_LOGOUT=true`; on a shared computer the next sign-in may then be silent. Logout does end RetroGemini's own sign-in, so the person's teams are not one click away
+
 ### AI Endpoints
 
 - All `/api/ai/*` endpoints require a valid team session token; anonymous network callers cannot drive the internal LLM

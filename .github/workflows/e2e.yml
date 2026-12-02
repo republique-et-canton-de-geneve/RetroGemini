@@ -103,6 +103,12 @@ jobs:
       - name: Test complete collaborative flows on both URLs
         run: npm run test:e2e:dual-url-flows
 
+      # Single sign-on through OpenID Connect (docs/agents/sso.md), on the
+      # built application under its CSP with the suite's own provider. Its own
+      # servers and config: the default e2e server runs with it off.
+      - name: Test single sign-on with an OpenID provider
+        run: npm run test:e2e:sso
+
       - name: Upload both-address test evidence
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()

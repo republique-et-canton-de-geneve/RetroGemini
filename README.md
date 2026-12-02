@@ -63,6 +63,7 @@ Render's free web services sleep after 15 minutes without traffic and use an eph
 | Team administration | Password-protected workspaces with a mandatory recovery email, member management, invitations, favorites, search, feedback hub, backup, and restore (the whole store or a single team, also from a backup file) |
 | Optional AI | OpenAI-compatible ticket grouping, a review of the actions proposed in Discuss, retrospective summaries, and cross-retrospective release analysis |
 | Optional Jira | Create the actions of a retrospective or health check as Jira issues in one click, from the Review step or the Dashboard, on Jira Data Center or Jira Cloud, each action then linked to its issue |
+| Optional single sign-on | Sign in with your organization's account through any OpenID Connect provider (Keycloak, Microsoft Entra ID, Okta, Authentik, ADFS…): the teams you opened once with their password or an invitation link are listed at every later sign-in and open in one click |
 | Enterprise deployment | SQLite or PostgreSQL, multi-pod Socket.IO adapters, Redis support, rolling-update recovery, proxies, custom CAs, Kubernetes, and OpenShift |
 | Privacy | Self-hosted assets, no CDN dependency, offline and air-gapped operation, non-root container, and organization-controlled storage |
 
@@ -166,6 +167,15 @@ All configuration is provided through environment variables. See [`.env.example`
 | `PROXY_BASE_URL` | Optional additional HTTPS application URL, such as `https://tools.example.org/retrogemini/`. The proxy preserves Host and strips the prefix. Assets, APIs, WebSockets and generated links use that prefix for its exact configured host. | Disabled |
 | `TRUST_PROXY` | Express trust-proxy setting | `1` in production |
 | `LOG_FORMAT` | `json` writes one line of JSON per log record — timestamp, level, source, message and the request/socket correlation id — which a cluster log aggregator can query; `text` keeps the human-readable console output. Secrets are redacted in both | `json` in production, `text` otherwise |
+| `OIDC_ENABLED` | `true` turns on the optional [single sign-on](#single-sign-on-openid-connect); off, the application is exactly as without it. Requires a stable `SESSION_TOKEN_SECRET` | Disabled |
+| `OIDC_ISSUER_URL` | The OpenID provider's issuer, exactly as its discovery document names it (Keycloak: `https://<host>/realms/<realm>`) | None |
+| `OIDC_CLIENT_ID` | The client registered at the provider | None |
+| `OIDC_CLIENT_SECRET` | Its secret; unset for a public client, which proves itself with PKCE alone | None |
+| `OIDC_TOKEN_AUTH_METHOD` | `client_secret_basic`, `client_secret_post` or `none` | `client_secret_basic` with a secret, `none` without |
+| `OIDC_SCOPES` | Scopes asked for; `openid` is always added | `openid profile email` |
+| `OIDC_REDIRECT_URI` | The callback address, ending with `/api/auth/oidc/callback` | Derived from each request |
+| `OIDC_PROVIDER_NAME` | The login button says "Sign in with …" | `SSO` |
+| `OIDC_PROVIDER_LOGOUT` | `true`: Logout also ends the provider's session (RP-initiated logout) | `false` |
 | `WIFI_SSID` | Wi-Fi name for an optional offline-network QR code | Disabled |
 | `WIFI_PASSWORD` | Wi-Fi password for the optional QR code | Disabled |
 | `PG_POOL_MAX` | PostgreSQL connections **per pod**; keep `replicas × PG_POOL_MAX` under the database's `max_connections` | `10` |
@@ -197,8 +207,8 @@ For multiple pods, Socket.IO uses Redis when `REDIS_URL` or `REDIS_HOST` is conf
 
 ### Corporate proxy and custom CA
 
-The server makes outbound HTTP calls for two optional features only: the AI
-endpoint and [Jira](#jira). **Node.js does not read `HTTP_PROXY` or
+The server makes outbound HTTP calls for three optional features only: the AI
+endpoint, [Jira](#jira) and the [single sign-on](#single-sign-on-openid-connect) provider. **Node.js does not read `HTTP_PROXY` or
 `HTTPS_PROXY` on its own**, so setting them alone changes nothing. Set
 `NODE_USE_ENV_PROXY=1` as well — Node.js's own switch (Node 22.21 / 24.5 and
 later; the image runs Node 26), not a RetroGemini setting — and list in
@@ -299,6 +309,40 @@ teams are not deleted yet, a rolling update from a release before Jira, a
 restore to an older state) are listed with the residuals in
 [SECURITY.md](SECURITY.md#jira-tokens). Nothing
 comes back from Jira: closing the issue does not close the action.
+
+### Single sign-on (OpenID Connect)
+
+People can sign in with their organization's account through any OpenID
+Connect provider: Keycloak, Microsoft Entra ID, Okta, Authentik, ADFS, Google…
+It is off unless `OIDC_ENABLED=true`, and off it changes nothing.
+
+A sign-in does not replace the team password or the invitation links: it
+remembers them. The first time, people open their teams the way they always
+did — the team password (the facilitator's access) or an invitation link (a
+participant's) — and each team they open that way is linked to their account.
+Every later sign-in lists those teams on the login screen and opens them in one
+click, as the facilitator or as the member they joined as. Changing a team's
+password retires every link to that team, as it already signs out every
+session and voids every invitation link; a member taken off the roster loses
+theirs. Logout ends the sign-in too, and with `OIDC_PROVIDER_LOGOUT=true` the
+provider's session as well.
+
+1. **Register a client at the provider**: the authorization code flow, the
+   redirect URI `https://<your application address>/api/auth/oidc/callback`
+   (one per address people use), confidential with a secret or public (PKCE
+   `S256` is always sent). Who may sign in is decided there.
+2. **Set the variables** of the [configuration table](#configuration) —
+   `OIDC_ENABLED`, `OIDC_ISSUER_URL`, `OIDC_CLIENT_ID` and, for a confidential
+   client, `OIDC_CLIENT_SECRET` — beside a stable `SESSION_TOKEN_SECRET`, which
+   signs and encrypts the sign-in cookies. On Kubernetes and OpenShift, they
+   live in `k8s/secrets-templates/oidc-secret.yaml`.
+3. **Read the `[SSO]` line** each pod logs at startup: it says whether single
+   sign-on is on, or which value keeps it off.
+
+The provider must be reachable from the server (an internal CA in
+`NODE_EXTRA_CA_CERTS`, a proxy as above). The sign-in cookies are HttpOnly,
+and `__Host-` prefixed over HTTPS. The model, the provider-side settings, the
+residuals and the tests are in [`docs/agents/sso.md`](docs/agents/sso.md).
 
 ## Architecture
 

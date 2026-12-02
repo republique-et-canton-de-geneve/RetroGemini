@@ -302,7 +302,14 @@ const registerTeamRoutes = ({
         });
       }
 
-      const sessionToken = tokenService.createSessionToken(team.id, null, { sessionEpoch: authState.sessionEpoch });
+      // `via` tells the single sign-on link route which access this login
+      // proved: the team password is the facilitator's, an invitation link
+      // a participant's (`docs/agents/sso.md`). An old link that embeds the
+      // password proves the password.
+      const sessionToken = tokenService.createSessionToken(team.id, null, {
+        sessionEpoch: authState.sessionEpoch,
+        via: passwordAuthenticated ? 'team-password' : 'invite'
+      });
 
       res.json({
         team: sanitizeTeamForClient(team),
@@ -502,7 +509,7 @@ const registerTeamRoutes = ({
 
       return res.status(201).json({
         team: sanitizeTeamForClient(newTeam),
-        sessionToken: tokenService.createSessionToken(newTeam.id, null, { sessionEpoch: authState.sessionEpoch })
+        sessionToken: tokenService.createSessionToken(newTeam.id, null, { sessionEpoch: authState.sessionEpoch, via: 'team-password' })
       });
     } catch (err) {
       console.error('[Server] Failed to create team', err);
@@ -1463,7 +1470,10 @@ const registerTeamRoutes = ({
       // facilitator who changed the password keeps working, and their client
       // shares it with its other tabs. A 41.0 client ignores the field and
       // keeps authenticating by the new password it holds.
-      const sessionToken = tokenService.createSessionToken(teamId, null, { sessionEpoch: result.sessionEpoch });
+      // This route takes the current password and nothing else, so the new
+      // session is a password session: it may link the team to the caller's
+      // single sign-on again, under the new epoch (`docs/agents/sso.md`).
+      const sessionToken = tokenService.createSessionToken(teamId, null, { sessionEpoch: result.sessionEpoch, via: 'team-password' });
       res.json({ success: true, sessionToken });
       // After the answer and best-effort, like the live-session rename: HTTP
       // is revoked already (every request reads the epoch); this cuts the live

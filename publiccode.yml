@@ -52,6 +52,8 @@ description:
       - Action items with assignees, carry-over and impact follow-up
       - Optional creation of actions as Jira issues (Jira Data Center or Jira
         Cloud)
+      - Optional single sign-on through any OpenID Connect provider, which
+        remembers each person's teams
       - Configurable team health checks with historical trends
       - English and French interface and retrospective templates
       - Self-hosted deployment with locally hosted assets for isolated networks
@@ -96,6 +98,8 @@ description:
       - Actions avec responsables, report entre séances et suivi de leur impact
       - Création facultative des actions en tickets Jira (Jira Data Center ou
         Jira Cloud)
+      - Authentification unique facultative par tout fournisseur OpenID
+        Connect, qui retient les équipes de chaque personne
       - Bilans de santé d’équipe configurables avec historique des tendances
       - Interface et modèles de rétrospective en français et en anglais
       - Déploiement auto-hébergé et ressources locales pour les réseaux isolés

@@ -40,6 +40,10 @@ a restore had ever happened.
 > `server.js` and checks each registrar receives it. It proves the argument is
 > written, not that it runs — the same limit H44's middleware has.
 
+**Single sign-on adds two actions** (`sso.md`): `team.sso-link` and
+`team.sso-unlink`, whose actor is `sso:<the provider's subject>` — the only rows
+of the trail that name a person, and only through the provider's own id.
+
 **Reading the trail is `k8s/README.md` → *Reading the audit trail*.** There is
 deliberately no endpoint and no super-admin panel: a viewer is a user-visible
 feature (bump `X`, one changelog bullet), and this is a hardening change.

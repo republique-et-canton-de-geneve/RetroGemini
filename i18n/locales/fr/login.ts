@@ -110,6 +110,34 @@ const login: Record<keyof typeof en, string> = {
   'login.reset.verifyThrottled': 'Trop de tentatives de réinitialisation du mot de passe depuis ce réseau. Veuillez patienter quelques minutes, puis rouvrir le lien.',
   'login.reset.missingToken': 'Lien de réinitialisation invalide',
   'login.reset.success': 'Mot de passe mis à jour pour {teamName}. Vous pouvez maintenant vous connecter.',
+
+  // Single sign-on: {provider} is the operator's OIDC_PROVIDER_NAME.
+  'login.sso.section': 'Authentification unique',
+  'login.sso.signIn': 'Se connecter avec {provider}',
+  'login.sso.signInHint':
+    'Connectez-vous une fois avec le compte de votre organisation, puis ouvrez votre lien d’invitation ou saisissez le mot de passe de votre équipe : l’équipe est ajoutée à votre compte et s’ouvre ensuite sans eux.',
+  // "Compte connecté", not "Connecté en tant que": the participle agrees with
+  // the account, whoever is signed in.
+  'login.sso.signedInAs': 'Compte connecté : {name}',
+  'login.sso.signOut': 'Se déconnecter',
+  'login.sso.yourTeams': 'Équipes liées à votre compte',
+  'login.sso.noTeams':
+    'Aucune équipe n’est encore liée à votre compte. Ouvrez votre lien d’invitation, ou choisissez votre équipe ci-dessous et saisissez une fois son mot de passe : elle apparaîtra ici.',
+  'login.sso.status.revoked':
+    'Le mot de passe de l’équipe a changé. Saisissez le nouveau mot de passe ou ouvrez un nouveau lien d’invitation pour la lier à nouveau.',
+  'login.sso.status.memberRemoved': 'Vous ne figurez plus dans la liste des membres de cette équipe.',
+  'login.sso.unlink': 'Retirer {teamName} de votre compte',
+  'login.sso.enterFailed': 'Cette équipe n’a pas pu être ouverte. Veuillez réessayer.',
+  'login.sso.unlinkFailed': 'L’équipe n’a pas pu être retirée de votre compte. Veuillez réessayer.',
+  'login.sso.signOutFailed': 'La déconnexion n’a pas abouti. Veuillez réessayer.',
+  'login.sso.willLink': 'Compte connecté : {name}. Cette équipe sera liée à votre compte.',
+  'login.sso.joinSignIn': 'Se connecter avec {provider} pour retrouver cette équipe la prochaine fois',
+  'login.sso.error.denied': 'La connexion a été annulée.',
+  'login.sso.error.expired': 'La connexion a pris trop de temps ou a été lancée dans une autre fenêtre. Veuillez vous reconnecter.',
+  'login.sso.error.unavailable':
+    'Le service de connexion est injoignable pour le moment. Veuillez réessayer dans un instant, ou utiliser le mot de passe de votre équipe.',
+  'login.sso.error.failed': 'La connexion n’a pas pu aboutir. Veuillez réessayer, ou utiliser le mot de passe de votre équipe.',
+  'login.sso.error.disabled': 'L’authentification unique n’est pas disponible sur ce serveur.',
 };
 
 export default login;

@@ -307,12 +307,15 @@ describe('H44 — a secret is never interpolated', () => {
     const secrets = collectKnownSecrets({
       SESSION_TOKEN_SECRET: 'a-long-signing-secret',
       SUPER_ADMIN_PASSWORD: 'another-long-password',
+      OIDC_CLIENT_SECRET: 'the-sso-client-secret',
       POSTGRES_PASSWORD: '',
       PORT: '3000'
     });
 
     expect(secrets).toContain('a-long-signing-secret');
     expect(secrets).toContain('another-long-password');
+    // The single sign-on client's secret (docs/agents/sso.md).
+    expect(secrets).toContain('the-sso-client-secret');
     expect(secrets).not.toContain('');
     expect(secrets).not.toContain('3000');
   });

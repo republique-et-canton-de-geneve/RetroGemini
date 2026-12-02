@@ -51,7 +51,11 @@
    `server/services/jsonCompression.js`, `scripts/precompressAssets.mjs`,
    `index.html`, or add any asset/connection the app loads at runtime.
    `npm run test:e2e` cannot catch a CSP or a delivery regression: it loads the
-   app from Vite, not from `server.js`
+   app from Vite, not from `server.js`. **Single sign-on** has a gate of its
+   own, `npm run test:e2e:sso` (*Single sign-on*): run it whenever you touch
+   `server/routes/oidcRoutes.js`, `server/services/oidc*.js`,
+   `server/services/ssoLinks.js`, `services/ssoService.ts` or
+   `components/login/`; the default e2e server runs with single sign-on off
 8. **Accessibility ratchets down, never up — and `BASELINE` is now at zero.**
    `npm run lint` carries `eslint-plugin-jsx-a11y` findings inside its two-way
    budget (`scripts/lint.mjs` is the authority: its `BUDGET` and its header

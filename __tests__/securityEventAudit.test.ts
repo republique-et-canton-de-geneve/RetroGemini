@@ -11,7 +11,9 @@ import { hashResetToken, pruneResetTokens } from '../server/services/security.js
 import { registerTeamRoutes } from '../server/routes/teamRoutes.js';
 import { registerSuperAdminRoutes } from '../server/routes/superAdminRoutes.js';
 import { registerPasswordResetRoutes } from '../server/routes/passwordResetRoutes.js';
+import { registerOidcRoutes } from '../server/routes/oidcRoutes.js';
 import { SECURITY_ACTIONS } from '../server/services/securityEvents.js';
+import { SSO_IDENTITY_DELETE, ssoIdentityId } from '../server/services/ssoLinks.js';
 import { JIRA_MOCK_CLOUD_EMAIL, JIRA_MOCK_CLOUD_TOKEN, startJiraMock, type JiraMock } from './helpers/jiraMock';
 import { createTeamAuthStateDouble } from './helpers/teamAuthStateDouble';
 
@@ -39,6 +41,10 @@ const TEAM_PASSWORD = 'team-password-1';
 const NEW_PASSWORD = 'team-password-2';
 const TEAM_ID = 'team-1';
 const OTHER_TEAM_ID = 'team-2';
+// Single sign-on: a provider that is never called (link and unlink read only
+// the identity cookie), and the person it signed in.
+const SSO_ISSUER = 'https://sso.example.test/realms/audit';
+const SSO_SUBJECT = 'audit-subject-1';
 // The route rejects a token that is not 64 hex characters before it touches the
 // store, so a made-up string never reaches the path under test.
 const RESET_TOKEN = Buffer.from('audit-reset-token', 'utf8').toString('hex').padEnd(64, '0').slice(0, 64);
@@ -58,6 +64,8 @@ const createMockDataStore = () => {
   // The Jira connection and the teams' sealed tokens live in rows of their own.
   let jiraSettings: Record<string, unknown> | null = null;
   const secrets = new Map<string, Record<string, unknown>>();
+  // Single sign-on identities (`oidc-identity:{id}` rows).
+  const identities = new Map<string, Record<string, unknown>>();
   const authState = createTeamAuthStateDouble((teamId) => teams.has(teamId));
 
   return {
@@ -155,6 +163,17 @@ const createMockDataStore = () => {
     },
     deleteTeamSecret: async (teamId: string) => {
       secrets.delete(teamId);
+    },
+    loadSsoIdentity: async (identityId: string) => (identities.has(identityId) ? clone(identities.get(identityId)) : null),
+    updateSsoIdentity: async (identityId: string, updater: (current: Record<string, unknown> | null) => unknown) => {
+      const current = identities.has(identityId) ? clone(identities.get(identityId)) : null;
+      const next = updater(current);
+      if (next === SSO_IDENTITY_DELETE) {
+        identities.delete(identityId);
+        return null;
+      }
+      if (next) identities.set(identityId, clone(next as Record<string, unknown>));
+      return identities.get(identityId) ?? null;
     }
   };
 };
@@ -235,6 +254,18 @@ const buildApp = () => {
     serverRuntime: { multiPodAdapter: false },
     securityEvents
   });
+  registerOidcRoutes({
+    app,
+    sso: {
+      config: { enabled: true, issuer: new URL(SSO_ISSUER), providerName: 'SSO' },
+      service: { flowLifetimeMs: 600_000, startLogin: vi.fn(), completeLogin: vi.fn(), endSessionUrl: vi.fn(async () => null) }
+    },
+    tokenService,
+    teamService,
+    dataStore,
+    securityEvents,
+    env: {}
+  });
 
   return { app, dataStore, tokenService, recorded, securityEvents };
 };
@@ -307,6 +338,18 @@ describe('H45 — every privileged route records a security event', () => {
 
   const events = () => harness.recorded;
   const eventFor = (action: string) => events().find((e) => e.action === action);
+
+  // Single sign-on: the person's identity cookie, and a team session opened
+  // with the team password (the only one that links a facilitator).
+  const ssoCookie = () => `rg-sso=${harness.tokenService.createSsoIdentityToken({
+    identityId: ssoIdentityId(SSO_ISSUER, SSO_SUBJECT), issuer: SSO_ISSUER, subject: SSO_SUBJECT, name: 'Audit Person', email: 'audit.person@example.org'
+  })}`;
+  const passwordSession = async () => harness.tokenService.createSessionToken(TEAM_ID, null, {
+    sessionEpoch: (await harness.dataStore.loadTeamAuthState(TEAM_ID)).sessionEpoch,
+    via: 'team-password'
+  });
+  const ssoPost = async (path: string, body: Record<string, unknown>) =>
+    post(path, body, { headers: { 'content-type': 'application/json', cookie: ssoCookie() } });
 
   it('records a SUCCESSFUL super-admin authentication', async () => {
     const response = await post('/api/super-admin/verify', { password: SUPER_ADMIN_PASSWORD });
@@ -639,6 +682,33 @@ describe('H45 — every privileged route records a security event', () => {
     });
   });
 
+  it('records a team linked to a single sign-on and removed from it, never with a token', async () => {
+    const sessionToken = await passwordSession();
+    expect((await ssoPost('/api/auth/oidc/link', { teamId: TEAM_ID, sessionToken })).status).toBe(200);
+    expect((await ssoPost('/api/auth/oidc/unlink', { teamId: TEAM_ID })).status).toBe(200);
+
+    expect(events().filter((e) => e.action.startsWith('team.sso-'))).toEqual([
+      expect.objectContaining({
+        action: SECURITY_ACTIONS.TEAM_SSO_LINK,
+        actor: `sso:${SSO_SUBJECT}`,
+        outcome: 'success',
+        target: TEAM_ID,
+        detail: { role: 'facilitator', credential: 'team-password' }
+      }),
+      expect.objectContaining({
+        action: SECURITY_ACTIONS.TEAM_SSO_UNLINK,
+        actor: `sso:${SSO_SUBJECT}`,
+        outcome: 'success',
+        target: TEAM_ID,
+        detail: { role: 'facilitator' }
+      })
+    ]);
+    expect(JSON.stringify(events())).not.toContain(sessionToken);
+    // An unlink that removes nothing records nothing.
+    await ssoPost('/api/auth/oidc/unlink', { teamId: TEAM_ID });
+    expect(events().filter((e) => e.action === SECURITY_ACTIONS.TEAM_SSO_UNLINK)).toHaveLength(1);
+  });
+
   it('leaves no declared action unreachable', async () => {
     // A constant nobody emits reads, from the list, exactly like coverage.
     // Drive one route per action and assert the set is complete.
@@ -675,6 +745,8 @@ describe('H45 — every privileged route records a security event', () => {
     });
     expect((await setJiraToken()).status).toBe(200);
     await post(`/api/team/${TEAM_ID}/jira/token/delete`, { sessionToken: teamToken });
+    await ssoPost('/api/auth/oidc/link', { teamId: TEAM_ID, sessionToken: await passwordSession() });
+    await ssoPost('/api/auth/oidc/unlink', { teamId: TEAM_ID });
     await post(`/api/team/${TEAM_ID}/delete`, { sessionToken: teamToken });
 
     const emitted = new Set(events().map((e) => e.action));
@@ -700,7 +772,7 @@ describe('H45 — the recorder is wired into the real server', () => {
     // that distinction is the same one H44 hit with its middleware, and the
     // honest version of the claim.
     const source = readFileSync(join(__dirname, '..', 'server.js'), 'utf8');
-    const registrars = ['registerTeamRoutes', 'registerSuperAdminRoutes', 'registerPasswordResetRoutes'];
+    const registrars = ['registerTeamRoutes', 'registerSuperAdminRoutes', 'registerPasswordResetRoutes', 'registerOidcRoutes'];
 
     for (const registrar of registrars) {
       const start = source.indexOf(`${registrar}({`);

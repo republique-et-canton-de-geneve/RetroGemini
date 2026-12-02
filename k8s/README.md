@@ -165,7 +165,8 @@ k8s/
 └── secrets-templates/       # Secret files to apply FIRST
     ├── postgresql-secret.yaml   # Required - has working defaults
     ├── smtp-secret.yaml         # Optional - email features
-    └── wifi-secret.yaml         # Optional - Wi-Fi QR code in invite modal
+    ├── wifi-secret.yaml         # Optional - Wi-Fi QR code in invite modal
+    └── oidc-secret.yaml         # Optional - single sign-on (OpenID Connect)
 ```
 
 ### Why are secrets separate?
@@ -356,6 +357,58 @@ stringData:
   WIFI_SSID: ""                # Network name (empty = feature disabled)
   WIFI_PASSWORD: ""            # Network password
 ```
+
+### Single sign-on (optional)
+
+File: `k8s/secrets-templates/oidc-secret.yaml`
+
+Lets people sign in with their organization's account through any OpenID
+Connect provider (Keycloak, Microsoft Entra ID, Okta, Authentik, ADFS…). Off
+unless `OIDC_ENABLED` is `"true"`; every key is optional in
+`k8s/base/deployment.yaml`, so a project without this Secret starts exactly as
+before. The model — a sign-in remembers the teams opened with their own
+password or invitation link, and a password change retires those links — is in
+[`docs/agents/sso.md`](../docs/agents/sso.md).
+
+```yaml
+stringData:
+  OIDC_ENABLED: "true"
+  OIDC_ISSUER_URL: "https://sso.example.org/realms/example"   # as the discovery document names it
+  OIDC_CLIENT_ID: "retrogemini"
+  OIDC_CLIENT_SECRET: "<the client secret>"                    # empty for a public client (PKCE only)
+  OIDC_TOKEN_AUTH_METHOD: ""                                   # client_secret_basic by default; client_secret_post for Entra ID
+  OIDC_SCOPES: ""                                              # openid profile email by default
+  OIDC_REDIRECT_URI: ""                                        # empty: derived from each request
+  OIDC_PROVIDER_NAME: "Keycloak"                               # the button says "Sign in with Keycloak"
+  OIDC_PROVIDER_LOGOUT: "false"                                # "true": Logout also ends the provider's session
+```
+
+```bash
+# Apply once per project, like the other Secrets, then roll the pods so they read it.
+oc apply -f k8s/secrets-templates/oidc-secret.yaml        # or kubectl apply -n retrogemini -f ...
+oc rollout restart deployment/retrogemini
+# One line per pod says whether single sign-on is on, or which value keeps it off.
+oc logs deployment/retrogemini | grep '\[SSO\]'
+```
+
+Four things to check, each a silent failure otherwise:
+
+- **`SESSION_TOKEN_SECRET` is set** in `retrogemini-super-admin`, to a long
+  random value: single sign-on refuses to run on the per-process fallback or a
+  template value, and says so in that `[SSO]` line.
+- **The provider's client lists the callback**:
+  `https://<the Route/Ingress host>/api/auth/oidc/callback` (and
+  `https://<proxy host>/<prefix>/api/auth/oidc/callback` for a `PROXY_BASE_URL`
+  mount). The address is derived from each request through `TRUST_PROXY`, whose
+  production default (`1`) is right behind one Route or Ingress; a provider that
+  answers *Invalid redirect_uri* names the address it was sent.
+- **The pods can reach the provider** (discovery, token, keys, UserInfo):
+  an egress rule if the namespace restricts egress, `NODE_USE_ENV_PROXY=1` with
+  `HTTPS_PROXY` / `NO_PROXY` behind a proxy, and the provider's CA in
+  `NODE_EXTRA_CA_CERTS` (the trusted-CA templates above serve it too).
+- **HTTPS end to end**: over HTTPS the cookies are `__Host-` prefixed and
+  `Secure`; over plain HTTP they cannot be, and a planted copy is only caught
+  when it duplicates the real one.
 
 ---
 
@@ -613,7 +666,9 @@ merges, a change of a team's recovery email, password changes, every backup
 create / download / restore / delete and the restore of one team, AI
 reconfiguration, the console's Jira connection (`jira-settings.update`), a
 team's Jira token being saved, replaced or removed (`team.jira-token-change`,
-never the token), and clearing the log viewer — the one action whose purpose can
+never the token), a team linked to or removed from a person's single sign-on
+(`team.sso-link`, `team.sso-unlink`, actor `sso:<the provider's subject>`),
+and clearing the log viewer — the one action whose purpose can
 be to remove evidence, which is why the row goes to the database the clear does
 not touch. It survives the pod, which the super admin's in-memory log
 viewer does not.
@@ -665,6 +720,15 @@ kubectl exec deployment/postgresql-retrogemini -- \
   psql -U retrogemini -d retrogemini -c \
   "SELECT created_at, actor, target, detail FROM security_events
      WHERE action = 'team.password-change' ORDER BY id DESC LIMIT 20;"
+
+# "Who can open our team without the password?" — single sign-on links. The
+# actor is the provider's subject (Keycloak: the user's id). A password change
+# retires every link to the team without a row of its own.
+kubectl exec deployment/postgresql-retrogemini -- \
+  psql -U retrogemini -d retrogemini -c \
+  "SELECT created_at, action, actor, detail FROM security_events
+     WHERE action IN ('team.sso-link','team.sso-unlink') AND target = '<team id>'
+     ORDER BY id DESC LIMIT 50;"
 
 # Someone trying the super-admin password.
 kubectl exec deployment/postgresql-retrogemini -- \
