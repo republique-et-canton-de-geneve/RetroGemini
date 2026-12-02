@@ -36,6 +36,14 @@ export const SSO_RECORD_VERSION = 1;
 export const SSO_ROLES = Object.freeze(['facilitator', 'participant']);
 
 /**
+ * The most teams one person's record links (the 47.0 review): every
+ * `/session` reads each link's team, so a record cannot grow without end. No
+ * person runs this many retrospective teams; a team already linked can always
+ * be linked again.
+ */
+export const SSO_MAX_LINKS = 100;
+
+/**
  * What an updater given to `dataStore.updateSsoIdentity` answers to remove the
  * row: the identity no longer opens any team, and a record of who signed in is
  * kept no longer than it serves.
@@ -110,7 +118,8 @@ const storedLink = ({ role, memberId, sessionEpoch, linkedAt }) => (
  * @param {{ identity: { issuer: string, subject: string, name: string | null, email: string | null },
  *   teamId: string, role: 'facilitator' | 'participant', memberId?: string | null,
  *   sessionEpoch: string, now: string }} link
- * @returns {{ record: object, changed: boolean, role: 'facilitator' | 'participant' }}
+ * @returns {{ record: object, changed: boolean, role: 'facilitator' | 'participant' | null, refused?: 'limit' }}
+ *   `refused: 'limit'` (and `role: null`) for a new team past `SSO_MAX_LINKS`.
  */
 export const withLink = (record, { identity, teamId, role, memberId = null, sessionEpoch, now }) => {
   if (!isLinkableTeamId(teamId)) throw new TypeError('withLink: the team id cannot be linked');
@@ -141,6 +150,9 @@ export const withLink = (record, { identity, teamId, role, memberId = null, sess
     && current.sessionEpoch === sessionEpoch
     && (role === 'facilitator' || current.memberId === memberId);
   if (unchanged) return { record: base, changed: false, role };
+  if (!current && readLinks(base).length >= SSO_MAX_LINKS) {
+    return { record: base, changed: false, role: null, refused: 'limit' };
+  }
 
   base.teams[teamId] = storedLink({ role, memberId, sessionEpoch, linkedAt: now });
   return { record: base, changed: true, role };

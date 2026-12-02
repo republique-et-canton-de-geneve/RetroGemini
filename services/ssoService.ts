@@ -240,6 +240,30 @@ export const signOutSso = async (): Promise<string | null> => {
   }
 };
 
+// How long, at most, the page waits for the writes queued before a sign-out
+// before it leaves for the provider's end-session address.
+const END_SESSION_WAIT_MS = 3_000;
+
+/**
+ * Sends the browser to the provider's end-session address
+ * (`OIDC_PROVIDER_LOGOUT`) once `pending` (`dataService.whenPersisted()`) has
+ * settled, a few seconds at most: the writes queued before the sign-out still
+ * go out, since `dataService.logout()` keeps the credentials for them but a
+ * page that has left sends nothing; writes that never settle do not keep the
+ * person on the page.
+ */
+export const leaveForEndSession = async (url: string, pending: Promise<unknown>, maxWaitMs = END_SESSION_WAIT_MS): Promise<void> => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([
+    pending.catch(() => undefined),
+    new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, maxWaitMs);
+    })
+  ]);
+  clearTimeout(timer);
+  window.location.assign(url);
+};
+
 /**
  * How a team session was opened, read from its token's `via` claim (the
  * signature is the server's business; this only decides whether asking it to

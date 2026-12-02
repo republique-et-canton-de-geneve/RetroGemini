@@ -13,7 +13,7 @@ import { createSingleSignOn } from '../server/services/oidcService.js';
 import { SECURITY_ACTIONS } from '../server/services/securityEvents.js';
 import { registerTeamRoutes } from '../server/routes/teamRoutes.js';
 import { registerOidcRoutes } from '../server/routes/oidcRoutes.js';
-import { ssoIdentityId } from '../server/services/ssoLinks.js';
+import { SSO_MAX_LINKS, ssoIdentityId, withLink } from '../server/services/ssoLinks.js';
 import { FAKE_OIDC_USERS, startFakeOidcProvider } from './helpers/fakeOidcProvider.mjs';
 
 // `RequestInit` is a DOM global ESLint's environment does not name here.
@@ -125,10 +125,11 @@ type SingleSignOn = ReturnType<typeof createSingleSignOn>;
  * stands in for what the provider's library may answer that the fake
  * provider cannot produce.
  */
-const startApp = async ({ env = providerEnv(), name = 'app', adjustSso = (sso: SingleSignOn) => sso }: {
+const startApp = async ({ env = providerEnv(), name = 'app', adjustSso = (sso: SingleSignOn) => sso, flowLimiterMax }: {
   env?: Record<string, string>;
   name?: string;
   adjustSso?: (sso: SingleSignOn) => SingleSignOn;
+  flowLimiterMax?: number;
 } = {}) => {
   process.env.DATA_STORE_PATH = join(dir, `${name}-${Math.random().toString(36).slice(2)}.sqlite`);
   const dataStore = createDataStore({ rootDir: dir });
@@ -152,7 +153,7 @@ const startApp = async ({ env = providerEnv(), name = 'app', adjustSso = (sso: S
     escapeHtml: (value: string) => value,
     securityEvents
   });
-  registerOidcRoutes({ app, sso, tokenService, teamService, dataStore, securityEvents, env });
+  registerOidcRoutes({ app, sso, tokenService, teamService, dataStore, securityEvents, env, ...(flowLimiterMax ? { flowLimiterMax } : {}) });
 
   const server: Server = await new Promise((resolve) => {
     const listening = app.listen(0, '127.0.0.1', () => resolve(listening));
@@ -673,6 +674,93 @@ describe('a sign-in that does not complete ends on the application, not signed i
       expect(browser.jar.size).toBe(0);
     } finally {
       await unreachable.close();
+    }
+  });
+});
+
+// What the 47.0 review's adversarial pass found at the edges.
+describe('the edges', () => {
+  let app: App;
+  beforeAll(async () => {
+    app = await startApp({ name: 'edges' });
+  });
+  afterAll(() => app.close());
+
+  // A team row PostgreSQL's jsonb refuses (a lone surrogate, a NUL escape in
+  // a team's text) fails its summary read: the links read the full record, as
+  // the socket handlers' roster does, instead of answering 500 and hiding
+  // every team of everyone linked to that one.
+  it('lists a linked team whose summary cannot be read, from its full record', async () => {
+    const alice = createBrowser();
+    await signIn(app, alice, 'alice');
+    const { team, sessionToken } = await createTeam(app, 'Unicode');
+    expect((await postJson(alice, `${app.origin}/api/auth/oidc/link`, { teamId: team.id, sessionToken })).status).toBe(200);
+    const refused = Object.assign(new Error('unsupported Unicode escape sequence'), { code: '22P05' });
+    const summary = vi.spyOn(app.dataStore, 'loadTeamSummary').mockRejectedValue(refused);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      expect((await session(app, alice)).teams).toEqual([{ teamId: team.id, teamName: 'Unicode', role: 'facilitator', status: 'ok' }]);
+    } finally {
+      summary.mockRestore();
+      warn.mockRestore();
+    }
+  });
+
+  // The callback's `error` is whatever the address says, provider or not:
+  // logged only when it is an OAuth error code, never as raw text a newline
+  // could turn into forged log lines.
+  it('never writes into the log a provider error it cannot vouch for', async () => {
+    const browser = createBrowser();
+    const start = await browser.request(`${app.origin}/api/auth/oidc/login`);
+    const state = new URL(start.headers.get('location') as string).searchParams.get('state') as string;
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const forged = new URLSearchParams({ state, iss: provider.issuer, error: 'oops\n[SSO] forged line' });
+      const callback = await browser.request(`${app.origin}/api/auth/oidc/callback?${forged}`);
+      expect(callback.headers.get('location')).toBe('/?sso=error&reason=failed');
+      const logged = warn.mock.calls.flat().map(String).join(' ');
+      expect(logged).not.toContain('forged');
+      expect(logged).toContain('(invalid)');
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  // One record cannot grow without end: every /session reads each link's team.
+  it('links no team past the cap of one person', async () => {
+    const bob = createBrowser();
+    await signIn(app, bob, 'bob');
+    const identity = { issuer: provider.issuer, subject: FAKE_OIDC_USERS.bob.sub, name: 'Bob Keller', email: 'bob@example.org' };
+    await app.dataStore.updateSsoIdentity(ssoIdentityId(provider.issuer, FAKE_OIDC_USERS.bob.sub), (current: object | null) => {
+      let record = current;
+      for (let index = 0; index < SSO_MAX_LINKS; index += 1) {
+        record = withLink(record, { identity, teamId: `filler-${index}`, role: 'facilitator', sessionEpoch: '0', now: new Date().toISOString() }).record;
+      }
+      return record;
+    });
+    const { team, sessionToken } = await createTeam(app, 'One Too Many');
+    const refused = await postJson(bob, `${app.origin}/api/auth/oidc/link`, { teamId: team.id, sessionToken });
+    expect(refused.status).toBe(409);
+    expect(await refused.json()).toEqual({ error: 'sso_link_limit' });
+  });
+});
+
+describe('sign-ins past the rate limit', () => {
+  // Top-level navigations: a page of JSON would be all the person sees.
+  it('land on the login screen saying so', async () => {
+    const limited = await startApp({ name: 'limited', flowLimiterMax: 1 });
+    try {
+      const browser = createBrowser();
+      expect((await browser.request(`${limited.origin}/api/auth/oidc/login`)).status).toBe(302);
+      const second = await browser.request(`${limited.origin}/api/auth/oidc/login`);
+      expect(second.status).toBe(302);
+      expect(second.headers.get('location')).toBe('/?sso=error&reason=unavailable');
+      const callback = await browser.request(`${limited.origin}/api/auth/oidc/callback?state=x`);
+      expect(callback.headers.get('location')).toBe('/?sso=error&reason=expired');
+      const third = await browser.request(`${limited.origin}/api/auth/oidc/callback?state=x`);
+      expect(third.headers.get('location')).toBe('/?sso=error&reason=unavailable');
+    } finally {
+      await limited.close();
     }
   });
 });

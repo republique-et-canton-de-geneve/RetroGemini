@@ -94,12 +94,18 @@ const isNetworkFailure = (err) => {
   return false;
 };
 
+// An OAuth error code (`access_denied`, `invalid_grant`…). The callback's
+// `error` is whatever its address says, provider or not, so anything else is
+// logged as `invalid`: never text a newline could turn into forged log lines.
+const OAUTH_ERROR_CODE = /^[A-Za-z0-9_.-]{1,64}$/;
+const errorCode = (value) => (typeof value === 'string' && OAUTH_ERROR_CODE.test(value) ? value : 'invalid');
+
 /** The reason a token exchange failed, and the provider's own error code for the log. */
 const classifyExchangeError = (err) => {
   if (err instanceof oidc.AuthorizationResponseError) {
-    return { reason: err.error === 'access_denied' ? 'denied' : 'failed', detail: err.error };
+    return { reason: err.error === 'access_denied' ? 'denied' : 'failed', detail: errorCode(err.error) };
   }
-  if (err instanceof oidc.ResponseBodyError) return { reason: 'failed', detail: err.error };
+  if (err instanceof oidc.ResponseBodyError) return { reason: 'failed', detail: errorCode(err.error) };
   if (isNetworkFailure(err)) return { reason: 'unavailable', detail: err.name };
   return { reason: 'failed', detail: typeof err?.code === 'string' ? err.code : err?.name };
 };

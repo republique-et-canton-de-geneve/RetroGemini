@@ -15,6 +15,7 @@ import { isSessionInProgress } from './utils/sessionStatus';
 import { memberAvatar, memberAvatarId, mergeMemberAvatars } from './utils/avatars.js';
 import { isSessionRevoked, newerToken, onSessionRevokedChange, onSessionTokenChanged } from './services/sessionRevocation';
 import {
+  leaveForEndSession,
   linkSsoTeam,
   refreshSso,
   sessionTokenVia,
@@ -499,7 +500,8 @@ const App: React.FC = () => {
     signOut({ keepNewerSession: false });
     signOutSso()
       .then((endSessionUrl) => {
-        if (endSessionUrl) window.location.assign(endSessionUrl);
+        if (endSessionUrl) return leaveForEndSession(endSessionUrl, dataService.whenPersisted());
+        return undefined;
       })
       .catch(() => {
         // The login screen still says who is signed in, with its own Sign out.

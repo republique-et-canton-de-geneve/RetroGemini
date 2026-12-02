@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
 import {
+  SSO_MAX_LINKS,
   findLink,
   isLinkableTeamId,
   linkStatus,
@@ -88,6 +89,21 @@ describe('withLink', () => {
     const moved = withLink(first, { identity: IDENTITY, teamId: 'team-a', role: 'participant', memberId: 'm-2', sessionEpoch: 'e1', now: LATER });
     expect(moved.changed).toBe(true);
     expect(findLink(moved.record, 'team-a')).toMatchObject({ memberId: 'm-2' });
+  });
+
+  it('refuses a new team past the cap of one record, never a team already linked', () => {
+    let record: object | null = null;
+    for (let index = 0; index < SSO_MAX_LINKS; index += 1) {
+      record = withLink(record, { identity: IDENTITY, teamId: `team-${index}`, role: 'facilitator', sessionEpoch: 'e1', now: NOW }).record;
+    }
+    expect(withLink(record, { identity: IDENTITY, teamId: 'one-more', role: 'facilitator', sessionEpoch: 'e1', now: NOW })).toEqual({
+      record,
+      changed: false,
+      role: null,
+      refused: 'limit'
+    });
+    // A team already linked is linked again (a new epoch, a new member).
+    expect(withLink(record, { identity: IDENTITY, teamId: 'team-0', role: 'facilitator', sessionEpoch: 'e2', now: LATER })).toMatchObject({ changed: true, role: 'facilitator' });
   });
 
   it('refuses what is not a link', () => {

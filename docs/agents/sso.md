@@ -123,7 +123,12 @@ log naming both). Set `OIDC_TOKEN_AUTH_METHOD=client_secret_post` there. ADFS's
    ID token is completed from UserInfo, best-effort. The server sets the
    identity cookie and sends the browser to `<base>?sso=signed-in`; a failure
    goes to `<base>?sso=error&reason=…` (`denied`, `expired`, `unavailable`,
-   `failed`, `disabled`), which the login screen says in words.
+   `failed`, `disabled`), which the login screen says in words. The
+   provider's error code is logged only when it is one (letters, digits,
+   `_ . -`, 64 at most), else as `invalid`: the callback's address is
+   anyone's text. Past the rate limit (120 a minute per address and pod),
+   `/login` and `/callback` send the browser back with
+   `reason=unavailable`, never to a page of JSON.
 3. The application reads `?sso=` once (`ssoLanding`), removes it from the
    address, and asks `GET /api/auth/oidc/session` who is signed in.
 
@@ -188,6 +193,9 @@ next page load or token.
   current: a facilitator who opens their own invitation link stays the
   facilitator. A participant link follows the latest member chosen.
 - Linking again changes nothing and records nothing.
+- **At most `SSO_MAX_LINKS` (100) teams per person** (`409 sso_link_limit`
+  for a new one; a team already linked can always be linked again): every
+  `/session` reads each link's team, so a record cannot grow without end.
 
 **When a link opens its team** (`linkStatus`): the team exists, **its session
 epoch is still the one the link was made under**, and, for a participant, the
@@ -207,7 +215,11 @@ facilitator row) or as an invitation (a member: what that member joins).
 `409 sso_link_revoked` / `409 sso_member_removed` say why it did not open.
 
 **`GET /api/auth/oidc/session`** answers the links with their status and the
-team's current name; a link to a deleted team leaves the record there.
+team's current name; a link to a deleted team leaves the record there. The
+links are read eight at a time, and a team whose summary PostgreSQL refuses (a
+lone surrogate or a NUL escape in its text, read as `jsonb`) is read from its
+full record, as the socket handlers' roster is: one such team must not hide
+every team of everyone linked to it.
 **`POST /api/auth/oidc/unlink`** removes one; the record goes with the last.
 
 ## Signing out
@@ -221,7 +233,10 @@ team's current name; a link to a deleted team leaves the record there.
   `OIDC_PROVIDER_LOGOUT=true` the browser then goes to the
   provider's `end_session_endpoint` (`client_id` and
   `post_logout_redirect_uri`, no `id_token_hint`: Keycloak then asks for a
-  confirmation, which is acceptable for a sign-out).
+  confirmation, which is acceptable for a sign-out) once the writes queued
+  before the sign-out are sent, three seconds at most (`leaveForEndSession`):
+  `dataService.logout()` keeps the credentials for them, but a page that has
+  left sends nothing.
 - **Leaving a team** — a participant leaving a session, a deleted team, a
   revoked or expired team session — keeps the single sign-on, so the login
   screen shows the person's other teams.
@@ -277,16 +292,26 @@ team's current name; a link to a deleted team leaves the record there.
   the startup warning that anyone on the network path can sign in as anyone.
   The ID token's signature is not checked (see *The sign-in*), which is what
   OpenID Connect allows when TLS vouches for the token endpoint.
+- **Teams are linked without a question** (as the feature was asked for; noted
+  by the 47.0 review): the hint under the password, creation and join forms
+  names the account the team will be linked to, and nothing more. A sign-in
+  left on a shared computer collects the teams the next person opens there
+  until its twelve hours end or someone signs out, as a team session left in
+  the browser already opens its team for seven days. Over plain HTTP, where
+  the cookies cannot be `__Host-`, a sibling subdomain can plant its own
+  identity cookie in a browser that holds none, and collect the same way the
+  links of the teams opened in it: one more reason to serve the application
+  over HTTPS.
 
 ## Tests that guard it
 
 | Test | Holds |
 |---|---|
-| `__tests__/oidcSignOn.test.ts` | End to end on the server, against `__tests__/helpers/fakeOidcProvider.mjs`: off changes nothing; PKCE, state and nonce; linking by password and by invitation; the epoch, the roster and deletion; every failure ends on the application; the cookies (`__Host-`, duplicates, JSON only, the proxy mount); provider logout |
+| `__tests__/oidcSignOn.test.ts` | End to end on the server, against `__tests__/helpers/fakeOidcProvider.mjs`: off changes nothing; PKCE, state and nonce; linking by password and by invitation; the epoch, the roster and deletion; every failure ends on the application; the cookies (`__Host-`, duplicates, JSON only, the proxy mount); provider logout; the edges the review found (a team summary PostgreSQL refuses, a provider error that is not a code, the link cap, the rate limit's redirect, an issuer the configuration does not name) |
 | `__tests__/oidcConfig.test.ts` | Off unless asked for; off with a reason for every unusable value; the plain-HTTP warning |
-| `__tests__/ssoLinks.test.ts` | The link rules: the identity id, no downgrade, the status |
+| `__tests__/ssoLinks.test.ts` | The link rules: the identity id, no downgrade, the cap, the status |
 | `__tests__/ssoIdentityStore.test.ts` | The row on a real store: locked writes, deletion, never in a team scan, an archive or a restore; the identity token and the `via` claim |
 | `__tests__/securityEventAudit.test.ts` | `team.sso-link` / `team.sso-unlink` recorded, and `registerOidcRoutes` given the recorder in `server.js` |
-| `__tests__/ssoService.test.ts`, `__tests__/ssoPanel.test.tsx`, `__tests__/appSso.test.tsx` | The browser: defensive reads, the panel (contrast measured), automatic linking, entering, signing out, the invitation remembered across a sign-in |
+| `__tests__/ssoService.test.ts`, `__tests__/ssoPanel.test.tsx`, `__tests__/appSso.test.tsx` | The browser: defensive reads, the panel (contrast measured), automatic linking and its retries, entering, signing out (whatever the tab believes, and only once the queued writes are sent), the invitation remembered across a sign-in |
 | `e2e-prod/sso.spec.ts` (`npm run test:e2e:sso`) | The built application under its CSP with a real browser and the fake provider's sign-in form: create a team signed in, sign in again elsewhere and open it; join by invitation and reopen as that member; a password change retires the link; axe at zero on the panel |
 | `__tests__/deploymentManifestParity.test.ts` | Every `OIDC_*` variable on every deployment surface |

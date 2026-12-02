@@ -256,6 +256,29 @@ describe('signing out', () => {
     await waitFor(() => expect(posted('/api/auth/oidc/logout')).toEqual([{}]));
   });
 
+  // The writes queued before the sign-out go out before the page leaves for
+  // the provider: dataService.logout keeps the credentials for them, but a
+  // page that has left sends nothing.
+  it('lets the writes queued before it go out before leaving for the provider', async () => {
+    const assign = vi.fn();
+    vi.stubGlobal('location', { ...window.location, assign });
+    routes['/api/auth/oidc/logout'] = () => json(200, { signedOut: true, endSessionUrl: 'https://sso.example.org/logout' });
+    const sessionToken = tokenVia('team-password');
+    vi.mocked(dataService.getSessionToken).mockReturnValue(sessionToken);
+    saveSession(facilitator, sessionToken);
+    render(<App />);
+    await screen.findByText('Dashboard of Rocket Squad');
+    let written: () => void = () => {};
+    vi.mocked(dataService.whenPersisted).mockReturnValueOnce(new Promise<void>((resolve) => { written = resolve; }));
+    fireEvent.click(screen.getByRole('button', { name: 'Logout Team' }));
+    await waitFor(() => expect(posted('/api/auth/oidc/logout')).toEqual([{}]));
+    // gstack-timing-ok: one macrotask turn, for the sign-out's answer to be read
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+    expect(assign).not.toHaveBeenCalled();
+    written();
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('https://sso.example.org/logout'));
+  });
+
   it('leaves the login screen as it was when single sign-on is off', async () => {
     routes['/api/auth/oidc/session'] = () => json(200, { enabled: false });
     routes['/api/auth/oidc/logout'] = () => json(404, { error: 'sso_disabled' });

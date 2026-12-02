@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from '../../i18n/I18nContext';
 import type { MessageKey } from '../../i18n/translate';
+import { dataService } from '../../services/dataService';
 import {
   enterSsoTeam,
   forgetInviteForSso,
+  leaveForEndSession,
   refreshSso,
   signOutSso,
   ssoSignInHref,
@@ -101,7 +103,7 @@ const SsoPanel: React.FC<Props> = ({ onEnter, signInError = null }) => {
 
   const signOut = () => run('signout', async () => {
     const endSessionUrl = await signOutSso();
-    if (endSessionUrl) window.location.assign(endSessionUrl);
+    if (endSessionUrl) await leaveForEndSession(endSessionUrl, dataService.whenPersisted());
   }, () => 'login.sso.signOutFailed');
 
   const roleLabel = (team: SsoTeam) => t(team.role === 'facilitator' ? 'login.join.role.facilitator' : 'login.join.role.participant');

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   forgetInviteForSso,
   getSsoState,
+  leaveForEndSession,
   linkSsoTeam,
   refreshSso,
   rememberInviteForSso,
@@ -170,6 +171,34 @@ describe('a read of the sign-in racing a sign-out', () => {
     answerRead(json(200, { enabled: true, providerName: 'SSO', user: { name: 'Ada' }, teams: [] }));
     await reading;
     expect(getSsoState().user).toBeNull();
+  });
+});
+
+describe('leaving for the provider\'s end-session address', () => {
+  // Writes that never settle (a server gone) must not keep a person who
+  // signed out on the page: the wait is bounded.
+  it('waits for the queued writes, a few seconds at most', async () => {
+    vi.useFakeTimers();
+    const assign = vi.fn();
+    vi.stubGlobal('location', { ...window.location, assign });
+    try {
+      const leaving = leaveForEndSession('https://sso.example.org/logout', new Promise(() => {}));
+      await vi.advanceTimersByTimeAsync(2_999);
+      expect(assign).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      await leaving;
+      expect(assign).toHaveBeenCalledWith('https://sso.example.org/logout');
+    } finally {
+      vi.runOnlyPendingTimers();
+      vi.useRealTimers();
+    }
+  });
+
+  it('leaves as soon as the writes are sent, or failed', async () => {
+    const assign = vi.fn();
+    vi.stubGlobal('location', { ...window.location, assign });
+    await leaveForEndSession('https://sso.example.org/logout', Promise.reject(new Error('offline')));
+    expect(assign).toHaveBeenCalledWith('https://sso.example.org/logout');
   });
 });
 

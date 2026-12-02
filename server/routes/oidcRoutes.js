@@ -55,6 +55,8 @@ import { isValidRaterId } from '../../utils/actionImpact.js';
 const IDENTITY_COOKIE = 'rg-sso';
 const FLOW_COOKIE = 'rg-sso-flow';
 const MAX_TOKEN_LENGTH = 4096;
+// How many linked teams one read of a person's teams reads at a time.
+const LINKED_TEAMS_READ_AT_ONCE = 8;
 
 /** The application's own origin as this request reached it, or null. */
 const requestOrigin = (req) => {
@@ -129,9 +131,23 @@ export const registerOidcRoutes = ({
   });
   const readLimiter = limiter(readLimiterMax);
   const writeLimiter = limiter(writeLimiterMax);
-  // Each one sends the browser to the provider, or calls it.
-  const loginLimiter = limiter(flowLimiterMax);
-  const callbackLimiter = limiter(flowLimiterMax);
+  // Each one sends the browser to the provider, or calls it. They are the
+  // browser's own navigations: past the limit it lands back on the login
+  // screen, which says the sign-in service is busy, never on a page of JSON.
+  const flowLimiter = (max) => rateLimit({
+    windowMs: 60 * 1000,
+    max,
+    standardHeaders: true,
+    legacyHeaders: false,
+    handler: (req, res) => {
+      res.set('Cache-Control', 'no-store');
+      const callbackUrl = callbackUrlFor(req);
+      if (!callbackUrl) return res.status(429).type('text/plain').send('Too Many Requests');
+      return res.redirect(302, withSsoParams(appBaseOf(callbackUrl), 'error', 'unavailable'));
+    }
+  });
+  const loginLimiter = flowLimiter(flowLimiterMax);
+  const callbackLimiter = flowLimiter(flowLimiterMax);
 
   /**
    * The callback address for this request's mount: `OIDC_REDIRECT_URI` when
@@ -190,33 +206,60 @@ export const registerOidcRoutes = ({
     return identity && fromThisProvider(identity) ? identity : null;
   };
 
+  /**
+   * A linked team's name and roster. A summary PostgreSQL refuses (a lone
+   * surrogate or a NUL escape in the team's text, read as `jsonb`) is read
+   * from the full record instead, as the socket handlers' roster is
+   * (`loadRosterTeam`): one such team must not hide every link of everyone
+   * linked to it. A full record that cannot be read either still throws.
+   */
+  const loadLinkedTeam = async (teamId) => {
+    try {
+      return await dataStore.loadTeamSummary(teamId);
+    } catch (err) {
+      console.warn(`[SSO] The summary of a linked team could not be read (${err?.code ?? err?.name ?? 'error'}); reading its full record`);
+      return dataStore.loadTeam(teamId);
+    }
+  };
+
+  /** One link read against its team: its status, or null when the team is gone. */
+  const readLinkedTeam = async (link) => {
+    let authState;
+    try {
+      authState = await dataStore.loadTeamAuthState(link.teamId);
+    } catch (err) {
+      // A corrupt epoch row (a password change repairs it): the link cannot
+      // be judged, so it is shown as needing the password again.
+      console.warn(`[SSO] The session epoch of a linked team could not be read (${err?.name ?? 'error'})`);
+      authState = { exists: true, sessionEpoch: null };
+    }
+    const summary = authState.exists ? await loadLinkedTeam(link.teamId) : null;
+    if (!summary) return null;
+    return {
+      teamId: link.teamId,
+      teamName: summary.name,
+      role: link.role,
+      status: linkStatus(link, { authState, members: summary.members })
+    };
+  };
+
   /** The teams an identity's links open, each with its status, by name. */
   const teamsOf = async (identity) => {
-    const record = await dataStore.loadSsoIdentity(identity.identityId);
-    const teams = [];
-    const gone = [];
-    for (const link of readLinks(record)) {
-      let authState;
-      try {
-        authState = await dataStore.loadTeamAuthState(link.teamId);
-      } catch (err) {
-        // A corrupt epoch row (a password change repairs it): the link cannot
-        // be judged, so it is shown as needing the password again.
-        console.warn(`[SSO] The session epoch of a linked team could not be read (${err?.name ?? 'error'})`);
-        authState = { exists: true, sessionEpoch: null };
+    const links = readLinks(await dataStore.loadSsoIdentity(identity.identityId));
+    // A few links read at a time: two store reads each, for at most
+    // SSO_MAX_LINKS links.
+    const read = new Array(links.length);
+    let next = 0;
+    const worker = async () => {
+      while (next < links.length) {
+        const index = next;
+        next += 1;
+        read[index] = await readLinkedTeam(links[index]);
       }
-      const summary = authState.exists ? await dataStore.loadTeamSummary(link.teamId) : null;
-      if (!summary) {
-        gone.push(link.teamId);
-        continue;
-      }
-      teams.push({
-        teamId: link.teamId,
-        teamName: summary.name,
-        role: link.role,
-        status: linkStatus(link, { authState, members: summary.members })
-      });
-    }
+    };
+    await Promise.all(Array.from({ length: Math.min(LINKED_TEAMS_READ_AT_ONCE, links.length) }, worker));
+    const teams = read.filter(Boolean);
+    const gone = links.filter((_, index) => !read[index]).map((link) => link.teamId);
     // The teams deleted since they were linked leave the record. Best-effort:
     // left behind, they are read as gone again next time.
     if (gone.length > 0) {
@@ -376,8 +419,8 @@ export const registerOidcRoutes = ({
         if (claims.via !== 'team-password') return res.status(403).json({ error: 'sso_password_required' });
         role = 'facilitator';
       } else {
-        const summary = await dataStore.loadTeamSummary(teamId);
-        const member = summary?.members?.find((candidate) => candidate && candidate.id === memberId);
+        const summary = await loadLinkedTeam(teamId);
+        const member = Array.isArray(summary?.members) ? summary.members.find((candidate) => candidate && candidate.id === memberId) : undefined;
         if (!member) return res.status(404).json({ error: 'member_not_found' });
         if (member.role === 'facilitator') return res.status(403).json({ error: 'sso_password_required' });
         role = 'participant';
@@ -395,6 +438,7 @@ export const registerOidcRoutes = ({
         });
         return outcome.changed ? outcome.record : null;
       });
+      if (outcome.refused === 'limit') return res.status(409).json({ error: 'sso_link_limit' });
 
       if (outcome.changed) {
         await securityEvents.record(req, {

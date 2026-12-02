@@ -23,7 +23,8 @@ const mocks = vi.hoisted(() => ({
   importTeam: vi.fn(),
   autoJoinFromInvite: vi.fn(),
   requestPasswordReset: vi.fn(),
-  verifyResetToken: vi.fn()
+  verifyResetToken: vi.fn(),
+  whenPersisted: vi.fn(() => Promise.resolve())
 }));
 
 vi.mock('../services/dataService', async () => {
@@ -187,6 +188,20 @@ describe('single sign-on on, signed in', () => {
     fireEvent.click(await within(await panel()).findByRole('button', { name: 'Sign out' }));
     expect(await screen.findByRole('link', { name: 'Sign in with Keycloak' })).toBeInTheDocument();
     expect(assign).toHaveBeenCalledWith('https://sso.example.org/logout?client_id=x');
+  });
+
+  it('leaves for the provider only once the writes queued before are sent', async () => {
+    const assign = vi.fn();
+    vi.stubGlobal('location', { ...window.location, assign });
+    let written: () => void = () => {};
+    mocks.whenPersisted.mockReturnValueOnce(new Promise<void>((resolve) => { written = resolve; }));
+    routes['/api/auth/oidc/logout'] = () => json(200, { signedOut: true, endSessionUrl: 'https://sso.example.org/logout' });
+    renderLogin();
+    fireEvent.click(await within(await panel()).findByRole('button', { name: 'Sign out' }));
+    await waitFor(() => expect(mocks.whenPersisted).toHaveBeenCalled());
+    expect(assign).not.toHaveBeenCalled();
+    written();
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('https://sso.example.org/logout'));
   });
 
   it('tells the password screen the team will be linked', async () => {
