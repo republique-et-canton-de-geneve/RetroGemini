@@ -57,7 +57,8 @@ describe('refreshSso', () => {
       enabled: true,
       providerName: 'Keycloak',
       user: { name: 'Ada', email: null },
-      teams: [{ teamId: 't1', teamName: 'One', role: 'facilitator', status: 'ok' }]
+      teams: [{ teamId: 't1', teamName: 'One', role: 'facilitator', status: 'ok' }],
+      signOutFailed: false
     });
     expect(fetchMock).toHaveBeenCalledWith('/api/auth/oidc/session', expect.objectContaining({ credentials: 'same-origin' }));
   });
@@ -75,7 +76,7 @@ describe('refreshSso', () => {
     fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
     expect((await refreshSso()).enabled).toBe(true);
     fetchMock.mockResolvedValueOnce(json(200, { enabled: false }));
-    expect(await refreshSso()).toEqual({ loaded: true, enabled: false, providerName: 'SSO', user: null, teams: [] });
+    expect(await refreshSso()).toEqual({ loaded: true, enabled: false, providerName: 'SSO', user: null, teams: [], signOutFailed: false });
   });
 });
 
@@ -121,6 +122,29 @@ describe('the routes', () => {
 
     fetchMock.mockResolvedValueOnce(json(500, { error: 'boom' }));
     await expect(signOutSso()).rejects.toBeInstanceOf(SsoRequestError);
+  });
+
+  // A sign-out that failed leaves the person signed in although they asked to
+  // leave: the snapshot says so until one succeeds, so that App links nothing
+  // to them meanwhile and the login screen says it. Off here (`sso_disabled`),
+  // there was nothing to end.
+  it('says a sign-out failed until one succeeds', async () => {
+    fetchMock.mockResolvedValueOnce(json(200, { enabled: true, providerName: 'SSO', user: { name: 'Ada' }, teams: [] }));
+    await refreshSso();
+    fetchMock.mockResolvedValueOnce(json(404, { error: 'sso_disabled' }));
+    await expect(signOutSso()).rejects.toMatchObject({ code: 'sso_disabled' });
+    expect(getSsoState().signOutFailed).toBe(false);
+
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await expect(signOutSso()).rejects.toMatchObject({ code: 'network' });
+    expect(getSsoState().signOutFailed).toBe(true);
+    // Read again, the person is still signed in: it still stands.
+    fetchMock.mockResolvedValueOnce(json(200, { enabled: true, providerName: 'SSO', user: { name: 'Ada' }, teams: [] }));
+    expect((await refreshSso()).signOutFailed).toBe(true);
+
+    fetchMock.mockResolvedValueOnce(json(200, { signedOut: true, endSessionUrl: null }));
+    await signOutSso();
+    expect(getSsoState()).toMatchObject({ user: null, signOutFailed: false });
   });
 });
 

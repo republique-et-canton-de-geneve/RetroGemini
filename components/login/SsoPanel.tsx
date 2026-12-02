@@ -106,16 +106,20 @@ const SsoPanel: React.FC<Props> = ({ onEnter, signInError = null }) => {
     if (endSessionUrl) await leaveForEndSession(endSessionUrl, dataService.whenPersisted());
   }, () => 'login.sso.signOutFailed');
 
+  // A sign-out that failed, this panel's or the header's Logout, is said
+  // beside the sign-in still there until one succeeds.
+  const shownError: MessageKey | null = error ?? (sso.user && sso.signOutFailed ? 'login.sso.signOutFailed' : null);
+
   const roleLabel = (team: SsoTeam) => t(team.role === 'facilitator' ? 'login.join.role.facilitator' : 'login.join.role.participant');
 
   const statusText = (team: SsoTeam) => t(team.status === 'revoked' ? 'login.sso.status.revoked' : 'login.sso.status.memberRemoved');
 
   return (
     <section aria-label={t('login.sso.section')} className="mb-6 rounded-xl border border-slate-200 bg-slate-50 p-4">
-      {error && (
+      {shownError && (
         <div className={ERROR_BOX}>
           <span className={BOX_ICON} aria-hidden="true">error</span>
-          <p role="alert" className="min-w-0">{t(error)}</p>
+          <p role="alert" className="min-w-0">{t(shownError)}</p>
         </div>
       )}
 

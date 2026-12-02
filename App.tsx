@@ -21,6 +21,7 @@ import {
   sessionTokenVia,
   signOutSso,
   ssoLanding,
+  SsoRequestError,
   useSso,
   type SsoEntry,
   type SsoErrorReason
@@ -497,15 +498,20 @@ const App: React.FC = () => {
   // Sent whatever this tab's snapshot says: a sign-in made in another tab, or
   // a read that failed as the page loaded, leaves it saying nobody while the
   // browser holds the cookie. Off, the server answers 404 and nothing changes.
+  // A failure (a pod restarting, a dropped connection) is tried once more:
+  // the person is walking away. Failing again, the login screen says so
+  // beside the sign-in still there, and this page links nothing to it
+  // (`signOutFailed`).
   const handleLogout = useCallback(() => {
     signOut({ keepNewerSession: false });
     signOutSso()
+      .catch((err: unknown) => (err instanceof SsoRequestError && err.code === 'sso_disabled' ? null : signOutSso()))
       .then((endSessionUrl) => {
         if (endSessionUrl) return leaveForEndSession(endSessionUrl, dataService.whenPersisted());
         return undefined;
       })
       .catch(() => {
-        // The login screen still says who is signed in, with its own Sign out.
+        // Said by the login screen's single sign-on panel (`signOutFailed`).
       });
   }, [signOut]);
   const handleSessionExpired = useCallback(() => signOut({ keepNewerSession: true }), [signOut]);
@@ -768,6 +774,9 @@ const App: React.FC = () => {
   // A link that failed (a pod restarting, one of the previous release during a
   // rolling update) is asked again after each of these waits, then left: the
   // next page load or token asks afresh.
+  // Nothing is linked while a sign-out this page sent has failed: the person
+  // asked to leave, and the next one at that computer opens their own teams.
+  const ssoSignOutFailed = sso.signOutFailed;
   const ssoLinked = useRef(new Set<string>());
   const ssoLinkFailures = useRef(new Map<string, number>());
   const [ssoLinkRetry, setSsoLinkRetry] = useState(0);
@@ -775,7 +784,7 @@ const App: React.FC = () => {
   const openUserId = currentUser?.id ?? null;
   const openUserRole = currentUser?.role ?? null;
   useEffect(() => {
-    if (!ssoSignedIn || !teamScreen || !openTeamId || !openUserId) return;
+    if (!ssoSignedIn || ssoSignOutFailed || !teamScreen || !openTeamId || !openUserId) return;
     const sessionToken = dataService.getSessionToken();
     const via = sessionTokenVia(sessionToken);
     if (!sessionToken || via === 'sso') return;
@@ -798,7 +807,7 @@ const App: React.FC = () => {
         setSsoLinkRetry((retries) => retries + 1);
       }, SSO_LINK_RETRY_MS[failures - 1]);
     });
-  }, [ssoSignedIn, teamScreen, openTeamId, openUserId, openUserRole, tokenVersion, ssoLinkRetry]);
+  }, [ssoSignedIn, ssoSignOutFailed, teamScreen, openTeamId, openUserId, openUserRole, tokenVersion, ssoLinkRetry]);
 
   const handleOpenSession = (sessionId: string) => {
     if (currentUser?.role === 'participant') return;

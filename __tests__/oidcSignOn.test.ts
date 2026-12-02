@@ -125,11 +125,12 @@ type SingleSignOn = ReturnType<typeof createSingleSignOn>;
  * stands in for what the provider's library may answer that the fake
  * provider cannot produce.
  */
-const startApp = async ({ env = providerEnv(), name = 'app', adjustSso = (sso: SingleSignOn) => sso, flowLimiterMax }: {
+const startApp = async ({ env = providerEnv(), name = 'app', adjustSso = (sso: SingleSignOn) => sso, flowLimiterMax, writeLimiterMax }: {
   env?: Record<string, string>;
   name?: string;
   adjustSso?: (sso: SingleSignOn) => SingleSignOn;
   flowLimiterMax?: number;
+  writeLimiterMax?: number;
 } = {}) => {
   process.env.DATA_STORE_PATH = join(dir, `${name}-${Math.random().toString(36).slice(2)}.sqlite`);
   const dataStore = createDataStore({ rootDir: dir });
@@ -153,7 +154,11 @@ const startApp = async ({ env = providerEnv(), name = 'app', adjustSso = (sso: S
     escapeHtml: (value: string) => value,
     securityEvents
   });
-  registerOidcRoutes({ app, sso, tokenService, teamService, dataStore, securityEvents, env, ...(flowLimiterMax ? { flowLimiterMax } : {}) });
+  registerOidcRoutes({
+    app, sso, tokenService, teamService, dataStore, securityEvents, env,
+    ...(flowLimiterMax ? { flowLimiterMax } : {}),
+    ...(writeLimiterMax ? { writeLimiterMax } : {})
+  });
 
   const server: Server = await new Promise((resolve) => {
     const listening = app.listen(0, '127.0.0.1', () => resolve(listening));
@@ -561,6 +566,41 @@ describe('single sign-on on', () => {
     expect(await out.json()).toEqual({ signedOut: true, endSessionUrl: null });
     expect(browser.jar.has('rg-sso')).toBe(false);
     expect((await session(app, browser)).user).toBeNull();
+  });
+
+  // *Signing out*: another site can make the browser post here without a
+  // preflight, as long as the body is not JSON. Counted before they were
+  // refused, such posts used up the address's budget, and past it the
+  // sign-out itself was refused with the identity cookie kept. Refused before
+  // any count, and with a budget of its own, the sign-out still ends it.
+  it('signs out however many posts another site or the address\'s own writes sent first', async () => {
+    const limited = await startApp({ name: 'write-budget', writeLimiterMax: 2 });
+    try {
+      const browser = createBrowser();
+      await signIn(limited, browser, 'alice');
+      for (const route of ['logout', 'enter', 'link', 'unlink']) {
+        for (let i = 0; i < 3; i += 1) {
+          const forged = await browser.request(`${limited.origin}/api/auth/oidc/${route}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain' },
+            body: '{}'
+          });
+          expect(forged.status, `${route} #${i + 1}`).toBe(415);
+        }
+      }
+      // The address's own writes are counted, and refused past the budget...
+      for (let i = 0; i < 2; i += 1) {
+        expect((await postJson(browser, `${limited.origin}/api/auth/oidc/enter`, { teamId: 'team-none' })).status).toBe(404);
+      }
+      expect((await postJson(browser, `${limited.origin}/api/auth/oidc/enter`, { teamId: 'team-none' })).status).toBe(429);
+      // ...and the sign-out, on a budget of its own, still ends the sign-in.
+      const out = await postJson(browser, `${limited.origin}/api/auth/oidc/logout`, {});
+      expect(out.status).toBe(200);
+      expect(browser.jar.has('rg-sso')).toBe(false);
+      expect((await session(limited, browser)).user).toBeNull();
+    } finally {
+      await limited.close();
+    }
   });
 });
 

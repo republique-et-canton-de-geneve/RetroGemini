@@ -8,7 +8,8 @@ import { rememberInviteForSso, ssoSignInHref, useSso } from '../../services/ssoS
  * the account, so nobody is surprised to find it there next time; signed out,
  * on the join screen of an invitation, it offers to sign in first, and the
  * invitation is remembered across the sign-in (`rememberInviteForSso`).
- * Nothing at all when single sign-on is off.
+ * Nothing at all when single sign-on is off, or while a sign-out that failed
+ * stands (`signOutFailed`): nothing is linked then.
  */
 
 interface Props {
@@ -20,6 +21,9 @@ const SsoLinkHint: React.FC<Props> = ({ invite = null }) => {
   const { t } = useTranslation();
   const sso = useSso();
   if (!sso.loaded || !sso.enabled) return null;
+  // A sign-out that failed: App links nothing to that person now, so the
+  // form promises nothing (the panel says the sign-out failed).
+  if (sso.user && sso.signOutFailed) return null;
 
   if (sso.user) {
     return (

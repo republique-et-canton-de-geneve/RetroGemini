@@ -165,3 +165,49 @@ test('a password change retires the link, and the new password links it again', 
   await expect(page.getByText(`${team} Dashboard`)).toBeVisible({ timeout: 10_000 });
   await expect.poll(() => linkedTeams(page)).toEqual([expect.objectContaining({ teamName: team, status: 'ok' })]);
 });
+
+// *Signing out*: the header's Logout is the last thing someone does at a
+// shared computer. A sign-out the server refuses (a pod restarting) is tried
+// once more, then said on the login screen; until one succeeds, a team the
+// next person opens in that tab is not linked to the account still signed in.
+test('a sign-out that fails is said, and links nothing from that tab until one succeeds', async ({ browser }) => {
+  const team = `SSO Shared ${STAMP}`;
+  const next = `SSO Next ${STAMP}`;
+  const page = await newPage(browser);
+  await page.goto('/');
+  await signIn(page, 'bob');
+  await page.getByRole('button', { name: '+ New Team' }).click();
+  await fillTeamForm(page, team);
+  // Bob is linked to teams of the tests before too: only this one and the
+  // next person's count here.
+  const names = async () => (await linkedTeams(page)).map((linked) => linked.teamName);
+  await expect.poll(names).toContain(team);
+
+  let refused = 0;
+  await page.route('**/api/auth/oidc/logout', (route) => {
+    refused += 1;
+    return route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'unavailable' }) });
+  });
+  await page.getByRole('button', { name: 'Logout Team' }).click();
+  await expect(page.getByRole('alert')).toHaveText('You could not be signed out. Please try again.');
+  expect(refused).toBe(2);
+  await expect(page.getByRole('heading', { name: 'Signed in as Bob Keller' })).toBeVisible();
+
+  // The next person at this computer creates their own team in this tab.
+  await page.getByRole('button', { name: '+ New Team' }).click();
+  await expect(page.getByPlaceholder('e.g. Design Team')).toBeVisible();
+  await expect(page.getByText(/this team will be linked to your account/)).toHaveCount(0);
+  await fillTeamForm(page, next);
+
+  // Once the server answers again, the Logout ends it; Bob's next sign-in
+  // finds his team, and not the one the next person created.
+  await page.unroute('**/api/auth/oidc/logout');
+  await page.getByRole('button', { name: 'Logout Team' }).click();
+  await expect(page.getByRole('link', { name: SIGN_IN })).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await signIn(page, 'bob');
+  await expect(page.getByRole('heading', { name: 'Signed in as Bob Keller' })).toBeVisible();
+  const linkedNow = await names();
+  expect(linkedNow).toContain(team);
+  expect(linkedNow).not.toContain(next);
+});

@@ -26,7 +26,10 @@
  * by another site included. `SameSite=Lax` keeps it off cross-site posts, but a
  * sibling subdomain is the same *site*. A request whose body is JSON cannot be
  * sent cross-origin without a CORS preflight, which this server never answers:
- * `415 json_required` for anything else closes that door.
+ * `415 json_required` for anything else closes that door. It is answered
+ * before any rate limiter counts the request: another site can make a
+ * browser send such posts, and counted, they would use up the address's
+ * budget until its person's own sign-out was refused.
  *
  * ## When single sign-on is off
  *
@@ -115,7 +118,10 @@ export const registerOidcRoutes = ({
   writeLimiterMax = 60,
   // Per pod and per address, like every limiter here: a whole office behind
   // one egress address signs in at the start of the same meeting.
-  flowLimiterMax = 120
+  flowLimiterMax = 120,
+  // The sign-out's own budget: busy writes from an address (opening and
+  // linking teams) must never be what keeps one of its people signed in.
+  logoutLimiterMax = 120
 }) => {
   const config = sso?.config ?? { enabled: false };
   const service = sso?.service ?? null;
@@ -131,6 +137,7 @@ export const registerOidcRoutes = ({
   });
   const readLimiter = limiter(readLimiterMax);
   const writeLimiter = limiter(writeLimiterMax);
+  const logoutLimiter = limiter(logoutLimiterMax);
   // Each one sends the browser to the provider, or calls it. They are the
   // browser's own navigations: past the limit it lands back on the login
   // screen, which says the sign-in service is busy, never on a page of JSON.
@@ -273,9 +280,15 @@ export const registerOidcRoutes = ({
   };
 
   // Every POST route: single sign-on on, a JSON body, and someone signed in.
-  const signedIn = (req, res, next) => {
+  // Every POST route's first step, before its rate limiter: a post that is
+  // not JSON is refused uncounted (see "Why the POST routes insist on JSON").
+  const jsonPost = (req, res, next) => {
     if (!enabled) return res.status(404).json({ error: 'sso_disabled' });
     if (!req.is('application/json')) return res.status(415).json({ error: 'json_required' });
+    return next();
+  };
+
+  const signedIn = (req, res, next) => {
     const identity = identityOf(req);
     if (!identity) return res.status(401).json({ error: 'sso_not_signed_in' });
     res.locals.ssoIdentity = identity;
@@ -364,7 +377,7 @@ export const registerOidcRoutes = ({
     }
   });
 
-  app.post('/api/auth/oidc/enter', writeLimiter, signedIn, async (req, res) => {
+  app.post('/api/auth/oidc/enter', jsonPost, writeLimiter, signedIn, async (req, res) => {
     try {
       const identity = res.locals.ssoIdentity;
       const { teamId } = req.body || {};
@@ -397,7 +410,7 @@ export const registerOidcRoutes = ({
     }
   });
 
-  app.post('/api/auth/oidc/link', writeLimiter, signedIn, async (req, res) => {
+  app.post('/api/auth/oidc/link', jsonPost, writeLimiter, signedIn, async (req, res) => {
     try {
       const identity = res.locals.ssoIdentity;
       const { teamId, sessionToken, memberId = null } = req.body || {};
@@ -456,7 +469,7 @@ export const registerOidcRoutes = ({
     }
   });
 
-  app.post('/api/auth/oidc/unlink', writeLimiter, signedIn, async (req, res) => {
+  app.post('/api/auth/oidc/unlink', jsonPost, writeLimiter, signedIn, async (req, res) => {
     try {
       const identity = res.locals.ssoIdentity;
       const { teamId } = req.body || {};
@@ -486,9 +499,7 @@ export const registerOidcRoutes = ({
     }
   });
 
-  app.post('/api/auth/oidc/logout', writeLimiter, async (req, res) => {
-    if (!enabled) return res.status(404).json({ error: 'sso_disabled' });
-    if (!req.is('application/json')) return res.status(415).json({ error: 'json_required' });
+  app.post('/api/auth/oidc/logout', jsonPost, logoutLimiter, async (req, res) => {
     const callbackUrl = callbackUrlFor(req);
     if (!callbackUrl) return res.status(400).json({ error: 'invalid_request' });
     // Read before the cookie is cleared. The provider's sign-out is for

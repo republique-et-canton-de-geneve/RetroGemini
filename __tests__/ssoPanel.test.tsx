@@ -212,6 +212,21 @@ describe('single sign-on on, signed in', () => {
     });
     expectText(await screen.findByText('Signed in as Ada Lovelace: this team will be linked to your account.'));
   });
+
+  // A sign-out that failed leaves the person signed in although they asked to
+  // leave: the panel says so beside the sign-in, and the forms stop promising
+  // a link App will not make (docs/agents/sso.md, *Signing out*).
+  it('says a sign-out failed, and promises no link while it stands', async () => {
+    routes['/api/auth/oidc/logout'] = () => json(503, { error: 'unavailable' });
+    renderLogin();
+    fireEvent.click(await within(await panel()).findByRole('button', { name: 'Sign out' }));
+    expect(await within(await panel()).findByRole('alert')).toHaveTextContent('You could not be signed out. Please try again.');
+    await act(async () => {
+      fireEvent.click(screen.getAllByText('Alpha Team').find((node) => node.closest('button')?.className.includes('after:absolute'))!);
+    });
+    expect(await screen.findByRole('button', { name: 'Enter Workspace' })).toBeInTheDocument();
+    expect(screen.queryByText(/this team will be linked to your account/)).toBeNull();
+  });
 });
 
 function expectText(element: Element) {

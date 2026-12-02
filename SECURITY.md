@@ -69,7 +69,7 @@ Optional and off unless `OIDC_ENABLED=true` (`docs/agents/sso.md`).
   - **Disabling a person at the provider** stops their next sign-in; their identity cookie lives at most twelve hours and a team session it opened its usual seven days. Changing the team password cuts both
   - **Which member a participant is** is as soft as on the join screen: anyone holding an invitation link may choose any member who is not the facilitator, and a sign-in then remembers that choice
   - **Over plain HTTP** the cookies cannot be `Secure` or `__Host-` prefixed: a planted copy is caught only when it duplicates the real one. Use HTTPS
-  - **Signing out of RetroGemini leaves the provider's session alone** unless `OIDC_PROVIDER_LOGOUT=true`; on a shared computer the next sign-in may then be silent. Logout does end RetroGemini's own sign-in, so the person's teams are not one click away
+  - **Signing out of RetroGemini leaves the provider's session alone** unless `OIDC_PROVIDER_LOGOUT=true`; on a shared computer the next sign-in may then be silent. Logout does end RetroGemini's own sign-in, so the person's teams are not one click away. Its route counts a request only once it is JSON, which no other site can send, and on a budget of its own; a sign-out that still fails is tried once more, then said on the login screen, and that page links no team to the sign-in left behind
 
 ### AI Endpoints
 

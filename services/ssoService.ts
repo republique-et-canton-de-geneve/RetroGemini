@@ -38,6 +38,13 @@ export interface SsoState {
   providerName: string;
   user: SsoUser | null;
   teams: SsoTeam[];
+  /**
+   * A sign-out this page sent failed: the person is still signed in although
+   * they asked to leave. The login screen says so, and no team is linked to
+   * them from this page until a sign-out succeeds: on a shared computer the
+   * next person's teams would otherwise become theirs.
+   */
+  signOutFailed: boolean;
 }
 
 /** What `/api/auth/oidc/enter` answers: a team session, as a login's. */
@@ -61,7 +68,7 @@ export class SsoRequestError extends Error {
   }
 }
 
-const OFF: SsoState = { loaded: false, enabled: false, providerName: 'SSO', user: null, teams: [] };
+const OFF: SsoState = { loaded: false, enabled: false, providerName: 'SSO', user: null, teams: [], signOutFailed: false };
 const ERROR_REASONS: readonly SsoErrorReason[] = ['denied', 'expired', 'unavailable', 'failed', 'disabled'];
 // The join screen remembers its invitation here while the browser is at the
 // provider: `?join=` leaves the address as soon as App reads it. Kept for
@@ -137,7 +144,9 @@ const readSession = async (): Promise<SsoState> => {
           enabled: true,
           providerName: isText(body.providerName) ? body.providerName : OFF.providerName,
           user: readUser(body.user),
-          teams: readTeams(body.teams)
+          teams: readTeams(body.teams),
+          // Read again, a sign-in this page failed to end is still there.
+          signOutFailed: state.signOutFailed
         }
         : { ...OFF, loaded: true });
       return state;
@@ -225,7 +234,8 @@ export const unlinkSsoTeam = async (teamId: string): Promise<void> => {
  * Ends the single sign-on in this application. Answers the provider's
  * end-session address when the server wants the browser sent there too
  * (`OIDC_PROVIDER_LOGOUT`), else null. Throws `SsoRequestError` when the
- * server did not sign out: the screen must not say it did.
+ * server did not sign out: the screen must not say it did, and the snapshot
+ * says it failed (`signOutFailed`) until a sign-out succeeds.
  */
 export const signOutSso = async (): Promise<string | null> => {
   signOuts += 1;
@@ -235,8 +245,13 @@ export const signOutSso = async (): Promise<string | null> => {
   pendingSignOut = request;
   try {
     const data = await request;
-    publish({ ...state, user: null, teams: [] });
+    publish({ ...state, user: null, teams: [], signOutFailed: false });
     return isText(data.endSessionUrl) ? data.endSessionUrl : null;
+  } catch (err) {
+    // Off here (`404 sso_disabled`), there was nothing to end. Anything else
+    // leaves the person signed in although they asked to leave.
+    if (!(err instanceof SsoRequestError && err.code === 'sso_disabled')) publish({ ...state, signOutFailed: true });
+    throw err;
   } finally {
     if (signOuts === mine) pendingSignOut = null;
   }

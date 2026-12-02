@@ -161,7 +161,11 @@ Any pod can answer any step: the flow cookie holds everything step 2 needs.
 - **The POST routes demand a JSON body** (`415 json_required` otherwise): a
   sibling subdomain is the same *site*, so `Lax` would not keep the cookie off
   its forms, but a JSON request cannot be sent cross-origin without a CORS
-  preflight, which this server never answers.
+  preflight, which this server never answers. The refusal comes **before any
+  rate limiter counts the request** (`jsonPost` in `oidcRoutes.js`): any site
+  can make a browser send posts that are not JSON, and counted, they used up
+  the address's budget until its person's own sign-out was refused (found by
+  the 47.0 review).
 
 ## Links
 
@@ -241,6 +245,16 @@ every team of everyone linked to it.
   carried a current identity cookie, read before it is cleared: someone who
   opened a team with its password and never signed in here stays in the
   application (`endSessionUrl: null`), as before single sign-on.
+- **A sign-out that fails is said, and links nothing.** The route has a
+  budget of its own (`logoutLimiterMax`, 120 a minute per address and pod),
+  so an address's busy writes never refuse it. The header's Logout tries a
+  failed sign-out once more (a pod restarting, a dropped connection); failing
+  again, the snapshot says so (`signOutFailed` in `services/ssoService.ts`)
+  until a sign-out succeeds: the panel shows "You could not be signed out.
+  Please try again." beside the sign-in still there, App links no team to it
+  from that page, and the forms' hint promises no link. On a shared computer
+  the next person's teams would otherwise become the previous person's.
+  `404 sso_disabled` is not a failure: there was nothing to end.
 - **Leaving a team** — a participant leaving a session, a deleted team, a
   revoked or expired team session — keeps the single sign-on, so the login
   screen shows the person's other teams.
@@ -291,7 +305,16 @@ every team of everyone linked to it.
   the team's own access.
 - **The console does not show the links.** An operator reads them in the
   database: `SELECT key, value FROM kv_store WHERE key LIKE 'oidc-identity:%'`.
-- **Rate limits are per pod**, like every limiter of the application.
+- **Rate limits are per pod**, like every limiter of the application. The GET
+  routes' budgets (`/login`, `/callback`, `/session`) can still be used up from
+  another site, whose page can make a browser load them: for that minute the
+  address's people cannot sign in, and the panel may not show. The header's
+  Logout does not depend on them.
+- **The sign-out waits for the provider's address** with
+  `OIDC_PROVIDER_LOGOUT=true` on a pod that has not discovered the provider
+  yet: up to ten seconds when the provider is slow or down. A tab closed in
+  that time never receives the cleared cookie; the next page load still shows
+  the sign-in, with its Sign out.
 - **A provider over plain HTTP authenticates nothing** (the owner's decision,
   2026-12-02, after the 47.0 review): accepted for intranets without TLS, with
   the startup warning that anyone on the network path can sign in as anyone.
@@ -312,11 +335,11 @@ every team of everyone linked to it.
 
 | Test | Holds |
 |---|---|
-| `__tests__/oidcSignOn.test.ts` | End to end on the server, against `__tests__/helpers/fakeOidcProvider.mjs`: off changes nothing; PKCE, state and nonce; linking by password and by invitation; the epoch, the roster and deletion; every failure ends on the application; the cookies (`__Host-`, duplicates, JSON only, the proxy mount); provider logout; the edges the review found (a team summary PostgreSQL refuses, a provider error that is not a code, the link cap, the rate limit's redirect, an issuer the configuration does not name) |
+| `__tests__/oidcSignOn.test.ts` | End to end on the server, against `__tests__/helpers/fakeOidcProvider.mjs`: off changes nothing; PKCE, state and nonce; linking by password and by invitation; the epoch, the roster and deletion; every failure ends on the application; the cookies (`__Host-`, duplicates, JSON only, the proxy mount); provider logout; the edges the review found (a team summary PostgreSQL refuses, a provider error that is not a code, the link cap, the rate limit's redirect, an issuer the configuration does not name, a sign-out after another site's posts and the address's own writes used up the budget) |
 | `__tests__/oidcConfig.test.ts` | Off unless asked for; off with a reason for every unusable value; the plain-HTTP warning |
 | `__tests__/ssoLinks.test.ts` | The link rules: the identity id, no downgrade, the cap, the status |
 | `__tests__/ssoIdentityStore.test.ts` | The row on a real store: locked writes, deletion, never in a team scan, an archive or a restore; the identity token and the `via` claim |
 | `__tests__/securityEventAudit.test.ts` | `team.sso-link` / `team.sso-unlink` recorded, and `registerOidcRoutes` given the recorder in `server.js` |
-| `__tests__/ssoService.test.ts`, `__tests__/ssoPanel.test.tsx`, `__tests__/appSso.test.tsx` | The browser: defensive reads, the panel (contrast measured), automatic linking and its retries, entering, signing out (whatever the tab believes, and only once the queued writes are sent), the invitation remembered across a sign-in |
-| `e2e-prod/sso.spec.ts` (`npm run test:e2e:sso`) | The built application under its CSP with a real browser and the fake provider's sign-in form: create a team signed in, sign in again elsewhere and open it; join by invitation and reopen as that member; a password change retires the link; axe at zero on the panel |
+| `__tests__/ssoService.test.ts`, `__tests__/ssoPanel.test.tsx`, `__tests__/appSso.test.tsx` | The browser: defensive reads, the panel (contrast measured), automatic linking and its retries, entering, signing out (whatever the tab believes, and only once the queued writes are sent), a sign-out that failed (tried once more, said, nothing linked and no link promised while it stands), the invitation remembered across a sign-in |
+| `e2e-prod/sso.spec.ts` (`npm run test:e2e:sso`) | The built application under its CSP with a real browser and the fake provider's sign-in form: create a team signed in, sign in again elsewhere and open it; join by invitation and reopen as that member; a password change retires the link; a refused sign-out is said and links nothing from that tab; axe at zero on the panel |
 | `__tests__/deploymentManifestParity.test.ts` | Every `OIDC_*` variable on every deployment surface |

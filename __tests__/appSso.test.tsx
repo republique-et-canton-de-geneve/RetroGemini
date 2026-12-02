@@ -282,6 +282,48 @@ describe('signing out', () => {
     await waitFor(() => expect(assign).toHaveBeenCalledWith('https://sso.example.org/logout'));
   });
 
+  // The header's Logout is the last thing someone does at a shared computer.
+  // A sign-out that fails there (a pod restarting, a dropped connection) is
+  // tried once more; failing again, the login screen says so beside the
+  // sign-in that is still there.
+  it('tries a failed sign-out once more, then says it did not happen', async () => {
+    routes['/api/auth/oidc/logout'] = () => json(503, { error: 'unavailable' });
+    const sessionToken = tokenWith({ via: 'team-password' });
+    vi.mocked(dataService.getSessionToken).mockReturnValue(sessionToken);
+    saveSession(facilitator, sessionToken);
+    render(<App />);
+    await screen.findByText('Dashboard of Rocket Squad');
+    fireEvent.click(screen.getByRole('button', { name: 'Logout Team' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('You could not be signed out. Please try again.');
+    expect(posted('/api/auth/oidc/logout')).toEqual([{}, {}]);
+  });
+
+  // The next person at that computer opens their own team in the same tab:
+  // it must not be linked to the account of the person who asked to leave.
+  // A second App on the same module state stands for that tab's next login:
+  // what decides is the snapshot of the page, not the component.
+  it('links nothing from that tab once a sign-out failed', async () => {
+    routes['/api/auth/oidc/logout'] = () => json(503, { error: 'unavailable' });
+    const sessionToken = tokenWith({ via: 'team-password' });
+    vi.mocked(dataService.getSessionToken).mockReturnValue(sessionToken);
+    saveSession(facilitator, sessionToken);
+    const first = render(<App />);
+    await screen.findByText('Dashboard of Rocket Squad');
+    await waitFor(() => expect(posted('/api/auth/oidc/link')).toHaveLength(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Logout Team' }));
+    await screen.findByRole('alert');
+    first.unmount();
+
+    saveSession(facilitator, sessionToken);
+    const reads = fetchMock.mock.calls.filter(([url]) => url === '/api/auth/oidc/session').length;
+    render(<App />);
+    await screen.findByText('Dashboard of Rocket Squad');
+    await waitFor(() => expect(fetchMock.mock.calls.filter(([url]) => url === '/api/auth/oidc/session').length).toBeGreaterThan(reads));
+    // gstack-timing-ok: one macrotask turn, for the read's answer to reach the snapshot and the effect
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+    expect(posted('/api/auth/oidc/link')).toHaveLength(1);
+  });
+
   it('leaves the login screen as it was when single sign-on is off', async () => {
     routes['/api/auth/oidc/session'] = () => json(200, { enabled: false });
     routes['/api/auth/oidc/logout'] = () => json(404, { error: 'sso_disabled' });
