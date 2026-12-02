@@ -120,7 +120,8 @@ log naming both). Set `OIDC_TOKEN_AUTH_METHOD=client_secret_post` there. ADFS's
    not `OIDC_ISSUER_URL` (the library lets Entra ID and Azure AD B2C tokens
    name another) is refused, both issuers in the log: its cookie would be
    refused on every later request. A profile missing from the
-   ID token is completed from UserInfo, best-effort. The server sets the
+   ID token, or an email claim that is not one valid address, is completed
+   from UserInfo, best-effort. The server sets the
    identity cookie and sends the browser to `<base>?sso=signed-in`; a failure
    goes to `<base>?sso=error&reason=…` (`denied`, `expired`, `unavailable`,
    `failed`, `disabled`), which the login screen says in words. The
@@ -250,8 +251,9 @@ every team of everyone linked to it.
 
 - **`oidc-identity:{id}`**, one row per person who linked at least one team,
   `id` the base64url SHA-256 of `issuer + "\n" + subject`. It stores the
-  issuer, the subject, the name and the email as the provider last gave them,
-  when it was created and last signed in, and the links. Created at the first
+  issuer, the subject, the name and the email as the provider last gave them
+  (the email cleaned and kept only when it is one valid address, the rule of
+  *Email addresses*), when it was created and last signed in, and the links. Created at the first
   link, refreshed at each sign-in, removed with the last link: nobody who never
   linked a team is stored. Written only through `updateSsoIdentity` (row lock,
   synchronous updater, `SSO_IDENTITY_DELETE` removes it).

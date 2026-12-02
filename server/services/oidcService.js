@@ -36,6 +36,7 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'crypto';
 import * as oidc from 'openid-client';
 import { parseOidcConfig, insecureIssuerWarning } from './oidcConfig.js';
+import { parseEmailInput } from '../../utils/emailAddress.js';
 import { ssoIdentityId } from './ssoLinks.js';
 
 /** How long a sign-in may take at the provider, from the redirect to the callback. */
@@ -51,7 +52,6 @@ const BASE64URL = /^[A-Za-z0-9_-]+$/;
 // Seconds, openid-client's unit: discovery and every later call to the provider.
 const PROVIDER_TIMEOUT_SECONDS = 10;
 const MAX_NAME_LENGTH = 120;
-const MAX_EMAIL_LENGTH = 254;
 
 /**
  * Why a sign-in did not complete, as a word the login screen translates:
@@ -83,7 +83,16 @@ const displayNameOf = (claims) =>
   ?? text(claims.preferred_username, MAX_NAME_LENGTH)
   ?? text(claims.email, MAX_NAME_LENGTH);
 
-const emailOf = (claims) => text(claims.email, MAX_EMAIL_LENGTH);
+/**
+ * The provider's address, under the rule every address the product stores
+ * follows (`utils/emailAddress.js`, *Email addresses*): cleaned of what a paste
+ * leaves around it, and kept only when it is one valid address. Anything else
+ * is no address, so UserInfo is asked as for a token that names none.
+ */
+const emailOf = (claims) => {
+  const parsed = parseEmailInput(claims.email);
+  return parsed.ok && parsed.email ? parsed.email : null;
+};
 
 const isNetworkFailure = (err) => {
   for (let current = err; current; current = current.cause) {

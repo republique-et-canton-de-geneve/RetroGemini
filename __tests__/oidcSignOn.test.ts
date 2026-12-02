@@ -533,6 +533,27 @@ describe('single sign-on on', () => {
     expect((await session(app, browser)).user).toEqual({ name: 'Carol Nguyen', email: 'carol@example.org' });
   });
 
+  // *Email addresses*: the provider's address is stored under the rule every
+  // stored address follows (`utils/emailAddress.js`), cleaned, and kept only
+  // when it is one valid address; otherwise UserInfo is asked, as for none.
+  it('keeps the provider\'s email address only as one clean, valid address', async () => {
+    try {
+      provider.overrideIdToken((claims: Json) => ({ ...claims, email: '"Alice Martin" <Alice.Martin@Example.ORG>;' }));
+      const pasted = createBrowser();
+      await signIn(app, pasted, 'alice');
+      expect((await session(app, pasted)).user).toEqual({ name: 'Alice Martin', email: 'alice.martin@example.org' });
+
+      provider.overrideIdToken((claims: Json) => ({ ...claims, email: 'alice at example' }));
+      const before = provider.calls.userinfo;
+      const invalid = createBrowser();
+      await signIn(app, invalid, 'alice');
+      expect(provider.calls.userinfo).toBe(before + 1);
+      expect((await session(app, invalid)).user).toEqual({ name: 'Alice Martin', email: 'alice@example.org' });
+    } finally {
+      provider.overrideIdToken(null);
+    }
+  });
+
   it('signs out of the application, leaving the provider alone unless asked', async () => {
     const browser = createBrowser();
     await signIn(app, browser, 'alice');
