@@ -68,6 +68,7 @@ nano k8s/secrets-templates/postgresql-secret.yaml
 kubectl apply -f k8s/secrets-templates/postgresql-secret.yaml -n retrogemini
 kubectl apply -f k8s/secrets-templates/smtp-secret.yaml -n retrogemini  # optional
 kubectl apply -f k8s/secrets-templates/wifi-secret.yaml -n retrogemini  # optional
+kubectl apply -f k8s/secrets-templates/oidc-secret.yaml -n retrogemini  # optional
 
 # 4. Public URL (only once; needed for password-reset email - see below)
 kubectl create configmap retrogemini-config -n retrogemini \
@@ -100,6 +101,7 @@ nano k8s/secrets-templates/postgresql-secret.yaml
 oc apply -f k8s/secrets-templates/postgresql-secret.yaml
 oc apply -f k8s/secrets-templates/smtp-secret.yaml  # optional
 oc apply -f k8s/secrets-templates/wifi-secret.yaml  # optional
+oc apply -f k8s/secrets-templates/oidc-secret.yaml  # optional
 
 # 4. Deploy application (the OVERLAY, never `base` — see Troubleshooting)
 oc apply -k k8s/overlays/openshift
@@ -498,7 +500,8 @@ ways that do not look like a network problem: DNS goes first, so the pod cannot
 even resolve `postgresql`, and then SMTP (invitations, password resets), Redis
 (the multi-pod Socket.IO adapter), the LLM endpoint and Jira each fail quietly,
 because each of them is optional. An egress policy written later must allow the
-Jira host (see [Jira](#jira)).
+Jira host (see [Jira](#jira)) and, with single sign-on on, the OpenID provider's
+(see [Single sign-on](#single-sign-on-optional)).
 
 ### Does your CNI enforce NetworkPolicy at all?
 

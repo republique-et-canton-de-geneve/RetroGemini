@@ -259,7 +259,8 @@ every team of everyone linked to it.
   revoked or expired team session — keeps the single sign-on, so the login
   screen shows the person's other teams.
 - **The panel's "Sign out"** does what the header's Logout does to the single
-  sign-on.
+  sign-on, in one try: a failure is said at once, and pressing it again tries
+  again.
 
 ## Data and audit
 
