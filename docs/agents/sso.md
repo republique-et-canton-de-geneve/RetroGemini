@@ -270,7 +270,12 @@ every team of everyone linked to it.
   *Email addresses*), when it was created and last signed in, and the links. Created at the first
   link, refreshed at each sign-in, removed with the last link: nobody who never
   linked a team is stored. Written only through `updateSsoIdentity` (row lock,
-  synchronous updater, `SSO_IDENTITY_DELETE` removes it).
+  synchronous updater, `SSO_IDENTITY_DELETE` removes it). **A changed
+  `OIDC_ISSUER_URL`** (a new provider host, a renamed realm) gives everyone a
+  new, empty identity, since the id digests the issuer: their links must be
+  made again, and the rows of the old issuer, which nobody can reach to unlink
+  any more, stay until an operator deletes them (each row names its `issuer`;
+  see *The console does not show the links* below).
 - **Not in any archive** (an archive holds `team:` rows and `retro-meta`), so a
   restore never brings a link back and never removes one; a merge creates a new
   team id, which no link names.
@@ -314,7 +319,10 @@ every team of everyone linked to it.
   `OIDC_PROVIDER_LOGOUT=true` on a pod that has not discovered the provider
   yet: up to ten seconds when the provider is slow or down. A tab closed in
   that time never receives the cleared cookie; the next page load still shows
-  the sign-in, with its Sign out.
+  the sign-in, with its Sign out. When that discovery fails, the address is
+  `null` and the browser stays here: RetroGemini's sign-in is ended, the
+  provider's is not, and nothing says so; the next "Sign in with …" there may
+  then be silent, as without `OIDC_PROVIDER_LOGOUT` (noted by the 47.0 review).
 - **A provider over plain HTTP authenticates nothing** (the owner's decision,
   2026-12-02, after the 47.0 review): accepted for intranets without TLS, with
   the startup warning that anyone on the network path can sign in as anyone.
