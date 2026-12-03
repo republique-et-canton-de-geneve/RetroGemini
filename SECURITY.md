@@ -29,7 +29,7 @@ If you discover a security vulnerability, please report it responsibly:
 - **Security headers**: X-Frame-Options, X-Content-Type-Options, etc.
 - **Health endpoints**: `/health` and `/ready` for monitoring. Both are anonymous by necessity (the kubelet carries no credential). `/health` reports the cross-pod Socket.IO adapter's strategy and whether it is active, which is deployment configuration rather than a secret — the environment variables that select it are documented publicly. It deliberately does **not** return the underlying error text, which names internal hosts, ports and database grants; that detail goes to the pod log and the super-admin log ring
 - **Rate limiting**: Per-IP limits on authentication, password-reset and feedback-notification endpoints; unauthenticated calls to AI endpoints are also throttled per IP (authenticated team requests are not limited)
-- **Response compression**: JSON answers of 1 KiB and more are gzipped by the application (`server/services/jsonCompression.js`), and the bundle is precompressed at build time. BREACH-style attacks do not apply, and the decisive reason is that **no credential is ambient**: the server sets no cookie, and team and super-admin tokens travel in the JSON body, read from `localStorage` by the app's own script. A cross-site page therefore cannot make a victim's browser send an authenticated request, which is exactly what the attack needs (many requests reflecting attacker input next to the victim's secret, whose sizes it measures). In depth: the session token in the login and create answers is minted fresh on every call; `/invite-credential` and `/wifi-config` answer under 1 KiB, so they are never compressed, and carry no caller input; super-admin answers carry no team-controlled secret; and on a plain-HTTP deployment an observer reads the bodies directly, so compression reveals nothing more. If a cookie-borne credential is ever introduced, revisit this before anything else
+- **Response compression**: JSON answers of 1 KiB and more are gzipped by the application (`server/services/jsonCompression.js`), and the bundle is precompressed at build time. BREACH-style attacks do not apply, and the decisive reason is that **no credential a cross-site page can use is ambient**: team and super-admin tokens travel in the JSON body, read from `localStorage` by the app's own script. The one cookie that proves who is signed in, the single sign-on identity cookie (only with `OIDC_ENABLED=true`, 47.0, `docs/agents/sso.md`; the sign-in's ten-minute flow cookie proves nobody, and only the callback, which answers a redirect, reads it), was weighed against this: it is `SameSite=Lax`, so a cross-site page's own requests never carry it (only a top-level navigation does); the routes that act on it are `POST` routes that accept JSON alone (`415 json_required`), which a cross-site page cannot send with credentials, since the API grants no CORS preflight; and the one `GET` route it opens, `/api/auth/oidc/session`, answers who is signed in and their linked teams, never a token, and reflects no input. A cross-site page therefore cannot make a victim's browser send an authenticated request, which is exactly what the attack needs (many requests reflecting attacker input next to the victim's secret, whose sizes it measures). In depth: the session token in the login, create and single sign-on `enter` answers is minted fresh on every call; `/invite-credential` and `/wifi-config` answer under 1 KiB, so they are never compressed, and carry no caller input; super-admin answers carry no team-controlled secret; and on a plain-HTTP deployment an observer reads the bodies directly, so compression reveals nothing more. If another cookie-borne credential is ever introduced, or the identity cookie loses `SameSite=Lax` or its routes their JSON-only rule, revisit this before anything else
 
 ### Session Tokens
 
@@ -54,6 +54,22 @@ If you discover a security vulnerability, please report it responsibly:
 - Invite credentials do not expire with time (invite links have always lived until the password rotated); joining with one issues a normal, expiring session token
 - The credential never contains or reveals the team password. Older invite links that embed the plaintext password keep working through the password-verify path until stage 7d removes it
 - **A stable `SESSION_TOKEN_SECRET` is required for durable invite links**: without it the signing secret is process-local and random, so newly minted invite links (like sessions) stop working after every restart or when routed to another pod. The server logs an explicit startup warning in that configuration. The secret is deliberately never stored in the database or in backups — a leaked backup must not allow forging session tokens or invite credentials
+
+### Single Sign-On (OpenID Connect)
+
+Optional and off unless `OIDC_ENABLED=true` (`docs/agents/sso.md`).
+
+- **The authorization code flow with PKCE (`S256`), `state` and `nonce`**, through `openid-client`, an OpenID Certified relying-party library, which checks the ID token's `iss`, `aud`, `exp`, `iat` and `nonce` claims. Its signature is not checked again: the token comes straight from the provider's token endpoint, which TLS authenticates (OpenID Connect Core 3.1.3.7). **A provider reached over plain HTTP** is accepted for intranets without TLS, with a warning at startup, but there nothing authenticates its answers: anyone on the network path between the server and the provider can sign in as anyone. Use HTTPS. Nothing of the sign-in is stored on the server until it completes: `state`, `nonce` and the PKCE verifier travel in a ten-minute cookie encrypted with AES-256-GCM, which also binds the provider's answer to the browser that asked
+- **Who signed in is an HttpOnly cookie** holding a signed `sso-identity` token (twelve hours), a type no team session token passes for. Over HTTPS both cookies are `__Host-` prefixed (`Secure`, `Path=/`, no `Domain`), so a site on a sibling subdomain cannot plant its own sign-in; a cookie name sent twice reads as no sign-in. The POST routes demand a JSON body, which no other site can send with the cookie without a CORS preflight this server never answers
+- **It refuses to run on a weak signing secret**: without a stable `SESSION_TOKEN_SECRET`, or with a template's example value, single sign-on stays off — a forged identity cookie would open every team linked to that person
+- **A sign-in grants nothing by itself.** It opens only the teams its person linked with the team's own access: the team password links a team as its facilitator (the session token's `via` claim says the password opened it), an invitation link as one of its members. A link remembers the team's session epoch, so changing the team password retires every link to the team, as it revokes every session and invitation link; a participant taken off the roster loses theirs. Who may sign in at all is decided at the provider
+- **Audit**: linking and unlinking are recorded (`team.sso-link`, `team.sso-unlink`) with the provider's subject as the actor
+- **Personal data**: each person who linked a team has one row, `oidc-identity:{id}`, holding the provider's issuer and subject, the name and email it gave at the last sign-in, and the links. It is created at the first link and removed with the last, is never on a team record or in a backup archive, and has no other retention rule, like the rest of the product. A changed `OIDC_ISSUER_URL` leaves the rows of the old issuer in place, out of their people's reach: an operator deletes them (`docs/agents/sso.md`)
+- **Residuals, stated on purpose:**
+  - **Disabling a person at the provider** stops their next sign-in; their identity cookie lives at most twelve hours and a team session it opened its usual seven days. Changing the team password cuts both
+  - **Which member a participant is** is as soft as on the join screen: anyone holding an invitation link may choose any member who is not the facilitator, and a sign-in then remembers that choice
+  - **Over plain HTTP** the cookies cannot be `Secure` or `__Host-` prefixed: a planted copy is caught only when it duplicates the real one. Use HTTPS
+  - **Signing out of RetroGemini leaves the provider's session alone** unless `OIDC_PROVIDER_LOGOUT=true`; on a shared computer the next sign-in may then be silent. Logout does end RetroGemini's own sign-in, so the person's teams are not one click away. Its route counts a request only once it is JSON, which no other site can send, and on a budget of its own; a sign-out that still fails is tried once more, then said on the login screen, and that page links no team to the sign-in left behind
 
 ### AI Endpoints
 
@@ -349,10 +365,11 @@ Two mechanisms, because neither covers the other:
 
 - **By value.** The process knows its own `SESSION_TOKEN_SECRET`,
   `SUPER_ADMIN_PASSWORD`, `POSTGRES_PASSWORD`, `SMTP_PASS`, `REDIS_PASSWORD`,
-  `WIFI_PASSWORD`, `DATABASE_URL` and `REDIS_URL`. Any line containing one is
-  blanked whatever wording produced it — an interpolated connection string, a
-  helpful error message, a dumped config object. Only values of 8 characters or
-  more, so a variable holding `true` cannot blank that word out of every line.
+  `WIFI_PASSWORD`, `DATABASE_URL`, `REDIS_URL` and `OIDC_CLIENT_SECRET`. Any
+  line containing one is blanked whatever wording produced it — an interpolated
+  connection string, a helpful error message, a dumped config object. Only
+  values of 8 characters or more, so a variable holding `true` cannot blank that
+  word out of every line.
 - **By key pattern.** For the secrets the process does *not* hold — the
   operator's LLM API key lives in the database, so no value sweep can see it —
   any key whose name ends in `password`, `passwd`, `api_key`, `apikey`,
@@ -397,7 +414,9 @@ reconfiguration, the console's Jira connection (`jira-settings.update`: the
 address every team's token is sent to, and whether certificates are checked), a
 team's Jira token being saved, replaced or removed (`team.jira-token-change`,
 with `cleared` and the credential that authenticated, `via`; never the token or
-the email — see *Jira tokens*), and **clearing the log viewer**. That last one is not in the
+the email — see *Jira tokens*), a team linked to or removed from a person's
+single sign-on (`team.sso-link`, `team.sso-unlink`, actor
+`sso:<the provider's subject>`), and **clearing the log viewer**. That last one is not in the
 audit finding's own list and belongs there: wiping the log ring is the one
 action whose purpose can be to remove evidence, and the row survives it, because
 the row is in the database and the ring is in memory.
@@ -414,10 +433,16 @@ where, and whether it worked*. They do not answer *which person*, because one
 credential is shared. That is a deliberate choice for a deployment whose
 administrators can be named by the institution; per-administrator credentials
 are a product change, not a configuration one. It stops being defensible the
-day the credential is held by people who cannot be named individually.
+day the credential is held by people who cannot be named individually. The
+single sign-on rows (47.0) are the exception: `team.sso-link` and
+`team.sso-unlink` name their actor `sso:<the provider's subject>`, the
+provider's identifier for one person, attributed by that person's sign-in at
+the provider rather than by a shared credential.
 
-**It stores IP addresses, which is new personal data.** The source IP is what
-makes a failed-authentication row worth having, and it is the only new personal
+**It stores personal data: IP addresses, and with single sign-on a person's
+identifier.** The source IP is what makes a failed-authentication row worth
+having. The `sso:` actor is pseudonymous (the row holds no name or address,
+but the provider maps the subject to one person). These are the only personal
 data this table introduces. There is no retention rule and no purge — the same
 position as the rest of the product (see the retention note below), and for the
 same reason: an internal deployment for staff of the institution. The volume is

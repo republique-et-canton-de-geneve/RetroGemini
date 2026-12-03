@@ -122,3 +122,4 @@ Each file of `docs/agents/` keeps its area's rules, decisions, stated residuals 
 | avatars, the picker, the one-time hint | `avatars.md` |
 | the Jira integration | `jira.md` |
 | privileged actions and `security_events` | `audit-trail.md` |
+| single sign-on (OpenID Connect): the `OIDC_*` settings, its routes and cookies, team links | `sso.md` |

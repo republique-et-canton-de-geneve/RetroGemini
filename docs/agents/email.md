@@ -36,6 +36,13 @@ the routes and the React forms both import it.
   `i18n/errorMessages.ts` → `errors.invalidEmail`); the client's identity
   matching (`dataService`, `TeamLogin`) goes through `cleanEmail`, a superset of
   the trim-and-lowercase it replaced.
+- **The single sign-on provider's address follows it too** (47.0,
+  *Single sign-on*). `emailOf` in `server/services/oidcService.js` passes the
+  `email` claim through `parseEmailInput`: the cleaned address when it is one
+  valid address, and otherwise none, so UserInfo is asked as for a token that
+  names none. It is what the `oidc-identity:` row and the identity cookie hold
+  and what the login screen shows; nothing mails it or compares it. Guarded by
+  `__tests__/oidcSignOn.test.ts` ("one clean, valid address").
 - **A team is created with a recovery address or not at all** (37.0). A team
   without one has no way back from a forgotten password — the facilitator above
   created a second team instead. `/api/team/create` answers

@@ -21,7 +21,9 @@ import { defineConfig, devices } from '@playwright/test';
  */
 export default defineConfig({
   testDir: './e2e-prod',
-  testIgnore: '**/dual-url.spec.ts',
+  // Each runs under its own config, with servers of its own:
+  // playwright.dual-url.config.ts and playwright.sso.config.ts.
+  testIgnore: ['**/dual-url.spec.ts', '**/sso.spec.ts'],
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
   workers: 1,

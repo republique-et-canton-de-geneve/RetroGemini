@@ -51,7 +51,11 @@
    `server/services/jsonCompression.js`, `scripts/precompressAssets.mjs`,
    `index.html`, or add any asset/connection the app loads at runtime.
    `npm run test:e2e` cannot catch a CSP or a delivery regression: it loads the
-   app from Vite, not from `server.js`
+   app from Vite, not from `server.js`. **Single sign-on** has a gate of its
+   own, `npm run test:e2e:sso` (*Single sign-on*): run it whenever you touch
+   `server/routes/oidcRoutes.js`, `server/services/oidc*.js`,
+   `server/services/ssoLinks.js`, `services/ssoService.ts` or
+   `components/login/`; the default e2e server runs with single sign-on off
 8. **Accessibility ratchets down, never up — and `BASELINE` is now at zero.**
    `npm run lint` carries `eslint-plugin-jsx-a11y` findings inside its two-way
    budget (`scripts/lint.mjs` is the authority: its `BUDGET` and its header
@@ -79,7 +83,10 @@
    the dashboard (`avatar-hint-dashboard`, 45.3);
    `e2e/login-team-picker.spec.ts` the login screen's team list as tiles, in
    French, the whole page (`login-team-grid`, 45.3: the main flows' `login`
-   reads whatever list the server holds, which may be short); and
+   reads whatever list the server holds, which may be short);
+   `e2e-prod/sso.spec.ts` the login screen with single sign-on on, the whole
+   page, served by `server.js` under its CSP, signed out and signed in
+   (`sso-login-signed-out`, `sso-login-signed-in`, 47.0); and
    `e2e/admin-team-merge.spec.ts` / `e2e/admin-team-restore.spec.ts` the merge,
    delete and one-team-restore dialogs and the backup import card, scoped, so
    any new serious or critical rule on those screens fails the pull request.

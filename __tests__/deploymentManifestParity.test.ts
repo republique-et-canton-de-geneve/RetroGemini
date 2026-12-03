@@ -490,6 +490,19 @@ const PARITY_CONTRACT: Record<string, Partial<Record<Surface, string>>> = {
   WIFI_PASSWORD: {},
   WIFI_SSID: {},
 
+  // --- Single sign-on (docs/agents/sso.md): one optional Secret holds the
+  // family, the client secret beside the values that say where the provider
+  // is, as the SMTP Secret does; every key is optional in the manifest. ---
+  OIDC_ENABLED: {},
+  OIDC_ISSUER_URL: {},
+  OIDC_CLIENT_ID: {},
+  OIDC_CLIENT_SECRET: {},
+  OIDC_TOKEN_AUTH_METHOD: {},
+  OIDC_SCOPES: {},
+  OIDC_REDIRECT_URI: {},
+  OIDC_PROVIDER_NAME: {},
+  OIDC_PROVIDER_LOGOUT: {},
+
   // --- SMTP: one family, documented as a group in the AGENTS.md list. ---
   FROM_EMAIL: { agents: SMTP_GROUP },
   SMTP_HOST: { agents: SMTP_GROUP },

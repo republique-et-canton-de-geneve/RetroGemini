@@ -68,6 +68,7 @@ nano k8s/secrets-templates/postgresql-secret.yaml
 kubectl apply -f k8s/secrets-templates/postgresql-secret.yaml -n retrogemini
 kubectl apply -f k8s/secrets-templates/smtp-secret.yaml -n retrogemini  # optional
 kubectl apply -f k8s/secrets-templates/wifi-secret.yaml -n retrogemini  # optional
+kubectl apply -f k8s/secrets-templates/oidc-secret.yaml -n retrogemini  # optional
 
 # 4. Public URL (only once; needed for password-reset email - see below)
 kubectl create configmap retrogemini-config -n retrogemini \
@@ -100,6 +101,7 @@ nano k8s/secrets-templates/postgresql-secret.yaml
 oc apply -f k8s/secrets-templates/postgresql-secret.yaml
 oc apply -f k8s/secrets-templates/smtp-secret.yaml  # optional
 oc apply -f k8s/secrets-templates/wifi-secret.yaml  # optional
+oc apply -f k8s/secrets-templates/oidc-secret.yaml  # optional
 
 # 4. Deploy application (the OVERLAY, never `base` — see Troubleshooting)
 oc apply -k k8s/overlays/openshift
@@ -165,7 +167,8 @@ k8s/
 └── secrets-templates/       # Secret files to apply FIRST
     ├── postgresql-secret.yaml   # Required - has working defaults
     ├── smtp-secret.yaml         # Optional - email features
-    └── wifi-secret.yaml         # Optional - Wi-Fi QR code in invite modal
+    ├── wifi-secret.yaml         # Optional - Wi-Fi QR code in invite modal
+    └── oidc-secret.yaml         # Optional - single sign-on (OpenID Connect)
 ```
 
 ### Why are secrets separate?
@@ -357,6 +360,58 @@ stringData:
   WIFI_PASSWORD: ""            # Network password
 ```
 
+### Single sign-on (optional)
+
+File: `k8s/secrets-templates/oidc-secret.yaml`
+
+Lets people sign in with their organization's account through any OpenID
+Connect provider (Keycloak, Microsoft Entra ID, Okta, Authentik, ADFS…). Off
+unless `OIDC_ENABLED` is `"true"`; every key is optional in
+`k8s/base/deployment.yaml`, so a project without this Secret starts exactly as
+before. The model — a sign-in remembers the teams opened with their own
+password or invitation link, and a password change retires those links — is in
+[`docs/agents/sso.md`](../docs/agents/sso.md).
+
+```yaml
+stringData:
+  OIDC_ENABLED: "true"
+  OIDC_ISSUER_URL: "https://sso.example.org/realms/example"   # as the discovery document names it
+  OIDC_CLIENT_ID: "retrogemini"
+  OIDC_CLIENT_SECRET: "<the client secret>"                    # empty for a public client (PKCE only)
+  OIDC_TOKEN_AUTH_METHOD: ""                                   # client_secret_basic by default; client_secret_post for Entra ID
+  OIDC_SCOPES: ""                                              # openid profile email by default
+  OIDC_REDIRECT_URI: ""                                        # empty: derived from each request
+  OIDC_PROVIDER_NAME: "Keycloak"                               # the button says "Sign in with Keycloak"
+  OIDC_PROVIDER_LOGOUT: "false"                                # "true": Logout also ends the provider's session
+```
+
+```bash
+# Apply once per project, like the other Secrets, then roll the pods so they read it.
+oc apply -f k8s/secrets-templates/oidc-secret.yaml        # or kubectl apply -n retrogemini -f ...
+oc rollout restart deployment/retrogemini
+# One line per pod says whether single sign-on is on, or which value keeps it off.
+oc logs deployment/retrogemini | grep '\[SSO\]'
+```
+
+Four things to check, each a silent failure otherwise:
+
+- **`SESSION_TOKEN_SECRET` is set** in `retrogemini-super-admin`, to a long
+  random value: single sign-on refuses to run on the per-process fallback or a
+  template value, and says so in that `[SSO]` line.
+- **The provider's client lists the callback**:
+  `https://<the Route/Ingress host>/api/auth/oidc/callback` (and
+  `https://<proxy host>/<prefix>/api/auth/oidc/callback` for a `PROXY_BASE_URL`
+  mount). The address is derived from each request through `TRUST_PROXY`, whose
+  production default (`1`) is right behind one Route or Ingress; a provider that
+  answers *Invalid redirect_uri* names the address it was sent.
+- **The pods can reach the provider** (discovery, token, UserInfo):
+  an egress rule if the namespace restricts egress, `NODE_USE_ENV_PROXY=1` with
+  `HTTPS_PROXY` / `NO_PROXY` behind a proxy, and the provider's CA in
+  `NODE_EXTRA_CA_CERTS` (the trusted-CA templates above serve it too).
+- **HTTPS end to end**: over HTTPS the cookies are `__Host-` prefixed and
+  `Secure`; over plain HTTP they cannot be, and a planted copy is only caught
+  when it duplicates the real one.
+
 ---
 
 ## Network policies
@@ -445,7 +500,8 @@ ways that do not look like a network problem: DNS goes first, so the pod cannot
 even resolve `postgresql`, and then SMTP (invitations, password resets), Redis
 (the multi-pod Socket.IO adapter), the LLM endpoint and Jira each fail quietly,
 because each of them is optional. An egress policy written later must allow the
-Jira host (see [Jira](#jira)).
+Jira host (see [Jira](#jira)) and, with single sign-on on, the OpenID provider's
+(see [Single sign-on](#single-sign-on-optional)).
 
 ### Does your CNI enforce NetworkPolicy at all?
 
@@ -613,7 +669,9 @@ merges, a change of a team's recovery email, password changes, every backup
 create / download / restore / delete and the restore of one team, AI
 reconfiguration, the console's Jira connection (`jira-settings.update`), a
 team's Jira token being saved, replaced or removed (`team.jira-token-change`,
-never the token), and clearing the log viewer — the one action whose purpose can
+never the token), a team linked to or removed from a person's single sign-on
+(`team.sso-link`, `team.sso-unlink`, actor `sso:<the provider's subject>`),
+and clearing the log viewer — the one action whose purpose can
 be to remove evidence, which is why the row goes to the database the clear does
 not touch. It survives the pod, which the super admin's in-memory log
 viewer does not.
@@ -666,6 +724,15 @@ kubectl exec deployment/postgresql-retrogemini -- \
   "SELECT created_at, actor, target, detail FROM security_events
      WHERE action = 'team.password-change' ORDER BY id DESC LIMIT 20;"
 
+# "Who can open our team without the password?" — single sign-on links. The
+# actor is the provider's subject (Keycloak: the user's id). A password change
+# retires every link to the team without a row of its own.
+kubectl exec deployment/postgresql-retrogemini -- \
+  psql -U retrogemini -d retrogemini -c \
+  "SELECT created_at, action, actor, detail FROM security_events
+     WHERE action IN ('team.sso-link','team.sso-unlink') AND target = '<team id>'
+     ORDER BY id DESC LIMIT 50;"
+
 # Someone trying the super-admin password.
 kubectl exec deployment/postgresql-retrogemini -- \
   psql -U retrogemini -d retrogemini -c \
@@ -680,13 +747,17 @@ the request produced, so the platform's aggregator query is
 
 Three things to know before an investigation rests on it:
 
-- **The trail names an action, not a person.** One shared super-admin password
-  means `actor = 'super-admin'` is as specific as it gets. See `SECURITY.md`.
+- **The trail names an action, not a person**, single sign-on aside. One shared
+  super-admin password means `actor = 'super-admin'` is as specific as it gets.
+  The single sign-on rows (`team.sso-link`, `team.sso-unlink`) name
+  `actor = 'sso:<the provider's subject>'`, the provider's identifier for one
+  person. See `SECURITY.md`.
 - **Append-only is an application guarantee, not a database one.** Nothing in
   the codebase updates or deletes these rows; anyone with `psql` can.
 - **There is no retention rule and no purge.** The table grows, bounded by the
   rate limiters in front of the routes rather than by policy. It also stores
-  **source IP addresses**. Both are the same position the rest of the product
+  **source IP addresses**, and the single sign-on rows' subject identifiers,
+  both personal data. Both are the same position the rest of the product
   takes for an internal deployment, and both are things to revisit if it ever
   becomes reachable from outside.
 

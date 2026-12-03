@@ -35,6 +35,8 @@ import { migrateLegacyPasswords } from './server/services/passwordMigration.js';
 import { healStoredEmails } from './server/services/emailMigration.js';
 import { registerSuperAdminRoutes } from './server/routes/superAdminRoutes.js';
 import { registerTeamRoutes } from './server/routes/teamRoutes.js';
+import { createSingleSignOn } from './server/services/oidcService.js';
+import { registerOidcRoutes } from './server/routes/oidcRoutes.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -254,6 +256,19 @@ registerAiRoutes({
   tokenService,
   teamService,
   aiService
+});
+
+// Optional single sign-on through OpenID Connect (docs/agents/sso.md). Off
+// unless OIDC_ENABLED=true; one startup line says whether it is on, and why
+// not when it was asked for and cannot run. The routes are registered either
+// way: off, they answer that it is off, and nothing else changes.
+registerOidcRoutes({
+  app,
+  sso: createSingleSignOn({ env: process.env, tokenService }),
+  tokenService,
+  teamService,
+  dataStore,
+  securityEvents
 });
 
 registerSocketHandlers({ io, dataStore, sessionCache, tokenService, sessionRevocation });

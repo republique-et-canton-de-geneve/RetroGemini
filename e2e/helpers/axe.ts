@@ -115,6 +115,10 @@ export const BASELINE: Record<string, number> = {
   // retrospective (a French phone) and the facilitator's on the dashboard.
   'avatar-hint': 0,
   'avatar-hint-dashboard': 0,
+  // e2e-prod/sso.spec.ts: the login screen with single sign-on on (47.0), the
+  // whole page, signed out (the way in) and signed in (who, and a linked team).
+  'sso-login-signed-out': 0,
+  'sso-login-signed-in': 0,
 };
 
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];

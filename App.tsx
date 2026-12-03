@@ -14,9 +14,24 @@ import { useTranslation } from './i18n/I18nContext';
 import { isSessionInProgress } from './utils/sessionStatus';
 import { memberAvatar, memberAvatarId, mergeMemberAvatars } from './utils/avatars.js';
 import { isSessionRevoked, newerToken, onSessionRevokedChange, onSessionTokenChanged } from './services/sessionRevocation';
+import {
+  leaveForEndSession,
+  linkSsoTeam,
+  refreshSso,
+  sessionTokenVia,
+  signOutSso,
+  ssoLanding,
+  SsoRequestError,
+  useSso,
+  type SsoEntry,
+  type SsoErrorReason
+} from './services/ssoService';
 import type { Notice } from './i18n/notice';
 
 const LAST_SEEN_VERSION_KEY = 'retro-last-seen-version';
+// The waits before a single sign-on link that failed is asked again (see the
+// link effect below): a pod restarts in seconds, a rolling update in minutes.
+const SSO_LINK_RETRY_MS = [5_000, 30_000, 120_000];
 // Shared with dataService, which patches the blob's teamPassword in place
 // when the team password is rotated.
 const STORAGE_KEY = OPEN_SESSION_STORAGE_KEY;
@@ -113,6 +128,18 @@ const App: React.FC = () => {
   const [pendingHealthCheckId, setPendingHealthCheckId] = useState<string | null>(null);
   const [hydrated, setHydrated] = useState(false);
   const [dashboardTab, setDashboardTab] = useState<'ACTIONS' | 'RETROS' | 'HEALTH_CHECKS' | 'MEMBERS' | 'SETTINGS'>('ACTIONS');
+
+  // Single sign-on (docs/agents/sso.md). `ssoLanding` reads a return from the
+  // provider once per page load (`?sso=`), with the invitation the join screen
+  // remembered across it; the snapshot says whether it is on and who is
+  // signed in. Off, none of what follows does anything.
+  const [ssoReturn] = useState(() => ssoLanding());
+  const [ssoError, setSsoError] = useState<SsoErrorReason | null>(ssoReturn?.kind === 'error' ? ssoReturn.reason : null);
+  const sso = useSso();
+  const ssoSignedIn = sso.enabled && sso.user !== null;
+  useEffect(() => {
+    void refreshSso();
+  }, []);
 
   // The team screen on show, or null for the login screen: App renders
   // nothing else. A team held with no team screen to show — the view left on
@@ -233,8 +260,9 @@ const App: React.FC = () => {
     if (!hydrated || currentTeam || signOutsRef.current > 0) return;
 
     // If the URL contains an invite payload, skip restoring local session state.
+    // So does an invitation remembered across a sign-in with the provider.
     const params = new URLSearchParams(window.location.search);
-    if (params.has('join')) return;
+    if (params.has('join') || ssoReturn?.invite) return;
 
     const restoreSession = async () => {
       try {
@@ -339,7 +367,7 @@ const App: React.FC = () => {
     };
 
     restoreSession();
-  }, [hydrated, currentTeam]);
+  }, [hydrated, currentTeam, ssoReturn]);
 
   // Persists the open session, for a reload and for the other tabs of this
   // browser. It no longer removes the key when no team is open: the sign-out
@@ -460,7 +488,32 @@ const App: React.FC = () => {
     }
   }, [currentTeam]);
 
-  const handleLogout = useCallback(() => signOut({ keepNewerSession: false }), [signOut]);
+  // Leaving the team: a participant leaving a session, a team just deleted.
+  // A single sign-on stays, so the login screen shows the person's other teams.
+  const handleLeaveTeam = useCallback(() => signOut({ keepNewerSession: false }), [signOut]);
+  // The header's Logout ends the single sign-on too (docs/agents/sso.md): on a
+  // shared computer the next person must not find this person's teams one
+  // click away. With OIDC_PROVIDER_LOGOUT the provider's session ends as well,
+  // when the server sees a sign-in: someone who never signed in stays here.
+  // Sent whatever this tab's snapshot says: a sign-in made in another tab, or
+  // a read that failed as the page loaded, leaves it saying nobody while the
+  // browser holds the cookie. Off, the server answers 404 and nothing changes.
+  // A failure (a pod restarting, a dropped connection) is tried once more:
+  // the person is walking away. Failing again, the login screen says so
+  // beside the sign-in still there, and this page links nothing to it
+  // (`signOutFailed`).
+  const handleLogout = useCallback(() => {
+    signOut({ keepNewerSession: false });
+    signOutSso()
+      .catch((err: unknown) => (err instanceof SsoRequestError && err.code === 'sso_disabled' ? null : signOutSso()))
+      .then((endSessionUrl) => {
+        if (endSessionUrl) return leaveForEndSession(endSessionUrl, dataService.whenPersisted());
+        return undefined;
+      })
+      .catch(() => {
+        // Said by the login screen's single sign-on panel (`signOutFailed`).
+      });
+  }, [signOut]);
   const handleSessionExpired = useCallback(() => signOut({ keepNewerSession: true }), [signOut]);
   // A participant with nothing to join in the team: no health check in
   // progress and no retrospective at all. Participants never stay on the
@@ -547,6 +600,28 @@ const App: React.FC = () => {
 
   // Check for invitation link on mount
   useEffect(() => {
+    // New links (stage 7e) carry an invite credential; older links embed
+    // the plaintext password and keep working until stage 7d. Answers whether
+    // it was one.
+    const openInvitation = (decoded: InviteData | null | undefined): boolean => {
+      if (!decoded || typeof decoded !== 'object' || !decoded.id || !decoded.name || !(decoded.password || decoded.inviteCredential)) return false;
+      // Clear any previously persisted session state so invitees cannot be
+      // redirected back into an older retrospective from the same browser.
+      localStorage.removeItem(STORAGE_KEY);
+      setCurrentTeam(null);
+      setCurrentUser(null);
+      setInviteData(decoded);
+      // Store session ID to open after join (retro or health check)
+      if (decoded.sessionId || decoded.session?.id) {
+        setPendingSessionId(decoded.sessionId || decoded.session?.id || null);
+      }
+      const healthCheck = decoded as InviteData & { healthCheckSessionId?: string; healthCheckSession?: { id?: string } };
+      if (healthCheck.healthCheckSessionId || healthCheck.healthCheckSession?.id) {
+        setPendingHealthCheckId(healthCheck.healthCheckSessionId || healthCheck.healthCheckSession?.id || null);
+      }
+      return true;
+    };
+
     const params = new URLSearchParams(window.location.search);
     const joinParam = params.get('join');
     if (joinParam) {
@@ -555,30 +630,21 @@ const App: React.FC = () => {
         // and support URL-encoded payloads for QR codes.
         const normalized = decodeURIComponent(joinParam.replace(/\s/g, '+'));
         const decoded = JSON.parse(decodeURIComponent(escape(atob(normalized))));
-        // New links (stage 7e) carry an invite credential; older links embed
-        // the plaintext password and keep working until stage 7d.
-        if (decoded.id && decoded.name && (decoded.password || decoded.inviteCredential)) {
-          // Clear any previously persisted session state so invitees cannot be
-          // redirected back into an older retrospective from the same browser.
-          localStorage.removeItem(STORAGE_KEY);
-          setCurrentTeam(null);
-          setCurrentUser(null);
-          setInviteData(decoded);
-          // Store session ID to open after join (retro or health check)
-          if (decoded.sessionId || decoded.session?.id) {
-            setPendingSessionId(decoded.sessionId || decoded.session?.id || null);
-          }
-          if (decoded.healthCheckSessionId || decoded.healthCheckSession?.id) {
-            setPendingHealthCheckId(decoded.healthCheckSessionId || decoded.healthCheckSession?.id || null);
-          }
+        if (openInvitation(decoded)) {
           // Clean the URL without reloading
           window.history.replaceState({}, document.title, window.location.pathname);
         }
       } catch (e) {
         console.error('Invalid invitation link');
       }
+      return;
     }
-  }, []);
+
+    // The invitation the join screen remembered while the browser was at the
+    // single sign-on provider: the same link, opened again on the way back,
+    // whether the sign-in succeeded or not.
+    openInvitation(ssoReturn?.invite as InviteData | null | undefined);
+  }, [ssoReturn]);
 
   const ensureSessionForInvite = (team: Team, preferredSessionId?: string | null) => {
     if (!preferredSessionId) return null;
@@ -620,6 +686,7 @@ const App: React.FC = () => {
 
   const handleLogin = (team: Team) => {
     setSignedOutNotice(null);
+    setSsoError(null);
     setCurrentTeam(team);
     setCurrentUser(team.members[0]); // Default to facilitator on login
     setInviteData(null);
@@ -628,6 +695,7 @@ const App: React.FC = () => {
 
   const handleJoin = (team: Team, user: User) => {
     setSignedOutNotice(null);
+    setSsoError(null);
     setCurrentTeam(team);
     setCurrentUser(user);
 
@@ -678,6 +746,69 @@ const App: React.FC = () => {
   };
 
 
+  // A team the signed-in person opened from the login screen
+  // (docs/agents/sso.md): as its facilitator, the Dashboard, as a password
+  // login opens it; as a member, what that member joins, as an invitation
+  // does. The server checked the member is on the roster; one gone since is
+  // refused here rather than shown as the facilitator.
+  const handleSsoEnter = (entry: SsoEntry) => {
+    const team = dataService.openTeamWithSessionToken(entry.team, entry.sessionToken);
+    if (entry.role === 'facilitator') {
+      handleLogin(team);
+      return;
+    }
+    const member = team.members.find((candidate) => candidate.id === entry.memberId && candidate.role !== 'facilitator');
+    if (!member) {
+      dataService.logout();
+      throw new Error('The linked member is no longer on the roster');
+    }
+    handleJoin(team, member);
+  };
+
+  // A team opened with its own access — its password, an invitation link —
+  // while someone is signed in is linked to their account: the next sign-in
+  // finds it (docs/agents/sso.md). Once per team, user and token in this page.
+  // A session opened by single sign-on is already linked, and only a session
+  // opened with the team password links a facilitator: the server refuses any
+  // other, so the request is not sent.
+  // A link that failed (a pod restarting, one of the previous release during a
+  // rolling update) is asked again after each of these waits, then left: the
+  // next page load or token asks afresh.
+  // Nothing is linked while a sign-out this page sent has failed: the person
+  // asked to leave, and the next one at that computer opens their own teams.
+  const ssoSignOutFailed = sso.signOutFailed;
+  const ssoLinked = useRef(new Set<string>());
+  const ssoLinkFailures = useRef(new Map<string, number>());
+  const [ssoLinkRetry, setSsoLinkRetry] = useState(0);
+  const openTeamId = currentTeam?.id ?? null;
+  const openUserId = currentUser?.id ?? null;
+  const openUserRole = currentUser?.role ?? null;
+  useEffect(() => {
+    if (!ssoSignedIn || ssoSignOutFailed || !teamScreen || !openTeamId || !openUserId) return;
+    const sessionToken = dataService.getSessionToken();
+    const via = sessionTokenVia(sessionToken);
+    if (!sessionToken || via === 'sso') return;
+    const asFacilitator = openUserRole === 'facilitator';
+    if (asFacilitator && via !== 'team-password') return;
+    const key = `${openTeamId}|${openUserId}|${sessionToken}`;
+    if (ssoLinked.current.has(key)) return;
+    ssoLinked.current.add(key);
+    const link = () => linkSsoTeam({ teamId: openTeamId, sessionToken, memberId: asFacilitator ? null : openUserId });
+    // A member who has just joined is still on the way to the roster (the
+    // queued `/members` write): the link waits for it, or the server, which
+    // checks the member is on the roster, would not find them.
+    void (asFacilitator ? link() : dataService.whenPersisted().then(link)).then((linked) => {
+      if (linked) return;
+      const failures = (ssoLinkFailures.current.get(key) ?? 0) + 1;
+      ssoLinkFailures.current.set(key, failures);
+      if (failures > SSO_LINK_RETRY_MS.length) return;
+      window.setTimeout(() => {
+        ssoLinked.current.delete(key);
+        setSsoLinkRetry((retries) => retries + 1);
+      }, SSO_LINK_RETRY_MS[failures - 1]);
+    });
+  }, [ssoSignedIn, ssoSignOutFailed, teamScreen, openTeamId, openUserId, openUserRole, tokenVersion, ssoLinkRetry]);
+
   const handleOpenSession = (sessionId: string) => {
     if (currentUser?.role === 'participant') return;
     setActiveSessionId(sessionId);
@@ -721,7 +852,18 @@ const App: React.FC = () => {
     // Keyed by the sign-outs, so a sign-out starts the login screen afresh: a
     // participant signed out from the join form lands on the team list, where
     // the notice says why, not back on the form they just submitted.
-    return <TeamLogin key={signOuts} onLogin={handleLogin} onJoin={handleJoin} inviteData={inviteData} onSuperAdminLogin={handleSuperAdminLogin} signedOutNotice={signedOutNotice} />;
+    return (
+      <TeamLogin
+        key={signOuts}
+        onLogin={handleLogin}
+        onJoin={handleJoin}
+        inviteData={inviteData}
+        onSuperAdminLogin={handleSuperAdminLogin}
+        signedOutNotice={signedOutNotice}
+        onSsoEnter={handleSsoEnter}
+        ssoSignInError={ssoError}
+      />
+    );
   }
 
   // Common Header Logic
@@ -761,7 +903,7 @@ const App: React.FC = () => {
                     onOpenSession={handleOpenSession}
                     onOpenHealthCheck={handleOpenHealthCheck}
                     onRefresh={() => showLatestTeam(currentTeam.id)}
-                    onDeleteTeam={handleLogout}
+                    onDeleteTeam={handleLeaveTeam}
                     initialTab={dashboardTab}
                 />
             </>
@@ -781,7 +923,7 @@ const App: React.FC = () => {
                     showLatestTeam(currentTeam.id);
 
                     if (currentUser?.role === 'participant') {
-                      handleLogout();
+                      handleLeaveTeam();
                       return;
                     }
 
@@ -803,7 +945,7 @@ const App: React.FC = () => {
                     showLatestTeam(currentTeam.id);
 
                     if (currentUser?.role === 'participant') {
-                      handleLogout();
+                      handleLeaveTeam();
                       return;
                     }
 

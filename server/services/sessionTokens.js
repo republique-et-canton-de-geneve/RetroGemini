@@ -2,6 +2,11 @@ import { createHmac, hkdfSync, randomBytes, timingSafeEqual } from 'crypto';
 import { DEFAULT_SESSION_EPOCH } from './sessionEpoch.js';
 
 const SESSION_TOKEN_EXPIRY_MS = 7 * 24 * 60 * 60 * 1000;
+// How long a single sign-on lasts in this application (`docs/agents/sso.md`):
+// the HttpOnly cookie that proves who signed in with the OpenID provider. A
+// working day, so a browser left signed in does not open someone's teams the
+// next morning; a team session it opened keeps its own seven days.
+const SSO_IDENTITY_EXPIRY_MS = 12 * 60 * 60 * 1000;
 // Fixed on purpose: a key derived under another salt cannot open what this one
 // sealed, so changing it makes every stored team secret unreadable.
 const KEY_DERIVATION_SALT = 'retrogemini';
@@ -10,7 +15,15 @@ const TOKEN_VERSION = 'rg1';
 const TEAM_TOKEN_TYPE = 'team-session';
 const SUPER_ADMIN_TOKEN_TYPE = 'super-admin';
 const INVITE_TOKEN_TYPE = 'team-invite';
+const SSO_IDENTITY_TOKEN_TYPE = 'sso-identity';
 const MERGE_PROVENANCE_TYPE = 'merge-provenance';
+
+// How a team session was opened, the additive `via` claim of a team session
+// token. The single sign-on link route reads it: only a session opened with
+// the team password may link a team as its facilitator. A token without it
+// (minted before this release, or by an older pod during the rollout) says
+// nothing, and links nothing as a facilitator.
+const SESSION_VIA = new Set(['team-password', 'invite', 'sso']);
 
 // The values the secret templates ship as SESSION_TOKEN_SECRET
 // (k8s/secrets-templates, the k8s README, .env.example). They are published,
@@ -78,13 +91,13 @@ const createTokenService = ({ secureCompare, superAdminPassword, tokenSecret = u
     console.warn('[Security] SESSION_TOKEN_SECRET is the example value of the deployment templates, which anyone can read: session, invite and super-admin tokens signed with it can be forged, and teams cannot store a Jira token. Set a long random value, the same on every pod.');
   }
 
-  const createSignedToken = (type, claims) => {
+  const createSignedToken = (type, claims, lifetimeMs = SESSION_TOKEN_EXPIRY_MS) => {
     const issuedAt = now();
     const payload = {
       v: 1,
       type,
       iat: issuedAt,
-      exp: issuedAt + SESSION_TOKEN_EXPIRY_MS,
+      exp: issuedAt + lifetimeMs,
       nonce: randomBytes(16).toString('base64url'),
       ...claims
     };
@@ -140,17 +153,23 @@ const createTokenService = ({ secureCompare, superAdminPassword, tokenSecret = u
   // forgotten argument fails closed for any team that has: its token is
   // refused. Every call under `server/` passes it explicitly
   // (`__tests__/sessionTokenMint.test.ts`).
-  const createSessionToken = (teamId, visitorId, { sessionEpoch = DEFAULT_SESSION_EPOCH } = {}) => {
+  //
+  // `via` says how the session was opened ('team-password', 'invite', 'sso'),
+  // an additive claim like the epoch: a pod that does not know it ignores it.
+  // An unknown value is a caller bug and is left out rather than signed.
+  const createSessionToken = (teamId, visitorId, { sessionEpoch = DEFAULT_SESSION_EPOCH, via = null } = {}) => {
     return createSignedToken(TEAM_TOKEN_TYPE, {
       teamId,
       visitorId: visitorId ?? null,
-      sessionEpoch
+      sessionEpoch,
+      ...(SESSION_VIA.has(via) ? { via } : {})
     });
   };
 
   // `sessionEpoch` is the claim when it is a non-empty string, else null: a
   // token minted before this release, or by an older pod during the rollout,
-  // which the epoch rule judges by its issue time (`createdAt`) instead.
+  // which the epoch rule judges by its issue time (`createdAt`) instead. `via`
+  // is null for those tokens too.
   const validateSessionToken = (token) => {
     const payload = validateSignedToken(token, TEAM_TOKEN_TYPE);
     if (!payload || typeof payload.teamId !== 'string' || !payload.teamId) {
@@ -161,7 +180,48 @@ const createTokenService = ({ secureCompare, superAdminPassword, tokenSecret = u
       teamId: payload.teamId,
       visitorId: typeof payload.visitorId === 'string' ? payload.visitorId : null,
       createdAt: payload.iat,
-      sessionEpoch: typeof payload.sessionEpoch === 'string' && payload.sessionEpoch !== '' ? payload.sessionEpoch : null
+      sessionEpoch: typeof payload.sessionEpoch === 'string' && payload.sessionEpoch !== '' ? payload.sessionEpoch : null,
+      via: SESSION_VIA.has(payload.via) ? payload.via : null
+    };
+  };
+
+  // Single sign-on (`docs/agents/sso.md`): who signed in with the OpenID
+  // provider, carried by an HttpOnly cookie and nothing else. Its own type, so
+  // it can never be replayed as a team session token and no team token can
+  // pass for it; its own, shorter lifetime. `identityId` names the identity
+  // record (a digest of the issuer and the subject); `issuer` and `subject` are
+  // what an audit row names; `name` and `email` are what the login screen
+  // shows, as the provider gave them at sign-in.
+  const createSsoIdentityToken = ({ identityId, issuer, subject, name = null, email = null }) => {
+    for (const [field, value] of Object.entries({ identityId, issuer, subject })) {
+      if (typeof value !== 'string' || value === '') {
+        throw new TypeError(`createSsoIdentityToken: ${field} must be a non-empty string`);
+      }
+    }
+    return createSignedToken(SSO_IDENTITY_TOKEN_TYPE, {
+      sid: identityId,
+      iss: issuer,
+      sub: subject,
+      name: typeof name === 'string' && name ? name : null,
+      email: typeof email === 'string' && email ? email : null
+    }, SSO_IDENTITY_EXPIRY_MS);
+  };
+
+  const validateSsoIdentityToken = (token) => {
+    const payload = validateSignedToken(token, SSO_IDENTITY_TOKEN_TYPE);
+    if (!payload) return null;
+    const { sid, iss, sub } = payload;
+    if (typeof sid !== 'string' || !sid || typeof iss !== 'string' || !iss || typeof sub !== 'string' || !sub) {
+      return null;
+    }
+    return {
+      identityId: sid,
+      issuer: iss,
+      subject: sub,
+      name: typeof payload.name === 'string' && payload.name ? payload.name : null,
+      email: typeof payload.email === 'string' && payload.email ? payload.email : null,
+      issuedAt: payload.iat,
+      expiresAt: payload.exp
     };
   };
 
@@ -305,6 +365,9 @@ const createTokenService = ({ secureCompare, superAdminPassword, tokenSecret = u
     createSessionToken,
     validateSessionToken,
     invalidateSessionToken,
+    createSsoIdentityToken,
+    validateSsoIdentityToken,
+    ssoIdentityExpiryMs: SSO_IDENTITY_EXPIRY_MS,
     createInviteCredential,
     validateInviteCredential,
     createSuperAdminToken,

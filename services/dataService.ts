@@ -2877,6 +2877,19 @@ export const dataService = {
   },
 
   /**
+   * Single sign-on (docs/agents/sso.md): opens the team that
+   * `/api/auth/oidc/enter` answered, with the session token it minted, as a
+   * login does with its own. No password is held: the token covers every team
+   * call, invite credentials included.
+   */
+  openTeamWithSessionToken: (team: Team, sessionToken: string): Team => {
+    if (!team.archivedMembers) team.archivedMembers = [];
+    setAuthCredentials(team.id, '', team, sessionToken);
+    markTeamLoaded();
+    return team;
+  },
+
+  /**
    * Get authenticated team password (for API calls from components)
    */
   getAuthenticatedPassword: (): string | null => {

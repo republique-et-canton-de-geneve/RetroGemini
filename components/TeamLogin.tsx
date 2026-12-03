@@ -18,6 +18,9 @@ import { avatarColorClasses } from '../utils/participantColors';
 import Avatar from './common/Avatar';
 import { memberAvatarId } from '../utils/avatars.js';
 import { Star } from './common/StarRating';
+import SsoPanel from './login/SsoPanel';
+import SsoLinkHint from './login/SsoLinkHint';
+import type { SsoEntry, SsoErrorReason } from '../services/ssoService';
 
 /**
  * A banner message, kept as *what* to say rather than the sentence itself, so
@@ -178,9 +181,14 @@ interface Props {
   // the team's password was changed). Shown on the team list and the sign-in
   // form, which is where such a user lands and where they act on it.
   signedOutNotice?: Notice | null;
+  // Single sign-on (docs/agents/sso.md): a team the signed-in person opened
+  // from the team list, and why the last return from the provider came back
+  // without a sign-in. Without `onSsoEnter` the screen shows nothing of it.
+  onSsoEnter?: (entry: SsoEntry) => void;
+  ssoSignInError?: SsoErrorReason | null;
 }
 
-const TeamLogin: React.FC<Props> = ({ onLogin, onJoin, inviteData, onSuperAdminLogin, signedOutNotice = null }) => {
+const TeamLogin: React.FC<Props> = ({ onLogin, onJoin, inviteData, onSuperAdminLogin, signedOutNotice = null, onSsoEnter, ssoSignInError = null }) => {
   const { t, tp, tRich } = useTranslation();
   const [view, setView] = useState<'LIST' | 'CREATE' | 'LOGIN' | 'JOIN' | 'FORGOT_PASSWORD' | 'RESET_PASSWORD' | 'SUPER_ADMIN_LOGIN'>('LIST');
   const [selectedTeam, setSelectedTeam] = useState<Team | TeamSummary | null>(null);
@@ -755,6 +763,7 @@ const TeamLogin: React.FC<Props> = ({ onLogin, onJoin, inviteData, onSuperAdminL
                     {error && <Message tone="error" role="alert">{feedbackText(error)}</Message>}
                     {signedOutNotice && <Message tone="notice" role="status">{noticeText(signedOutNotice, t)}</Message>}
                     {infoMessage && <Message tone="notice" preWrap>{infoMessage}</Message>}
+                    {onSsoEnter && <SsoPanel onEnter={onSsoEnter} signInError={ssoSignInError} />}
                     <div className="flex justify-between items-center gap-3 mb-5">
                         <h2 ref={listHeadingRef} tabIndex={-1} className={`${TITLE} outline-hidden`}>{t('login.list.title')}</h2>
                         <button onClick={() => { setView('CREATE'); setName(''); setPassword(''); setError(null); }} className="shrink-0 rounded-lg bg-indigo-600 px-3.5 py-2 text-sm font-semibold text-white hover:bg-indigo-700 btn-brand-glow enabled:active:bg-indigo-800 transition">
@@ -1046,6 +1055,7 @@ const TeamLogin: React.FC<Props> = ({ onLogin, onJoin, inviteData, onSuperAdminL
                         </div>
                         <button type="submit" className={`${PRIMARY} mt-2`}>{t('login.create.submit')}</button>
                     </form>
+                    <SsoLinkHint />
                 </div>
             )}
 
@@ -1086,6 +1096,7 @@ const TeamLogin: React.FC<Props> = ({ onLogin, onJoin, inviteData, onSuperAdminL
                             </button>
                         </div>
                     </form>
+                    <SsoLinkHint />
                 </div>
             )}
 
@@ -1278,6 +1289,7 @@ const TeamLogin: React.FC<Props> = ({ onLogin, onJoin, inviteData, onSuperAdminL
                             </>
                         )}
                     </form>
+                    <SsoLinkHint invite={inviteData ?? null} />
                     <p className="text-xs text-slate-500 text-center mt-5">
                         {t('login.join.footer')}
                     </p>

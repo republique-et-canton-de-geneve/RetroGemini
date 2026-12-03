@@ -6,6 +6,7 @@ import { createKeyedQueue } from './keyedQueue.js';
 import { isJsonbRefusal, readRowsOneByOne } from './jsonbRefusal.js';
 import { carryJiraLinks, carryJiraParents } from '../../utils/actionImpact.js';
 import { DEFAULT_SESSION_EPOCH, newSessionEpoch, parseTeamAuthRow } from './sessionEpoch.js';
+import { SSO_IDENTITY_DELETE } from './ssoLinks.js';
 
 const TEAM_PREFIX = 'team:';
 const SESSION_PREFIX = 'session:';
@@ -25,6 +26,12 @@ const TEAM_AUTH_PREFIX = 'team-auth:';
 const TEAM_AUTH_ORPHAN_MIN_AGE_MINUTES = 10;
 const JIRA_SETTINGS_KEY = 'jira-settings';
 const GLOBAL_SETTINGS_KEY = 'global-settings';
+// One single sign-on identity and the teams it opens (`docs/agents/sso.md`),
+// keyed by a digest of the provider's issuer and the person's subject. Not a
+// `team:` row, so no team scan, summary, archive or restore ever reads it.
+const SSO_IDENTITY_PREFIX = 'oidc-identity:';
+// The id of an identity row: base64url SHA-256, as `ssoIdentityId` makes it.
+const SSO_IDENTITY_ID = /^[A-Za-z0-9_-]{43}$/;
 
 // What JSON.parse makes of an object, and nothing else: no array, no Map, no
 // class instance — each of which would serialize as something other than the
@@ -970,6 +977,115 @@ const createDataStore = ({ rootDir, teamFeedbackCacheMaxChars = TEAM_FEEDBACK_CA
       ).run(JSON.stringify(next), key, row.value);
       return written.changes === 1;
     })();
+  };
+
+  // ---------------------------------------------------------------------------
+  // Single sign-on identities (`oidc-identity:{id}`, see docs/agents/sso.md)
+  //
+  // Each person who linked a team to their OpenID sign-in has one row: who
+  // they are at the provider and, per team, how they may enter it. Never on a
+  // team record: the record is sent to every member's browser and written whole
+  // by `/members`, and a link a stale tab could drop or a member could forge is
+  // no access control. Out of every archive (an archive holds `team:` rows and
+  // `retro-meta`), so a restore never brings a link back; a link remembers the
+  // team's session epoch instead, and a restore that changes a team's password
+  // rotates it, which is what retires the links to that team.
+  // ---------------------------------------------------------------------------
+
+  const ssoIdentityKey = (identityId) => {
+    if (typeof identityId !== 'string' || !SSO_IDENTITY_ID.test(identityId)) {
+      throw new TypeError('sso identity: the id must be a base64url SHA-256 digest');
+    }
+    return `${SSO_IDENTITY_PREFIX}${identityId}`;
+  };
+
+  // The stored record, or null. Strict: a row that does not parse throws, and
+  // the routes answer 500 rather than treat a person as having no team.
+  const loadSsoIdentity = async (identityId) => kvGet(ssoIdentityKey(identityId));
+
+  const parseStoredSsoIdentity = (text) => {
+    if (!text) return null;
+    const parsed = JSON.parse(text);
+    if (!isPlainObject(parsed)) throw new TypeError('sso identity: the stored value is not one record');
+    return parsed;
+  };
+
+  // The row to write, null to leave it, or the delete marker. A promise or a
+  // value that is not one record is a caller bug, refused before any write.
+  const applySsoIdentityUpdater = (current, updater) => {
+    const next = updater(current === null ? null : structuredClone(current));
+    if (next === null || next === undefined || next === SSO_IDENTITY_DELETE) return next ?? null;
+    if (typeof next.then === 'function') {
+      Promise.resolve(next).catch(() => {});
+      throw new TypeError('updateSsoIdentity: the updater must be synchronous');
+    }
+    if (!isPlainObject(next)) throw new TypeError('updateSsoIdentity: the updater must answer one record');
+    return next;
+  };
+
+  const updateSsoIdentityOnPostgres = async (key, updater) => {
+    const client = await pgPool.connect();
+    try {
+      await client.query('BEGIN');
+      // As for the global settings: a row to lock even on the first write, so
+      // two first links of one person on two pods cannot both insert.
+      await client.query(
+        `INSERT INTO kv_store (key, value, updated_at) VALUES ($1, '', NOW())
+         ON CONFLICT (key) DO NOTHING`,
+        [key]
+      );
+      const locked = await client.query('SELECT value FROM kv_store WHERE key = $1 FOR UPDATE', [key]);
+      const current = parseStoredSsoIdentity(locked.rows[0]?.value);
+      const next = applySsoIdentityUpdater(current, updater);
+      if (next === null) {
+        // Also drops the empty row inserted above when there was none.
+        await client.query('ROLLBACK');
+        return current;
+      }
+      if (next === SSO_IDENTITY_DELETE) {
+        await client.query('DELETE FROM kv_store WHERE key = $1', [key]);
+        await client.query('COMMIT');
+        return null;
+      }
+      await client.query('UPDATE kv_store SET value = $2, updated_at = NOW() WHERE key = $1', [key, JSON.stringify(next)]);
+      await client.query('COMMIT');
+      return next;
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw err;
+    } finally {
+      client.release();
+    }
+  };
+
+  const updateSsoIdentityOnSqlite = (key, updater) => sqliteDb.transaction(() => {
+    const row = sqliteDb.prepare('SELECT value FROM kv_store WHERE key = ?').get(key);
+    const current = parseStoredSsoIdentity(row?.value);
+    const next = applySsoIdentityUpdater(current, updater);
+    if (next === null) return current;
+    if (next === SSO_IDENTITY_DELETE) {
+      sqliteDb.prepare('DELETE FROM kv_store WHERE key = ?').run(key);
+      return null;
+    }
+    sqliteDb.prepare(
+      `INSERT INTO kv_store (key, value, updated_at)
+       VALUES (?, ?, CURRENT_TIMESTAMP)
+       ON CONFLICT(key) DO UPDATE SET
+         value = excluded.value,
+         updated_at = CURRENT_TIMESTAMP`
+    ).run(key, JSON.stringify(next));
+    return next;
+  })();
+
+  // The only way to write the row: read, changed and written in one
+  // transaction holding it, so a link made on one pod is never lost to an
+  // unlink made at the same moment on another. `updater(current)` is
+  // synchronous, gets a copy of the record (null when there is none) and
+  // answers the next record, null to change nothing, or SSO_IDENTITY_DELETE.
+  // Answers what is stored afterwards (null once deleted).
+  const updateSsoIdentity = async (identityId, updater) => {
+    const key = ssoIdentityKey(identityId);
+    return usePostgres ? await updateSsoIdentityOnPostgres(key, updater) : updateSsoIdentityOnSqlite(key, updater);
   };
 
   // Removes every secret whose team record is gone and answers how many. A
@@ -2641,6 +2757,10 @@ const createDataStore = ({ rootDir, teamFeedbackCacheMaxChars = TEAM_FEEDBACK_CA
     updateTeamSecret,
     deleteTeamSecret,
     sweepOrphanedTeamSecrets,
+
+    // Single sign-on identities and the teams each one opens
+    loadSsoIdentity,
+    updateSsoIdentity,
 
     // Migration
     migrateFromLegacyFormat,

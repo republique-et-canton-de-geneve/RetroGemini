@@ -118,6 +118,36 @@ const login = {
   'login.reset.verifyThrottled': 'Too many password reset attempts from this network. Please wait a few minutes, then open the link again.',
   'login.reset.missingToken': 'Invalid reset link',
   'login.reset.success': 'Password updated for {teamName}. You can now log in.',
+
+  // Single sign-on (docs/agents/sso.md), shown only when the server has it on.
+  // {provider} is the operator's OIDC_PROVIDER_NAME ("SSO" by default).
+  'login.sso.section': 'Single sign-on',
+  'login.sso.signIn': 'Sign in with {provider}',
+  'login.sso.signInHint':
+    'Sign in once with your organization account, then open your invitation link or enter your team’s password: the team is added to your account and opens without them next time.',
+  'login.sso.signedInAs': 'Signed in as {name}',
+  'login.sso.signOut': 'Sign out',
+  'login.sso.yourTeams': 'Teams linked to your account',
+  'login.sso.noTeams':
+    'No team is linked to your account yet. Open your invitation link, or choose your team below and enter its password once: it will appear here.',
+  'login.sso.status.revoked':
+    'The team password has changed. Enter the new password, or open a new invitation link, to link it again.',
+  'login.sso.status.memberRemoved': 'You are no longer on this team’s member list.',
+  'login.sso.unlink': 'Remove {teamName} from your account',
+  'login.sso.enterFailed': 'This team could not be opened. Please try again.',
+  'login.sso.unlinkFailed': 'The team could not be removed from your account. Please try again.',
+  'login.sso.signOutFailed': 'You could not be signed out. Please try again.',
+  // Shown on the password, creation and join screens while someone is signed in.
+  'login.sso.willLink': 'Signed in as {name}: this team will be linked to your account.',
+  // The join screen of an invitation link, nobody signed in.
+  'login.sso.joinSignIn': 'Sign in with {provider} to find this team again next time',
+  // Why a sign-in came back without one (the `reason` of `?sso=error`).
+  'login.sso.error.denied': 'The sign-in was cancelled.',
+  'login.sso.error.expired': 'The sign-in took too long or was started in another window. Please sign in again.',
+  'login.sso.error.unavailable':
+    'The sign-in service cannot be reached right now. Please try again in a moment, or use your team’s password.',
+  'login.sso.error.failed': 'The sign-in could not be completed. Please try again, or use your team’s password.',
+  'login.sso.error.disabled': 'Single sign-on is not available on this server.',
 };
 
 export default login;
