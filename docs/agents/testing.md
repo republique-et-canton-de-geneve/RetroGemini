@@ -28,6 +28,16 @@
   and the `afterEach` of `useSessionMotion`, `panelMotion`,
   `guidedVoteControl`, `boardVoteControl` and `voteBudgetChip`).
 
+- **A socket test waits for the answers it counts, not for a fixed time.**
+  CI's whole-codebase coverage run loads the runner enough that one save can
+  outlast a fixed 350 ms wait, and a count read then says "no ack" though
+  every write was acked a moment later: `socketUpdateThrottle.test.ts` failed
+  that way (0 of 4 acks, nothing refused, the same commit green on the next
+  run). It waits with `until` (the counts, checked on each event, bounded at
+  5 s, asserted either way), so a write that never answers still fails. A
+  fixed wait stays only for what must not happen (`settle`: a refused write
+  gets no ack).
+
 - **`locator.isVisible()` does not wait.** Playwright ignores the `timeout`
   it still accepts, so `isVisible({ timeout })` reads a control drawn a moment
   later as absent and takes the wrong way through a form. A spec waits for one

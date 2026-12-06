@@ -161,7 +161,29 @@ const once = <T = unknown>(socket: Socket, event: string, timeout = 3000): Promi
     });
   });
 
+// A fixed wait, only for what must NOT happen (a refused write gets no ack).
 const settle = (ms = 350) => new Promise((r) => setTimeout(r, ms));
+
+// Waits until `done()` holds, checked after each of `events` (the test's own
+// counters, registered first, have run by then), or until `ms` pass; the test
+// asserts its counts either way. A fixed wait read every count at 350 ms, so a
+// save slowed by a loaded runner (CI's whole-codebase coverage run) read as
+// "no ack" though every write was acked a moment later; a write that never
+// answers still fails the assertion once `ms` have passed.
+const until = (socket: Socket, events: string[], done: () => boolean, ms = 5000): Promise<void> =>
+  new Promise((resolve) => {
+    const check = () => {
+      if (done()) finish();
+    };
+    const finish = () => {
+      clearTimeout(timer);
+      events.forEach((event) => socket.off(event, check));
+      resolve();
+    };
+    const timer = setTimeout(finish, ms);
+    events.forEach((event) => socket.on(event, check));
+    check();
+  });
 
 const baseSession = (id: string, overrides: SessionBlob = {}): SessionBlob => ({
   id,
@@ -285,7 +307,7 @@ describe('update-session throttle + shape (integration)', () => {
       }));
     }
 
-    await settle();
+    await until(fiona, ['session-ack', 'session-update'], () => acks === 3 && heals === 2);
 
     // burst = 3 → exactly three flood writes accepted (acked), two throttled
     // and healed with the cached authoritative state (never dropped).
@@ -420,7 +442,7 @@ describe('update-session throttle never drops a write it cannot heal (integratio
         tickets: [{ id: `t${i}`, colId: 'c1', text: `x${i}`, authorId: 'fac1', groupId: null, votes: [] }]
       }));
     }
-    await settle();
+    await until(fiona, ['session-ack'], () => acks === 4);
 
     expect(acks).toBe(4);
     const stored = await dataStore.loadSessionState('nocache') as SessionBlob;
