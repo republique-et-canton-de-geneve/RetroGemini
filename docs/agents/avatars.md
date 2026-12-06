@@ -525,7 +525,10 @@ dates, shared by server and client), `server/routes/teamMemberNameRoutes.js`
   name…" and "Name saved." in a status line, a refusal in an alert the field
   points to (`aria-describedby`, `aria-invalid`), with the focus back on the
   field. A name stored elsewhere replaces the field's text only while that
-  text is the stored name. Opened from the pencil, the field takes the focus
+  text is the stored name, and the answer to the field's own write only while
+  the text is still what was sent: the field stays open during a write, which
+  the rollout's retries can stretch to seconds, and a name typed meanwhile is
+  kept (Save then offers it). Opened from the pencil, the field takes the focus
   in a layout effect, not with `autoFocus`: React's strict double run (the
   development build, which the e2e suite serves) unmounts the dialog's
   effects once, ModalDialog's cleanup gives the focus back to the opener
@@ -588,8 +591,8 @@ keeping the new name whichever of the lists it carries),
 `dataServiceRename.test.ts` (the queued roster posts awaited, the rollout's
 retry, the final refusals, a later rename kept, a late answer after a
 sign-out), `ownNameForm.test.tsx` (the field in both languages, one write at
-a time, the refusals, a stored name followed, the focus, under React's strict
-double run too, contrast), `sessionJoinName.test.tsx`, the name cases of
+a time, a name typed during a write kept, the refusals, a stored name
+followed, the focus, under React's strict double run too, contrast), `sessionJoinName.test.tsx`, the name cases of
 `participantsPanel.test.tsx` (the pencil: on the viewer's own row only,
 named, on the open board too, not in an anonymous session, its size and its
 contrast), of `avatarScreensWiring.test.tsx` (both session types: the

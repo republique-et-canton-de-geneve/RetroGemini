@@ -22,8 +22,9 @@ import { noticeFromError, noticeText, type Notice } from '../../i18n/notice';
  *   types again. A refusal is kept as what to say (`Notice`), so it follows a
  *   change of language.
  * - A name stored elsewhere (the person's other device, read by a refresh)
- *   replaces the field's text only while that text is the stored name: a
- *   draft being typed is never taken away.
+ *   replaces the field's text only while that text is the stored name, and
+ *   the answer to this form's own write only while the text is still what
+ *   was sent: a draft being typed is never taken away.
  */
 
 interface Props {
@@ -109,6 +110,10 @@ const OwnNameForm: React.FC<Props> = ({ name, onRename, disabled = false, focusO
     }
     if (judged.name === storedRef.current) return;
 
+    // What the field held when it was sent. The field stays open while the
+    // write runs (the rollout's retries can take seconds), and its answer
+    // replaces the text only while the text is still this.
+    const sent = draft;
     inFlight.current = true;
     setSaving(true);
     setSaved(false);
@@ -119,7 +124,7 @@ const OwnNameForm: React.FC<Props> = ({ name, onRename, disabled = false, focusO
       const storedName = typeof answered === 'string' && answered ? answered : judged.name;
       storedRef.current = storedName;
       setStored(storedName);
-      setDraft(storedName);
+      setDraft((current) => (current === sent ? storedName : current));
       setSaved(true);
     } catch (err) {
       if (!mounted.current) return;

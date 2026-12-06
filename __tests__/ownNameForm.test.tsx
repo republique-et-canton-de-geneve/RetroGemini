@@ -93,6 +93,27 @@ describe('the own name field of the avatar picker', () => {
     expect(saveButton()).toHaveAttribute('aria-disabled', 'true');
   });
 
+  it('keeps a name typed while a save runs, and still says the one sent was stored', async () => {
+    // The rollout's retries (dataService.renameMember) can keep a save running
+    // for seconds, and the field stays open meanwhile: the stored name replaces
+    // the field's text only while that text is still what was sent.
+    const write = deferred<string>();
+    const onRename = vi.fn(() => write.promise);
+    renderPicker({ onRename });
+
+    fireEvent.change(field(), { target: { value: 'Léa Dupont' } });
+    fireEvent.click(saveButton());
+    fireEvent.change(field(), { target: { value: 'Léa Dupont-Martin' } });
+
+    await act(async () => { write.resolve('Léa Dupont'); });
+
+    expect(onRename).toHaveBeenCalledTimes(1);
+    expect(field()).toHaveValue('Léa Dupont-Martin');
+    expect(screen.getByText(en['avatars.ownName.saved'])).toBeTruthy();
+    // The newer name is not stored yet: Save offers it.
+    expect(saveButton()).not.toHaveAttribute('aria-disabled', 'true');
+  });
+
   it('saves with Enter from the field, as a form does', async () => {
     const { onRename } = renderPicker();
     fireEvent.change(field(), { target: { value: 'Léa Dupont' } });
