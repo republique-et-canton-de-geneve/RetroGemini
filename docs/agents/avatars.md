@@ -538,8 +538,9 @@ Residuals, stated on purpose:
 - **Any team credential can rename any member**, as `/members` always could:
   "your own" is a rule of the screens. The team's `/update` does not strip
   `members` either (no client sends them), so a credential can still write
-  the rows whole there, dates included; the next rename dates from the
-  stored row.
+  the rows whole there, under the same rule as `/members`: no date it sends
+  is stored, and a dated row keeps its stored name unless the copy carries
+  exactly the stored date.
 - **The Dashboard's member edit is not dated.** It posts `/members` with the
   row it holds: a stale copy carrying the stored date can still undo an edit
   made on the Dashboard, as any stale copy could before 48.0, and an edit
@@ -580,8 +581,10 @@ record, degraded mode), `sessionRoster.test.ts` (the record's dated names in
 the roster merge, a passing row's date left behind, a row that passed to
 another id and back), `teamMemberNameRoutes.test.ts` (the route: dating,
 credentials, refusals, the 409, the live patch and its out-of-order and
-planted dates, its limiter's 301st request, and `/members` keeping a stored
-name over a stale roster while the same date lets a Dashboard edit through),
+planted dates, its limiter's 301st request, `/members` keeping a stored
+name over a stale roster while the same date lets a Dashboard edit through,
+and `/update` storing no date a copy sends, in either member list, and
+keeping the new name whichever of the lists it carries),
 `dataServiceRename.test.ts` (the queued roster posts awaited, the rollout's
 retry, the final refusals, a later rename kept, a late answer after a
 sign-out), `ownNameForm.test.tsx` (the field in both languages, one write at
