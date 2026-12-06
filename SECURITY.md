@@ -326,12 +326,16 @@ by one route, `POST /api/team/:teamId/member/avatar`.
   does, not who is asking: any team credential can rename any member, as
   `/members` always could. The route dates the name with the server's clock,
   and a dated name outranks a socket's name and an older copy of the team on
-  every screen. Every client of a live session writes its participant list,
-  dates included, so the server keeps a participant's date only when the
-  stored session or the team record holds that very name and date; any other
-  date is dropped and the name kept, and the roster and the record put such
-  a name right, as they always have. During a rolling update a server from
-  before 48.0 vouches for no date.
+  every screen. Only that route writes the date: `/members` and `/update`
+  store no date a client sends, and keep the stored name and date over any
+  copy that does not carry exactly the stored date, so no credential can pin
+  a name above the person's own later rename. Every client of a live session
+  writes its participant list, dates included, so the server keeps a
+  participant's date only when the stored session or the team record holds
+  that very name and date; any other date is dropped and the name kept, and
+  the roster and the record put such a name right, as they always have.
+  During a rolling update a server from before 48.0 vouches for no date, and
+  stores a roster as it was sent.
 
 ### Fonts and icons
 

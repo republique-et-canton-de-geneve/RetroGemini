@@ -954,10 +954,9 @@ const registerSocketHandlers = ({
     // participant's name dropped (`participants.nameAt`), what was saved is not
     // what the sender sent, and the ack alone would let its syncService
     // synthesize its own blob back as the accepted one — the old name and all.
-    // So the
-    // sender gets the saved state first: its session-update handler raises the
-    // delivered revision to the new one, and the ack that follows, at that same
-    // revision, then synthesizes nothing.
+    // So the sender gets the saved state first: its session-update handler
+    // raises the delivered revision to the new one, and the ack that follows,
+    // at that same revision, then synthesizes nothing.
     const acceptWrite = (sessionId, savedData, restoredFields) => {
       sessionCache.set(sessionId, savedData);
 

@@ -437,20 +437,30 @@ dates, shared by server and client), `server/routes/teamMemberNameRoutes.js`
   formatting characters and lone surrogates, normalises to NFC, collapses
   runs of white space and trims; an empty name, or one over
   `MEMBER_NAME_MAX_LENGTH` (60), is refused. The field judges before sending
-  anything and sends what it cleaned; the route judges again. Two active
-  members may not share a name once cleaned and lower-cased
-  (`isMemberNameTaken`: 409 `name_taken`, "Another member of the team already
-  uses this name."). The archived list is not counted, as `addMember` does
-  not match it.
+  anything and sends what it cleaned; the route judges again. A rename may
+  not take a name another member holds once cleaned and lower-cased, an
+  archived member's included (`isMemberNameTaken` over both lists: 409
+  `name_taken`, "Another member of the team already uses this name."): a
+  session never drops a participant, so a former member is still listed
+  there, and the participants panel, which lists each name once, would hide
+  one of the two rows, the renamer's own possibly. Found by the review of
+  48.0. `addMember` still does not match the archived list.
 - **The route is the one writer, and it dates the name.**
   `POST /api/team/:teamId/member/name` (see *API*) stores the name on the
   member row with `nameAt`, the server's clock, never earlier than the date it
-  replaces. `/members` replaces the rows wholesale with whatever roster a
-  client cached, so it keeps a stored name over a copy dated earlier
-  (`keepRenamedNames`, on both lists): a stale tab, or a join from a roster
-  loaded before the rename, no longer puts the old name back. A copy carrying
-  the stored date is the latest word, so the Dashboard's member edit, which
-  sends the row it holds, date included, works as it did. The team
+  replaces, and it is the only writer of that date. `/members` replaces the
+  rows wholesale with whatever roster a client cached, so it keeps the stored
+  name and date over a copy that does not carry exactly the stored date, and
+  stores no date a copy brings: a row the store never dated takes the copy's
+  name, undated (`keepRenamedNames`, on both lists). `/update`, which still
+  spreads the member lists it is sent, applies the same rule. A stale tab, or
+  a join from a roster loaded before the rename, no longer puts the old name
+  back, and a date no rename wrote never pins a name: the largest date a
+  number counts exactly, once stored, dated the person's next rename by the
+  clock below it, and every cached copy then put the planted name back (found
+  by the review of 48.0). A copy carrying the stored date is the latest word,
+  so the Dashboard's member edit, which sends the row it holds, date
+  included, works as it did. The team
   credential is the whole authorisation, as for the avatar route; not a
   privileged action, so it writes no security event. The route builds a
   limiter of its own, with the team writes' budget (300 a minute per address
@@ -483,7 +493,8 @@ dates, shared by server and client), `server/routes/teamMemberNameRoutes.js`
   participant's `nameAt` only when the stored session already holds that
   entry with that name and date (the route's patch: no read), or the team
   record's row for that member, active or archived, holds them (one summary
-  read, only for such an entry). Any other date is dropped and the name
+  read, only for such an entry; the record's dates are the route's alone, as
+  above). Any other date is dropped and the name
   kept, which the roster and the record then put right, as before 48.0
   (`server/services/participantNameGuard.js`). It fails closed: a record that
   cannot be read vouches for nothing new. The sender is sent the saved state

@@ -13,10 +13,12 @@ import { createTeamAuthStateDouble } from './helpers/teamAuthStateDouble';
  *
  * The name lives on the member row, which `/members` replaces wholesale with
  * whatever roster a client cached. So the route dates each rename with the
- * server's clock (`nameAt`), and `/members` keeps a stored name over a copy
- * whose date is older: a stale tab, or a join from a roster loaded before the
- * rename, never puts the old name back. The live session the rename came from
- * is told at once, through the session compare-and-swap.
+ * server's clock (`nameAt`) and is the only writer of that date: `/members`
+ * and `/update` keep the stored name and date over a copy that does not carry
+ * exactly the stored date, and store no date a copy brings. A stale tab, or a
+ * join from a roster loaded before the rename, never puts the old name back.
+ * The live session the rename came from is told at once, through the session
+ * compare-and-swap.
  */
 
 type Member = { id: string; name: string; role?: string; color?: string; nameAt?: number; email?: string };
@@ -149,16 +151,22 @@ describe('POST /api/team/:teamId/member/name', () => {
   });
 
   it('renames one member, dated by the server, and answers the stored name and date', async () => {
-    const before = Date.now();
-    const res = await rename({ memberId: 'p1', name: 'Ada Lovelace' });
-    const body = await res.json();
+    // Only Date is pinned: the request still runs on the real timers.
+    const now = 1_800_000_000_000;
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(now);
+    try {
+      const res = await rename({ memberId: 'p1', name: 'Ada Lovelace' });
+      const body = await res.json();
 
-    expect(res.status).toBe(200);
-    expect(row('p1')).toEqual({ id: 'p1', name: 'Ada Lovelace', color: 'bg-rose-500', role: 'participant', nameAt: expect.any(Number) });
-    expect(row('p1')!.nameAt).toBeGreaterThanOrEqual(before);
-    expect(body).toEqual({ success: true, name: 'Ada Lovelace', nameAt: row('p1')!.nameAt });
-    // Nobody else's row moves.
-    expect(row('p2')).toEqual({ id: 'p2', name: 'Grace', color: 'bg-sky-500', role: 'participant' });
+      expect(res.status).toBe(200);
+      expect(row('p1')).toEqual({ id: 'p1', name: 'Ada Lovelace', color: 'bg-rose-500', role: 'participant', nameAt: now });
+      expect(body).toEqual({ success: true, name: 'Ada Lovelace', nameAt: now });
+      // Nobody else's row moves.
+      expect(row('p2')).toEqual({ id: 'p2', name: 'Grace', color: 'bg-sky-500', role: 'participant' });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('renames the facilitator too, and accepts the team password as the credential', async () => {
@@ -262,6 +270,20 @@ describe('POST /api/team/:teamId/member/name', () => {
       expect(res.status).toBe(409);
       expect(await res.json()).toEqual({ error: 'name_taken' });
     }
+    expect(dataStore.control.writes).toBe(writes);
+    expect(row('p1')!.name).toBe('Ada');
+  });
+
+  // A session never drops a participant, so a former member stays listed in
+  // it: their name, taken by someone else, would hide one of the two rows.
+  it('refuses a name an archived member holds, as taken', async () => {
+    stored().archivedMembers = [{ id: 'p9', name: 'Linus', role: 'participant' }];
+    const writes = dataStore.control.writes;
+
+    const res = await rename({ memberId: 'p1', name: ' LINUS ' });
+
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: 'name_taken' });
     expect(dataStore.control.writes).toBe(writes);
     expect(row('p1')!.name).toBe('Ada');
   });
@@ -380,6 +402,65 @@ describe('POST /api/team/:teamId/member/name', () => {
       expect(stored().archivedMembers!.find((member) => member.id === 'p1')!.name).toBe('Ada Lovelace');
     });
   });
+
+  // Only this route dates a name. Every client writes the roster, so a date a
+  // copy carries is data: stored, it would outrank the member's own rename,
+  // here and in every live session (participantNameGuard.js trusts the rows).
+  describe('a date the route never wrote', () => {
+    const PLANTED = Number.MAX_SAFE_INTEGER;
+    const withRow = (members: Member[], id: string, patch: Partial<Member>) =>
+      members.map((member) => (member.id === id ? { ...member, ...patch } : member));
+
+    it('is not stored by /members on a row the store never dated, which still takes the name', async () => {
+      const planted = withRow(structuredClone(stored().members), 'p1', { name: 'Planted', nameAt: PLANTED });
+
+      expect((await post(`/api/team/${teamId}/members`, { sessionToken, members: planted })).status).toBe(200);
+
+      expect(row('p1')).toEqual({ id: 'p1', name: 'Planted', color: 'bg-rose-500', role: 'participant' });
+    });
+
+    it('never outlasts the member\'s own rename, however often a cached roster carries it', async () => {
+      const planted = withRow(structuredClone(stored().members), 'p1', { name: 'Planted', nameAt: PLANTED });
+      await post(`/api/team/${teamId}/members`, { sessionToken, members: planted });
+      await rename({ memberId: 'p1', name: 'Ada King' });
+      const renamed = structuredClone(row('p1'));
+
+      for (let i = 0; i < 2; i += 1) {
+        expect((await post(`/api/team/${teamId}/members`, { sessionToken, members: planted })).status).toBe(200);
+      }
+
+      expect(renamed!.name).toBe('Ada King');
+      expect(row('p1')).toEqual(renamed);
+    });
+
+    it('is not taken by /members from a copy dated after the stored date', async () => {
+      await rename({ memberId: 'p1', name: 'Ada Lovelace' });
+      const renamed = structuredClone(row('p1'));
+      const ahead = withRow(structuredClone(stored().members), 'p1', { name: 'Ada B', nameAt: renamed!.nameAt! + 1 });
+
+      expect((await post(`/api/team/${teamId}/members`, { sessionToken, members: ahead })).status).toBe(200);
+
+      expect(row('p1')).toEqual(renamed);
+    });
+
+    it('is not stored by /update either, in either member list', async () => {
+      await rename({ memberId: 'p2', name: 'Grace Hopper' });
+      const renamed = structuredClone(row('p2'));
+      const members = withRow(
+        withRow(structuredClone(stored().members), 'p1', { name: 'Via Update', nameAt: PLANTED - 1 }),
+        'p2',
+        { name: 'Grace H', nameAt: PLANTED }
+      );
+      const archivedMembers = [{ id: 'p9', name: 'Former', role: 'participant', nameAt: PLANTED }];
+
+      const res = await post(`/api/team/${teamId}/update`, { sessionToken, updates: { members, archivedMembers } });
+
+      expect(res.status).toBe(200);
+      expect(row('p1')).toEqual({ id: 'p1', name: 'Via Update', color: 'bg-rose-500', role: 'participant' });
+      expect(row('p2')).toEqual(renamed);
+      expect(stored().archivedMembers).toEqual([{ id: 'p9', name: 'Former', role: 'participant' }]);
+    });
+  });
 });
 
 describe('renameMember', () => {
@@ -405,6 +486,12 @@ describe('renameMember', () => {
     expect(renameMember(team, 'x', 'Xavier', 1)).toEqual({ error: 'member_not_found' });
     expect(renameMember(team, 'a', 'grace', 1)).toEqual({ error: 'name_taken' });
     expect(renameMember({ id: 't' }, 'a', 'Ada', 1)).toEqual({ error: 'member_not_found' });
+  });
+
+  it('answers name_taken for a name an archived member holds, and reads that list as data', () => {
+    const withArchived = { id: 't', members: [{ id: 'a', name: 'Ada' }], archivedMembers: [{ id: 'b', name: 'Bob' }] };
+    expect(renameMember(withArchived, 'a', 'bob', 1)).toEqual({ error: 'name_taken' });
+    expect(renameMember({ ...withArchived, archivedMembers: 'nobody' }, 'a', 'Bob', 1)).toMatchObject({ name: 'Bob', nameAt: 1 });
   });
 });
 
@@ -453,11 +540,24 @@ describe('keepRenamedNames', () => {
     expect(keepRenamedNames([{ id: 'a', name: 'Ada', nameAt: 9 }], stored)).toEqual([{ id: 'a', name: 'Ada Lovelace', nameAt: 10 }]);
   });
 
-  it('carries a copy as new as the stored one, or newer, as it was sent', () => {
+  // The Dashboard's member edit sends the row it holds, the stored date included.
+  it('carries a copy holding exactly the stored date as it was sent', () => {
     const same = [{ id: 'a', name: 'Ada (Dashboard)', nameAt: 10 }];
     expect(keepRenamedNames(same, stored)).toBe(same);
-    const newer = [{ id: 'a', name: 'Ada B', nameAt: 11 }];
-    expect(keepRenamedNames(newer, stored)).toBe(newer);
+  });
+
+  // Only /member/name dates a name: a later date is not one it wrote.
+  it('keeps the stored name and date over a copy dated after them', () => {
+    expect(keepRenamedNames([{ id: 'a', name: 'Ada B', nameAt: 11 }], stored)).toEqual([{ id: 'a', name: 'Ada Lovelace', nameAt: 10 }]);
+    expect(keepRenamedNames([{ id: 'a', name: 'Ada B', nameAt: Number.MAX_SAFE_INTEGER }], stored))
+      .toEqual([{ id: 'a', name: 'Ada Lovelace', nameAt: 10 }]);
+  });
+
+  it('takes the name of a row the stored record never dated, and no date with it', () => {
+    expect(keepRenamedNames([{ id: 'g', name: 'G', nameAt: 99 }, { id: 'new', name: 'New', nameAt: 5, color: 'c' }], stored))
+      .toEqual([{ id: 'g', name: 'G' }, { id: 'new', name: 'New', color: 'c' }]);
+    expect(keepRenamedNames([{ id: 'g', name: 'G', nameAt: 99 }], [])).toEqual([{ id: 'g', name: 'G' }]);
+    expect(keepRenamedNames([{ id: 'g', name: 'G', nameAt: null }] as never, 'no rows' as never)).toEqual([{ id: 'g', name: 'G' }]);
   });
 
   // Value: protects=a member stored in both lists keeps the later-dated name of the two; fails_when=the latest-date pick in keepRenamedNames is inverted or takes the first row seen; why_new=every other case stores one dated row per id; seam=none; no_claim=none beyond protects

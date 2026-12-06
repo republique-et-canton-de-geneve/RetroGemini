@@ -161,10 +161,12 @@ A member row's `nameAt` (48.0) is the server's date, in ms, of the person's
 last own rename, written by `/member/name` alone, never earlier than the date
 it replaces (`isNameTime`: a positive whole number of milliseconds that a
 number counts exactly; any other value is no date). Unlike the avatar choice
-it stays on the row, the name's own place, and `/members`, which replaces the
-rows wholesale, keeps a stored name over a copy dated earlier
-(`keepRenamedNames`, over both lists): a stale roster cannot put an old name
-back, and a copy carrying the stored date, the Dashboard's member edit, is
+it stays on the row, the name's own place. `/members`, which replaces the
+rows wholesale, and `/update`, which still spreads the member lists it is
+sent, keep the stored name and date over a copy that does not carry exactly
+the stored date, and store no date a copy brings (`keepRenamedNames`, over
+both lists): a stale roster cannot put an old name back, a client cannot date
+a name, and a copy carrying the stored date, the Dashboard's member edit, is
 taken as it comes. The session's participant copy of the person it came from
 carries the same `nameAt` (the route's live patch), and the retrospective's
 first-state reconcile keeps that copy's name over a cached record dated

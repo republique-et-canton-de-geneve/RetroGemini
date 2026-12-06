@@ -66,8 +66,10 @@ export const cleanMemberName = (value) => {
  * Two names are one when their keys are equal: case, spacing and the spelling
  * of accents aside. The participants panel tells people apart by
  * `trim().toLowerCase()` (sessionRoster.ts → `sessionParticipants`); two
- * names that panel would take for one always share a key here, so a name the
- * rename accepts never hides another person from that panel.
+ * names that panel would take for one always share a key here. The rename
+ * refuses a name another member holds, archived members included (a session
+ * never drops a participant), so a name it accepts never hides another member
+ * of the team from that panel.
  *
  * @param {unknown} name
  * @returns {string}

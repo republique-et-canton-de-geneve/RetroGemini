@@ -10,10 +10,12 @@ import { NO_OP_LIVE_SESSION_PATCH } from '../services/liveSessionRename.js';
  * wholesale with whatever roster a client cached: a stale tab, or a join from
  * a roster loaded before the rename, would put the old name back. So this
  * route dates each rename with the server's clock (`nameAt` on the row, never
- * before the date it replaces), and `/members` keeps a stored name over a
- * copy whose date is older (`keepRenamedNames`). A copy carrying the stored
- * date is the latest word, so the Dashboard's member edit, which sends the
- * row it holds, works as it always has.
+ * before the date it replaces), and it is the only writer of that date:
+ * `/members` and `/update` keep the stored name and date over a copy that
+ * does not carry exactly the stored date, and store no date a copy brings
+ * (`keepRenamedNames`). A copy carrying the stored date is the latest word,
+ * so the Dashboard's member edit, which sends the row it holds, works as it
+ * always has.
  *
  * The team credential is the whole authorisation, as for the avatar route:
  * every person of a team holds the same one, and `/members` already lets it
@@ -32,16 +34,28 @@ const STAMP_CLOCK_SLACK_MS = 5 * 60 * 1000;
 const isRow = (value) => value !== null && typeof value === 'object' && typeof value.id === 'string';
 
 /**
+ * Both stored member lists of `team`, the active one first: what a roster
+ * copy is checked against, since a stale roster can move a member from one
+ * list to the other.
+ */
+const storedMemberRows = (team) => [
+  ...(Array.isArray(team?.members) ? team.members : []),
+  ...(Array.isArray(team?.archivedMembers) ? team.archivedMembers : [])
+];
+
+/**
  * `{ team, name, nameAt }`, the team after `memberId` was renamed `name` at
  * `now` (a new team, list and row; the others are kept), or `{ error }` with
  * `'member_not_found'` (the active roster does not list them) or
- * `'name_taken'`. Pure: it runs inside the team's update, under the row lock.
+ * `'name_taken'` (another member holds it, active or archived: a session
+ * never drops a participant, so a former member is still listed there).
+ * Pure: it runs inside the team's update, under the row lock.
  */
 const renameMember = (team, memberId, name, now) => {
   const members = Array.isArray(team.members) ? team.members : [];
   const index = members.findIndex((member) => isRow(member) && member.id === memberId);
   if (index === -1) return { error: 'member_not_found' };
-  if (isMemberNameTaken(members, memberId, name)) return { error: 'name_taken' };
+  if (isMemberNameTaken(storedMemberRows(team), memberId, name)) return { error: 'name_taken' };
 
   // Never dated before the rename it replaces, whatever this pod's clock says
   // against the pod that wrote it. The largest date a number counts exactly
@@ -80,12 +94,15 @@ const renameParticipant = (session, memberId, name, nameAt, now = Date.now()) =>
 };
 
 /**
- * `incoming`, one roster list as `/members` received it, with every row the
- * stored record dated later than the copy keeps the stored name and date. A
- * row the record never dated, a copy as new or newer, and anything that is
- * not a row come out as they were sent, and so does the list itself when
- * nothing is kept. `storedRows` is both stored lists: a member a stale roster
- * moves to the archived list keeps the name there too.
+ * `incoming`, one roster list as `/members` or `/update` received it, with no
+ * date this route did not write. A row the stored record dated keeps the
+ * stored name and date, unless the copy carries exactly that date: it is
+ * then the latest word (the Dashboard's member edit) and comes out as sent.
+ * A row the record never dated keeps the copy's name and loses any date it
+ * carries. Anything that is not a row comes out as it was sent, and so does
+ * the list itself when nothing changes. `storedRows` is both stored lists
+ * (`storedMemberRows`): a member a stale roster moves to the archived list
+ * keeps the name there too.
  */
 const keepRenamedNames = (incoming, storedRows) => {
   if (!Array.isArray(incoming)) return incoming;
@@ -95,19 +112,22 @@ const keepRenamedNames = (incoming, storedRows) => {
     const known = dated.get(row.id);
     if (!known || known.nameAt < row.nameAt) dated.set(row.id, row);
   }
-  if (dated.size === 0) return incoming;
 
-  let kept = false;
+  let changed = false;
   const next = incoming.map((row) => {
     if (!isRow(row)) return row;
     const stored = dated.get(row.id);
-    if (!stored) return row;
-    const sentAt = isNameTime(row.nameAt) ? row.nameAt : 0;
-    if (sentAt >= stored.nameAt) return row;
-    kept = true;
+    if (!stored) {
+      if (!Object.prototype.hasOwnProperty.call(row, 'nameAt')) return row;
+      changed = true;
+      const { nameAt: _nameAt, ...undated } = row;
+      return undated;
+    }
+    if (row.nameAt === stored.nameAt) return row;
+    changed = true;
     return { ...row, name: stored.name, nameAt: stored.nameAt };
   });
-  return kept ? next : incoming;
+  return changed ? next : incoming;
 };
 
 const registerTeamMemberNameRoutes = ({ app, authenticateTeam, atomicUpdateTeam, liveSessionPatch = NO_OP_LIVE_SESSION_PATCH }) => {
@@ -188,4 +208,4 @@ const registerTeamMemberNameRoutes = ({ app, authenticateTeam, atomicUpdateTeam,
   });
 };
 
-export { registerTeamMemberNameRoutes, renameMember, renameParticipant, keepRenamedNames };
+export { registerTeamMemberNameRoutes, renameMember, renameParticipant, keepRenamedNames, storedMemberRows };

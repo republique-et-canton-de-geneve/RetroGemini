@@ -20,7 +20,9 @@ import { isNameTime } from '../../utils/memberName.js';
 //     no read; or
 //   - the team record's row for that member, active or archived, holds the
 //     same name and date: a client took the record's later rename (the roster
-//     merge, the reconcile) before the route's patch reached the session.
+//     merge, the reconcile) before the route's patch reached the session. The
+//     record's dates are the route's alone: `/members` and `/update` store no
+//     date a client sends (teamMemberNameRoutes.js → keepRenamedNames).
 // Any other date is dropped and the name kept. A name without a date is what
 // every participant entry was before 48.0, and the roster and the record put
 // it right as they always have. Fails closed: when the member rows cannot be
