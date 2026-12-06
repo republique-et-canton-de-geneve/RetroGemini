@@ -7,6 +7,7 @@ import {
   ownAvatarEntry,
   ownAvatarEntryTime,
   sessionAvatarOf,
+  sameAvatar,
   stampOwnAvatarEntry,
   withoutAvatar,
 } from '../components/session/sessionAvatars';
@@ -377,5 +378,25 @@ describe('withoutAvatar', () => {
   it('hands back the very entry when it holds no avatar', () => {
     const entry = person('ada');
     expect(withoutAvatar(entry)).toBe(entry);
+  });
+});
+
+describe('sameAvatar', () => {
+  // The roster merge (sessionRoster.ts) asks it whether a row it folded the
+  // roster into still holds the picture it started with: a row that passed to
+  // another id and back has lost it (withoutAvatar), and that is a change.
+  it('says yes for two entries holding the same choice, or none', () => {
+    expect(sameAvatar(person('ada', { avatar: 'fox', avatarAt: 100 }), person('ada', { avatar: 'fox', avatarAt: 100 }))).toBe(true);
+    expect(sameAvatar(person('ada'), person('bob'))).toBe(true);
+    expect(sameAvatar(person('ada', { avatar: null, avatarAt: 100 }), person('ada', { avatar: null, avatarAt: 100 }))).toBe(true);
+  });
+
+  it('says no once the picture, its time or the choice itself differs', () => {
+    const entry = person('ada', { avatar: 'fox', avatarAt: 100 });
+    expect(sameAvatar(withoutAvatar(entry), entry)).toBe(false);
+    expect(sameAvatar(person('ada', { avatar: 'owl', avatarAt: 100 }), entry)).toBe(false);
+    expect(sameAvatar(person('ada', { avatar: 'fox', avatarAt: 200 }), entry)).toBe(false);
+    // A cleared choice (null) is a choice, as withoutAvatar has it: not the same as none.
+    expect(sameAvatar(person('ada', { avatar: null, avatarAt: 100 }), person('ada'))).toBe(false);
   });
 });

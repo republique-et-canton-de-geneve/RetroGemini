@@ -112,6 +112,9 @@ Rules:
   row that passes to another id (someone back under a new id, matched by
   name in `mergeRosterIntoParticipants`) leaves its avatar behind
   (`withoutAvatar`): the picture is the choice of the member whose id it was.
+  Whether a row still holds the picture it started with, the merge asks
+  `sameAvatar`, beside it in `sessionAvatars.ts`: `avatarSource.test.ts`
+  keeps every read of the field in that file.
 - **Values are copied as stored and checked only to draw.** `toAvatarId` is
   applied where a picture is drawn (`Avatar`, `sessionAvatarOf`,
   `memberAvatarId`), never where a value is copied: a tab or pod that does not
@@ -501,13 +504,22 @@ Residuals, stated on purpose:
   made on the Dashboard, as any stale copy could before 48.0, and an edit
   made on a copy older than a person's own rename is kept out (the rename
   stays, and the Dashboard shows the edit until its next refresh).
-- **A second tab of the same person in the same session** keeps the old name
-  in the server's roster of sockets until it reloads (the roster is not
-  deduplicated); the session's participant entry, which the route patched,
-  says the new name.
-- **A roster merge keeps the entry's date** when it adopts the roster's name
-  (`mergeRosterIntoParticipants`), so for a moment an entry can carry a date
-  older than its name, until the route's patch lands.
+- **Another socket of the same member keeps the old name** until it reloads:
+  a second tab, the projected screen, a phone, or anyone else on the
+  facilitator's seat. The rename joins again only from the tab that made it,
+  and the server lists one roster entry per socket. Its own header and name
+  field show the old name until its next refresh. The room does not see it.
+  The roster merge (`mergeRosterIntoParticipants`) reads one entry per id,
+  the one that agrees with the listed row, and never replaces a name the
+  route dated (`nameAt`) with a socket's copy. A roster that changes nothing
+  writes nothing. Found in the review of 48.0: folding each entry in turn
+  wrote the session on every roster event, and put the old name back for
+  everyone when the stale socket came last (`sessionRoster.test.ts`).
+- **A name the route did not date still follows the roster**, as every name
+  did before 48.0: a session from before it, or a rename whose live patch
+  failed. A dated entry whose patch failed keeps its earlier name in the
+  session until the first-state reconcile of a screen holding the newer
+  record (`reconciledName`) writes the record's name over it.
 - **During a rolling update** a pod from before 48.0 answers the route with
   an HTML 404, retried for about seven seconds before "The name could not be
   saved."; and its `/members` has no keep rule, so a stale roster posted to

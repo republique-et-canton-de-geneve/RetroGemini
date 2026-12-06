@@ -206,6 +206,12 @@ change to it lands in both.**
   same rule (`memberJoinedChange`), read against the latest state rather than a
   mount-time closure. Names are a fallback for one person who came back under a
   new id, never a way to merge two team members whose names only differ in case.
+  The roster lists one entry per socket. From 48.0 the merge reads it as one
+  entry per id: the entry that agrees with the listed row wins. A name the
+  rename route dated (`nameAt`) is never replaced by a socket's copy. A change
+  is a row that ends different, never one folded in and then undone. Without
+  this, a member's stale tab, or the shared facilitator seat, made every client
+  write on every roster event (*Avatars*, "Your own name").
 - **One reaction to a password change** — `components/session/useSessionRevoked.ts`
   (decision D3b). When the team's password is changed under a session, both
   screens pause editing and say so in the connection banner and the header chip

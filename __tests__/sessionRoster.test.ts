@@ -47,6 +47,62 @@ describe('mergeRosterIntoParticipants', () => {
     expect(mergeRosterIntoParticipants([alice, bob], [], [])).toBeNull();
   });
 
+  // Review of 48.0 (one's own name, AGENTS.md *Avatars*). The server lists one
+  // roster entry per socket, never one per person. After a rename the tab that
+  // made it joins again under the new name, while the person's other sockets
+  // (a second tab, the projected screen, a phone, or anyone else on the
+  // facilitator seat the team password shares) still carry the old one until
+  // they reload. The rename route has already written the new name on the
+  // session's copy, dated (`nameAt`): a roster entry is only what one socket
+  // joined under. Folding each entry in turn wrote the session on every roster
+  // event (incident ISS again), and put the old name back for the whole room
+  // when the stale socket came last.
+  describe('one id listed under two names (a rename seen from another socket)', () => {
+    const renamed: User = { ...alice, name: 'Alicia', nameAt: 1_700_000_000_000 };
+
+    it('answers null whichever socket the roster lists first', () => {
+      const participants = deepFreeze([renamed, bob]);
+
+      expect(mergeRosterIntoParticipants(participants, [
+        { id: 'u-alice', name: 'Alicia' },
+        { id: 'u-bob', name: 'Bob' },
+        { id: 'u-alice', name: 'Alice' },
+      ], [])).toBeNull();
+      expect(mergeRosterIntoParticipants(participants, [
+        { id: 'u-alice', name: 'Alice' },
+        { id: 'u-bob', name: 'Bob' },
+        { id: 'u-alice', name: 'Alicia' },
+      ], [])).toBeNull();
+    });
+
+    it('never puts the old name back over the dated one, even from the stale socket alone', () => {
+      expect(mergeRosterIntoParticipants(deepFreeze([renamed]), [{ id: 'u-alice', name: 'Alice' }], [])).toBeNull();
+    });
+
+    it('answers null for an undated row when one of its sockets carries its name, in either order', () => {
+      const participants = deepFreeze([alice]);
+
+      expect(mergeRosterIntoParticipants(participants, [
+        { id: 'u-alice', name: 'Alice' },
+        { id: 'u-alice', name: 'Ally' },
+      ], [])).toBeNull();
+      expect(mergeRosterIntoParticipants(participants, [
+        { id: 'u-alice', name: 'Ally' },
+        { id: 'u-alice', name: 'Alice' },
+      ], [])).toBeNull();
+    });
+
+    it('still gives an undated row the name its sockets joined under', () => {
+      expect(mergeRosterIntoParticipants([alice], [{ id: 'u-alice', name: 'Ally' }], [])).toEqual([{ ...alice, name: 'Ally' }]);
+    });
+
+    it('still lets a dated row pass to the new id of the person who came back under its name', () => {
+      const merged = mergeRosterIntoParticipants([renamed], [{ id: 'u-alice-new-device', name: 'alicia' }], [renamed]);
+
+      expect(merged).toEqual([{ ...renamed, id: 'u-alice-new-device', name: 'alicia' }]);
+    });
+  });
+
   // Codex review on PR #507: the retro used to match names exactly, and the
   // shared rule matches them case-insensitively. Two team members whose names
   // only differ in case are still two people: the name fallback is for one
@@ -202,6 +258,12 @@ describe('memberJoinedChange', () => {
     const state = deepFreeze({ participants: [alice, bob], leftUsers: [] as string[] });
 
     expect(memberJoinedChange(state, { id: 'u-bob', name: 'Bob' }, [])).toBeNull();
+  });
+
+  it('answers null for a stale socket of a renamed person joining again', () => {
+    const renamed: User = { ...alice, name: 'Alicia', nameAt: 1_700_000_000_000 };
+
+    expect(memberJoinedChange({ participants: [renamed] }, { id: 'u-alice', name: 'Alice' }, [])).toBeNull();
   });
 
   it('adds a newcomer by the roster rule', () => {

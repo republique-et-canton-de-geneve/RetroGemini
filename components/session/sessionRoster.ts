@@ -1,6 +1,7 @@
 import type { User } from '../../types';
 import { PARTICIPANT_PALETTE } from '../../utils/participantColors';
-import { withoutAvatar } from './sessionAvatars';
+import { isNameTime } from '../../utils/memberName.js';
+import { sameAvatar, withoutAvatar } from './sessionAvatars';
 
 /**
  * Folding the server's live roster (`member-roster`) into a session's
@@ -97,6 +98,18 @@ export const sessionParticipants = (participants: readonly User[] | undefined, v
  * of the participant list stays where it is, matched against nobody, and one
  * of the roster adds nobody.
  *
+ * The server lists one entry per socket, never one per person, and a socket
+ * carries the name it joined under. After a rename (48.0, AGENTS.md *Avatars*,
+ * "Your own name") the tab that made it joins again under the new name, while
+ * the person's other sockets (a second tab, the projected screen, a phone,
+ * anyone else on the facilitator seat the team password shares) keep the old
+ * one until they reload. So the roster is read as one entry per id, the one
+ * that agrees with the listed row when there is one (`oneEntryPerId`), and a
+ * row whose name the rename route dated (`nameAt`, its live-session patch)
+ * keeps that name: a socket's copy never puts the old one back. A change is a
+ * row that ends different from how it started, or one added, never an entry
+ * folded in and then undone (`sameRow`).
+ *
  * Never mutates `participants` or its entries — they belong to the state React
  * is rendering. A changed entry is a new object; an unchanged one is reused.
  */
@@ -106,13 +119,11 @@ export const mergeRosterIntoParticipants = (
   teamMembers: readonly User[]
 ): User[] | null => {
   const next = [...participants];
-  let changed = false;
   let nextColorIndex = participants.filter(isPerson).length;
 
   const isTeamMember = (id: string) => teamMembers.some(m => m.id === id);
 
-  for (const entry of roster) {
-    if (!isPerson(entry)) continue;
+  for (const entry of oneEntryPerId(roster, participants)) {
     const key = nameKey(entry.name);
     // The id decides. The name is only a fallback for one person who came back
     // under a new id (another device, a fresh invite link), never a way to merge
@@ -126,13 +137,17 @@ export const mergeRosterIntoParticipants = (
 
     if (index !== -1) {
       const known = next[index];
-      if (known.id !== entry.id || known.name !== entry.name) {
+      // A name the rename route dated is the person's latest word; a socket of
+      // the same id may have joined before it. A row that passes to another id
+      // (one person back under a new id, matched by name) takes the roster's
+      // spelling, as before.
+      const name = known.id === entry.id && isNameTime(known.nameAt) ? known.name : entry.name;
+      if (known.id !== entry.id || known.name !== name) {
         // A row that passes to another id leaves its avatar behind: the
         // picture is the choice of the member whose id it was (the team's
         // map), and a row matched by name may be someone else's.
         const row = known.id !== entry.id ? withoutAvatar(known) : known;
-        next[index] = { ...row, id: entry.id, name: entry.name };
-        changed = true;
+        next[index] = { ...row, id: entry.id, name };
       }
       continue;
     }
@@ -145,11 +160,33 @@ export const mergeRosterIntoParticipants = (
       role: member?.role || 'participant',
     });
     nextColorIndex++;
-    changed = true;
   }
 
+  const changed = next.length !== participants.length
+    || next.some((row, index) => row !== participants[index] && !sameRow(row, participants[index]));
   return changed ? next : null;
 };
+
+// One roster entry per id, in the order ids first appear: the one whose name
+// the listed row already holds when there is one, else the last one, which is
+// where folding every entry in turn used to end. Entries that are not people
+// are left out (`isPerson`).
+const oneEntryPerId = (roster: readonly RosterEntry[], participants: readonly User[]): RosterEntry[] => {
+  const byId = new Map<string, RosterEntry>();
+  for (const entry of roster) {
+    if (!isPerson(entry)) continue;
+    const kept = byId.get(entry.id);
+    if (kept && participants.some(p => isPerson(p) && p.id === entry.id && p.name === kept.name)) continue;
+    byId.set(entry.id, entry);
+  }
+  return [...byId.values()];
+};
+
+// Whether a row ends as it started: what the merge can change on a row is its
+// id, its name and, when it passes to another id, its picture (`withoutAvatar`),
+// which only sessionAvatars.ts reads (`__tests__/avatarSource.test.ts`).
+const sameRow = (row: User, start: User): boolean =>
+  row.id === start.id && row.name === start.name && sameAvatar(row, start);
 
 /** What a `member-joined` changes on the session; only the changed fields are set. */
 export interface MemberJoinedChange {
