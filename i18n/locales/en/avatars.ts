@@ -17,6 +17,21 @@ const avatars = {
   'avatars.picker.saving': 'Saving…',
   'avatars.picker.saved': 'Avatar saved.',
   'avatars.picker.unavailable': 'Your avatar cannot be saved right now.',
+  // The picker where the screen also stores the person's name (48.0): its
+  // title, the button that opens it, and what it says while nothing can be
+  // stored. AGENTS.md, *Avatars*, "Your own name".
+  'avatars.picker.titleWithName': 'My name and avatar',
+  'avatars.picker.openWithName': '{name}, change my name or avatar',
+  'avatars.picker.openWithNameAndInitials': '{initials}, {name}, change my name or avatar',
+  'avatars.picker.unavailableWithName': 'Your name and avatar cannot be saved right now.',
+  // The name field beside the big avatar (components/common/OwnNameForm.tsx).
+  // {max} is the longest name the field takes.
+  'avatars.ownName.label': 'My name',
+  'avatars.ownName.save': 'Save',
+  'avatars.ownName.saving': 'Saving your name…',
+  'avatars.ownName.saved': 'Name saved.',
+  'avatars.ownName.empty': 'Enter your name.',
+  'avatars.ownName.tooLong': 'Your name can have {max} characters at most.',
   // The one-time hint under the header that the avatar can be changed
   // (components/common/AvatarDiscoveryHint.tsx). {count} is the number of
   // pictures the picker offers.

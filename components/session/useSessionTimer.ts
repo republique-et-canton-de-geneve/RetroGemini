@@ -10,7 +10,7 @@ import {
   pauseTimer,
   readTimer,
   remainingSeconds,
-  resetTimer,
+  setTimerDuration,
   startTimer,
   timerEndsAt
 } from '../../utils/sessionTimer';
@@ -24,7 +24,10 @@ export type TimerUpdate = (mutate: (settings: TimerSettings) => void) => void;
 
 export interface UseSessionTimerOptions {
   settings: TimerSettings | undefined;
-  /** A phase change closes an open editor: the timer was reset under it. */
+  /**
+   * A phase change closes an open editor: the timer was reset under it. The
+   * duration the facilitator sets is kept for this phase (`setTimerDuration`).
+   */
   phase: string;
   /** What a session stored without timer fields shows: its phase's default. */
   fallbackSeconds: number;
@@ -51,9 +54,9 @@ export const useSessionTimer = ({ settings, phase, fallbackSeconds, isLive, upda
 
   // What the handlers and the interval act on: always the latest render's
   // values, never a closure from the render that created them.
-  const latest = useRef({ settings, fallbackSeconds, update });
+  const latest = useRef({ settings, fallbackSeconds, update, phase });
   useLayoutEffect(() => {
-    latest.current = { settings, fallbackSeconds, update };
+    latest.current = { settings, fallbackSeconds, update, phase };
   });
 
   // The clock the display is computed from. Set before paint whenever a run
@@ -143,8 +146,12 @@ export const useSessionTimer = ({ settings, phase, fallbackSeconds, isLive, upda
     const { settings: current, fallbackSeconds: fallback } = latest.current;
     apply(readTimer(current, fallback).running ? pauseTimer : startTimer);
   };
-  const addSeconds = (delta: number) =>
-    apply((draft, at, fallback) => addTimerSeconds(draft, delta, at, fallback));
+  // On a stopped timer at its full length, the new length is the phase's
+  // timebox from now on (addTimerSeconds); on a run, more time for that run.
+  const addSeconds = (delta: number) => {
+    const { phase: current } = latest.current;
+    apply((draft, at, fallback) => addTimerSeconds(draft, delta, at, fallback, current));
+  };
   const acknowledge = () => apply((draft, _at, fallback) => acknowledgeTimer(draft, fallback));
 
   // --- Editor ------------------------------------------------------------
@@ -183,10 +190,13 @@ export const useSessionTimer = ({ settings, phase, fallbackSeconds, isLive, upda
     setEditing(false);
     return true;
   };
+  // The duration set here is kept for the phase it was set in: leaving the
+  // phase and coming back starts from it again, not from the default.
   const saveEditor = () => {
     if (!closeEditor()) return;
     const value = parseTimerInput(editMinutes, editSeconds);
-    apply((draft) => resetTimer(draft, value));
+    const { phase: current } = latest.current;
+    apply((draft) => setTimerDuration(draft, value, current));
   };
   const cancelEditor = () => {
     closeEditor();

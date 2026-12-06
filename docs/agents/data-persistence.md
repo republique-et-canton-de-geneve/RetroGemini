@@ -157,6 +157,20 @@ the current map (`KEPT_FROM_CURRENT`); a whole-store restore puts the archive's
 map back with the record. A session's participant copies carry `avatar` and
 `avatarAt`, and the newer `at` wins everywhere (see *Avatars*).
 
+A member row's `nameAt` (48.0) is the server's date, in ms, of the person's
+last own rename, written by `/member/name` alone, never earlier than the date
+it replaces (`isNameTime`: whole milliseconds a number counts exactly; any
+other value is no date). Unlike the avatar choice it stays on the row, the
+name's own place, and `/members`, which replaces the rows wholesale, keeps a
+stored name over a copy dated earlier (`keepRenamedNames`, over both lists):
+a stale roster cannot put an old name back, and a copy carrying the stored
+date, the Dashboard's member edit, is taken as it comes. The session's
+participant copy of the person it came from carries the same `nameAt` (the
+route's live patch), and the retrospective's first-state reconcile keeps that
+copy's name over a cached record dated earlier (`reconciledName`). A row
+without `nameAt` was never renamed by its person, and every reader treats it
+as dated 0 (see *Avatars*, "Your own name").
+
 `teamFeedbacks` is stored on the record and stripped from every team-side
 answer (`sanitizeTeamForClient`): the Feedback Hub reads `/api/feedbacks/*`,
 no client version read it from a team, and its inline images were the largest

@@ -33,8 +33,11 @@ const RETRO_HEADER = 'components/session/SessionHeader.tsx';
 const SHARED_TIMER_UI = 'components/session/SessionTimer.tsx';
 const SHARED_TIMER_HELPERS = 'utils/sessionTimer.ts';
 
-/** The five stored timer fields (`SessionTimerSettings` in types.ts). */
-const TIMER_FIELDS = new Set(['timerRunning', 'timerSeconds', 'timerInitial', 'timerStartedAt', 'timerAcknowledged']);
+/**
+ * The stored timer fields (`SessionTimerSettings` in types.ts): the five of
+ * the countdown, and the duration the facilitator set for each phase.
+ */
+const TIMER_FIELDS = new Set(['timerRunning', 'timerSeconds', 'timerInitial', 'timerStartedAt', 'timerAcknowledged', 'timerPhaseSeconds']);
 const ALARM_ASSET = 'timer-alert.mp3';
 
 const SHARE_ADVICE =
@@ -395,6 +398,14 @@ describe('one timer for retrospectives and health checks', () => {
       resets.some((call) => call.arguments.length > 1 && callsNamed(call.arguments[1], phaseDefault).length > 0),
       `${file}'s setPhase must reset the timer to ${phaseDefault}(phase)`
     ).toBe(true);
+    // And to the duration the facilitator set for the phase in this session,
+    // when there is one: set 10:00 for a phase, leave it, come back, and the
+    // timer is 10:00 again in both session types.
+    expect(
+      resets.some((call) => call.arguments.length > 1 && callsNamed(call.arguments[1], 'phaseTimerSeconds').length > 0),
+      `${file}'s setPhase must start the phase from phaseTimerSeconds(settings, phase, ${phaseDefault}(phase))`
+    ).toBe(true);
+    expect(importSourceOf(sourceFile, 'phaseTimerSeconds')).toBe(SHARED_TIMER_HELPERS.replace(/\.ts$/, ''));
   });
 
   it('only SessionTimer.tsx renders the alarm', () => {

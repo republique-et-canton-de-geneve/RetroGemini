@@ -226,6 +226,10 @@ interface Props {
   leftUserIds?: string[];
   /** Position among the discussed topic's proposals (`proposalNumbering.ts`); no badge when absent */
   number?: number;
+  /** More facilitator controls, drawn before Reject and Accept (the Discuss AI review button). */
+  facilitatorTools?: React.ReactNode;
+  /** Drawn inside the card, under its controls (the Discuss AI review of this proposal). */
+  children?: React.ReactNode;
 }
 
 const ProposalActionRow: React.FC<Props> = ({
@@ -246,7 +250,9 @@ const ProposalActionRow: React.FC<Props> = ({
   showVoteTypes,
   surface = 'light',
   leftUserIds,
-  number
+  number,
+  facilitatorTools,
+  children
 }) => {
   const { t, tp } = useTranslation();
   const upVotes = Object.values(proposal.proposalVotes || {}).filter((vote) => vote === 'up').length;
@@ -433,7 +439,8 @@ const ProposalActionRow: React.FC<Props> = ({
               />
             </div>
             {isFacilitator && (
-              <div className="flex items-center gap-2 ml-auto">
+              <div className="flex items-center flex-wrap justify-end gap-2 ml-auto">
+                {facilitatorTools}
                 {onReject && (
                   <button
                     onClick={onReject}
@@ -454,6 +461,7 @@ const ProposalActionRow: React.FC<Props> = ({
           </div>
         </div>
       )}
+      {children}
     </div>
   );
 };

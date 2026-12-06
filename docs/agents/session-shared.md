@@ -72,6 +72,31 @@ change to it lands in both.**
   on white and on the reader's `bg-indigo-100` row (1.4.11), where -500 and
   -400 measured 1.73 to 2.46:1.
 
+  The online dot is a badge inside the avatar's own box, at its bottom-right
+  corner (`bottom-0 right-0`), ringed in the row's surface, on a picture as on
+  a disc. The avatar is top-aligned (`self-start`, `data-row-avatar`): its
+  36px sit beside the name and the role line, and the contribution line runs
+  below it. Until 48.0 the avatar was centred on the row and a picture's dot
+  sat out in the gap, so the dot fell level with the contribution dots, at
+  their size, and read as the first of them (a field report with a
+  screenshot). `participantsPanel.test.tsx` pins the classes,
+  `avatarScreensWiring.test.tsx` the same on both screens, and
+  `e2e/retro-full-flow.spec.ts` measures that the dot ends above the
+  contribution line and inside the avatar.
+
+  The viewer's own row carries a pencil, "Change my name" (`onRenameSelf`,
+  48.0), which opens the avatar picker on its name field (see *Avatars*,
+  "Your own name"): always in view, a 24px target top-aligned like the
+  facilitator's control on the others' rows, so the row keeps its height; not
+  in an anonymous session, whose row shows a number. Both screens pass it,
+  the open board's list of who is connected included. A rename never leaves
+  the session: both screens' join effects read the name through
+  `useSessionJoinName`, which joins the same session again under the new
+  name, instead of listing `currentUser.name` among their dependencies (a
+  rename ran their cleanup: the person left and came back for everyone, and
+  the writes still queued were dropped). `participantsPanel.test.tsx` and
+  `avatarScreensWiring.test.tsx` guard both.
+
   `typingKind` comes from `utils/typingNow.ts` → `typingKindForPhase`: cards in
   Brainstorm and on an open board, proposals in Discuss, nothing anywhere else.
   It limits the rows' typing cue to that kind. It also pins a line above the
@@ -212,7 +237,7 @@ change to it lands in both.**
   (what both headers render). Health checks had no timer at all; they now get
   the retro's, not a copy of it, and `__tests__/sessionTimerShared.test.ts`
   fails the build if timer logic reappears in `Session.tsx`,
-  `HealthCheckSession.tsx` or `SessionHeader.tsx`. Six rules:
+  `HealthCheckSession.tsx` or `SessionHeader.tsx`. Seven rules:
   - **The five `settings.timer*` fields are a wire contract.** Nothing is
     written per tick; every client derives the remaining time from
     `timerStartedAt`, and the previous release's clients read the same fields
@@ -243,6 +268,21 @@ change to it lands in both.**
     `HEALTH_CHECK_PHASE_TIMER_SECONDS`. Three phase ids exist in both
     (DISCUSS, REVIEW, CLOSE), so a shared lookup would silently hand one
     session type the other's timeboxes.
+  - **A phase keeps the duration the facilitator set for it, for the
+    session** (48.0, a field request: Brainstorm set to 10:00, left and
+    re-entered, came back at 7:00). The optional `settings.timerPhaseSeconds`
+    (phase id → seconds) is written by the editor's save
+    (`setTimerDuration`) and by +30 s / +1 min on a stopped timer showing its
+    full length (`addTimerSeconds` given the phase); more time for a run, a
+    paused one or one ringing at 0:00 is for that run only, and a save that
+    changes nothing keeps nothing and sends nothing. Both `setPhase` start a
+    phase from `phaseTimerSeconds(settings, phase, its default)`. It is
+    facilitator-only in `sessionGuard.js`, like `timerInitial`, and read as
+    data (an own key holding a number; anything else reads as the default).
+    `__tests__/sessionTimerShared.test.ts` fails when a `setPhase` stops
+    reading it, `__tests__/healthCheckTimer.test.tsx` → *brings back the
+    duration the facilitator set for a phase* and `e2e/healthcheck-timer.spec.ts`
+    pin the round trip.
   - **The ring is a view of the same fields.** The timer's chip draws a
     progress ring from the remaining time and the run's length:
     `useSessionTimer` also returns `initial`, `timerRingFraction` (pure) turns

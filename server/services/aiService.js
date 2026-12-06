@@ -567,11 +567,14 @@ const createAiService = ({ dataStore }) => {
    *
    * Input (bounded by the route): { retroName, language: 'en' | 'fr', topic:
    * { title, column?, isGroup }, cards: [{ text, comments }], proposals:
-   * [{ id, text, accepted }], otherTopics: [title] }.
+   * [{ id, text, accepted }], otherTopics: [title], otherProposals?: [text] }.
+   * The screen sends one proposal at a time (48.0), with the topic's other
+   * proposals as `otherProposals`: context only, never reviewed, and never
+   * suggested again.
    * Returns { reviews: [{ id, verdict, reason, suggestions }] }, one review at
    * most per proposal sent, or null when AI is disabled.
    */
-  const reviewActionProposals = async ({ retroName, language, topic, cards, proposals, otherTopics } = {}) => {
+  const reviewActionProposals = async ({ retroName, language, topic, cards, proposals, otherTopics, otherProposals } = {}) => {
     const ai = await getAiSettings();
     if (!ai) return null;
     if (!Array.isArray(proposals) || proposals.length === 0) return { reviews: [] };
@@ -589,6 +592,10 @@ const createAiService = ({ dataStore }) => {
     if (Array.isArray(otherTopics) && otherTopics.length > 0) {
       lines.push('Other topics of this retrospective, for context only:');
       for (const title of otherTopics) lines.push(`- ${title}`);
+    }
+    if (Array.isArray(otherProposals) && otherProposals.length > 0) {
+      lines.push('Other actions already proposed on this topic, for context only (do not review them):');
+      for (const text of otherProposals) lines.push(`- ${text}`);
     }
     lines.push('Proposed actions to review:');
     for (const proposal of proposals) {
@@ -623,7 +630,8 @@ const createAiService = ({ dataStore }) => {
           'A suggestion is never a practice: when the answer is a new way of working, one suggestion documents it ("Document in our team practices: …") and the others are one-off steps. ' +
           'For a proposal too big for one sprint, suggest its first step that fits in one. ' +
           'When the cause lies outside the team\'s reach (another team, management), suggest the step the team itself can take: a specific request, a proposal to prepare, a point to raise. ' +
-          'Never invent names, tools or facts the cards do not mention. For a concrete proposal, leave the reason empty and give no suggestions. ' +
+          'Never invent names, tools or facts the cards do not mention. Never suggest an action already proposed on the topic. ' +
+          'For a concrete proposal, leave the reason empty and give no suggestions. ' +
           `Write the reasons and suggestions in the language of the cards and proposals; if unsure, in ${fallbackLanguage}. ` +
           'Reply with valid JSON only — no markdown, no prose, no code fences. ' +
           'Schema: {"reviews":[{"id":"<proposal id>","verdict":"concrete"|"vague"|"not_an_action","reason":"...","suggestions":["..."]}]}. ' +

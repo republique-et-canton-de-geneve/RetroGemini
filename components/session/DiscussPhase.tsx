@@ -11,8 +11,8 @@ import ProposalNumber from './ProposalNumber';
 import { numberTopicProposals } from './proposalNumbering';
 import { sessionParticipants } from './sessionRoster';
 import TicketOriginBadge from './TicketOriginBadge';
-import ActionReviewPanel, { ActionReviewButton } from './ActionReviewPanel';
-import { buildActionReviewRequest, reviewableProposals, useActionReviews } from './actionReview';
+import ProposalReview, { ProposalReviewButton } from './ProposalReview';
+import { buildActionReviewRequest, isReviewable, useActionReviews } from './actionReview';
 
 interface DiscussItem {
   id: string;
@@ -61,7 +61,7 @@ interface Props {
   /** Signal that the current user stopped editing a proposal (e.g. on blur) */
   onProposalActivityStop?: () => void;
   setPhase: (phase: string) => void;
-  /** The facilitator may ask the AI to review a topic's proposals (`actionReview.ts`). */
+  /** The facilitator may ask the AI to review a proposal still to decide (`actionReview.ts`). */
   aiEnabled?: boolean;
   /** Put an AI suggestion to the vote on a topic, as a proposal; the draft in the field is kept. */
   onProposeSuggestion?: (topicId: string, text: string) => void;
@@ -108,10 +108,10 @@ const DiscussPhase: React.FC<Props> = ({
   // The people the board lists, where it finds a card's author.
   const people = sessionParticipants(session.participants, currentUser);
   const actionReviews = useActionReviews();
-  // Only the topic in focus shows its proposals, so one button and one
-  // proposal field at a time: closing the review goes back to the button, or
-  // to the field once no proposal is left to review.
-  const reviewButtonRef = React.useRef<HTMLButtonElement>(null);
+  // Closing a proposal's review goes back to its review button, or to the
+  // proposal field once the proposal offers none (decided since). Only the
+  // topic in focus shows its proposals, so one proposal field at a time.
+  const reviewButtonRefs = React.useRef<Record<string, HTMLButtonElement | null>>({});
   const proposalFieldRef = React.useRef<HTMLInputElement>(null);
 
   return (
@@ -176,9 +176,8 @@ const DiscussPhase: React.FC<Props> = ({
             })
             : columnHue(itemColumn));
           const isActive = activeDiscussTicket === item.id;
-          // What the facilitator's AI review reads, and its answer for this topic.
-          const reviewable = reviewableProposals(session.actions, (action) => proposalNumbers.has(action.id));
-          const topicReview = actionReviews.reviews[item.id];
+          // The topic's proposals, decided ones included, in creation order.
+          const topicProposals = session.actions.filter((action) => proposalNumbers.has(action.id));
 
           return (
             <div
@@ -303,51 +302,53 @@ const DiscussPhase: React.FC<Props> = ({
               {activeDiscussTicket === item.id && (
                 <div className="bg-slate-50 border-t border-slate-200 p-4 rounded-b-xl">
                   <div className="mb-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-                      <h4 className="text-xs font-semibold tracking-wide text-slate-600 uppercase">{t('phases.discuss.proposals')}</h4>
-                      {isFacilitator && aiEnabled && reviewable.length > 0 && (
-                        <ActionReviewButton
-                          ref={reviewButtonRef}
-                          loading={topicReview?.status === 'loading'}
-                          onClick={() => {
-                            void actionReviews.run(item.id, buildActionReviewRequest(
-                              session,
-                              item,
-                              item.type === 'group' ? subItems : [item.ref],
-                              reviewable,
-                              sortedItems.filter((other) => other.id !== item.id).map((other) => other.text)
-                            ));
-                          }}
-                        />
-                      )}
-                    </div>
+                    <h4 className="text-xs font-semibold tracking-wide text-slate-600 uppercase mb-2">{t('phases.discuss.proposals')}</h4>
                     {/* Single list in creation order: accepting or rejecting keeps each row in place */}
-                    {session.actions
-                      .filter((action) => proposalNumbers.has(action.id))
-                      .map((action) => {
+                    {topicProposals.map((action) => {
                         const number = proposalNumbers.get(action.id);
+                        // The facilitator's AI review of this proposal, drawn in its
+                        // card whatever its state: rejecting "Mieux communiquer"
+                        // after "Not an action" keeps its suggestions on offer.
+                        const review = isFacilitator ? actionReviews.reviews[action.id] : undefined;
+                        const reviewBox = review && (
+                          <ProposalReview
+                            proposalText={action.text}
+                            review={review}
+                            onPropose={(index, text) => {
+                              onProposeSuggestion?.(item.id, text);
+                              actionReviews.markProposed(action.id, index);
+                            }}
+                            onClose={() => {
+                              actionReviews.close(action.id);
+                              (reviewButtonRefs.current[action.id] ?? proposalFieldRef.current)?.focus();
+                            }}
+                          />
+                        );
                         if (action.type === 'new') {
                           return (
                             <div
                               key={action.id}
                               data-proposal-state="accepted"
-                              className="flex items-center justify-between text-sm bg-emerald-50 p-2.5 rounded-lg border border-emerald-200 text-emerald-800 mb-2"
+                              className="text-sm bg-emerald-50 p-2.5 rounded-lg border border-emerald-200 text-emerald-800 mb-2"
                             >
-                              <span className="flex items-center min-w-0 wrap-break-word">
-                                {number !== undefined && <ProposalNumber number={number} />}
-                                <span className="material-symbols-outlined text-emerald-700 mr-2 text-sm shrink-0" aria-hidden="true">check_circle</span>
-                                <span>{t('phases.discuss.accepted', { text: action.text })}</span>
-                              </span>
-                              {isFacilitator && (
-                                <button
-                                  onClick={() => handleUndoAcceptProposal(action.id)}
-                                  className="ml-3 shrink-0 flex items-center p-0.5 rounded-md text-emerald-700 hover:text-emerald-900 hover:bg-emerald-100 transition"
-                                  title={t('phases.discuss.undoAcceptTitle')}
-                                  aria-label={t('phases.discuss.undoAccept')}
-                                >
-                                  <span className="material-symbols-outlined text-sm" aria-hidden="true">undo</span>
-                                </button>
-                              )}
+                              <div className="flex items-center justify-between">
+                                <span className="flex items-center min-w-0 wrap-break-word">
+                                  {number !== undefined && <ProposalNumber number={number} />}
+                                  <span className="material-symbols-outlined text-emerald-700 mr-2 text-sm shrink-0" aria-hidden="true">check_circle</span>
+                                  <span>{t('phases.discuss.accepted', { text: action.text })}</span>
+                                </span>
+                                {isFacilitator && (
+                                  <button
+                                    onClick={() => handleUndoAcceptProposal(action.id)}
+                                    className="ml-3 shrink-0 flex items-center p-0.5 rounded-md text-emerald-700 hover:text-emerald-900 hover:bg-emerald-100 transition"
+                                    title={t('phases.discuss.undoAcceptTitle')}
+                                    aria-label={t('phases.discuss.undoAccept')}
+                                  >
+                                    <span className="material-symbols-outlined text-sm" aria-hidden="true">undo</span>
+                                  </button>
+                                )}
+                              </div>
+                              {reviewBox}
                             </div>
                           );
                         }
@@ -357,27 +358,30 @@ const DiscussPhase: React.FC<Props> = ({
                             <div
                               key={action.id}
                               data-proposal-state="rejected"
-                              className="flex items-center justify-between text-sm bg-slate-100 p-2.5 rounded-lg border border-slate-200 text-slate-600 mb-2"
+                              className="text-sm bg-slate-100 p-2.5 rounded-lg border border-slate-200 text-slate-600 mb-2"
                             >
-                              <span className="flex items-center min-w-0 wrap-break-word">
-                                {number !== undefined && <ProposalNumber number={number} />}
-                                <span className="material-symbols-outlined text-slate-600 mr-2 text-sm shrink-0" aria-hidden="true">block</span>
-                                <span>
-                                  {tRich('phases.discuss.rejected', {
-                                    text: <span className="line-through">{action.text}</span>
-                                  })}
+                              <div className="flex items-center justify-between">
+                                <span className="flex items-center min-w-0 wrap-break-word">
+                                  {number !== undefined && <ProposalNumber number={number} />}
+                                  <span className="material-symbols-outlined text-slate-600 mr-2 text-sm shrink-0" aria-hidden="true">block</span>
+                                  <span>
+                                    {tRich('phases.discuss.rejected', {
+                                      text: <span className="line-through">{action.text}</span>
+                                    })}
+                                  </span>
                                 </span>
-                              </span>
-                              {isFacilitator && (
-                                <button
-                                  onClick={() => handleUndoRejectProposal(action.id)}
-                                  className="ml-3 shrink-0 flex items-center p-0.5 rounded-md text-slate-600 hover:text-slate-800 hover:bg-slate-200 transition"
-                                  title={t('phases.discuss.undoRejectTitle')}
-                                  aria-label={t('phases.discuss.undoReject')}
-                                >
-                                  <span className="material-symbols-outlined text-sm" aria-hidden="true">undo</span>
-                                </button>
-                              )}
+                                {isFacilitator && (
+                                  <button
+                                    onClick={() => handleUndoRejectProposal(action.id)}
+                                    className="ml-3 shrink-0 flex items-center p-0.5 rounded-md text-slate-600 hover:text-slate-800 hover:bg-slate-200 transition"
+                                    title={t('phases.discuss.undoRejectTitle')}
+                                    aria-label={t('phases.discuss.undoReject')}
+                                  >
+                                    <span className="material-symbols-outlined text-sm" aria-hidden="true">undo</span>
+                                  </button>
+                                )}
+                              </div>
+                              {reviewBox}
                             </div>
                           );
                         }
@@ -402,28 +406,27 @@ const DiscussPhase: React.FC<Props> = ({
                             onDelete={() => handleDeleteProposal(action.id)}
                             showVoteTypes={showVoteTypes}
                             number={number}
-                          />
+                            facilitatorTools={isFacilitator && aiEnabled && isReviewable(action) ? (
+                              <ProposalReviewButton
+                                ref={(element) => { reviewButtonRefs.current[action.id] = element; }}
+                                loading={review?.status === 'loading'}
+                                onClick={() => {
+                                  void actionReviews.run(action.id, buildActionReviewRequest(
+                                    session,
+                                    item,
+                                    item.type === 'group' ? subItems : [item.ref],
+                                    action,
+                                    topicProposals,
+                                    sortedItems.filter((other) => other.id !== item.id).map((other) => other.text)
+                                  ));
+                                }}
+                              />
+                            ) : undefined}
+                          >
+                            {reviewBox}
+                          </ProposalActionRow>
                         );
                       })}
-                    {isFacilitator && topicReview && (
-                      <ActionReviewPanel
-                        topicId={item.id}
-                        review={topicReview}
-                        proposals={session.actions.filter((action) => proposalNumbers.has(action.id))}
-                        proposalNumbers={proposalNumbers}
-                        onPropose={(key, text) => {
-                          onProposeSuggestion?.(item.id, text);
-                          actionReviews.markProposed(item.id, key);
-                        }}
-                        onClose={() => {
-                          actionReviews.close(item.id);
-                          // The button is disabled while the review runs, and a
-                          // disabled button takes no focus: the field then does.
-                          const button = reviewButtonRef.current;
-                          (button && !button.disabled ? button : proposalFieldRef.current)?.focus();
-                        }}
-                      />
-                    )}
                   </div>
                   <div className="flex gap-2">
                     <input

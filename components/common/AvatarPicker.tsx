@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import ModalDialog from './ModalDialog';
 import Avatar from './Avatar';
+import OwnNameForm from './OwnNameForm';
 import { EFFECT_LENGTH_MS, motionAllowed } from './motion/effects';
 import {
   AVATAR_FAMILIES,
@@ -47,6 +48,14 @@ export interface AvatarPickerProps {
   onPick: (avatarId: string | null) => Promise<unknown>;
   /** True while a choice cannot be stored (the session reconnects, the credential was revoked). */
   disabled?: boolean;
+  /**
+   * Stores the viewer's own name (AGENTS.md, *Avatars*, "Your own name");
+   * resolves with the name stored. Given, the picker is "My name and avatar"
+   * and the name beside the big avatar is a field (`OwnNameForm`).
+   */
+  onRename?: (name: string) => Promise<string | void>;
+  /** Start on the name field: the dialog was opened to change the name. */
+  focusName?: boolean;
 }
 
 /** One choice: a picture id, or null for initials. */
@@ -79,6 +88,8 @@ const AvatarPicker: React.FC<AvatarPickerProps> = ({
   currentAvatarId,
   onPick,
   disabled = false,
+  onRename,
+  focusName = false,
 }) => {
   const { t } = useTranslation();
   const baseId = useId();
@@ -259,7 +270,7 @@ const AvatarPicker: React.FC<AvatarPickerProps> = ({
       panelClassName="flex flex-col gap-4 w-full max-w-2xl max-h-full overflow-y-auto bg-white text-slate-900 rounded-2xl shadow-2xl border border-slate-200 p-4 sm:p-5"
     >
       <div className="flex items-center gap-3">
-        <h2 id={titleId} className="flex-1 text-lg font-semibold text-slate-900">{t('avatars.picker.title')}</h2>
+        <h2 id={titleId} className="flex-1 text-lg font-semibold text-slate-900">{t(onRename ? 'avatars.picker.titleWithName' : 'avatars.picker.title')}</h2>
         <button
           type="button"
           onClick={onClose}
@@ -270,16 +281,18 @@ const AvatarPicker: React.FC<AvatarPickerProps> = ({
         </button>
       </div>
 
-      <div className="flex items-center gap-3.5 p-3 rounded-xl bg-slate-50">
+      <div className={`flex ${onRename ? 'items-start' : 'items-center'} gap-3.5 p-3 rounded-xl bg-slate-50`}>
         <span
           key={swapCount}
           ref={swapRef}
-          className={`inline-flex ${swapping ? 'fx-swap' : ''}`}
+          className={`inline-flex shrink-0 ${swapping ? 'fx-swap' : ''}`}
         >
           <Avatar colorClasses={colorClasses} initials={initials} size={64} avatarId={chosen} />
         </span>
-        <div className="flex flex-col gap-0.5 min-w-0">
-          <span className="font-semibold text-slate-900 truncate">{name}</span>
+        <div className="flex flex-col gap-0.5 min-w-0 flex-1">
+          {onRename
+            ? <OwnNameForm name={name} onRename={onRename} disabled={disabled} focusOnOpen={focusName} />
+            : <span className="font-semibold text-slate-900 truncate">{name}</span>}
           <span className="text-sm font-semibold text-indigo-700">{pictureName}</span>
           <span className="text-xs text-slate-600">{t('avatars.picker.hint')}</span>
         </div>
@@ -343,7 +356,7 @@ const AvatarPicker: React.FC<AvatarPickerProps> = ({
         </div>
       </div>
 
-      {disabled && <p className="text-sm text-slate-600">{t('avatars.picker.unavailable')}</p>}
+      {disabled && <p className="text-sm text-slate-600">{t(onRename ? 'avatars.picker.unavailableWithName' : 'avatars.picker.unavailable')}</p>}
       {error && <p role="alert" className="text-sm font-medium text-rose-800 bg-rose-50 rounded-lg px-3 py-2">{noticeText(error, t)}</p>}
 
       <div className="flex items-center justify-between gap-3">

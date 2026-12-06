@@ -90,6 +90,13 @@ interface Props {
   onInvite: () => void;
   /** Facilitator marks a participant as having left (or as returned). */
   onToggleLeft?: (userId: string) => void;
+  /**
+   * Opens the viewer's avatar picker on its name field (AGENTS.md, *Avatars*,
+   * "Your own name"): a pencil on the viewer's own row, where people look for
+   * their name, except in an anonymous session, where the row shows a number.
+   * Omit where the screen stores no name.
+   */
+  onRenameSelf?: () => void;
   // `avatarId`: the picture to draw (`sessionAvatarOf`), absent or null for initials.
   getMemberDisplay: (member: User) => { displayName: string; initials: string; avatarId?: string | null };
 }
@@ -261,7 +268,8 @@ const SessionParticipantsPanel: React.FC<Props> = ({
   onToggleCollapse,
   onInvite,
   onToggleLeft,
-  getMemberDisplay
+  getMemberDisplay,
+  onRenameSelf
 }) => {
   const { t, tp, locale } = useTranslation();
 
@@ -421,17 +429,23 @@ const SessionParticipantsPanel: React.FC<Props> = ({
                       chip says why. Nothing here is faded:
                       fading the row, then the avatar, each put text below
                       4.5:1 (utils/participantColors.ts). */}
-                  <div className="relative shrink-0">
+                  {/* Top-aligned: the 36px avatar sits beside the name and the
+                      role line (20px + 16px), and the contribution line runs
+                      below it. Centred on the row, its corner fell level with
+                      that line. */}
+                  <div data-row-avatar className="relative shrink-0 self-start">
                     <span className={`block rounded-full ${arriving ? 'fx-pop' : ''}`}>
                       <Avatar colorClasses={hasLeft ? DEPARTED_AVATAR_CLASSES : avatarColorClasses(member.color)} initials={initials} size={36} avatarId={hasLeft ? null : avatarId} />
                     </span>
-                    {/* Ringed in the row's own surface, so it reads as a dot on the avatar's edge.
-                        A picture has no disc and reaches its box's edge, so the dot
-                        sits further out there, on the corner, rather than over the art. */}
+                    {/* A badge inside the avatar's own box, at its corner, ringed in
+                        the row's surface: it cuts into a picture's corner as it does
+                        into a disc. Out in the gap (where a picture's dot used to sit),
+                        it read as the first contribution dot (48.0, measured in
+                        e2e/retro-full-flow.spec.ts). */}
                     {isOnline && !hasLeft && (
                       <div
                         data-presence-dot
-                        className={`absolute ${avatarId ? '-bottom-1 -right-1.5' : '-bottom-0.5 -right-0.5'} w-3 h-3 rounded-full bg-emerald-600 border-2 ${isCurrentUser ? 'border-indigo-100' : 'border-white'} ${arriving ? 'fx-halo' : ''}`}
+                        className={`absolute bottom-0 right-0 w-3 h-3 rounded-full bg-emerald-600 border-2 ${isCurrentUser ? 'border-indigo-100' : 'border-white'} ${arriving ? 'fx-halo' : ''}`}
                         title={t('phases.participants.online')}
                       >
                         <span className="sr-only">{t('phases.participants.online')}</span>
@@ -462,6 +476,25 @@ const SessionParticipantsPanel: React.FC<Props> = ({
                       <ContributionDots count={contributionCounts[member.id] || 0} colorClass={participantColorClass(member.color)} />
                     )}
                   </div>
+                  {/* The viewer's own name, changed where it shows: always in
+                      view (a touch screen has no hover), 24px like the
+                      facilitator's control beside the others' rows, and
+                      top-aligned, so the row keeps its height. Not in an
+                      anonymous session, whose row shows a number instead
+                      (the header's avatar still offers the name). */}
+                  {isCurrentUser && onRenameSelf && !anonymous && (
+                    <button
+                      type="button"
+                      onClick={onRenameSelf}
+                      data-testid="rename-self-btn"
+                      aria-haspopup="dialog"
+                      className="shrink-0 self-start rounded-md p-0.5 min-w-6 min-h-6 grid place-items-center text-slate-600 hover:text-indigo-700 hover:bg-white transition focus-visible:outline-2 focus-visible:outline-indigo-600"
+                      title={t('phases.participants.renameSelf')}
+                      aria-label={t('phases.participants.renameSelf')}
+                    >
+                      <span className="material-symbols-outlined text-lg! leading-none" aria-hidden="true">edit</span>
+                    </button>
+                  )}
                   {isFacilitator && onToggleLeft && !isCurrentUser && (
                     <button
                       onClick={() => onToggleLeft(member.id)}

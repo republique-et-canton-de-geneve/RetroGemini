@@ -276,6 +276,9 @@ describe('AI route authentication', () => {
     });
     expect(response.status).toBe(404);
     expect(await response.json()).toEqual({ error: 'ai_not_enabled' });
+    // A screen from before 48.0 sends no other proposal: the AI gets none.
+    const [args] = aiService.reviewActionProposals.mock.calls[0] as unknown as [{ otherProposals: string[] }];
+    expect(args.otherProposals).toEqual([]);
   });
 
   it('bounds what an action review hands the AI', async () => {
@@ -296,7 +299,9 @@ describe('AI route authentication', () => {
           ...Array.from({ length: 25 }, (_, index) => ({ id: `p${index}`, text: 'x'.repeat(900), accepted: index === 0 })),
           null
         ],
-        otherTopics: [...Array.from({ length: 45 }, (_, index) => `topic ${index}`), { title: 'not text' }]
+        otherTopics: [...Array.from({ length: 45 }, (_, index) => `topic ${index}`), { title: 'not text' }],
+        // The topic's other proposals, for context (48.0): texts only, bounded as the proposals are.
+        otherProposals: [...Array.from({ length: 25 }, (_, index) => `other ${index} ${'y'.repeat(900)}`), 42, '   ', null]
       })
     });
 
@@ -305,6 +310,7 @@ describe('AI route authentication', () => {
     const [args] = aiService.reviewActionProposals.mock.calls[0] as unknown as [{
       retroName: string; language: string; topic: { title: string; column?: string; isGroup: boolean };
       cards: { text: string; comments: string[] }[]; proposals: { id: string; text: string; accepted: boolean }[]; otherTopics: string[];
+      otherProposals: string[];
     }];
     expect(args.retroName).toHaveLength(200);
     expect(args.language).toBe('en');
@@ -314,5 +320,7 @@ describe('AI route authentication', () => {
     expect(args.proposals).toHaveLength(20);
     expect(args.proposals[0]).toEqual({ id: 'p0', text: 'x'.repeat(500), accepted: true });
     expect(args.otherTopics).toHaveLength(30);
+    expect(args.otherProposals).toHaveLength(20);
+    expect(args.otherProposals[0]).toBe(`other 0 ${'y'.repeat(492)}`);
   });
 });

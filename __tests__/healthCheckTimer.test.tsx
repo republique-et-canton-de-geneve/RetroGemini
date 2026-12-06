@@ -306,6 +306,23 @@ describe('Health check timer — the facilitator runs it', () => {
     expect(writes()[0].settings).toMatchObject({ timerSeconds: 420, timerInitial: 420, timerRunning: false });
     expect(display()).toHaveTextContent('7:00');
   });
+
+  // The field request: the facilitator sets their own timebox for a phase,
+  // moves on, comes back, and found the default again.
+  it('brings back the duration the facilitator set for a phase, not its default', () => {
+    renderSession(createSession());
+    fireEvent.click(screen.getByRole('button', { name: '7:00, set the timer' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Minutes' }), { target: { value: '10' } });
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Minutes' }), { key: 'Enter' });
+    expect(display()).toHaveTextContent('10:00');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next: Discuss' }));
+    expect(display()).toHaveTextContent('8:00');
+
+    fireEvent.click(screen.getByRole('button', { name: 'SURVEY' }));
+    expect(writes().at(-1)?.settings).toMatchObject({ timerSeconds: 600, timerInitial: 600, timerPhaseSeconds: { SURVEY: 600 } });
+    expect(display()).toHaveTextContent('10:00');
+  });
 });
 
 describe('Health check timer — a participant watching a run end', () => {

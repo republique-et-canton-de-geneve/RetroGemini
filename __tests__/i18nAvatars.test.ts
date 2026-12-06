@@ -23,9 +23,9 @@ describe('the avatars namespace', () => {
   it('is registered, with the same keys in both languages', () => {
     const [enMessages, frMessages] = NAMESPACES.avatars;
     // A name per picture, a label and a pitch per family; the picker's own
-    // strings (avatars.picker.*) and the one-time hint's (avatars.hint.*)
-    // share the namespace.
-    const ofThePictures = Object.keys(enMessages).filter(key => !key.startsWith('avatars.picker.') && !key.startsWith('avatars.hint.'));
+    // strings (avatars.picker.*), the one-time hint's (avatars.hint.*) and the
+    // own name field's (avatars.ownName.*) share the namespace.
+    const ofThePictures = Object.keys(enMessages).filter(key => !key.startsWith('avatars.picker.') && !key.startsWith('avatars.hint.') && !key.startsWith('avatars.ownName.'));
     expect(ofThePictures).toHaveLength(AVATAR_ART_IDS.length + 2 * AVATAR_FAMILIES.length);
     expect(Object.keys(frMessages).sort()).toEqual(Object.keys(enMessages).sort());
   });

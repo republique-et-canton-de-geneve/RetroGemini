@@ -29,6 +29,8 @@ interface Props {
   onPickAvatar?: (avatarId: string | null) => Promise<unknown>;
   /** True while a choice cannot be stored (the credential was revoked). */
   avatarPickerDisabled?: boolean;
+  /** Stores the viewer's own name from the picker; resolves with the name stored. Omitted, no name is offered. */
+  onRename?: (name: string) => Promise<string>;
   /**
    * Whether the viewer has a stored choice, a cleared one included
    * (`memberAvatar(team, id) !== null`). False shows the one-time avatar hint
@@ -65,6 +67,7 @@ const AppHeader: React.FC<Props> = ({
   onPickAvatar = NOT_STORED,
   avatarPickerDisabled = false,
   hasAvatarChoice = true,
+  onRename,
 }) => {
   const { t } = useTranslation();
   const isParticipant = currentUser.role === 'participant';
@@ -139,6 +142,7 @@ const AppHeader: React.FC<Props> = ({
               onClick={openPicker}
               marked={avatarHint.shown}
               ref={avatarHint.openerRef}
+              offersName={!!onRename}
             />
           </div>
           <button
@@ -160,6 +164,7 @@ const AppHeader: React.FC<Props> = ({
           currentAvatarId={avatarChoice}
           onPick={onPickAvatar}
           disabled={avatarPickerDisabled}
+          onRename={onRename}
         />
       </header>
       <AvatarDiscoveryHint user={currentUser} hint={avatarHint} />

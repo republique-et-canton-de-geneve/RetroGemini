@@ -36,7 +36,7 @@ import { useTranslation } from '../i18n/I18nContext';
 import { localizeDecimal } from '../i18n/formatNumber';
 import type { MessageKey } from '../i18n/translate';
 import { effectiveSessionStatus } from '../utils/sessionStatus';
-import { getHealthCheckPhaseDefaultTimerSeconds, resetTimer } from '../utils/sessionTimer';
+import { getHealthCheckPhaseDefaultTimerSeconds, phaseTimerSeconds, resetTimer } from '../utils/sessionTimer';
 import JiraActionControl from './jira/JiraActionControl';
 import JiraBatchButton from './jira/JiraBatchButton';
 import JiraDiscoveryNote from './jira/JiraDiscoveryNote';
@@ -47,6 +47,7 @@ import { avatarColorClasses } from '../utils/participantColors';
 import AvatarPicker from './common/AvatarPicker';
 import ViewerAvatarButton from './session/ViewerAvatarButton';
 import { useOwnAvatar } from './session/useOwnAvatar';
+import { useSessionJoinName } from './session/useSessionJoinName';
 import { isAnonymousSession, sessionAvatarOf, stampOwnAvatarEntry, viewerInitials } from './session/sessionAvatars';
 import AvatarDiscoveryHint from './common/AvatarDiscoveryHint';
 import { useAvatarDiscoveryHint } from './common/useAvatarDiscoveryHint';
@@ -64,6 +65,8 @@ interface Props {
   // Shows the avatar map the viewer's pick resolved with (the server's
   // answer merged into the cached team's).
   onTeamAvatars?: (teamId: string, memberAvatars: Record<string, MemberAvatarChoice>) => void;
+  // Stores the viewer's own name from their picker, as in a retrospective.
+  onRename?: (name: string) => Promise<string>;
 }
 
 const PHASES = ['SURVEY', 'DISCUSS', 'REVIEW', 'CLOSE'] as const;
@@ -147,7 +150,7 @@ const isHealthCheckSession = (session: unknown): session is HealthCheckSessionTy
   return !!candidate.templateId && Array.isArray(candidate.dimensions);
 };
 
-const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeamUpdate, onSessionExpired, onTeamAvatars }) => {
+const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeamUpdate, onSessionExpired, onTeamAvatars, onRename }) => {
   const { t, tp, locale } = useTranslation();
   // The next press of a double click, or the next tap of a double tap, presses
   // nothing on another control than the first: the retrospective's guard, the
@@ -380,8 +383,9 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
       s.phase = phase;
       s.status = effectiveSessionStatus(s);
       // Shared with the retrospective (utils/sessionTimer.ts): entering a
-      // phase stops the timer at that phase's timebox.
-      resetTimer(s.settings, getHealthCheckPhaseDefaultTimerSeconds(phase));
+      // phase stops the timer at that phase's timebox, the one the
+      // facilitator set for it in this health check or else its default.
+      resetTimer(s.settings, phaseTimerSeconds(s.settings, phase, getHealthCheckPhaseDefaultTimerSeconds(phase)));
     });
   };
 
@@ -412,10 +416,13 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
     });
   };
 
+  // The name the join below sends, kept current as in Session.tsx.
+  const joinNameRef = useSessionJoinName(sessionId, currentUser.id, currentUser.name);
+
   // Connect to sync service
   useEffect(() => {
     // Join at once, without waiting for the socket — see Session.tsx.
-    syncService.joinSession(sessionId, currentUser.id, currentUser.name);
+    syncService.joinSession(sessionId, currentUser.id, joinNameRef.current);
 
     const unsubUpdate = syncService.onSessionUpdate((updatedSession) => {
       if (!isHealthCheckSession(updatedSession)) return;
@@ -533,7 +540,8 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
         resendTimerRef.current = null;
       }
     };
-  }, [sessionId, currentUser.id, currentUser.name, currentUser.role, team.id]);
+    // No `currentUser.name`: a rename joins again without leaving (joinNameRef).
+  }, [sessionId, currentUser.id, currentUser.role, team.id]);
 
   // Ensure the shared roster includes the currently connected user, and that
   // re-opening the session while marked as "left" brings them back.
@@ -1014,6 +1022,7 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
           visibilityClass={isFacilitator ? 'hidden min-[360px]:flex' : 'flex'}
           marked={avatarHint.shown}
           ref={avatarHint.openerRef}
+          offersName={!!onRename}
         />
       </div>
     </header>
@@ -1869,6 +1878,7 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
           isLive={isLive}
           rosterReceived={rosterReceived}
           motionScope={session.phase}
+          onRenameSelf={onRename ? ownAvatar.openNamePicker : undefined}
         />
       </div>
       <AvatarPicker
@@ -1880,6 +1890,8 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
         currentAvatarId={ownAvatar.currentChoice}
         onPick={ownAvatar.pick}
         disabled={!isLive || !!deniedReason}
+        onRename={onRename}
+        focusName={ownAvatar.pickerFocusesName}
       />
     </div>
   );

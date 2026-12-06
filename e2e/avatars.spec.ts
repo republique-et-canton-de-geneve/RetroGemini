@@ -76,7 +76,7 @@ const join = async (page: Page, url: string) => {
 
 const openPicker = async (page: Page) => {
   await page.locator('header [data-viewer-avatar]').click();
-  const picker = page.getByRole('dialog', { name: 'Choose my avatar' });
+  const picker = page.getByRole('dialog', { name: 'My name and avatar' });
   await expect(picker).toBeVisible();
   return picker;
 };
@@ -95,7 +95,7 @@ const pick = async (page: Page, family: string, name: string | null) => {
   await expect(picker).toHaveCount(0);
 };
 
-const panelRow = (page: Page, name: string) => page.getByTestId('participant-row').filter({ hasText: name });
+const panelRow = (page: Page, name: string | RegExp) => page.getByTestId('participant-row').filter({ hasText: name });
 const card = (page: Page, text: string) => page.locator('[data-ticket-id]').filter({ hasText: text }).first();
 
 const addCard = async (page: Page, text: string) => {
@@ -218,6 +218,103 @@ test.describe('avatars', () => {
 });
 
 /**
+ * The person's own name (48.0, AGENTS.md, *Avatars*, "Your own name"), with
+ * two browsers: a name stored from the picker reaches the other browser's
+ * panel through the server (the join sent again under the new name, and the
+ * live session's entry the route dates), it survives a reload of both, and a
+ * name another member uses is refused in words. A new team's facilitator is
+ * called "Facilitator": the name most likely to be changed.
+ */
+test.describe('the own name', () => {
+  test.describe.configure({ mode: 'serial' });
+
+  let facilitatorContext: BrowserContext;
+  let guestContext: BrowserContext;
+  let facilitator: Page;
+  let guest: Page;
+  const teamName = `E2E-Own-Name-${Date.now()}`;
+  const RENAMED = 'Bea Renamed';
+  // Case-sensitive: the row's role line says "facilitator" too.
+  const FACILITATOR = /Facilitator/;
+  const opener = (page: Page) => page.locator('header [data-viewer-avatar]');
+
+  test.beforeAll(async ({ browser }: { browser: Browser }) => {
+    facilitatorContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    guestContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    facilitator = await facilitatorContext.newPage();
+    guest = await guestContext.newPage();
+  });
+
+  test.afterAll(async () => {
+    await facilitatorContext?.close();
+    await guestContext?.close();
+  });
+
+  test('a name changed in a session reaches the other browser, and survives a reload of both', async () => {
+    await createTeam(facilitator, teamName);
+    await startRetro(facilitator);
+    await join(guest, await inviteLink(facilitator));
+    await facilitator.getByRole('button', { name: 'Start Session' }).click();
+    await facilitator.getByRole('button', { name: 'BRAINSTORM', exact: true }).click();
+    await expect(guest.getByPlaceholder('Add an idea...').first()).toBeVisible({ timeout: 10_000 });
+    await expect(panelRow(facilitator, GUEST)).toBeVisible({ timeout: 10_000 });
+
+    // The guest, from their header's own avatar.
+    await expect(opener(guest)).toHaveAccessibleName(`BE, ${GUEST}, change my name or avatar`);
+    await opener(guest).click();
+    const picker = guest.getByRole('dialog', { name: 'My name and avatar' });
+    const field = picker.getByRole('textbox', { name: 'My name' });
+    await expect(field).toHaveValue(GUEST);
+    await field.fill(RENAMED);
+    await picker.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(picker.getByText('Name saved.')).toBeVisible({ timeout: 10_000 });
+    await picker.getByRole('button', { name: 'Done' }).click();
+    await expect(picker).toHaveCount(0);
+    await expect(opener(guest)).toHaveAccessibleName(`BE, ${RENAMED}, change my name or avatar`);
+
+    // The facilitator's panel: the new name, and the old one nowhere.
+    await expect(panelRow(facilitator, RENAMED)).toBeVisible({ timeout: 10_000 });
+    await expect(panelRow(facilitator, GUEST)).toHaveCount(0);
+
+    // Both reload: the name is stored, not only on screen.
+    await Promise.all([facilitator.reload(), guest.reload()]);
+    await expect(panelRow(facilitator, RENAMED)).toBeVisible({ timeout: 15_000 });
+    await expect(panelRow(facilitator, GUEST)).toHaveCount(0);
+    await expect(opener(guest)).toHaveAccessibleName(`BE, ${RENAMED}, change my name or avatar`, { timeout: 15_000 });
+  });
+
+  test('the facilitator names themself from the pencil of their own row, and a name taken is refused in words', async () => {
+    await panelRow(facilitator, FACILITATOR).getByRole('button', { name: 'Change my name' }).click();
+    const picker = facilitator.getByRole('dialog', { name: 'My name and avatar' });
+    const field = picker.getByRole('textbox', { name: 'My name' });
+    await expect(field).toBeFocused();
+
+    // The guest's name, in other capitals: the server refuses it, and the field says why.
+    await field.fill(RENAMED.toUpperCase());
+    await field.press('Enter');
+    await expect(picker.getByRole('alert')).toContainText('Another member of the team already uses this name.', { timeout: 10_000 });
+    await expect(field).toHaveAttribute('aria-invalid', 'true');
+    await expect(field).toBeFocused();
+
+    await field.fill('Fran Facile');
+    await field.press('Enter');
+    await expect(picker.getByText('Name saved.')).toBeVisible({ timeout: 10_000 });
+    await facilitator.keyboard.press('Escape');
+    await expect(picker).toHaveCount(0);
+    // Back on the pencil it opened from, in the row that now says the new name.
+    const ownRow = panelRow(facilitator, 'Fran Facile');
+    await expect(ownRow).toBeVisible({ timeout: 10_000 });
+    await expect(ownRow.getByRole('button', { name: 'Change my name' })).toBeFocused();
+    await expect(panelRow(facilitator, FACILITATOR)).toHaveCount(0);
+
+    // The guest's panel says it too.
+    await guest.getByRole('button', { name: 'Expand panel' }).click();
+    await expect(panelRow(guest, 'Fran Facile')).toBeVisible({ timeout: 10_000 });
+    await expect(panelRow(guest, FACILITATOR)).toHaveCount(0);
+  });
+});
+
+/**
  * The one-time hint that the avatar can be changed (AGENTS.md, *Avatars*): a
  * band right under the header and a dot on the opener, for someone who never
  * chose one, where a picture would be drawn. Each person sees it until they
@@ -320,7 +417,7 @@ test.describe('the avatar hint', () => {
       await audit(guest, test.info(), 'avatar-hint', { scope: note });
 
       await note.getByRole('button', { name: 'Choisir mon avatar', exact: true }).click();
-      const picker = guest.getByRole('dialog', { name: 'Choisir mon avatar' });
+      const picker = guest.getByRole('dialog', { name: 'Mon nom et mon avatar' });
       await expect(picker).toBeVisible();
       await expect(band(guest)).toHaveCount(0);
       await guest.keyboard.press('Escape');
@@ -349,7 +446,7 @@ test.describe('the avatar hint', () => {
       const guest = await guestContext.newPage();
       await joinInFrench(guest, url, 'Cy Anonyme');
       // The session screen is drawn: its header shows the guest's own avatar.
-      await expect(guest.locator('header [data-viewer-avatar]')).toHaveAccessibleName(/, choisir mon avatar$/);
+      await expect(guest.locator('header [data-viewer-avatar]')).toHaveAccessibleName(/, changer mon nom ou mon avatar$/);
       await expect(band(guest)).toHaveCount(0);
       await expect(dot(guest)).toHaveCount(0);
     } finally {

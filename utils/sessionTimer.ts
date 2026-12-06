@@ -19,6 +19,12 @@
  * `timerInitial` is facilitator-only, the other four are open to every client,
  * because every client writes the expiry and anyone may silence the alarm.
  * Only `startTimer`, `addTimerSeconds` and `resetTimer` write `timerInitial`.
+ *
+ * A sixth, optional field keeps the duration the facilitator set for each
+ * phase (`timerPhaseSeconds`): entering a phase starts its timer from it
+ * (`phaseTimerSeconds`), not from the phase's default. Only the facilitator's
+ * gestures write it (`rememberPhaseTimer`, through the editor's save and
+ * +30 s / +1 min on a stopped timer), and the server keeps it facilitator-only.
  */
 import type { HealthCheckSession, SessionTimerSettings } from '../types';
 
@@ -135,6 +141,47 @@ export const isAlarmPending = (state: TimerState): boolean =>
 export const canStartTimer = (state: TimerState): boolean =>
   !state.running && (state.seconds > 0 || state.initial > 0);
 
+// The stored durations per phase when they are a record, or null. Every client
+// writes the session, so the value is data: a list, a string or `null` is no
+// record (a list is an object, and its indexes would read as phases).
+const phaseDurations = (settings: TimerSettings | undefined): Record<string, unknown> | null => {
+  const stored: unknown = settings?.timerPhaseSeconds;
+  return typeof stored === 'object' && stored !== null && !Array.isArray(stored) ? (stored as Record<string, unknown>) : null;
+};
+
+/**
+ * The duration the facilitator set for `phase` in this session, as the timer
+ * accepts it, or null when none was set (or what is stored is not a number).
+ * Read as an own key only: 'constructor' or '__proto__' finds nothing.
+ */
+export const rememberedPhaseSeconds = (settings: TimerSettings | undefined, phase: string): number | null => {
+  const durations = phaseDurations(settings);
+  if (!durations || !Object.prototype.hasOwnProperty.call(durations, phase)) return null;
+  const value = wholeSeconds(durations[phase]);
+  return value === null ? null : clampSeconds(value);
+};
+
+/**
+ * What a phase's timer starts from when the phase is entered (both session
+ * types' `setPhase`): the duration the facilitator set for it in this session,
+ * else the phase's default. Set 10:00 for Brainstorm, move on, come back, and
+ * it is 10:00 again.
+ */
+export const phaseTimerSeconds = (settings: TimerSettings | undefined, phase: string, defaultSeconds: number): number =>
+  rememberedPhaseSeconds(settings, phase) ?? clampSeconds(defaultSeconds);
+
+/**
+ * Keep `seconds` as `phase`'s duration for the rest of the session. Writes a
+ * new record, never into the stored one: every gesture is dry-run on a shallow
+ * copy of what the screen shows first. Says whether anything changed.
+ */
+export const rememberPhaseTimer = (settings: TimerSettings, phase: string, seconds: number): boolean => {
+  const value = clampSeconds(seconds);
+  if (rememberedPhaseSeconds(settings, phase) === value) return false;
+  settings.timerPhaseSeconds = { ...(phaseDurations(settings) as Record<string, number> | null), [phase]: value };
+  return true;
+};
+
 /**
  * Start from the remaining time. A timer that ran out starts again from the
  * length of the run that just ended, in the same write that silences its
@@ -172,6 +219,12 @@ export const pauseTimer = (settings: TimerSettings, now: number, fallbackSeconds
  * The +30 s / +1 min shortcuts. A running timer lengthens its run (the
  * remaining time is the run's length minus the elapsed time); a stopped one
  * becomes a run of the new length. Never past `MAX_TIMER_SECONDS`.
+ *
+ * Given the `phase`, a stopped timer showing its full length (just entered,
+ * set, or silenced after it ran out) keeps the new length as that phase's
+ * duration for the session (`rememberPhaseTimer`): it is the facilitator
+ * setting the timebox. More time for a run, a paused one or one ringing at
+ * 0:00 is not a new timebox, and is kept for that run only.
  */
 export const addTimerSeconds = (
   settings: TimerSettings,
@@ -179,7 +232,8 @@ export const addTimerSeconds = (
   // Same shape as the other gestures; lengthening a run does not depend on
   // how much of it has elapsed.
   _now: number,
-  fallbackSeconds: number
+  fallbackSeconds: number,
+  phase?: string
 ): boolean => {
   const state = readTimer(settings, fallbackSeconds);
   if (state.running) {
@@ -195,12 +249,14 @@ export const addTimerSeconds = (
   if (next === state.seconds) return false;
   settings.timerSeconds = next;
   settings.timerInitial = next;
+  if (phase !== undefined && state.seconds === state.initial) rememberPhaseTimer(settings, phase, next);
   return true;
 };
 
 /**
- * Stop and set to `seconds`: the editor's value, or the default of the phase
- * being entered (both session types call this from their `setPhase`). A 0:00
+ * Stop and set to `seconds`: the editor's value (`setTimerDuration`), or what
+ * the phase being entered starts from (`phaseTimerSeconds`; both session types
+ * call this from their `setPhase`). A 0:00
  * set this way has not run out, so there is no alarm to silence — it reads as
  * stopped, not as a bouncing alarm. Says whether anything changed, so an
  * editor saved without an edit sends nothing.
@@ -220,6 +276,19 @@ export const resetTimer = (settings: TimerSettings, seconds: number): boolean =>
   settings.timerInitial = value;
   settings.timerAcknowledged = acknowledged;
   return !unchanged;
+};
+
+/**
+ * The editor's save: stop at `seconds` (`resetTimer`) and keep it as `phase`'s
+ * duration for the session (`rememberPhaseTimer`), in one write. A save that
+ * leaves the timer as it was (the time pressed by mistake, then a click away)
+ * keeps nothing and sends nothing: what the timer shows untouched is already
+ * where the phase starts from, or a time the facilitator did not choose.
+ */
+export const setTimerDuration = (settings: TimerSettings, seconds: number, phase: string): boolean => {
+  if (!resetTimer(settings, seconds)) return false;
+  rememberPhaseTimer(settings, phase, seconds);
+  return true;
 };
 
 /**

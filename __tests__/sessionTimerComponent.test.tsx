@@ -442,6 +442,33 @@ describe('SessionTimer — +30s / +1m', () => {
   });
 });
 
+// The facilitator's timebox is kept for the phase it was set in, so entering
+// that phase again starts from it (both screens' setPhase → phaseTimerSeconds).
+// Recorded in the very write that sets the time: a gesture is one write.
+describe('SessionTimer — the duration a phase keeps', () => {
+  it("keeps the editor's duration for the phase, in the save's one write", () => {
+    const { recorder } = renderTimer(createTimerSettings(420), { isFacilitator: true, phase: 'BRAINSTORM' });
+    fireEvent.click(screen.getByRole('button', { name: '7:00, set the timer' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Minutes' }), { target: { value: '10' } });
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Minutes' }), { key: 'Enter' });
+
+    expect(recorder.attempts).toHaveBeenCalledTimes(1);
+    expect(recorder.writes[0].after).toMatchObject({ timerSeconds: 600, timerInitial: 600, timerPhaseSeconds: { BRAINSTORM: 600 } });
+  });
+
+  it('keeps the length +1m sets on a stopped timer, never the time it adds to a run', () => {
+    const { recorder } = renderTimer(createTimerSettings(420), { isFacilitator: true, phase: 'GROUP' });
+    fireEvent.click(screen.getByRole('button', { name: '+1m' }));
+    expect(recorder.writes[0].after).toMatchObject({ timerSeconds: 480, timerPhaseSeconds: { GROUP: 480 } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Start timer' }));
+    fireEvent.click(screen.getByRole('button', { name: '+30s' }));
+    expect(recorder.writes).toHaveLength(3);
+    expect(recorder.writes[2].assigned).toEqual(['timerInitial']);
+    expect(recorder.writes[2].after.timerPhaseSeconds).toEqual({ GROUP: 480 });
+  });
+});
+
 describe('SessionTimer — setting the duration', () => {
   const openEditor = (time = '5:00') => {
     fireEvent.click(screen.getByRole('button', { name: `${time}, set the timer` }));

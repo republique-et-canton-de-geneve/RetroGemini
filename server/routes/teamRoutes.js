@@ -31,6 +31,7 @@ import {
 } from './teamTemplateRoutes.js';
 import { registerJiraTeamRoutes } from './jiraRoutes.js';
 import { registerTeamAvatarRoutes } from './teamAvatarRoutes.js';
+import { keepRenamedNames, registerTeamMemberNameRoutes } from './teamMemberNameRoutes.js';
 
 // The team-record lists that only their own granular routes may change. See
 // the `/update` handler for why a whole-list write is refused. The feedbacks
@@ -220,6 +221,7 @@ const registerTeamRoutes = ({
 
   registerTeamTemplateRoutes({ app, authenticateTeam, atomicUpdateTeam });
   registerTeamAvatarRoutes({ app, authenticateTeam, atomicUpdateTeam, liveSessionPatch });
+  registerTeamMemberNameRoutes({ app, authenticateTeam, atomicUpdateTeam, liveSessionPatch });
 
   // The team's Jira status, token, target, issue types and issue creation
   // (`jiraRoutes.js`). Registered here rather than from `server.js`, so they
@@ -1390,9 +1392,16 @@ const registerTeamRoutes = ({
         // already holds, is stored as sent (`cleanRosterEmails` says why). A
         // list the request leaves out is still read, from the stored record,
         // so a member it holds counts when another is checked against it.
+        // A name its owner changed (`/member/name`) is dated, and a copy older
+        // than the stored date keeps the stored name: a roster cached before
+        // the rename never puts the old name back (teamMemberNameRoutes.js).
+        const storedRows = [
+          ...(Array.isArray(currentTeam.members) ? currentTeam.members : []),
+          ...(Array.isArray(currentTeam.archivedMembers) ? currentTeam.archivedMembers : [])
+        ];
         const roster = cleanRosterEmails(
-          members !== undefined ? members : currentTeam.members,
-          archivedMembers !== undefined ? archivedMembers : currentTeam.archivedMembers
+          members !== undefined ? keepRenamedNames(members, storedRows) : currentTeam.members,
+          archivedMembers !== undefined ? keepRenamedNames(archivedMembers, storedRows) : currentTeam.archivedMembers
         );
         if (members !== undefined) {
           currentTeam.members = roster.members;

@@ -7,6 +7,7 @@ import ParticipantsPanel from '../components/session/ParticipantsPanel';
 import { ParticipantActivity, RetroSession, Ticket, User } from '../types';
 import { participantToneHex } from '../utils/participantColors';
 import { prefersMotion, restoreMotionPreference } from './helpers/motionPreference';
+import { effectivePair } from './helpers/tailwindTheme';
 
 const makeUser = (overrides: Partial<User> = {}): User => ({
   id: 'u-' + Math.random().toString(36).slice(2, 7),
@@ -115,6 +116,35 @@ describe('ParticipantsPanel - contribution counts', () => {
 
     // Facilitator and Carol authored nothing -> explicit "no tickets" indicator
     expect(container.querySelectorAll('[title="No tickets added yet"]').length).toBe(2);
+  });
+
+  // The online dot is a badge on the avatar's own corner, and the avatar sits
+  // beside the name and the role line, above the contribution line. Centred on
+  // the row, the avatar's corner fell level with that line and the dot, out in
+  // the gap, read as the first of its dots (48.0). The pixels are measured in
+  // e2e/retro-full-flow.spec.ts.
+  it('keeps the online dot on the avatar, clear of the contribution dots', () => {
+    // Alice wrote two cards, so her row has contribution dots beside the online one.
+    const aliceWroteTwo = makeSession({ participants: [facilitator, alice], tickets: [ticket('a'), ticket('a')] });
+    render(
+      <ParticipantsPanel
+        {...baseProps}
+        session={aliceWroteTwo}
+        participants={[facilitator, alice]}
+        activityUsers={{}}
+      />
+    );
+
+    const row = rowOf('Alice');
+    const avatar = row.querySelector('[data-row-avatar]');
+    expect(avatar).not.toBeNull();
+    expect(avatar!.className.split(/\s+/)).toContain('self-start');
+    const dot = avatar!.querySelector('[data-presence-dot]');
+    expect(dot).not.toBeNull();
+    const classes = dot!.className.split(/\s+/);
+    expect(classes).toEqual(expect.arrayContaining(['absolute', 'bottom-0', 'right-0']));
+    expect(classes.filter((name) => /^-(bottom|right)-/.test(name))).toEqual([]);
+    expect(avatar!.contains(within(row).getByTitle('2 tickets added'))).toBe(false);
   });
 
   it('collapses a large contribution into a "+N" overflow chip with the exact total on hover', () => {
@@ -315,6 +345,77 @@ describe('ParticipantsPanel - participants who left the session', () => {
     );
 
     expect(container.querySelector('[data-testid="toggle-left-btn"]')).toBeFalsy();
+  });
+});
+
+// The viewer's own name, changed from their own row (AGENTS.md, *Avatars*,
+// "Your own name"): the pencil opens the avatar picker on its name field.
+describe("ParticipantsPanel - the viewer's own name", () => {
+  const renderOwnName = (props: Partial<React.ComponentProps<typeof ParticipantsPanel>> = {}, overrides: Partial<RetroSession> = {}) => {
+    const onRenameSelf = vi.fn();
+    const session = makeSession({ participants: [facilitator, alice, bob], ...overrides });
+    render(
+      <ParticipantsPanel
+        {...baseProps}
+        currentUser={alice}
+        isFacilitator={false}
+        session={session}
+        participants={[facilitator, alice, bob]}
+        activityUsers={{}}
+        onRenameSelf={onRenameSelf}
+        {...props}
+      />
+    );
+    return { onRenameSelf };
+  };
+
+  it('puts one pencil on the viewer\'s own row, named in words, which opens the picker', () => {
+    const { onRenameSelf } = renderOwnName();
+    const pencils = screen.getAllByRole('button', { name: 'Change my name' });
+    expect(pencils).toHaveLength(1);
+    expect(rowOf('Alice').contains(pencils[0])).toBe(true);
+    expect(pencils[0]).toHaveAttribute('aria-haspopup', 'dialog');
+    expect(pencils[0].querySelector('.material-symbols-outlined')).toHaveAttribute('aria-hidden', 'true');
+    fireEvent.click(pencils[0]);
+    expect(onRenameSelf).toHaveBeenCalledTimes(1);
+  });
+
+  it('is offered to the facilitator too, beside the controls on the others\' rows', () => {
+    renderOwnName({ currentUser: facilitator, isFacilitator: true, onToggleLeft: vi.fn() });
+    const pencil = screen.getByRole('button', { name: 'Change my name' });
+    expect(rowOf('Fran').contains(pencil)).toBe(true);
+    expect(within(rowOf('Fran')).queryByTestId('toggle-left-btn')).toBeNull();
+    expect(within(rowOf('Alice')).queryByRole('button', { name: 'Change my name' })).toBeNull();
+  });
+
+  it('is on the open board\'s list of who is connected as well', () => {
+    renderOwnName({}, { phase: 'OPEN_BOARD' });
+    expect(rowOf('Alice').contains(screen.getByRole('button', { name: 'Change my name' }))).toBe(true);
+  });
+
+  it('is not offered where the screen stores no name, nor in an anonymous session, whose row shows a number', () => {
+    renderOwnName({ onRenameSelf: undefined });
+    expect(screen.queryByTestId('rename-self-btn')).toBeNull();
+    cleanup();
+    renderOwnName({}, { settings: { ...makeSession().settings, isAnonymous: true } });
+    expect(screen.queryByTestId('rename-self-btn')).toBeNull();
+  });
+
+  // A 24px target, top-aligned like the facilitator's control: the row keeps
+  // its height, and a touch screen (no hover) sees it at rest.
+  it('keeps the row at its height and stays in view without hover', () => {
+    renderOwnName();
+    const pencil = screen.getByTestId('rename-self-btn');
+    for (const token of ['self-start', 'shrink-0', 'min-w-6', 'min-h-6']) {
+      expect(pencil.className.split(/\s+/)).toContain(token);
+    }
+    expect(pencil.className).not.toMatch(/opacity-0/);
+  });
+
+  it('draws its pencil at 4.5:1 or more on the viewer\'s row, measured', () => {
+    renderOwnName();
+    const pair = effectivePair(screen.getByTestId('rename-self-btn'));
+    expect(pair.ratio, `${pair.fg} on ${pair.bg}`).toBeGreaterThanOrEqual(4.5);
   });
 });
 

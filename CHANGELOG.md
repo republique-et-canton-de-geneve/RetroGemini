@@ -5,6 +5,11 @@ All notable changes to RetroGemini will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 Version follows `X.Y` format where X increments for new features and Y for bug fixes.
 
+## [48.0] - 2026-12-06
+
+### Added
+- Change your own name from your avatar or from the pencil on your row of the participants panel, and everyone in the session sees it at once; as a facilitator, keep the duration you set for each phase's timer when you leave the phase and come back to it, and have the AI review one proposed action at a time, its review shown inside that proposal; and tell who is online from a dot on their avatar, kept apart from the dots that count their cards
+
 ## [47.0] - 2026-12-02
 
 ### Added

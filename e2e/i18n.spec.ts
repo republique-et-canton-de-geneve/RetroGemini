@@ -316,9 +316,9 @@ test.describe('headers fit in both languages', () => {
       const opener = page.locator('header [data-viewer-avatar]');
       await expect(opener, `own avatar shown, ${where} at ${width}px`).toBeVisible();
       expect((await measure(page)).avatar, `own avatar in view, ${where} at ${width}px`).toBe(true);
-      await expect(opener).toHaveAccessibleName(/, choisir mon avatar$/);
+      await expect(opener).toHaveAccessibleName(/, changer mon nom ou mon avatar$/);
       await opener.click();
-      const picker = page.getByRole('dialog', { name: 'Choisir mon avatar' });
+      const picker = page.getByRole('dialog', { name: 'Mon nom et mon avatar' });
       await expect(picker, `picker opens, ${where} at ${width}px`).toBeVisible();
       await page.keyboard.press('Escape');
       await expect(picker).toHaveCount(0);
