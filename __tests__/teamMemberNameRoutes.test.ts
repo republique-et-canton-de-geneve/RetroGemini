@@ -460,6 +460,32 @@ describe('POST /api/team/:teamId/member/name', () => {
       expect(row('p2')).toEqual(renamed);
       expect(stored().archivedMembers).toEqual([{ id: 'p9', name: 'Former', role: 'participant' }]);
     });
+
+    // Value: protects=/update with one member list keeps a renamed name and leaves the other list, and /update with neither keeps both; fails_when=/update guard applies to the wrong list or drops dates; why_new=only the both-lists undated case was tested; seam=none; no_claim=in-memory store double stands in for the database
+    it('keeps the new name when /update carries only the active list, and leaves the archived list as stored', async () => {
+      stored().archivedMembers = [{ id: 'p9', name: 'Former', role: 'participant' }];
+      const staleRoster = structuredClone(stored().members);
+      await rename({ memberId: 'p1', name: 'Ada Lovelace' });
+      const renamed = structuredClone(row('p1'));
+
+      expect((await post(`/api/team/${teamId}/update`, { sessionToken, updates: { members: staleRoster } })).status).toBe(200);
+      expect(row('p1')).toEqual(renamed);
+      expect(stored().archivedMembers).toEqual([{ id: 'p9', name: 'Former', role: 'participant' }]);
+
+      expect((await post(`/api/team/${teamId}/update`, { sessionToken, updates: { name: 'Renamed Team' } })).status).toBe(200);
+      expect(row('p1')).toEqual(renamed);
+    });
+
+    it('keeps the new name when /update carries only the archived list, from a roster loaded before the rename', async () => {
+      const staleRow = structuredClone(stored().members.find((member) => member.id === 'p1'));
+      await rename({ memberId: 'p1', name: 'Ada Lovelace' });
+      const renamed = structuredClone(row('p1'));
+
+      expect((await post(`/api/team/${teamId}/update`, { sessionToken, updates: { archivedMembers: [staleRow] } })).status).toBe(200);
+
+      expect(stored().archivedMembers).toEqual([renamed]);
+      expect(row('p1')).toEqual(renamed);
+    });
   });
 });
 
