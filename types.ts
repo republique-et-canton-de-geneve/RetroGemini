@@ -33,9 +33,12 @@ export interface User {
   // When the person last renamed themselves, by the server's clock in ms
   // (`/member/name`, AGENTS.md *Avatars*, "Your own name"). On a member row,
   // `/members` keeps a dated name over a copy whose date is older; on a
-  // session's participant copy, the retrospective's first-state reconcile
-  // keeps a name dated later than the cached team record's
-  // (utils/memberName.js → reconciledName). Absent means never renamed there.
+  // session's participant copy, the roster merge and the retrospective's
+  // first-state reconcile keep a name dated later than the cached team
+  // record's (utils/memberName.js → reconciledNameAndDate), and the server
+  // keeps a copy's date only when the stored session or the team record holds
+  // that name and date (server/services/participantNameGuard.js). Absent
+  // means never renamed there.
   nameAt?: number;
 }
 

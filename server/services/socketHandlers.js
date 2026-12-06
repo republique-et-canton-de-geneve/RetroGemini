@@ -1,4 +1,5 @@
 import { findProtectedFieldViolations, restoreProtectedFields, isSameSessionState } from './sessionGuard.js';
+import { needsMemberRows, vouchParticipantNames } from './participantNameGuard.js';
 import { runWithContext, setContextValue } from './logContext.js';
 import { createRepeatCoalescer } from './logCoalescer.js';
 import { SESSION_REVOKED_ERROR, TeamAuthRowCorruptError, sessionVerdict } from './sessionEpoch.js';
@@ -397,9 +398,11 @@ const registerSocketHandlers = ({
   // team is gone), never a reason to read the record. The warning is
   // coalesced per team, so a reconnect wave writes one line, not one per
   // joiner; a full record that cannot be read either throws to the caller.
-  const loadRosterTeam = async (teamId) => {
+  // `summaryOptions` are loadTeamSummary's (`withArchivedMembers` for the
+  // vouching of participants' names below); the full record holds every list.
+  const loadRosterTeam = async (teamId, summaryOptions) => {
     try {
-      return await dataStore.loadTeamSummary(teamId);
+      return await dataStore.loadTeamSummary(teamId, summaryOptions);
     } catch (summaryErr) {
       refusalLog.report({
         group: 'team-summary-fallback',
@@ -411,6 +414,31 @@ const registerSocketHandlers = ({
         label: `[Server] Team summary of ${teamId} unreadable, roster read from the full record`
       });
       return dataStore.loadTeam(teamId);
+    }
+  };
+
+  // The rows a participant's dated name is vouched against
+  // (participantNameGuard.js): the team's members, active and archived, read
+  // like the roster. Null when there is no team to read or the read fails,
+  // which the vouching takes as "vouch for nothing the session does not
+  // already hold". The warning is coalesced per team, like the one above.
+  const loadMemberRows = async (teamId) => {
+    if (typeof teamId !== 'string' || teamId === '') return null;
+    try {
+      const team = await loadRosterTeam(teamId, { withArchivedMembers: true });
+      if (!team) return null;
+      return [
+        ...(Array.isArray(team.members) ? team.members : []),
+        ...(Array.isArray(team.archivedMembers) ? team.archivedMembers : [])
+      ];
+    } catch (err) {
+      refusalLog.report({
+        group: 'name-vouching-read',
+        key: teamId,
+        message: () => `[Server] Could not read the members of ${teamId} (${err?.message ?? err}); participants' name dates the session does not hold are dropped`,
+        label: `[Server] Members of ${teamId} unreadable, unvouched name dates dropped`
+      });
+      return null;
     }
   };
 
@@ -922,9 +950,11 @@ const registerSocketHandlers = ({
     // sender gets the ack with the new revision so its next update is stamped
     // current (and is not mistaken for a stale write).
     //
-    // When facilitator-only fields were restored, what was saved is not what
-    // the sender sent, and the ack alone would let its syncService synthesize
-    // its own blob back as the accepted one — the old name and all. So the
+    // When facilitator-only fields were restored, or the date of a
+    // participant's name dropped (`participants.nameAt`), what was saved is not
+    // what the sender sent, and the ack alone would let its syncService
+    // synthesize its own blob back as the accepted one — the old name and all.
+    // So the
     // sender gets the saved state first: its session-update handler raises the
     // delivered revision to the new one, and the ack that follows, at that same
     // revision, then synthesizes nothing.
@@ -1168,6 +1198,28 @@ const registerSocketHandlers = ({
           return;
         }
 
+        // A participant's dated name keeps its date only when the server can
+        // vouch for it (participantNameGuard.js), whoever sends it; the name
+        // and the rest of the write are kept. Done before anything is saved,
+        // so the degraded-mode branch below saves the vouched blob too. The
+        // team record is read only for a dated entry the stored session does
+        // not hold as it is: a client took the record's later rename, or the
+        // date is not one the own-name route wrote.
+        if (needsMemberRows(outgoing, authoritative)) {
+          const teamId = authoritative ? authoritative.teamId : outgoing.teamId;
+          const vouching = vouchParticipantNames(outgoing, authoritative, await loadMemberRows(teamId));
+          if (vouching.dropped.length > 0) {
+            outgoing = vouching.blob;
+            // Marked like a restored field: what is saved is not what was
+            // sent, so acceptWrite sends the sender the saved state.
+            restoredFields = [...restoredFields, 'participants.nameAt'];
+            logRefusal(
+              'participant-name-dates',
+              `[Server] Dropped the name date of ${vouching.dropped.length} participant(s) from ${socket.userName} (${socket.userId}) in session ${sessionId}: neither the stored session nor the team record holds it`
+            );
+          }
+        }
+
         // Logged once the write is known to be going ahead: a refused write is
         // reported (and coalesced) above, and logging it here too put one line
         // per refused write back into the log ring. Debug: stdout only, the
@@ -1215,8 +1267,9 @@ const registerSocketHandlers = ({
         }
 
         // `outgoing`, not the raw blob: a participant's facilitator-only
-        // changes were restored above, so an outage that surfaces here — the
-        // throw from saveSessionState — does not let them through.
+        // changes were restored above, and name dates the server could not
+        // vouch for dropped, so an outage that surfaces here — the throw from
+        // saveSessionState — does not let them through.
         //
         // That holds only when the guard ran, and it runs only when this pod
         // had a reliable baseline. loadSessionState does not throw on a

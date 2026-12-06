@@ -159,17 +159,22 @@ map back with the record. A session's participant copies carry `avatar` and
 
 A member row's `nameAt` (48.0) is the server's date, in ms, of the person's
 last own rename, written by `/member/name` alone, never earlier than the date
-it replaces (`isNameTime`: whole milliseconds a number counts exactly; any
-other value is no date). Unlike the avatar choice it stays on the row, the
-name's own place, and `/members`, which replaces the rows wholesale, keeps a
-stored name over a copy dated earlier (`keepRenamedNames`, over both lists):
-a stale roster cannot put an old name back, and a copy carrying the stored
-date, the Dashboard's member edit, is taken as it comes. The session's
-participant copy of the person it came from carries the same `nameAt` (the
-route's live patch), and the retrospective's first-state reconcile keeps that
-copy's name over a cached record dated earlier (`reconciledName`). A row
-without `nameAt` was never renamed by its person, and every reader treats it
-as dated 0 (see *Avatars*, "Your own name").
+it replaces (`isNameTime`: a positive whole number of milliseconds that a
+number counts exactly; any other value is no date). Unlike the avatar choice
+it stays on the row, the name's own place, and `/members`, which replaces the
+rows wholesale, keeps a stored name over a copy dated earlier
+(`keepRenamedNames`, over both lists): a stale roster cannot put an old name
+back, and a copy carrying the stored date, the Dashboard's member edit, is
+taken as it comes. The session's participant copy of the person it came from
+carries the same `nameAt` (the route's live patch), and the retrospective's
+first-state reconcile keeps that copy's name over a cached record dated
+earlier, the winner's date going with its name (`reconciledNameAndDate`). A
+participant copy's date is client-written data like the rest of the session,
+so `update-session` keeps it only when the stored session or the member's
+row holds that very name and date, and drops it otherwise, the name kept
+(`server/services/participantNameGuard.js`). A row without `nameAt` was never
+renamed by its person, and every reader treats it as dated 0 (see *Avatars*,
+"Your own name").
 
 `teamFeedbacks` is stored on the record and stripped from every team-side
 answer (`sanitizeTeamForClient`): the Feedback Hub reads `/api/feedbacks/*`,

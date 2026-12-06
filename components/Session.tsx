@@ -143,7 +143,7 @@ import AvatarDiscoveryHint from './common/AvatarDiscoveryHint';
 import { useAvatarDiscoveryHint } from './common/useAvatarDiscoveryHint';
 import { useOwnAvatar } from './session/useOwnAvatar';
 import { useSessionJoinName } from './session/useSessionJoinName';
-import { reconciledName } from '../utils/memberName.js';
+import { reconciledNameAndDate } from '../utils/memberName.js';
 import { isAnonymousSession, sessionAvatarOf, stampOwnAvatarEntry, viewerInitials } from './session/sessionAvatars';
 
 const generateLocalId = () => randomId();
@@ -244,12 +244,13 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
     const memberMap = new Map(allMembers.map(m => [m.id, m]));
     // Read as data first (sessionRoster.ts → listedPeople): an entry that is
     // not a person threw here, as the screen opened, for everyone in the room.
-    // A name the person changed later than this cached record stays
-    // (utils/memberName.js → reconciledName).
+    // A name the person changed later than this cached record stays, and
+    // the winner's date goes with its name (utils/memberName.js →
+    // reconciledNameAndDate).
     const reconcileParticipantsList = (participants: User[] | undefined) =>
       listedPeople(participants).map(p => {
         const member = memberMap.get(p.id);
-        return member ? { ...p, name: reconciledName(p, member), email: member.email, color: member.color } : p;
+        return member ? { ...p, ...reconciledNameAndDate(p, member), email: member.email, color: member.color } : p;
       });
     return {
       ...retro,
@@ -1000,8 +1001,10 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
    * Team members are authoritative for name/email since those can be
    * edited from the Dashboard while a session is not active — except a name
    * the person changed later than the record this screen holds: the rename
-   * route dates the session's copy (utils/memberName.js → reconciledName), and
-   * a record cached before the rename would put the old name back.
+   * route dates the session's copy (utils/memberName.js →
+   * reconciledNameAndDate), and a record cached before the rename would put
+   * the old name back. The winner's date goes with its name, so the copy
+   * agrees with the record and the next roster merge has nothing to change.
    */
   const reconcileParticipants = (participants: User[] | undefined): User[] | undefined => {
     if (!participants?.length) return participants;
@@ -1011,7 +1014,7 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
     return participants.map(p => {
       const member = memberMap.get(p.id);
       if (member) {
-        return { ...p, name: reconciledName(p, member), email: member.email, color: member.color };
+        return { ...p, ...reconciledNameAndDate(p, member), email: member.email, color: member.color };
       }
       return p;
     });

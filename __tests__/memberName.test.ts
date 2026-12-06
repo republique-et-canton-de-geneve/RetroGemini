@@ -5,7 +5,7 @@ import {
   isMemberNameTaken,
   isNameTime,
   memberNameKey,
-  reconciledName
+  reconciledNameAndDate
 } from '../utils/memberName.js';
 
 /**
@@ -114,21 +114,25 @@ describe('isNameTime', () => {
  * The retrospective screen puts the team record's names on the participants
  * of the first state it receives (a rename made on the Dashboard). A record
  * cached before a person renamed themselves must not put their old name back.
+ * The winner's date goes with its name: a copy that took the record's name but
+ * kept its own older date would be put right again by the roster merge, one
+ * more write, and the server would drop that date (participantNameGuard.js).
  */
-describe('reconciledName', () => {
-  it('takes the team record\'s name, as before, when the session copy is not renamed later', () => {
-    expect(reconciledName({ name: 'Old' }, { name: 'Record' })).toBe('Record');
-    expect(reconciledName({ name: 'Old', nameAt: 5 }, { name: 'Record', nameAt: 5 })).toBe('Record');
-    expect(reconciledName({ name: 'Old', nameAt: 5 }, { name: 'Record', nameAt: 9 })).toBe('Record');
+describe('reconciledNameAndDate', () => {
+  it("takes the team record's name and date when the session copy is not renamed later", () => {
+    expect(reconciledNameAndDate({ name: 'Old' }, { name: 'Record' })).toEqual({ name: 'Record' });
+    expect(reconciledNameAndDate({ name: 'Old' }, { name: 'Record', nameAt: 9 })).toEqual({ name: 'Record', nameAt: 9 });
+    expect(reconciledNameAndDate({ name: 'Old', nameAt: 5 }, { name: 'Record', nameAt: 5 })).toEqual({ name: 'Record', nameAt: 5 });
+    expect(reconciledNameAndDate({ name: 'Old', nameAt: 5 }, { name: 'Record', nameAt: 9 })).toEqual({ name: 'Record', nameAt: 9 });
   });
 
-  it('keeps the session\'s name when it was renamed after the record this screen holds', () => {
-    expect(reconciledName({ name: 'New', nameAt: 9 }, { name: 'Old', nameAt: 5 })).toBe('New');
-    expect(reconciledName({ name: 'New', nameAt: 9 }, { name: 'Old' })).toBe('New');
+  it("keeps the session's name and date when it was renamed after the record this screen holds", () => {
+    expect(reconciledNameAndDate({ name: 'New', nameAt: 9 }, { name: 'Old', nameAt: 5 })).toEqual({ name: 'New', nameAt: 9 });
+    expect(reconciledNameAndDate({ name: 'New', nameAt: 9 }, { name: 'Old' })).toEqual({ name: 'New', nameAt: 9 });
   });
 
   it('ignores a date that is not one', () => {
-    expect(reconciledName({ name: 'New', nameAt: '9' } as never, { name: 'Record' })).toBe('Record');
-    expect(reconciledName({ name: 'New', nameAt: 9 }, { name: 'Record', nameAt: 'x' } as never)).toBe('New');
+    expect(reconciledNameAndDate({ name: 'New', nameAt: '9' } as never, { name: 'Record' })).toEqual({ name: 'Record' });
+    expect(reconciledNameAndDate({ name: 'New', nameAt: 9 }, { name: 'Record', nameAt: 'x' } as never)).toEqual({ name: 'New', nameAt: 9 });
   });
 });

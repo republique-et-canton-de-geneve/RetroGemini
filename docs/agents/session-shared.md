@@ -208,10 +208,14 @@ change to it lands in both.**
   new id, never a way to merge two team members whose names only differ in case.
   The roster lists one entry per socket. From 48.0 the merge reads it as one
   entry per id: the entry that agrees with the listed row wins. A name the
-  rename route dated (`nameAt`) is never replaced by a socket's copy. A change
-  is a row that ends different, never one folded in and then undone. Without
-  this, a member's stale tab, or the shared facilitator seat, made every client
-  write on every roster event (*Avatars*, "Your own name").
+  rename route dated (`nameAt`) is never replaced by a socket's copy, only by
+  the team record's when the record dates that member as late or later, which
+  is how a health check, with no first-state reconcile, learns a rename made
+  elsewhere; a row that passes to another id leaves its date behind. A change
+  is a row that ends different, its date included, never one folded in and
+  then undone. Without this, a member's stale tab, or the shared facilitator
+  seat, made every client write on every roster event (*Avatars*, "Your own
+  name").
 - **One reaction to a password change** — `components/session/useSessionRevoked.ts`
   (decision D3b). When the team's password is changed under a session, both
   screens pause editing and say so in the connection banner and the header chip
@@ -248,7 +252,8 @@ change to it lands in both.**
     written per tick; every client derives the remaining time from
     `timerStartedAt`, and the previous release's clients read the same fields
     during a rolling update. Add an optional field if you must; never change
-    what an existing one means.
+    what an existing one means. A sixth, optional field came with 48.0
+    (`timerPhaseSeconds`, below), which a client from before it does not read.
   - **A gesture is one write, or none.** Every mutator edits a settings draft
     and says whether it changed anything; the hook dry-runs it on what the user
     is looking at first, so a click with nothing to do sends nothing. Pressing
@@ -271,7 +276,8 @@ change to it lands in both.**
     timer that ran out long ago.
   - **Each session type keeps its own timeboxes.** A phase change calls
     `resetTimer` with the retro's `retroTips.ts` value or the health check's
-    `HEALTH_CHECK_PHASE_TIMER_SECONDS`. Three phase ids exist in both
+    `HEALTH_CHECK_PHASE_TIMER_SECONDS`, unless the facilitator set that
+    phase's duration in the session (next rule). Three phase ids exist in both
     (DISCUSS, REVIEW, CLOSE), so a shared lookup would silently hand one
     session type the other's timeboxes.
   - **A phase keeps the duration the facilitator set for it, for the

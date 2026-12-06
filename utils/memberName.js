@@ -107,19 +107,26 @@ export const isMemberNameTaken = (members, memberId, name) => {
 export const isNameTime = (value) => Number.isSafeInteger(value) && value > 0;
 
 /**
- * The name a session lists for a participant who is also on the team: the
- * team record's, as the retrospective screen has always put it on the first
- * state it receives (a rename made on the Dashboard), unless the session's
- * copy was renamed later than the record this screen holds. That copy is the
- * rename route's (its live-session patch dates it), and a record cached
- * before the rename would put the old name back on everyone's screen.
+ * The name a session lists for a participant who is also on the team, and its
+ * date: the team record's, as the retrospective screen has always put it on
+ * the first state it receives (a rename made on the Dashboard), unless the
+ * session's copy was renamed later than the record this screen holds. That
+ * copy is the rename route's (its live-session patch dates it), and a record
+ * cached before the rename would put the old name back on everyone's screen.
+ *
+ * The winner's date goes with its name, and none when it has none, so the
+ * copy and the record agree: the roster merge then leaves the copy as it is
+ * (sessionRoster.ts), and the server can vouch for the pair against the
+ * record (`server/services/participantNameGuard.js`). Spread it over the
+ * copy: `{ ...participant, ...reconciledNameAndDate(participant, member) }`.
  *
  * @param {{ name: string, nameAt?: unknown }} participant
  * @param {{ name: string, nameAt?: unknown }} member
- * @returns {string}
+ * @returns {{ name: string, nameAt?: number }}
  */
-export const reconciledName = (participant, member) => {
+export const reconciledNameAndDate = (participant, member) => {
   const listedAt = isNameTime(participant.nameAt) ? participant.nameAt : 0;
   const recordAt = isNameTime(member.nameAt) ? member.nameAt : 0;
-  return listedAt > recordAt ? participant.name : member.name;
+  if (listedAt > recordAt) return { name: participant.name, nameAt: listedAt };
+  return recordAt > 0 ? { name: member.name, nameAt: recordAt } : { name: member.name };
 };

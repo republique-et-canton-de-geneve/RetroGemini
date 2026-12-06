@@ -27,7 +27,8 @@ const handlers: {
   update: ((session: unknown) => void) | null;
   denied: ((data: { sessionId: string; reason: string }) => void) | null;
   connection: ((connected: boolean) => void) | null;
-} = { update: null, denied: null, connection: null };
+  roster: ((roster: { id: string; name: string }[]) => void) | null;
+} = { update: null, denied: null, connection: null, roster: null };
 
 vi.mock('../services/dataService', () => ({
   dataService: {
@@ -55,7 +56,10 @@ vi.mock('../services/syncService', () => ({
     }),
     onMemberJoined: vi.fn(() => () => {}),
     onMemberLeft: vi.fn(() => () => {}),
-    onRoster: vi.fn(() => () => {}),
+    onRoster: vi.fn((callback: (roster: { id: string; name: string }[]) => void) => {
+      handlers.roster = callback;
+      return () => {};
+    }),
     onActivity: vi.fn(() => () => {}),
     sendActivity: vi.fn(),
     onConnectionChange: vi.fn((callback: (connected: boolean) => void) => {
@@ -186,6 +190,7 @@ beforeEach(() => {
   handlers.update = null;
   handlers.denied = null;
   handlers.connection = null;
+  handlers.roster = null;
   Object.defineProperty(window.HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() });
   global.fetch = vi.fn(() => Promise.resolve({ json: () => Promise.resolve({ enabled: false }) })) as unknown as typeof fetch;
 });
@@ -546,6 +551,23 @@ describe.each<Kind>(['retro', 'health check'])('avatars on the %s screen', (kind
       renderScreen(kind, team(undefined), retro(), fran, { onRename: rename() });
       act(() => { handlers.update?.(first({ ...me, name: 'Mina Rossi' })); });
       expect(screen.queryByText('Mina Rossi')).toBeNull();
+    });
+
+    // The record's date goes with its name (memberName.js →
+    // reconciledNameAndDate): the copy then agrees with the record, and the
+    // next roster writes nothing. A copy that kept its own older date was
+    // given the record's pair again by the roster merge, one more write of
+    // the whole session, and the server drops a date it cannot vouch for.
+    it.runIf(kind === 'retro')("carries the cached record's date with its name, so the next roster writes nothing", () => {
+      const first = JSON.parse(JSON.stringify({ ...retro(), participants: [{ ...me, name: 'Mina Rossi', nameAt: 500 }, fran], _rev: 2 }));
+
+      renderScreen(kind, team(undefined, { members: [{ ...me, nameAt: 900 }, { ...fran }] }), retro(), fran, { onRename: rename() });
+      act(() => { handlers.update?.(first); });
+      expect(screen.queryByText('Mina Rossi')).toBeNull();
+      vi.mocked(syncService.updateSession).mockClear();
+
+      act(() => { handlers.roster?.([{ id: 'me', name: 'Mina Rossi' }, { id: 'fran', name: 'Fran' }]); });
+      expect(writes()).toEqual([]);
     });
   });
 

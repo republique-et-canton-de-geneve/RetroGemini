@@ -96,10 +96,66 @@ describe('mergeRosterIntoParticipants', () => {
       expect(mergeRosterIntoParticipants([alice], [{ id: 'u-alice', name: 'Ally' }], [])).toEqual([{ ...alice, name: 'Ally' }]);
     });
 
-    it('still lets a dated row pass to the new id of the person who came back under its name', () => {
+    // The date was the old id's rename. The row now belongs to an id the
+    // record may date otherwise, or not at all, and a row matched by name may
+    // be someone else's: a date carried over would make the roster's spelling
+    // win against that id's own rename.
+    it('still lets a dated row pass to the new id of the person who came back under its name, without its date', () => {
       const merged = mergeRosterIntoParticipants([renamed], [{ id: 'u-alice-new-device', name: 'alicia' }], [renamed]);
 
-      expect(merged).toEqual([{ ...renamed, id: 'u-alice-new-device', name: 'alicia' }]);
+      expect(merged).toEqual([{ ...alice, id: 'u-alice-new-device', name: 'alicia' }]);
+      expect(merged?.[0]).not.toHaveProperty('nameAt');
+    });
+  });
+
+  // The rename route dates the team record first, then the live session's
+  // copy. A copy the patch never reached (a rename made from the Dashboard or
+  // from another session, a patch that lost its races) stays behind, and the
+  // health check has no first-state reconcile to put it right. So a row takes
+  // the record's name and date whenever the record dates the member as late or
+  // later than the row: the rule of the retrospective's reconcile
+  // (memberName.js → reconciledNameAndDate). The server vouches for that pair
+  // against the same record (participantNameGuard.js).
+  describe("the team record's dated names", () => {
+    const recorded: User = { ...alice, name: 'Alicia', nameAt: 2_000 };
+
+    it('gives a dated row the name and date the record holds when the record is later', () => {
+      const participants = deepFreeze([{ ...alice, name: 'Ally', nameAt: 1_000 }, bob]);
+
+      expect(mergeRosterIntoParticipants(participants, [{ id: alice.id, name: 'Ally' }], [recorded, bob]))
+        .toEqual([recorded, bob]);
+    });
+
+    it("gives an undated row the record's dated name over the name its socket joined under", () => {
+      expect(mergeRosterIntoParticipants(deepFreeze([alice]), [{ id: alice.id, name: 'Alice' }], [recorded]))
+        .toEqual([recorded]);
+    });
+
+    it("takes the record's name on an equal date, as the reconcile does", () => {
+      expect(mergeRosterIntoParticipants(deepFreeze([{ ...alice, name: 'Ally', nameAt: 2_000 }]), [{ id: alice.id, name: 'Ally' }], [recorded]))
+        .toEqual([recorded]);
+    });
+
+    it('keeps a row dated later than the record this screen holds', () => {
+      expect(mergeRosterIntoParticipants(deepFreeze([{ ...alice, name: 'Ali', nameAt: 3_000 }]), [{ id: alice.id, name: 'Alice' }], [recorded]))
+        .toBeNull();
+    });
+
+    it("answers null once the row holds the record's name and date", () => {
+      expect(mergeRosterIntoParticipants(deepFreeze([recorded]), [{ id: alice.id, name: 'Alice' }], [recorded])).toBeNull();
+    });
+
+    it('reads a record row whose date is not one as undated: the socket\'s name, as before', () => {
+      const undated = { ...alice, name: 'Alicia', nameAt: '2000' } as unknown as User;
+
+      expect(mergeRosterIntoParticipants(deepFreeze([alice]), [{ id: alice.id, name: 'Ally' }], [undated]))
+        .toEqual([{ ...alice, name: 'Ally' }]);
+    });
+
+    it("leaves a row's date that is not one where it is when nothing else changes", () => {
+      const odd = { ...alice, nameAt: 'soon' } as unknown as User;
+
+      expect(mergeRosterIntoParticipants(deepFreeze([odd]), [{ id: alice.id, name: 'Alice' }], [alice])).toBeNull();
     });
   });
 
@@ -139,6 +195,24 @@ describe('mergeRosterIntoParticipants', () => {
     expect(merged).toEqual([{ ...alice, id: 'u-alice-new-device', name: 'alice' }]);
     expect(merged?.[0]).not.toHaveProperty('avatar');
     expect(merged?.[0]).not.toHaveProperty('avatarAt');
+  });
+
+  // A row that passes to another id and back within one roster ends with its
+  // id and name, but without what it left behind on the way: its picture, or
+  // its date. That is a change, and the session is written (`sameRow`). Each
+  // case alone, so that each part of the comparison is the one that tells.
+  it('writes a row that passed to another id and back without its picture', () => {
+    const chosen = deepFreeze([{ ...alice, avatar: 'fox', avatarAt: 100 }]);
+
+    expect(mergeRosterIntoParticipants(chosen, [{ id: 'u-alice-2', name: 'Alice' }, { id: alice.id, name: 'Alice' }], []))
+      .toEqual([alice]);
+  });
+
+  it('writes a row that passed to another id and back without its date', () => {
+    const dated = deepFreeze([{ ...alice, nameAt: 1_000 }]);
+
+    expect(mergeRosterIntoParticipants(dated, [{ id: 'u-alice-2', name: 'Alice' }, { id: alice.id, name: 'Alice' }], []))
+      .toEqual([alice]);
   });
 
   it("keeps the avatar of a row that only takes the roster's spelling of its name", () => {
@@ -264,6 +338,14 @@ describe('memberJoinedChange', () => {
     const renamed: User = { ...alice, name: 'Alicia', nameAt: 1_700_000_000_000 };
 
     expect(memberJoinedChange({ participants: [renamed] }, { id: 'u-alice', name: 'Alice' }, [])).toBeNull();
+  });
+
+  it("gives the joiner's dated row the record's later rename", () => {
+    const stale: User = { ...alice, name: 'Ally', nameAt: 1_000 };
+    const recorded: User = { ...alice, name: 'Alicia', nameAt: 2_000 };
+
+    expect(memberJoinedChange({ participants: [stale] }, { id: alice.id, name: 'Ally' }, [recorded]))
+      .toEqual({ participants: [recorded] });
   });
 
   it('adds a newcomer by the roster rule', () => {
