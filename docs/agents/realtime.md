@@ -213,16 +213,40 @@ from taking back a write the room has already seen:
   the compare-and-swap still runs against the row.
 - **The cache only moves forward.** A write that moved this pod's copy past the
   patch while it saved makes the patch read again: it never sets the cache back
-  nor sends the room a state older than the cache.
+  nor sends the room a state older than the cache. Degraded mode stamps a write
+  it accepts with the copy's revision plus one, so a write accepted while the
+  patch saved carries *the revision the save took*: when the copy differs from
+  the saved row under that one revision, the patch builds on the copy once more
+  (the row is at that revision only through the patch's own save), and saves
+  the copy as it is when nothing is left to change on it (the write removed
+  what the patch carried), so the row never keeps what the room no longer has.
 
-Stated residual: with several pods, only the pod that accepted the degraded
-writes holds them (the adapter carries the broadcast to the other pods' sockets,
-not to their caches). A patch another pod makes after the outage, before any
-client has written, builds on the row and loses them, as every patch did
-before 49.0.
-Guarded by `__tests__/liveSessionRename.test.ts` and, through real sockets and a
-real store, `__tests__/socketActionChecks.test.ts` (a check claimed before an
-outage and answered after it keeps what was written meanwhile).
+Stated residuals:
+
+- With several pods, only the pod that accepted the degraded writes holds them
+  (the adapter carries the broadcast to the other pods' sockets, not to their
+  caches). A patch another pod makes after the outage, before any client has
+  written, builds on the row and loses them, as every patch did before 49.0.
+- The same revision split also comes from a socket write: degraded mode accepts
+  a write into the copy at `R+1` while another client's save, already in
+  flight, lands at `R+1` too. `acceptWrite` sets the cache to what the store
+  saved whatever the copy holds, so the degraded write leaves the cache (the
+  room has seen both). This predates 49.0. Two patches of one session made at
+  once on one pod can lose it the same way: only the patch whose save the
+  degraded write raced reads the copy again; the AI check sends one patch at a
+  time per session, a rename or a Jira key can still run beside it.
+- A join takes the copy back to the row: `join-session` sets this pod's cache
+  to the row it read and sends the joiner that row. The first join or
+  reconnection on the pod after an outage, before any client has written,
+  drops the degraded writes from the cache, and a patch made after it builds on
+  the row without them. This predates 49.0 (the joiner's own first write, built
+  on that row, already took the room back) and is left as it is.
+
+Guarded by `__tests__/liveSessionRename.test.ts` (among others: a write this
+pod accepted at the very revision the patch's own save took is kept) and,
+through real sockets and a real store, `__tests__/socketActionChecks.test.ts`
+(a check claimed before an outage and answered after it keeps what was written
+meanwhile).
 
 ### The AI check of each action (49.0) — written by the server alone
 

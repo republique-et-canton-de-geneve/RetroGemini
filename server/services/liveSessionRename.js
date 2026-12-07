@@ -33,6 +33,8 @@
 // action added, often across such a window. The cache also only ever moves
 // forward here, and the room is never sent a state older than it.
 
+import { valuesEqual } from './sessionGuard.js';
+
 const DEFAULT_MAX_ATTEMPTS = 3;
 
 const revOf = (state) => Number(state?._rev ?? 0);
@@ -48,7 +50,8 @@ const NO_OP_LIVE_SESSION_PATCH = async () => 'disabled';
  * session, shows it to `mutate`, and saves what `mutate` returns through the
  * session compare-and-swap. What it shows is the stored row, or this pod's
  * cached copy when that copy is ahead of the row (writes accepted in degraded
- * mode). `mutate(current)` returns the new session, or `null` when it has
+ * mode), or holds a write the patch's own save lacks under the revision that
+ * save took. `mutate(current)` returns the new session, or `null` when it has
  * nothing to change; it runs again on the newer state when a socket write
  * lands between the read and the save, so it must be a pure function of what
  * it is shown. `purpose` names the write in the log lines.
@@ -60,6 +63,9 @@ const NO_OP_LIVE_SESSION_PATCH = async () => 'disabled';
 const createLiveSessionPatch = ({ dataStore, sessionCache, io, maxAttempts = DEFAULT_MAX_ATTEMPTS }) =>
   async ({ teamId, sessionId, mutate, purpose = 'Patch' }) => {
     try {
+      // This pod's copy when it was found, after a save, at the revision that
+      // save took but holding something else (below): built on once more.
+      let unsaved = null;
       for (let attempt = 0; attempt < maxAttempts; attempt++) {
         const stored = await dataStore.loadSessionState(sessionId);
         // Not being run (never started, or its session state is gone): the
@@ -71,13 +77,18 @@ const createLiveSessionPatch = ({ dataStore, sessionCache, io, maxAttempts = DEF
         // alone: building on the row would save, and send the room, the state
         // from before them.
         const cached = sessionCache.get(sessionId);
-        const current = cached && revOf(cached) > revOf(stored) ? cached : stored;
+        const ahead = cached && (revOf(cached) > revOf(stored) || (cached === unsaved && revOf(cached) === revOf(stored)));
+        const current = ahead ? cached : stored;
         // A session is only ever patched on behalf of the team that owns it,
         // the same rule `join-session` enforces (audit H1). `mutate` is not
         // even shown another team's session.
         if (stored.teamId !== teamId || current.teamId !== teamId) return 'other-team';
 
-        const next = mutate(current);
+        // A copy built on once more that has nothing left to change (the
+        // write it holds removed what the patch carried) is saved as it is:
+        // the row must not keep, under the copy's revision, what the room no
+        // longer has.
+        const next = mutate(current) ?? (current === unsaved ? current : null);
         if (!next) return 'unchanged';
 
         // Built on the revision read above, whatever `mutate` put on its
@@ -88,7 +99,15 @@ const createLiveSessionPatch = ({ dataStore, sessionCache, io, maxAttempts = DEF
           // A write this pod accepted while the store failed for it can have
           // moved its copy past what was just saved. Sending the saved state
           // would move the room back: build on that copy once more instead.
-          if (revOf(sessionCache.get(sessionId)) > revOf(result.data)) continue;
+          const latest = sessionCache.get(sessionId);
+          if (revOf(latest) > revOf(result.data)) continue;
+          // Degraded mode stamps a write it accepts with the copy's revision
+          // plus one: during this save, the revision the save took. The copy
+          // then holds, under that one revision, a write the saved row lacks.
+          if (revOf(latest) === revOf(result.data) && !valuesEqual(latest, result.data)) {
+            unsaved = latest;
+            continue;
+          }
           sessionCache.set(sessionId, result.data);
           io.to(sessionId).emit('session-update', result.data);
           return 'patched';

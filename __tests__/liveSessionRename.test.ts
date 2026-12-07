@@ -301,6 +301,91 @@ describe('createLiveSessionPatch', () => {
     expect(io.emitted).toEqual([{ room: 'lp-overtaken', event: 'session-update', payload: stored }]);
   });
 
+  it('keeps a write this pod accepted at the very revision its own save took', async () => {
+    // Degraded mode stamps a write it accepts with this pod's revision plus
+    // one. Accepted while the patch saved, it carries the revision the save
+    // took: one revision, two states, and the copy holds a write the saved row
+    // lacks. The patch builds on that copy once more.
+    const created = await dataStore.saveSessionState('lp-same-rev', session('lp-same-rev', { actions: [{ id: 'a1', text: 'Write it down' }] }));
+    const storedRev = created.data._rev as number;
+    sessionCache.set('lp-same-rev', created.data);
+    const saves = vi.fn();
+    const racingStore = {
+      ...dataStore,
+      saveSessionState: async (sessionId: string, data: SessionBlob) => {
+        saves();
+        const result = await dataStore.saveSessionState(sessionId, data);
+        if (saves.mock.calls.length === 1) {
+          sessionCache.set(sessionId, { ...created.data, tickets: [{ id: 't-degraded' }], _rev: storedRev + 1 });
+        }
+        return result;
+      }
+    };
+    const patch = createLiveSessionPatch({ dataStore: racingStore, sessionCache, io });
+
+    expect(await patch({ teamId: 'teamA', sessionId: 'lp-same-rev', mutate: withLink })).toBe('patched');
+
+    expect(saves).toHaveBeenCalledTimes(2);
+    const stored = await dataStore.loadSessionState('lp-same-rev') as SessionBlob;
+    expect(stored).toMatchObject({ _rev: storedRev + 2, tickets: [{ id: 't-degraded' }], actions: [{ id: 'a1', jira: { key: 'PROJ-1' } }] });
+    expect(sessionCache.get('lp-same-rev')).toEqual(stored);
+    expect(io.emitted).toEqual([{ room: 'lp-same-rev', event: 'session-update', payload: stored }]);
+  });
+
+  it('saves this pod’s copy as it is when, built on once more, it has nothing left to change', async () => {
+    // The write accepted at the revision of the patch's save removed what the
+    // patch carried (here the action its Jira key was for). Built on that
+    // copy, the patch has nothing to change; the copy is saved as it is, so
+    // the row no longer holds the removed action under the copy's revision.
+    const created = await dataStore.saveSessionState('lp-same-rev-moot', session('lp-same-rev-moot', { actions: [{ id: 'a1', text: 'Write it down' }] }));
+    const storedRev = created.data._rev as number;
+    sessionCache.set('lp-same-rev-moot', created.data);
+    const saves = vi.fn();
+    const racingStore = {
+      ...dataStore,
+      saveSessionState: async (sessionId: string, data: SessionBlob) => {
+        saves();
+        const result = await dataStore.saveSessionState(sessionId, data);
+        if (saves.mock.calls.length === 1) {
+          sessionCache.set(sessionId, { ...created.data, actions: [], _rev: storedRev + 1 });
+        }
+        return result;
+      }
+    };
+    const linkIfThere = (current: SessionBlob) =>
+      (current.actions as SessionBlob[]).some((action) => action.id === 'a1') ? withLink(current) : null;
+    const patch = createLiveSessionPatch({ dataStore: racingStore, sessionCache, io });
+
+    expect(await patch({ teamId: 'teamA', sessionId: 'lp-same-rev-moot', mutate: linkIfThere })).toBe('patched');
+
+    const stored = await dataStore.loadSessionState('lp-same-rev-moot') as SessionBlob;
+    expect(stored).toMatchObject({ _rev: storedRev + 2, actions: [] });
+    expect(sessionCache.get('lp-same-rev-moot')).toEqual(stored);
+    expect(io.emitted).toEqual([{ room: 'lp-same-rev-moot', event: 'session-update', payload: stored }]);
+  });
+
+  it('saves once when this pod’s copy already holds what it saved', async () => {
+    const created = await dataStore.saveSessionState('lp-same-copy', session('lp-same-copy', { actions: [{ id: 'a1', text: 'Write it down' }] }));
+    const saves = vi.fn();
+    const copyingStore = {
+      ...dataStore,
+      saveSessionState: async (sessionId: string, data: SessionBlob) => {
+        saves();
+        const result = await dataStore.saveSessionState(sessionId, data);
+        if (result.success) sessionCache.set(sessionId, structuredClone(result.data));
+        return result;
+      }
+    };
+    const patch = createLiveSessionPatch({ dataStore: copyingStore, sessionCache, io });
+
+    expect(await patch({ teamId: 'teamA', sessionId: 'lp-same-copy', mutate: withLink })).toBe('patched');
+
+    expect(saves).toHaveBeenCalledTimes(1);
+    const stored = await dataStore.loadSessionState('lp-same-copy') as SessionBlob;
+    expect(stored._rev).toBe((created.data._rev as number) + 1);
+    expect(io.emitted).toEqual([{ room: 'lp-same-copy', event: 'session-update', payload: stored }]);
+  });
+
   it('never builds on a copy of this pod that names another team', async () => {
     const created = await dataStore.saveSessionState('lp-foreign-copy', session('lp-foreign-copy'));
     sessionCache.set('lp-foreign-copy', { ...created.data, teamId: 'teamB', _rev: (created.data._rev as number) + 1 });
