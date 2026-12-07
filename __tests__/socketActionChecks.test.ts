@@ -390,6 +390,35 @@ describe('update-session: the AI check of each action is the server\'s (integrat
     });
   }, 20000);
 
+  // A check claimed before a database outage can be answered once the store is
+  // back, before any client writes again. The writes the pod accepted during
+  // the outage live in its cache alone by then: the verdict must be written on
+  // top of them, never on the pre-outage row, or every screen loses them.
+  it('keeps what was written during a database outage when a check claimed before it is answered after', async () => {
+    await withAi(async () => {
+      const { fiona, paul, initial } = await setupSession('checks-outage');
+      const claimed = await sendAndCollect(paul, withActions(initial, [proposal('a1', 'Communicate better')]));
+      await waitForAsk(1);
+
+      const card = { id: 't2', colId: 'c1', text: 'Pairing helped', authorId: 'par1', groupId: null, votes: [] };
+      const duringOutage = { ...structuredClone(claimed.received[0].payload), tickets: [...initial.tickets, card] };
+      const toFiona = once<SessionBlob>(fiona, 'session-update');
+      failPersistence = true;
+      const outage = await sendAndCollect(paul, duringOutage).finally(() => { failPersistence = false; });
+      expect((await toFiona).tickets.map((t: SessionBlob) => t.id)).toEqual(['t1', 't2']);
+
+      const verdictToFiona = once<SessionBlob>(fiona, 'session-update');
+      asked[0].answer({ verdict: 'concrete', reason: 'Clear.' });
+      const after = await verdictToFiona;
+      expect(after._rev).toBeGreaterThan(outage.rev);
+      expect(after.tickets.map((t: SessionBlob) => t.id)).toEqual(['t1', 't2']);
+      expect(checkOf(after)).toMatchObject({ state: 'done', verdict: 'concrete' });
+      const stored = await dataStore.loadSessionState('checks-outage') as SessionBlob;
+      expect(stored.tickets.map((t: SessionBlob) => t.id)).toEqual(['t1', 't2']);
+      expect(checkOf(stored)).toMatchObject({ state: 'done', verdict: 'concrete' });
+    });
+  }, 20000);
+
   it('checks a changed text again, and drops the verdict of the old text when it comes late', async () => {
     await withAi(async () => {
       const { fiona, paul, initial } = await setupSession('checks-rewritten');

@@ -195,6 +195,35 @@ exchange does not terminate. An assertion on the final state alone passes
 mid-flicker — the bug was never a wrong value, it was a value that would not
 sit still.
 
+### The server's own patches of a live session — `createLiveSessionPatch`
+
+What the server writes into a live session after a route has answered goes
+through `createLiveSessionPatch` (`server/services/liveSessionRename.js`): a
+retro's rename (*API*), a Jira batch's keys (*Jira*), a participant's own name
+and avatar, the AI check of an action (below). It is the session compare-and-swap
+with a few attempts, and the room receives the saved state. Two rules keep it
+from taking back a write the room has already seen:
+
+- **It builds on the freshest state.** In degraded mode (`update-session`
+  above) this pod's cache moves ahead of the database row, which keeps the
+  state from before the outage until a client writes again. A patch built on
+  that row saved the older state under a newer revision, and every write the
+  room made during the outage was gone, on the screens too. The patch builds on
+  the cached copy when its `_rev` is ahead of the row's (same team only), and
+  the compare-and-swap still runs against the row.
+- **The cache only moves forward.** A write that moved this pod's copy past the
+  patch while it saved makes the patch read again: it never sets the cache back
+  nor sends the room a state older than the cache.
+
+Stated residual: with several pods, only the pod that accepted the degraded
+writes holds them (the adapter carries the broadcast to the other pods' sockets,
+not to their caches). A patch another pod makes after the outage, before any
+client has written, builds on the row and loses them, as every patch did
+before 49.0.
+Guarded by `__tests__/liveSessionRename.test.ts` and, through real sockets and a
+real store, `__tests__/socketActionChecks.test.ts` (a check claimed before an
+outage and answered after it keeps what was written meanwhile).
+
 ### The AI check of each action (49.0) — written by the server alone
 
 Every action added in a session — a proposal in Discuss, in the ROTI follow-up
@@ -233,7 +262,11 @@ none.
   `failed` through `createLiveSessionPatch`, **into its own claim of the same
   text only** (`fillClaim`): a text changed or claimed again since, or an
   action deleted, takes nothing, and a late verdict never brings a deleted
-  action back. The room receives it as an ordinary `session-update`. A stale
+  action back. The room receives it as an ordinary `session-update`. The
+  outcomes of one session go one patch at a time on a pod, those ready by then
+  together: a burst of actions answered at about the same moment read one
+  revision, lost the compare-and-swap to each other until the patch's attempts
+  ran out, and the losers stayed pending until their claims expired. A stale
   or degraded write starts no run: its claims were not saved, or the live
   session cannot be patched.
 - **The screens read it through `currentActionCheck`**, which answers only for
@@ -272,7 +305,8 @@ Stated residuals, each an owner's decision of the 49.0 review:
   claim it holds.
 
 Guarded by `__tests__/proposalReviews.test.ts` (the guard, the claim, the run
-and its bounds), `__tests__/socketActionChecks.test.ts` (the loop through real
+and its bounds, a burst filled in fewer patches than claims),
+`__tests__/socketActionChecks.test.ts` (the loop through real
 sockets and a real SQLite store: the claim reaches the sender before its ack,
 two racing writes claim a text once, a degraded write runs nothing, a late
 verdict of an old text is dropped, the facilitator's switch is theirs alone),

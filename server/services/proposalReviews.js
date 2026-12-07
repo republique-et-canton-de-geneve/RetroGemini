@@ -19,7 +19,8 @@
 //   pending { key, at, claim } in this same write ─▶ saveSessionState (CAS: one
 //   writer, one pod holds a claim) ─▶ ack ─▶ start, detached: buildCheckContext
 //   ─▶ aiService.checkAction (≤ 90 s) ─▶ livePatch: fillClaim writes done or
-//   failed, only into its own claim of the same text ─▶ the room gets it.
+//   failed, only into its own claim of the same text ─▶ the room gets it. The
+//   outcomes of one session go one patch at a time, those ready together.
 //
 // The state of one action's check:
 //
@@ -395,7 +396,8 @@ const withDeadline = (run, ms) => new Promise((resolve, reject) => {
  *    most once per `aiSwitchCacheMs`; AI off or unreadable claims nothing.
  *  - `start(sessionId, savedState, claims)`, after the answer: runs each claim
  *    detached, writes its outcome with `livePatch` (createLiveSessionPatch),
- *    and answers a promise that settles once every run has, for the tests.
+ *    one patch at a time per session with the outcomes ready by then, and
+ *    answers a promise that settles once every run has, for the tests.
  *  - `forgetAiSwitch()`, once the super-admin saved the AI settings on this
  *    pod (superAdminRoutes.js): the next due write reads the switch again, so
  *    turning AI on or off applies at once here, within the cache elsewhere.
@@ -466,6 +468,52 @@ const createProposalReviews = ({
     }
   };
 
+  // The outcomes of one session are written one patch at a time. A burst of
+  // actions is answered at about the same moment: one patch per outcome, all
+  // read from the same revision, would lose the compare-and-swap to each other
+  // and exhaust the patch's attempts, leaving the losers pending until the
+  // claim expires. So the outcomes that are ready while a patch is in flight go
+  // together into the next one. A session's queue exists only while it drains.
+  /** @type {Map<string, { waiting: Array<{ teamId: unknown, held: CheckClaim, outcome: object, done: () => void }> }>} */
+  const queues = new Map();
+
+  const drain = async (sessionId, queue) => {
+    while (queue.waiting.length > 0) {
+      const { teamId } = queue.waiting[0];
+      const batch = queue.waiting.filter((item) => item.teamId === teamId);
+      queue.waiting = queue.waiting.filter((item) => item.teamId !== teamId);
+      try {
+        await livePatch({
+          teamId,
+          sessionId,
+          purpose: 'AI check',
+          mutate: (current) => {
+            const at = new Date(now()).toISOString();
+            let next = null;
+            for (const item of batch) next = fillClaim(next ?? current, item.held, item.outcome, at) ?? next;
+            return next;
+          }
+        });
+      } catch (err) {
+        reportFailure(sessionId, err);
+      }
+      for (const item of batch) item.done();
+    }
+    queues.delete(sessionId);
+  };
+
+  const fillLater = (sessionId, teamId, held, outcome) => new Promise((done) => {
+    const item = { teamId, held, outcome, done };
+    const queue = queues.get(sessionId);
+    if (queue) {
+      queue.waiting.push(item);
+      return;
+    }
+    const fresh = { waiting: [item] };
+    queues.set(sessionId, fresh);
+    void drain(sessionId, fresh);
+  });
+
   const runOne = async (sessionId, saved, held) => {
     let outcome = { state: 'failed' };
     try {
@@ -480,16 +528,7 @@ const createProposalReviews = ({
     } catch (err) {
       reportFailure(sessionId, err);
     }
-    try {
-      await livePatch({
-        teamId: saved.teamId,
-        sessionId,
-        purpose: 'AI check',
-        mutate: (current) => fillClaim(current, held, outcome, new Date(now()).toISOString())
-      });
-    } catch (err) {
-      reportFailure(sessionId, err);
-    }
+    await fillLater(sessionId, saved.teamId, held, outcome);
   };
 
   const start = (sessionId, savedState, claims) => {

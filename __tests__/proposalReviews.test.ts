@@ -503,6 +503,67 @@ describe('createProposalReviews', () => {
     expect(mutate(reclaimed)).toBeNull();
   });
 
+  // One write can claim many actions at once (the facilitator turns the switch
+  // on, or the first write to a session saved before 49.0), and their answers
+  // can land together. Each fill used to be a patch of its own, so they raced
+  // one another through the same compare-and-swap: as few as three landed, and
+  // the rest stayed "in progress" until a write claimed them again 2 minutes
+  // later, for one more AI call each. The fills of one session now go through
+  // one patch at a time, and those ready together through one patch.
+  it('fills every claim of a burst whose answers land together, in fewer patches than claims', async () => {
+    const texts = ['Pair on the release job', 'Write the onboarding page', 'Book the demo room', 'Rotate the on-call', 'Share the calendar'];
+    let stored: Json = session(texts.map((text, i) => action(`a${i + 1}`, text, { linkedTicketId: 'g1' })), {
+      groups: [{ id: 'g1', title: 'Communication', colId: 'c1', votes: [] }],
+      tickets: [],
+      columns: [{ id: 'c1', title: 'Went badly' }]
+    });
+    // A compare-and-swap like the store's: a patch saves only on the revision
+    // it read, and reads again (three attempts) when another landed meanwhile.
+    const livePatch = vi.fn(async ({ mutate }: { mutate: (s: Json) => Json | null }) => {
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const read = stored;
+        await new Promise((resolve) => setTimeout(resolve, 1));
+        const next = mutate(read);
+        if (!next) return 'unchanged';
+        if (stored._rev !== read._rev) continue;
+        stored = { ...next, _rev: read._rev + 1 };
+        return 'patched';
+      }
+      return 'conflict';
+    });
+    const { reviews } = makeReviews({ livePatch });
+    const { blob, claims } = await reviews.claim(stored);
+    expect(claims).toHaveLength(5);
+    stored = { ...blob, _rev: 5 };
+
+    await reviews.start('s1', stored, claims);
+
+    expect(stored.actions.map((entry: Json) => entry.aiReview?.state)).toEqual(['done', 'done', 'done', 'done', 'done']);
+    expect(livePatch.mock.calls.length).toBeLessThan(claims.length);
+  });
+
+  it('writes the claims of different sessions independently, each into its own session', async () => {
+    const states: Record<string, Json> = {};
+    const livePatch = vi.fn(async ({ sessionId, mutate }: { sessionId: string; mutate: (s: Json) => Json | null }) => {
+      const next = mutate(states[sessionId]);
+      if (!next) return 'unchanged';
+      states[sessionId] = next;
+      return 'patched';
+    });
+    const { reviews } = makeReviews({ livePatch });
+    const first = await reviews.claim(live());
+    const second = await reviews.claim(live());
+    states.s1 = first.blob;
+    states.s2 = second.blob;
+
+    await Promise.all([reviews.start('s1', first.blob, first.claims), reviews.start('s2', second.blob, second.claims)]);
+
+    expect(livePatch).toHaveBeenCalledTimes(2);
+    expect(livePatch.mock.calls.map(([patch]) => patch.sessionId).sort()).toEqual(['s1', 's2']);
+    expect(states.s1.actions[0].aiReview).toMatchObject({ state: 'done', verdict: 'vague' });
+    expect(states.s2.actions[0].aiReview).toMatchObject({ state: 'done', verdict: 'vague' });
+  });
+
   it('stores a failure when the AI fails, answers nothing, or is slower than the deadline', async () => {
     for (const answer of [
       () => Promise.reject(new Error('AI API error 502')),
