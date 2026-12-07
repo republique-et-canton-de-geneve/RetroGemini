@@ -198,6 +198,7 @@ describe('update-session: the AI check of each action is the server\'s (integrat
     const ack = once<{ rev: number }>(socket, 'session-ack');
     socket.emit('update-session', blob);
     const { rev } = await ack;
+    // gstack-timing-ok: a negative window: an update sent after the ack, if any, arrives within it.
     await settle(100);
     socket.off('session-update', onUpdate);
     return { rev, received };
@@ -296,10 +297,10 @@ describe('update-session: the AI check of each action is the server\'s (integrat
 
   // --- The automatic check (T3) --------------------------------------------
 
-  const until = async (condition: () => boolean, timeout = 3000) => {
-    const start = Date.now();
-    while (!condition()) {
-      if (Date.now() - start > timeout) throw new Error('condition not met in time');
+  const until = async (condition: () => boolean | Promise<boolean>, timeout = 3000) => {
+    const startedAt = Date.now();
+    while (!(await condition())) {
+      if (Date.now() - startedAt > timeout) throw new Error('condition not met in time');
       await settle(20);
     }
   };
@@ -367,11 +368,12 @@ describe('update-session: the AI check of each action is the server\'s (integrat
       paul.emit('update-session', structuredClone(both));
       await refused;
 
-      await until(() => aiService.checkAction.mock.calls.length >= 1);
+      const stored = async () => checkOf(await dataStore.loadSessionState('checks-once') as SessionBlob);
+      await until(async () => (await stored())?.state === 'done');
+      expect(await stored()).toMatchObject({ state: 'done', verdict: 'concrete' });
+      // gstack-timing-ok: a negative window: a second ask of the same text, if any, starts within it.
       await settle(300);
       expect(aiService.checkAction).toHaveBeenCalledTimes(1);
-      const stored = await dataStore.loadSessionState('checks-once') as SessionBlob;
-      expect(checkOf(stored)).toMatchObject({ state: 'done', verdict: 'concrete' });
     });
   }, 20000);
 
@@ -382,6 +384,7 @@ describe('update-session: the AI check of each action is the server\'s (integrat
       try {
         const { received } = await sendAndCollect(paul, withActions(initial, [proposal('a1', 'Communicate better')]));
         expect(checkOf(received[0].payload)).toMatchObject({ state: 'pending' });
+        // gstack-timing-ok: a negative window: a check this write started would ask the AI within it.
         await settle(300);
         expect(aiService.checkAction).not.toHaveBeenCalled();
       } finally {
@@ -434,6 +437,7 @@ describe('update-session: the AI check of each action is the server\'s (integrat
 
       // The old text's verdict arrives first: it is not written.
       asked[0].answer({ verdict: 'not_an_action', reason: 'A wish.' });
+      // gstack-timing-ok: a negative window: the old verdict, if written, is saved within it.
       await settle(300);
       const meanwhile = await dataStore.loadSessionState('checks-rewritten') as SessionBlob;
       expect(checkOf(meanwhile)).toMatchObject({ state: 'pending', key: actionTextKey('Share the release calendar every Monday') });
@@ -457,6 +461,7 @@ describe('update-session: the AI check of each action is the server\'s (integrat
       expect(stored.settings.aiActionReview).toBe(false);
       expect(checkOf(stored)).toBeUndefined();
       expect(added.received.length).toBe(0);
+      // gstack-timing-ok: a negative window: an action claimed by mistake would ask the AI within it.
       await settle(200);
       expect(aiService.checkAction).not.toHaveBeenCalled();
 
@@ -491,6 +496,7 @@ describe('update-session: the AI check of each action is the server\'s (integrat
       expect(checkOf(received[0].payload, 'f1')).toMatchObject({ state: 'pending' });
       expect(checkOf(received[0].payload, 'a1')).toBeUndefined();
       await waitForAsk(1);
+      // gstack-timing-ok: a negative window: an ask for the action left unchecked would come within it.
       await settle(100);
       expect(asked.map((entry) => entry.context.action.id)).toEqual(['f1']);
     });

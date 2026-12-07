@@ -1,6 +1,6 @@
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import ProposalCheck from '../components/session/ProposalCheck';
 import ProposalActionRow from '../components/session/ProposalActionRow';
@@ -279,6 +279,41 @@ describe('the original wording', () => {
     renderCheck(reworded, env);
     await user.click(screen.getByRole('button', { name: 'Back to the original' }));
     expect(env.onRestoreOriginal).toHaveBeenCalledWith('a1');
+  });
+
+  // The way back goes with the line that offers it: the focus moves on with
+  // it, never to the page (WCAG 2.4.3).
+  const Restorable: React.FC<{ env?: Partial<ActionCheckEnvironment>; after?: React.ReactNode }> = ({ env = {}, after }) => {
+    const [item, setItem] = React.useState(action({ text: 'Share the release calendar every Monday', originalText: TEXT }));
+    const value = environment({
+      currentUserId: 'author',
+      ...env,
+      onRestoreOriginal: () => setItem((current) => ({ ...current, text: TEXT, originalText: undefined }))
+    });
+    return (
+      <ActionCheckContext.Provider value={value}>
+        <ProposalCheck action={item} />
+        {after}
+      </ActionCheckContext.Provider>
+    );
+  };
+
+  it('gives the focus to the rewording button once the original wording is back', async () => {
+    const user = userEvent.setup();
+    render(<Restorable />);
+    await user.click(screen.getByRole('button', { name: 'Back to the original' }));
+    expect(screen.queryByText(`Original wording: “${TEXT}”`)).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Suggest a rewording' }));
+  });
+
+  it('gives the keyboard to the next control once the original wording is back, AI switched off since', () => {
+    render(<Restorable env={{ aiEnabled: false }} after={<button type="button">Vote for</button>} />);
+    const restore = screen.getByRole('button', { name: 'Back to the original' });
+    restore.focus();
+    // A key's click: Enter or Space sends one with no count.
+    fireEvent.click(restore, { detail: 0 });
+    expect(screen.queryByRole('button', { name: 'Back to the original' })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Vote for' }));
   });
 });
 

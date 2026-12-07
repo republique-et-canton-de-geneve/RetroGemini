@@ -262,7 +262,11 @@ button stays focusable while it runs (`aria-disabled`, `aria-busy`, never
 `disabled`, which drops the focus to the page), the choices are a region named
 after the action with an `aria-live` list, each "Use" button named after the
 text it applies ("Use “…”"), a failure is said in a `role="alert"`, and
-closing the choices gives the focus back to the button that asked.
+closing the choices gives the focus back to the button that asked. "Back to
+the original" goes with the line that offers it: the focus moves to that
+button too, or, with AI switched off since, to the next control when the
+keyboard pressed it (`seenOnce.ts`, `nextFocusAfterDismiss`), never to the
+page.
 `__tests__/proposalCheck.test.tsx` holds the behaviour,
 `__tests__/actionCheckRows.test.tsx` measures every text of the check on each
 row that draws it, light and dark (an accepted row's green tint, the ROTI

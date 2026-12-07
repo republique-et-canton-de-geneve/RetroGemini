@@ -6,6 +6,7 @@ import { currentActionCheck } from '../../utils/actionCheck.js';
 import { appFetch } from '../../services/publicPath';
 import { dataService } from '../../services/dataService';
 import { noteRevokedResponse } from '../../services/sessionRevocation';
+import { nextFocusAfterDismiss } from '../common/seenOnce';
 import { ActionCheckContext } from './actionCheckContext';
 import { mayRewordAction } from './actionRewording';
 
@@ -198,6 +199,16 @@ const ProposalCheck: React.FC<Props> = ({ action, surface = 'light', spacing = '
     closeChoices();
   };
 
+  // "Back to the original" goes with the line that offers it: the focus moves
+  // to the rewording button, which stays, or (AI switched off since) to the
+  // next control when the keyboard pressed it (seenOnce.ts), never to the page
+  // (WCAG 2.4.3).
+  const restoreOriginal = (event: React.MouseEvent<HTMLButtonElement>) => {
+    const next = rewordRef.current ?? nextFocusAfterDismiss(wrapperRef.current, event);
+    env.onRestoreOriginal(action.id);
+    next?.focus();
+  };
+
   let chip: React.ReactNode = null;
   if (check?.state === 'pending') {
     chip = (
@@ -273,7 +284,7 @@ const ProposalCheck: React.FC<Props> = ({ action, surface = 'light', spacing = '
           {mayReword && (
             <button
               type="button"
-              onClick={() => env.onRestoreOriginal(action.id)}
+              onClick={restoreOriginal}
               className={`font-semibold underline underline-offset-2 rounded-sm transition ${look.restore}`}
             >
               {t('phases.actionCheck.restore')}

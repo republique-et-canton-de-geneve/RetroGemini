@@ -337,10 +337,12 @@ Stated residuals, each an owner's decision of the 49.0 review:
 - **A baseline the pod cannot read** (D7). The guard reads the same baseline
   the write is compared with. With none (the store does not answer and this
   pod holds no copy), every check in the write is dropped and the actions are
-  checked again; with a copy known to be older than the write
-  (`baselineBehindSender`), that copy's checks are kept, so a check written
-  since on another pod can go back to its older state, which the next write
-  claims again once it is due.
+  checked again, except in a finished session, which claims only what a write
+  adds or rewords: there they stay without a mark. With a copy known to be
+  older than the write (`baselineBehindSender`), that copy's checks are kept,
+  so a check written since on another pod can go back to its older state,
+  which the next write claims again once it is due; one the copy did not hold
+  is dropped, and a finished session does not claim it again either.
 - **No cost bound per session** (D12). Every action added is checked, and
   checked again at each change of its text, with no cap per session; a failure
   is tried again 2 minutes later, on a write, with no limit on attempts. The

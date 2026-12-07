@@ -698,6 +698,7 @@ describe('createProposalReviews', () => {
   // claim expired, when a later write may have claimed the text again: it asks
   // the AI nothing, and is stored as a failure, tried again 2 minutes later.
   it('stores a failure, and asks the AI nothing, for a check whose turn does not come in time', async () => {
+    // gstack-timing-ok: compares configured bounds with each other, never a measured time.
     expect(ACTION_CHECK_TIMING.turnWaitMs + ACTION_CHECK_TIMING.runDeadlineMs).toBeLessThanOrEqual(ACTION_CHECK_TIMING.claimLifetimeMs);
     const { reviews, aiService, livePatch } = makeReviews({ runsPerPod: 1, turnWaitMs: 20, runDeadlineMs: 200 });
     aiService.checkAction.mockImplementation(() => new Promise(() => {}));
