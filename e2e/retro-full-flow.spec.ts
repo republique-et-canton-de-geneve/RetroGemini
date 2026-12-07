@@ -70,7 +70,7 @@ test.describe('Full Retrospective Flow', () => {
   });
 
   test('Complete retro session with facilitator and participant', async () => {
-    // The facilitator's AI review of a topic's proposals (46.0), on a canned
+    // The facilitator's AI review of a proposal (46.0, one at a time from 48.0), on a canned
     // answer: the deployment under test has no LLM. Only the facilitator's
     // page sees AI as on; its other AI calls reach the real server, which
     // answers that AI is off, and change nothing.
@@ -313,6 +313,16 @@ test.describe('Full Retrospective Flow', () => {
     // Five tickets have been added so far (3 by the facilitator, 2 by the
     // participant); the participants panel footer surfaces the running total.
     await expect(facilitator.getByText('5 tickets added so far')).toBeVisible({ timeout: 5_000 });
+    // The online dot is a badge on the avatar, clear of the contribution dots:
+    // it ends above their line and inside the avatar's box. It used to fall
+    // level with them, out in the gap, and read as their first dot (48.0).
+    const ownDot = await facilitatorOwnRow.locator('[data-presence-dot]').boundingBox();
+    const ownAvatar = await facilitatorOwnRow.locator('[data-row-avatar]').boundingBox();
+    const ownContributions = await facilitatorOwnRow.getByTitle('3 tickets added').boundingBox();
+    if (!ownDot || !ownAvatar || !ownContributions) throw new Error('the online dot, the avatar or the contribution line is not on screen');
+    expect(ownDot.y + ownDot.height).toBeLessThanOrEqual(ownContributions.y);
+    expect(ownDot.x + ownDot.width).toBeLessThanOrEqual(ownAvatar.x + ownAvatar.width + 0.5);
+    expect(ownDot.y + ownDot.height).toBeLessThanOrEqual(ownAvatar.y + ownAvatar.height + 0.5);
 
     // ---- Feature: live "is typing" indicator in the panel ----
     // The participant writes without submitting: the facilitator sees the cue on
@@ -719,18 +729,23 @@ test.describe('Full Retrospective Flow', () => {
     await expect(facilitator.locator('[data-proposal-number="1"]')).toBeVisible({ timeout: 5_000 });
     await expect(participant.locator('[data-proposal-number="1"]')).toBeVisible({ timeout: 5_000 });
 
-    // The facilitator asks the AI to review the proposals; only they see the
-    // answer. A suggestion they propose reaches everyone as proposal 2, and
-    // is deleted again so the rest of the flow reads one proposal.
+    // The facilitator asks the AI to review the proposal, from its own row
+    // (48.0); only they see the answer, inside the proposal's card. A
+    // suggestion they propose reaches everyone as proposal 2, and is deleted
+    // again so the rest of the flow reads one proposal.
     await expect(participant.getByRole('button', { name: 'Review with AI' })).toHaveCount(0);
-    await facilitator.getByRole('button', { name: 'Review with AI' }).click();
-    const aiReview = facilitator.getByRole('region', { name: 'AI review of the proposals' });
+    const firstProposal = facilitator.locator('[data-proposal-row]').filter({ hasText: 'Schedule weekly code reviews' });
+    await firstProposal.getByRole('button', { name: 'Review with AI' }).click();
+    const aiReview = firstProposal.getByRole('region', { name: 'AI review of “Schedule weekly code reviews”' });
     await expect(aiReview.getByText('Too vague to carry out')).toBeVisible({ timeout: 5_000 });
     await aiReview.getByRole('button', { name: 'Propose “Book a 30-minute code review slot every Tuesday”' }).click();
     await expect(participant.getByText('Book a 30-minute code review slot every Tuesday')).toBeVisible({ timeout: 5_000 });
     await expect(participant.locator('[data-proposal-number="2"]')).toBeVisible({ timeout: 5_000 });
     await expect(aiReview.getByRole('button', { name: 'Proposed “Book a 30-minute code review slot every Tuesday”' })).toBeVisible();
-    await facilitator.getByRole('button', { name: 'Close the AI review' }).click();
+    // The participant's screen shows no review: it stays on the facilitator's.
+    await expect(participant.getByRole('region', { name: /^AI review of/ })).toHaveCount(0);
+    await aiReview.getByRole('button', { name: 'Close the AI review' }).click();
+    await expect(firstProposal.getByRole('button', { name: 'Review with AI' })).toBeFocused();
     await facilitator.getByRole('button', { name: 'Delete proposal' }).nth(1).click();
     await expect(participant.getByText('Book a 30-minute code review slot every Tuesday')).toHaveCount(0, { timeout: 5_000 });
 

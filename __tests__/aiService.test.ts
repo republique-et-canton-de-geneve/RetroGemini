@@ -525,6 +525,33 @@ describe('aiService', () => {
       ]) {
         expect(user.content).toContain(expected);
       }
+      expect(user.content).not.toContain('Other actions already proposed');
+    });
+
+    // 48.0: the screen asks about one proposal at a time, and sends the
+    // topic's other proposals so that a suggestion never repeats one of them.
+    it("hands the AI the topic's other proposals for context, never to review", async () => {
+      enabled();
+      reply({ reviews: [
+        { id: 'p1', verdict: 'vague', reason: 'Too broad.', suggestions: ['Share the release calendar every Monday'] },
+        { id: 'Weekly 15-minute PO/dev sync on Monday', verdict: 'concrete', reason: '', suggestions: [] }
+      ] });
+
+      const result = await aiService.reviewActionProposals({
+        ...input,
+        proposals: [input.proposals[0]],
+        otherProposals: ['Weekly 15-minute PO/dev sync on Monday', 'Send a daily release mail']
+      });
+
+      const written = JSON.parse(mockRequest.mock.results[0].value.write.mock.calls[0][0]);
+      const [system, user] = written.messages;
+      expect(user.content).toContain(
+        'Other actions already proposed on this topic, for context only (do not review them):\n- Weekly 15-minute PO/dev sync on Monday\n- Send a daily release mail'
+      );
+      expect(user.content.indexOf('Other actions already proposed')).toBeLessThan(user.content.indexOf('Proposed actions to review:'));
+      expect(user.content).toContain('Proposed actions to review:\n- [p1] Mieux communiquer');
+      expect(system.content).toMatch(/Never suggest an action already proposed on the topic/);
+      expect(result!.reviews.map((review: { id: string }) => review.id)).toEqual(['p1']);
     });
 
     // The owner's test of 46.0 (2026-11-30): a reason held a missing owner

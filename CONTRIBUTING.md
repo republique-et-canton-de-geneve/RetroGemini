@@ -78,8 +78,8 @@ Please be respectful and constructive in all interactions. We aim to maintain a 
   `CLAUDE.md` is a symlink to it, so there is only one file to maintain — **edit
   `AGENTS.md`, never a separate `CLAUDE.md`.**
 - This repo standardizes on [gstack](https://github.com/garrytan/gstack) for
-  Claude Code. See the [AI Tooling: gstack](AGENTS.md#ai-tooling-gstack) section of
-  `AGENTS.md` for the recommended global + team-mode install.
+  Claude Code. See the [AI Tooling: gstack](docs/agents/gstack.md) guide in
+  `docs/agents/` for the recommended global + team-mode install.
 
 ### Commit Messages
 

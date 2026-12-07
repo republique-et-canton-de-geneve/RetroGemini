@@ -38,7 +38,7 @@ test.describe('Health check timer', () => {
     await participantContext?.close();
   });
 
-  test('one countdown for the whole health check, reset by each phase', async () => {
+  test('one countdown for the whole health check, reset by each phase to its timebox', async () => {
     await facilitator.goto('/');
     await facilitator.waitForLoadState('networkidle');
     await facilitator.getByRole('button', { name: '+ New Team' }).click();
@@ -126,5 +126,12 @@ test.describe('Health check timer', () => {
     await facilitator.getByRole('button', { name: 'Next: Discuss' }).click();
     await expect(display(facilitator)).toHaveText('8:00', { timeout: 5_000 });
     await expect(display(participant)).toHaveText('8:00', { timeout: 5_000 });
+
+    // Back on the Survey, its timer starts from the 0:03 the facilitator set
+    // for it, not from its 7:00 default: the facilitator-only duration kept
+    // for the phase passes the server guard and reaches every browser.
+    await facilitator.getByRole('button', { name: 'SURVEY', exact: true }).click();
+    await expect(display(facilitator)).toHaveText('0:03', { timeout: 5_000 });
+    await expect(display(participant)).toHaveText('0:03', { timeout: 5_000 });
   });
 });

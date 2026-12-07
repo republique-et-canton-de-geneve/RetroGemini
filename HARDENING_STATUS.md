@@ -1624,24 +1624,26 @@ that accepts the team password verifies it too: `POST /api/team/:teamId` and
 its sub-routes (`authenticateTeam(teamId, password)` → `invalid_password`,
 `401`), `/api/feedbacks/*` and the Jira team routes. Those are metered only by
 the general per-IP request limiters — team reads 120/min, team writes 300/min,
-the template routes 300/min and the avatar route 300/min with limiters of
-their own, feedback 120 + 60/min, Jira 120 + 60 + 60/min — which are
-independent instances, so their budgets add up (1 440/min), and each is
-counted per pod. Team ids are public (`GET /api/team/list`, anonymous).
+the template routes 300/min, the avatar route 300/min and the own-name route
+300/min (48.0) with limiters of their own, feedback 120 + 60/min, Jira 120 +
+60 + 60/min — which are independent instances, so their budgets add up
+(1 740/min), and each is counted per pod. Team ids are public
+(`GET /api/team/list`, anonymous).
 `SECURITY.md` → *Team Passwords* stated the login limiter as "the only brake
 on guessing", and D18's rationale for the 8-character minimum rests on that
 bound. Found while reviewing D3b, which neither widens nor narrows it.
 
 - **Files:** `server/routes/teamRoutes.js` (the limiters, `/api/team/:teamId`
-  and its sub-routes), `server/routes/teamTemplateRoutes.js` and
-  `server/routes/teamAvatarRoutes.js` (a limiter each),
+  and its sub-routes), `server/routes/teamTemplateRoutes.js`,
+  `server/routes/teamAvatarRoutes.js` and
+  `server/routes/teamMemberNameRoutes.js` (a limiter each),
   `server/routes/feedbackRoutes.js`, `server/routes/jiraRoutes.js`,
   `server/services/teamService.js` (`authenticateTeam`).
 - **Failure scenario:** an anonymous caller who can reach the deployment reads
   a team id from `/api/team/list` and posts guesses to `POST
   /api/team/:teamId` and the other routes: over a thousand a minute from one
   address, where the login route allows 20 per quarter hour. Eight random
-  lowercase characters still take some seventy years on average at two
+  lowercase characters still take some fifty-seven years on average at two
   replicas; a password from before the minimum (four characters, H39) falls
   within a day.
 - **Acceptance:** D24 answered. Option 1: a rejected password (`401
@@ -2072,7 +2074,7 @@ closed in §3 with what would reopen them. **D22 is the one that was answered
 Blocks H53. The login route meters rejected passwords (20 per 15 minutes per
 IP and team, per pod); every other route that verifies the team password is
 bounded only by the general per-IP request limiters, whose budgets add up to
-over a thousand attempts a minute from one address (1 440 per pod). Two
+over a thousand attempts a minute from one address (1 740 per pod). Two
 options:
 
 1. **Meter rejected passwords everywhere.** A `401 invalid_password` on any

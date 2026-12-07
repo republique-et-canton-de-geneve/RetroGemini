@@ -154,7 +154,7 @@ const registerAiRoutes = ({ app, tokenService, teamService, aiService }) => {
     try {
       if (!(await authenticateTeamRequest(req, res))) return;
 
-      const { retroName, language, topic, cards, proposals, otherTopics } = req.body || {};
+      const { retroName, language, topic, cards, proposals, otherTopics, otherProposals } = req.body || {};
       const safeProposals = (Array.isArray(proposals) ? proposals : [])
         .filter((p) => p && typeof p.id === 'string' && p.id && typeof p.text === 'string' && p.text.trim())
         .slice(0, REVIEW_LIMITS.proposals)
@@ -180,6 +180,13 @@ const registerAiRoutes = ({ app, tokenService, teamService, aiService }) => {
         .filter((title) => typeof title === 'string' && title.trim())
         .slice(0, REVIEW_LIMITS.otherTopics)
         .map((title) => boundedText(title, REVIEW_LIMITS.otherTopicChars));
+      // The topic's other proposals, for context only (48.0: the screen asks
+      // about one proposal at a time). Bounded as the proposals are; a screen
+      // from before 48.0 sends none.
+      const safeOtherProposals = (Array.isArray(otherProposals) ? otherProposals : [])
+        .filter((text) => typeof text === 'string' && text.trim())
+        .slice(0, REVIEW_LIMITS.proposals)
+        .map((text) => boundedText(text, REVIEW_LIMITS.proposalChars));
 
       const result = await aiService.reviewActionProposals({
         retroName: boundedText(retroName, REVIEW_LIMITS.retroNameChars),
@@ -191,7 +198,8 @@ const registerAiRoutes = ({ app, tokenService, teamService, aiService }) => {
         },
         cards: safeCards,
         proposals: safeProposals,
-        otherTopics: safeOtherTopics
+        otherTopics: safeOtherTopics,
+        otherProposals: safeOtherProposals
       });
       if (result === null) {
         return res.status(404).json({ error: 'ai_not_enabled' });

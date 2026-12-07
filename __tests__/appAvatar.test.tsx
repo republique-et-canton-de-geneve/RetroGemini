@@ -34,6 +34,7 @@ vi.mock('../services/dataService', () => ({
     persistParticipants: vi.fn(),
     logout: vi.fn(),
     setMemberAvatar: vi.fn(),
+    renameMember: vi.fn(),
     importTeam: vi.fn(),
     autoJoinFromInvite: vi.fn(),
     ensureSessionPlaceholder: vi.fn(),
@@ -44,7 +45,7 @@ vi.mock('../services/dataService', () => ({
 vi.mock('../components/Dashboard', () => ({
   default: ({ team, onRefresh }: { team: Team; onRefresh: () => void }) => (
     <>
-      <p data-testid="dashboard-stub" data-team={team.id} data-avatars={JSON.stringify(team.memberAvatars ?? null)}>Dashboard stub</p>
+      <p data-testid="dashboard-stub" data-team={team.id} data-avatars={JSON.stringify(team.memberAvatars ?? null)} data-members={JSON.stringify(team.members.map(m => m.name))}>Dashboard stub</p>
       {/* The Dashboard's own refresh: the team as the data layer holds it now. */}
       <button type="button" onClick={onRefresh}>Refresh the team</button>
     </>
@@ -103,8 +104,8 @@ const openDashboard = async () => {
 };
 
 const pickCat = () => {
-  fireEvent.click(screen.getByRole('button', { name: /choose my avatar/ }));
-  const dialog = screen.getByRole('dialog', { name: 'Choose my avatar' });
+  fireEvent.click(screen.getByRole('button', { name: /change my name or avatar/ }));
+  const dialog = screen.getByRole('dialog', { name: 'My name and avatar' });
   fireEvent.click(within(dialog).getByRole('tab', { name: /animals/i }));
   fireEvent.click(within(dialog).getByRole('button', { name: /^Cat$/ }));
 };
@@ -135,11 +136,11 @@ describe('App — an avatar picked from the dashboard', () => {
     vi.mocked(dataService.setMemberAvatar).mockResolvedValue(answered);
     await openDashboard();
     // Initials until a picture is chosen: they lead the opener's name.
-    expect(screen.getByRole('button', { name: 'FR, Fran, choose my avatar' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'FR, Fran, change my name or avatar' })).toBeTruthy();
 
     pickCat();
 
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Fran, choose my avatar' }).querySelector('[data-avatar-art="cat"]')).not.toBeNull());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Fran, change my name or avatar' }).querySelector('[data-avatar-art="cat"]')).not.toBeNull());
     expect(dataService.setMemberAvatar).toHaveBeenCalledTimes(1);
     expect(dataService.setMemberAvatar).toHaveBeenCalledWith('fac-1', 'cat');
     // The dashboard holds the same team: it was handed the answered map too.
@@ -159,7 +160,7 @@ describe('App — an avatar picked from the dashboard', () => {
 
     pickCat();
 
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Fran, choose my avatar' }).querySelector('[data-avatar-art="cat"]')).not.toBeNull());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Fran, change my name or avatar' }).querySelector('[data-avatar-art="cat"]')).not.toBeNull());
     expect(JSON.parse(screen.getByTestId('dashboard-stub').getAttribute('data-avatars')!)).toEqual({
       'fac-1': { id: 'cat', at: 500 },
       m2: { id: 'moon', at: 2000 }
@@ -185,7 +186,7 @@ describe('App — an avatar picked from the dashboard', () => {
     // The same element: the login screen was never taken off the page.
     expect(screen.getByRole('heading', { name: 'RetroGemini' })).toBe(loginHeading);
     expect(screen.queryByTestId('dashboard-stub')).toBeNull();
-    expect(screen.queryByRole('button', { name: /choose my avatar/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /change my name or avatar/ })).toBeNull();
     expect(document.querySelector('[data-avatar-art]')).toBeNull();
     // And nothing wrote the removed session back.
     expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
@@ -212,7 +213,7 @@ describe('App — an avatar picked from the dashboard', () => {
     expect(screen.getByTestId('dashboard-stub').getAttribute('data-team')).toBe('team-2');
     expect(JSON.parse(screen.getByTestId('dashboard-stub').getAttribute('data-avatars')!)).toBeNull();
     expect(document.querySelector('[data-avatar-art]')).toBeNull();
-    expect(screen.getByRole('button', { name: 'NO, Nora, choose my avatar' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'NO, Nora, change my name or avatar' })).toBeTruthy();
   });
 });
 
@@ -252,7 +253,7 @@ describe('App — the avatar hint on the dashboard', () => {
     expect(opener().querySelector('[data-avatar-hint-dot]')).not.toBeNull();
 
     fireEvent.click(within(note).getByRole('button', { name: 'Choose my avatar' }));
-    const dialog = screen.getByRole('dialog', { name: 'Choose my avatar' });
+    const dialog = screen.getByRole('dialog', { name: 'My name and avatar' });
     expect(screen.queryByRole('note', { name: HINT })).toBeNull();
     expect(opener().querySelector('[data-avatar-hint-dot]')).toBeNull();
     expect(JSON.parse(localStorage.getItem(HINT_KEY) ?? 'null')).toEqual(['fac-1']);
@@ -321,11 +322,11 @@ describe('App — the avatar hint on the dashboard', () => {
   it("goes, remembered, when the picker opens from the top bar's avatar, and closing the picker does not bring it back", async () => {
     await openDashboard();
     expect(screen.getByRole('note', { name: HINT })).toBeInTheDocument();
-    const avatar = screen.getByRole('button', { name: 'FR, Fran, choose my avatar' });
+    const avatar = screen.getByRole('button', { name: 'FR, Fran, change my name or avatar' });
     expect(avatar).toBe(opener());
 
     fireEvent.click(avatar);
-    const dialog = screen.getByRole('dialog', { name: 'Choose my avatar' });
+    const dialog = screen.getByRole('dialog', { name: 'My name and avatar' });
     expect(screen.queryByRole('note', { name: HINT })).toBeNull();
     expect(opener().querySelector('[data-avatar-hint-dot]')).toBeNull();
     expect(JSON.parse(localStorage.getItem(HINT_KEY) ?? 'null')).toEqual(['fac-1']);
@@ -410,11 +411,90 @@ describe("App — a What's New put off for later", () => {
     // The commit that drew the new team has run its effects.
     await act(async () => { await Promise.resolve(); });
     expect(screen.queryByRole('dialog', WHATS_NEW)).toBeNull();
-    expect(screen.getByRole('dialog', { name: 'Choose my avatar' })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'My name and avatar' })).toBeInTheDocument();
   });
 
   it('still opens by itself when the facilitator comes back to the dashboard', async () => {
     await openDashboard();
     expect(await screen.findByRole('dialog', WHATS_NEW)).toBeInTheDocument();
+  });
+});
+
+/**
+ * The viewer's own name, changed from the dashboard's top bar (AGENTS.md,
+ * *Avatars*, "Your own name"). The write is awaited
+ * (`dataService.renameMember`), and App puts the stored name on the person
+ * signed in and on their row of the open team, as new objects, so the top
+ * bar, the dashboard and the session a reload restores all say it at once.
+ * Never after a sign-out.
+ */
+describe("App — the viewer's own name", () => {
+  const originalFetch = global.fetch;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localStorage.clear();
+    clearSessionRevoked();
+    window.history.replaceState({}, '', '/');
+    vi.mocked(dataService.getTeam).mockReturnValue(team);
+    global.fetch = vi.fn(async () =>
+      new Response(JSON.stringify({ version: '45.0', announcements: [] }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' }
+      })
+    ) as unknown as typeof fetch;
+  });
+
+  afterEach(() => {
+    global.fetch = originalFetch;
+  });
+
+  const renameTo = (name: string) => {
+    fireEvent.click(screen.getByRole('button', { name: /change my name or avatar/ }));
+    const dialog = screen.getByRole('dialog', { name: 'My name and avatar' });
+    fireEvent.change(within(dialog).getByRole('textbox', { name: 'My name' }), { target: { value: name } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    return dialog;
+  };
+
+  it('stores the name for the viewer, with no session, and says it everywhere at once', async () => {
+    vi.mocked(dataService.renameMember).mockResolvedValue({ name: 'Frances', nameAt: 900 });
+    await openDashboard();
+
+    const dialog = renameTo('Frances');
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'FR, Frances, change my name or avatar' })).toBeTruthy());
+    expect(dataService.renameMember).toHaveBeenCalledTimes(1);
+    expect(dataService.renameMember).toHaveBeenCalledWith('fac-1', 'Frances', undefined);
+    expect(within(dialog).getByText('Name saved.')).toBeTruthy();
+    // The top bar's name, the dashboard's team, and what a reload restores.
+    expect(within(screen.getByRole('banner')).getByText('Frances')).toBeTruthy();
+    expect(JSON.parse(screen.getByTestId('dashboard-stub').getAttribute('data-members')!)).toEqual(['Frances']);
+    await waitFor(() => expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).userName).toBe('Frances'));
+    // New objects: the team the data layer answered is not edited in place.
+    expect(team.members[0].name).toBe('Fran');
+  });
+
+  it('opens nothing when the answer arrives after a sign-out', async () => {
+    let answer: (stored: { name: string; nameAt: number }) => void = () => {};
+    vi.mocked(dataService.renameMember).mockImplementationOnce(
+      () => new Promise((resolve) => { answer = resolve; })
+    );
+    await openDashboard();
+    renameTo('Frances');
+    expect(dataService.renameMember).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Logout Team' }));
+    await screen.findByRole('heading', { name: 'RetroGemini' });
+    // Into another team where the same member id is someone else.
+    vi.mocked(dataService.getTeam).mockReturnValue(otherTeam as Team);
+    fireEvent.click(screen.getByRole('button', { name: 'Log in to Night Shift' }));
+    expect((await screen.findByTestId('dashboard-stub')).getAttribute('data-team')).toBe('team-2');
+
+    await act(async () => { answer({ name: 'Frances', nameAt: 900 }); });
+
+    expect(screen.getByRole('button', { name: 'NO, Nora, change my name or avatar' })).toBeTruthy();
+    expect(JSON.parse(screen.getByTestId('dashboard-stub').getAttribute('data-members')!)).toEqual(['Nora']);
   });
 });

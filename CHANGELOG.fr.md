@@ -4,6 +4,11 @@ French translation of `CHANGELOG.md`, shown in the "What's New" list to readers
 whose interface is in French. `CHANGELOG.md` is the source; this file only
 translates the releases it already lists.
 
+## [48.0] - 2026-12-06
+
+### Added
+- Modifiez votre nom depuis votre avatar ou depuis le crayon de votre ligne dans le panneau des participants, et toute la session voit aussitôt le nouveau nom ; en tant que facilitateur, retrouvez la durée choisie pour le minuteur de chaque phase quand vous quittez la phase puis y revenez, et faites revoir par l'IA une action proposée à la fois, sa revue s'affichant dans la proposition elle-même ; et repérez qui est en ligne grâce à une pastille sur son avatar, à l'écart des points qui comptent ses cartes
+
 ## [47.0] - 2026-12-02
 
 ### Added

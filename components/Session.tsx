@@ -106,7 +106,7 @@ import { hasOpenModalDialog } from './common/modalDialogStack';
 import AiGroupSuggestionsModal, { AiSuggestedGroup } from './session/AiGroupSuggestionsModal';
 import { ROTI_FOLLOW_UP_LINK_ID } from './session/retroConstants';
 import { getRetroPhaseDefaultTimerSeconds } from './session/retroTips';
-import { DEFAULT_TIMER_SECONDS, resetTimer } from '../utils/sessionTimer';
+import { DEFAULT_TIMER_SECONDS, phaseTimerSeconds, resetTimer } from '../utils/sessionTimer';
 import { getRandomIcebreaker } from '../i18n/content/icebreakers';
 import { isBuiltInColumnTitle } from '../i18n/content/retroTemplates';
 import BoardColumnNavigator from './session/BoardColumnNavigator';
@@ -142,6 +142,8 @@ import AvatarPicker from './common/AvatarPicker';
 import AvatarDiscoveryHint from './common/AvatarDiscoveryHint';
 import { useAvatarDiscoveryHint } from './common/useAvatarDiscoveryHint';
 import { useOwnAvatar } from './session/useOwnAvatar';
+import { useSessionJoinName } from './session/useSessionJoinName';
+import { reconciledNameAndDate } from '../utils/memberName.js';
 import { isAnonymousSession, sessionAvatarOf, stampOwnAvatarEntry, viewerInitials } from './session/sessionAvatars';
 
 const generateLocalId = () => randomId();
@@ -176,6 +178,9 @@ interface Props {
   // Shows the avatar map the viewer's pick resolved with (the server's
   // answer merged into the cached team's).
   onTeamAvatars?: (teamId: string, memberAvatars: Record<string, MemberAvatarChoice>) => void;
+  // Stores the viewer's own name from their picker, told this session's id
+  // by the host; resolves with the name stored. Omitted, no name is offered.
+  onRename?: (name: string) => Promise<string>;
 }
 
 // The guided phases the header walks. An open board (utils/openBoard.ts) is
@@ -216,7 +221,7 @@ const applyMaxVotes = (s: RetroSession, newVal: number) => {
   if (!s.settings.unlimitedVotes) capVotes(s, s.settings.maxVotes);
 };
 
-const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeamUpdate, onSessionExpired, onTeamAvatars }) => {
+const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeamUpdate, onSessionExpired, onTeamAvatars, onRename }) => {
   // Named `tr`, not `t`: `t` is the ticket variable throughout this file.
   const { t: tr, tp } = useTranslation();
   const [session, setSession] = useState<RetroSession | undefined>(() => {
@@ -239,10 +244,13 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
     const memberMap = new Map(allMembers.map(m => [m.id, m]));
     // Read as data first (sessionRoster.ts → listedPeople): an entry that is
     // not a person threw here, as the screen opened, for everyone in the room.
+    // A name the person changed later than this cached record stays, and
+    // the winner's date goes with its name (utils/memberName.js →
+    // reconciledNameAndDate).
     const reconcileParticipantsList = (participants: User[] | undefined) =>
       listedPeople(participants).map(p => {
         const member = memberMap.get(p.id);
-        return member ? { ...p, name: member.name, email: member.email, color: member.color } : p;
+        return member ? { ...p, ...reconciledNameAndDate(p, member), email: member.email, color: member.color } : p;
       });
     return {
       ...retro,
@@ -991,7 +999,12 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
   /**
    * Reconcile session participants with current team member data.
    * Team members are authoritative for name/email since those can be
-   * edited from the Dashboard while a session is not active.
+   * edited from the Dashboard while a session is not active — except a name
+   * the person changed later than the record this screen holds: the rename
+   * route dates the session's copy (utils/memberName.js →
+   * reconciledNameAndDate), and a record cached before the rename would put
+   * the old name back. The winner's date goes with its name, so the copy
+   * agrees with the record and the next roster merge has nothing to change.
    */
   const reconcileParticipants = (participants: User[] | undefined): User[] | undefined => {
     if (!participants?.length) return participants;
@@ -1001,7 +1014,7 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
     return participants.map(p => {
       const member = memberMap.get(p.id);
       if (member) {
-        return { ...p, name: member.name, email: member.email, color: member.color };
+        return { ...p, ...reconciledNameAndDate(p, member), email: member.email, color: member.color };
       }
       return p;
     });
@@ -1054,13 +1067,17 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
     }
   }, [emojiPickerOpenId]);
 
+  // The name the join below sends, kept current by joining again under a new
+  // one rather than leaving the session (useSessionJoinName).
+  const joinNameRef = useSessionJoinName(sessionId, currentUser.id, currentUser.name);
+
   // Connect to sync service on mount
   useEffect(() => {
     // Join at once, without waiting for the socket: joinSession connects by
     // itself and holds the join until the socket is up, so the join is pending
     // before anything can be written. Awaiting the connection first left a
     // window where a write could reach a socket that had joined nothing.
-    syncService.joinSession(sessionId, currentUser.id, currentUser.name);
+    syncService.joinSession(sessionId, currentUser.id, joinNameRef.current);
 
     // Track whether we've received the first session state from the server.
     // The first update on join carries persisted state that may have stale
@@ -1277,7 +1294,8 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
       Object.values(activityTimeoutsRef.current).forEach(clearTimeout);
       activityTimeoutsRef.current = {};
     };
-  }, [sessionId, currentUser.id, currentUser.name, currentUser.role, team.id]);
+    // No `currentUser.name`: a rename joins again without leaving (joinNameRef).
+  }, [sessionId, currentUser.id, currentUser.role, team.id]);
 
   // Ensure the shared roster includes the currently connected user only
   useEffect(() => {
@@ -2153,9 +2171,10 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
       recordBoardTypeChange(s, p);
       s.phase = p;
       // Shared with the health check (utils/sessionTimer.ts): entering a phase
-      // stops the timer at that phase's timebox. An open timer editor closes
+      // stops the timer at that phase's timebox, the one the facilitator set
+      // for it in this retro or else its default. An open timer editor closes
       // itself on the phase change.
-      resetTimer(s.settings, getRetroPhaseDefaultTimerSeconds(p) ?? s.settings.timerInitial ?? DEFAULT_TIMER_SECONDS);
+      resetTimer(s.settings, phaseTimerSeconds(s.settings, p, getRetroPhaseDefaultTimerSeconds(p) ?? s.settings.timerInitial ?? DEFAULT_TIMER_SECONDS));
       s.finishedUsers = [];
       s.autoFinishedUsers = [];
       setIsEditingColumns(false);
@@ -4741,6 +4760,7 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
           onOpenAvatarPicker={ownAvatar.openPicker}
           viewerAvatarMarked={avatarHint.shown}
           viewerAvatarRef={avatarHint.openerRef}
+          viewerOffersName={!!onRename}
         />
         <SessionConnectionBanner
           isLive={isLive}
@@ -4964,6 +4984,7 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
             getMemberDisplay={getMemberDisplay}
             isLive={isLive}
             rosterReceived={rosterReceived}
+            onRenameSelf={onRename ? ownAvatar.openNamePicker : undefined}
           />
         </div>
         {/* Ticket Comments Modal */}
@@ -5001,6 +5022,8 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
             currentAvatarId={ownAvatar.currentChoice}
             onPick={ownAvatar.pick}
             disabled={!isLive || !!deniedReason}
+            onRename={onRename}
+            focusName={ownAvatar.pickerFocusesName}
         />
     </div>
   );

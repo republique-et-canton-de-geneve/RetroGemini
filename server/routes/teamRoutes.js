@@ -31,6 +31,7 @@ import {
 } from './teamTemplateRoutes.js';
 import { registerJiraTeamRoutes } from './jiraRoutes.js';
 import { registerTeamAvatarRoutes } from './teamAvatarRoutes.js';
+import { keepRenamedNames, registerTeamMemberNameRoutes, storedMemberRows } from './teamMemberNameRoutes.js';
 
 // The team-record lists that only their own granular routes may change. See
 // the `/update` handler for why a whole-list write is refused. The feedbacks
@@ -220,6 +221,7 @@ const registerTeamRoutes = ({
 
   registerTeamTemplateRoutes({ app, authenticateTeam, atomicUpdateTeam });
   registerTeamAvatarRoutes({ app, authenticateTeam, atomicUpdateTeam, liveSessionPatch });
+  registerTeamMemberNameRoutes({ app, authenticateTeam, atomicUpdateTeam, liveSessionPatch });
 
   // The team's Jira status, token, target, issue types and issue creation
   // (`jiraRoutes.js`). Registered here rather than from `server.js`, so they
@@ -756,6 +758,15 @@ const registerTeamRoutes = ({
         // updater once, under the row lock, and this keeps it true if that
         // ever changes.
         recoveryEmailChanged = Boolean(recoveryEmail) && (currentTeam.facilitatorEmail || null) !== (recoveryEmail.email || null);
+        // The member lists are `/members`' to write, but this route still
+        // spreads them: the same rule as there keeps every name date the one
+        // `/member/name` wrote (`keepRenamedNames`), against this attempt's
+        // record.
+        if (has('members') || has('archivedMembers')) {
+          const storedRows = storedMemberRows(currentTeam);
+          if (has('members')) next.members = keepRenamedNames(requestedUpdates.members, storedRows);
+          if (has('archivedMembers')) next.archivedMembers = keepRenamedNames(requestedUpdates.archivedMembers, storedRows);
+        }
         if (recoveryEmail?.email) {
           next.facilitatorEmail = recoveryEmail.email;
         } else if (recoveryEmail) {
@@ -1390,9 +1401,15 @@ const registerTeamRoutes = ({
         // already holds, is stored as sent (`cleanRosterEmails` says why). A
         // list the request leaves out is still read, from the stored record,
         // so a member it holds counts when another is checked against it.
+        // A name its owner changed (`/member/name`) is dated, and only that
+        // route writes the date: a copy that does not carry exactly the
+        // stored date keeps the stored name, and no date a copy brings is
+        // stored. A roster cached before the rename never puts the old name
+        // back (teamMemberNameRoutes.js, `keepRenamedNames`).
+        const storedRows = storedMemberRows(currentTeam);
         const roster = cleanRosterEmails(
-          members !== undefined ? members : currentTeam.members,
-          archivedMembers !== undefined ? archivedMembers : currentTeam.archivedMembers
+          members !== undefined ? keepRenamedNames(members, storedRows) : currentTeam.members,
+          archivedMembers !== undefined ? keepRenamedNames(archivedMembers, storedRows) : currentTeam.archivedMembers
         );
         if (members !== undefined) {
           currentTeam.members = roster.members;

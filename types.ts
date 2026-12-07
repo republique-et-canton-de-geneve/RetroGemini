@@ -30,6 +30,16 @@ export interface User {
   // client can write: read through `toAvatarId` (utils/avatars.js) to draw.
   avatar?: string | null;
   avatarAt?: number;
+  // When the person last renamed themselves, by the server's clock in ms
+  // (`/member/name`, AGENTS.md *Avatars*, "Your own name"). On a member row,
+  // `/members` keeps a dated name over a copy whose date is older; on a
+  // session's participant copy, the roster merge and the retrospective's
+  // first-state reconcile keep a name dated later than the cached team
+  // record's (utils/memberName.js → reconciledNameAndDate), and the server
+  // keeps a copy's date only when the stored session or the team record holds
+  // that name and date (server/services/participantNameGuard.js). Absent
+  // means never renamed there.
+  nameAt?: number;
 }
 
 /** One member's avatar choice: the id or `null` for initials, and its server time in ms. */
@@ -323,6 +333,12 @@ export interface SessionTimerSettings {
   timerInitial: number; // Length of the current run (the remaining time when it was started)
   timerStartedAt?: number; // Unix timestamp when timer was started (for sync)
   timerAcknowledged?: boolean;
+  // The duration the facilitator set for each phase in this session (phase id
+  // -> seconds), which entering that phase again starts from instead of its
+  // default. Absent until the facilitator sets one, and on every session from
+  // before it; facilitator-only (sessionGuard.js). Data until checked:
+  // `phaseTimerSeconds` reads it.
+  timerPhaseSeconds?: Record<string, number>;
 }
 
 export interface RetroSettings extends SessionTimerSettings {

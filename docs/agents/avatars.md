@@ -112,6 +112,9 @@ Rules:
   row that passes to another id (someone back under a new id, matched by
   name in `mergeRosterIntoParticipants`) leaves its avatar behind
   (`withoutAvatar`): the picture is the choice of the member whose id it was.
+  Whether a row still holds the picture it started with, the merge asks
+  `sameAvatar`, beside it in `sessionAvatars.ts`: `avatarSource.test.ts`
+  keeps every read of the field in that file.
 - **Values are copied as stored and checked only to draw.** `toAvatarId` is
   applied where a picture is drawn (`Avatar`, `sessionAvatarOf`,
   `memberAvatarId`), never where a value is copied: a tab or pod that does not
@@ -178,7 +181,9 @@ Rules:
 - **The picture is decoration; the person's name is the name.** An `Avatar`
   without a `label` is hidden from assistive technology (a name is written
   beside it); with one it is an image named by the person, never by the
-  picture. The opener is a button named "<name>, choose my avatar"; while it
+  picture. The opener is a button named "<name>, choose my avatar", or
+  "<name>, change my name or avatar" where the picker also stores the name
+  (every opener `App` draws, since 48.0: see "Your own name"); while it
   shows initials they lead its name ("AL, Alice Roux, choose my avatar"), as
   the picker's own initials tile does ("LM, My initials"): axe's
   `label-content-name-mismatch` reads visible initials as the button's text
@@ -278,8 +283,8 @@ Rules:
     after a tap the focus landed in the next field, where a phone opened its
     keyboard (the facilitator's Icebreaker question). The login screen's star
     hands the focus on by the same test. Both are named by their words
-    (`exact: true` in e2e: "Choose my avatar" is part of every opener's name,
-    and "Got it" of What's New's "Got it!").
+    (`exact: true` in e2e: "Choose my avatar" is part of an opener's name
+    where no name is stored, and "Got it" of What's New's "Got it!").
 
 Residuals, stated on purpose:
 
@@ -410,3 +415,192 @@ one row no taller than its title's line or its buttons with its frame; at
 1024 and 1280px the pictures, and the sentence on two lines at most beside
 the buttons) and `e2e/i18n.spec.ts`'s header fit (the band in view, no
 overflow).
+
+## Your own name
+
+Each person can change their own name (48.0), in the dialog of their avatar.
+Wherever its opener can store a name (`AvatarPicker`'s `onRename`, which `App`
+gives the dashboard's top bar and both session screens), the picker shows a
+name field and a Save button beside the big avatar, the dialog is called "My
+name and avatar", and the opener says so ("<name>, change my name or
+avatar"). In a session, a pencil on the viewer's own row of the participants
+panel opens the same dialog with the field focused ("Change my name"); not in
+an anonymous session, whose row shows a number (the header's avatar still
+offers the name there). The pieces: `utils/memberName.js` (the rule and the
+dates, shared by server and client), `server/routes/teamMemberNameRoutes.js`
+(the one writer), `dataService.renameMember`,
+`components/common/OwnNameForm.tsx` (the field),
+`components/session/useSessionJoinName.ts` and `App`'s `renameSelf`. Rules:
+
+- **One rule for a name, judged on both sides.** `cleanMemberName` turns a
+  spacing control into a space, drops every other control, the bidirectional
+  formatting characters and lone surrogates, normalises to NFC, collapses
+  runs of white space and trims; an empty name, or one over
+  `MEMBER_NAME_MAX_LENGTH` (60), is refused. The field judges before sending
+  anything and sends what it cleaned; the route judges again. A rename may
+  not take a name another member holds once cleaned and lower-cased, an
+  archived member's included (`isMemberNameTaken` over both lists: 409
+  `name_taken`, "Another member of the team already uses this name."): a
+  session never drops a participant, so a former member is still listed
+  there, and the participants panel, which lists each name once, would hide
+  one of the two rows, the renamer's own possibly. Found by the review of
+  48.0. `addMember` still does not match the archived list.
+- **The route is the one writer, and it dates the name.**
+  `POST /api/team/:teamId/member/name` (see *API*) stores the name on the
+  member row with `nameAt`, the server's clock, never earlier than the date it
+  replaces, and it is the only writer of that date. `/members` replaces the
+  rows wholesale with whatever roster a client cached, so it keeps the stored
+  name and date over a copy that does not carry exactly the stored date, and
+  stores no date a copy brings: a row the store never dated takes the copy's
+  name, undated (`keepRenamedNames`, on both lists). `/update`, which still
+  spreads the member lists it is sent, applies the same rule. A stale tab, or
+  a join from a roster loaded before the rename, no longer puts the old name
+  back, and a date no rename wrote never pins a name: the largest date a
+  number counts exactly, once stored, dated the person's next rename by the
+  clock below it, and every cached copy then put the planted name back (found
+  by the review of 48.0). A copy carrying the stored date is the latest word,
+  so the Dashboard's member edit, which sends the row it holds, date
+  included, works as it did. The team
+  credential is the whole authorisation, as for the avatar route; not a
+  privileged action, so it writes no security event. The route builds a
+  limiter of its own, with the team writes' budget (300 a minute per address
+  and per pod): being a separate instance, its budget adds to the other team
+  routes' (`SECURITY.md` → *Team Passwords*).
+- **The session the rename came from shows it at once.** After answering,
+  best effort, the route patches that session's participant entry, name and
+  `nameAt` (`renameParticipant`, through the live-session patch). It changes
+  nothing when the entry is dated later (two renames' patches landing out of
+  order) or already says it, and adds nobody. A participant entry is data
+  any client writes: a date more than five minutes (`STAMP_CLOCK_SLACK_MS`)
+  ahead of both the clock and the rename was not written by the route, and
+  does not outrank it. The retrospective's first-state reconcile, where the
+  cached team record's names win over a stale session copy (a Dashboard edit
+  made while no session ran), keeps the session's name when it is dated
+  later than the record, and the winner's date goes with its name
+  (`reconciledNameAndDate`).
+- **The record's later rename reaches the session.** The route dates the
+  record first, and a patch that never reached the session (a rename made
+  from the Dashboard or from another session, a patch that lost its races)
+  leaves the participant entry behind. The roster merge of both screens
+  gives an entry the record's name and date whenever the record dates that
+  member as late or later (`matchedRow`, the reconcile's rule), so a health
+  check, which has no first-state reconcile, is put right at its next roster
+  event, as a retrospective is. A row that passes to another id leaves its
+  date behind with its picture: the date was its old id's.
+- **A dated name is the server's to vouch for.** Every client writes the
+  whole participant list, dates included, and a dated name outranks the
+  roster and the record on every screen. So `update-session` keeps a
+  participant's `nameAt` only when the stored session already holds that
+  entry with that name and date (the route's patch: no read), or the team
+  record's row for that member, active or archived, holds them (one summary
+  read, only for such an entry; the record's dates are the route's alone, as
+  above). Any other date is dropped and the name
+  kept, which the roster and the record then put right, as before 48.0
+  (`server/services/participantNameGuard.js`). It fails closed: a record that
+  cannot be read vouches for nothing new. The sender is sent the saved state
+  before its ack, as for a restored facilitator-only field
+  (`participants.nameAt`), so its own copy loses the date too. Found by the
+  documentation audit of 48.0: any client of the session could date a name
+  of its choosing onto someone else's entry, and it held until that person
+  renamed again.
+- **A rename joins again; it never leaves.** Both screens' join effects used
+  to list `currentUser.name`: a rename ran their cleanup, so everyone saw the
+  person leave and come back, and the writes still queued for the session
+  were dropped (`syncService.leaveSession`). The join effect now reads the
+  name from `useSessionJoinName`, which joins the same session again under
+  the new name; the server lists it in its roster and tells the room.
+- **`App` applies the answer, for the team and the person still open.**
+  `renameSelf` writes through `dataService.renameMember`, which waits for the
+  queued roster posts first (a person who just joined then has a row to
+  rename; `whenPersisted`, raced against 3 s), retries across a rolling
+  update (`postAcrossRolloutFor`; the route's own refusals are final), keeps
+  a later rename it finds in the cache, and throws `NAME_TAKEN` or
+  `NAME_NOT_SAVED`, which the field shows translated. `App` puts the stored
+  name and date on the open team's row and on the viewer, and so in the
+  remembered identity, unless a sign-out came in between (`signOutsRef`).
+- **The field.** Labelled "My name", `maxlength` 60, `autocomplete="name"`.
+  Save keeps its place and its name while nothing can be sent
+  (`aria-disabled`: the name unchanged, its spacing aside; a write running;
+  nothing storable). Every outcome is said next to the field: "Saving your
+  name…" and "Name saved." in a status line, a refusal in an alert the field
+  points to (`aria-describedby`, `aria-invalid`), with the focus back on the
+  field. A name stored elsewhere replaces the field's text only while that
+  text is the stored name, and the answer to the field's own write only while
+  the text is still what was sent: the field stays open during a write, which
+  the rollout's retries can stretch to seconds, and a name typed meanwhile is
+  kept (Save then offers it). Opened from the pencil, the field takes the focus
+  in a layout effect, not with `autoFocus`: React's strict double run (the
+  development build, which the e2e suite serves) unmounts the dialog's
+  effects once, ModalDialog's cleanup gives the focus back to the opener
+  after `autoFocus` ran, and the dialog then focused its close button.
+
+Residuals, stated on purpose:
+
+- **Everyone on the facilitator's seat is one member**, and so shares one
+  name, as they share one avatar.
+- **Any team credential can rename any member**, as `/members` always could:
+  "your own" is a rule of the screens. The team's `/update` does not strip
+  `members` either (no client sends them), so a credential can still write
+  the rows whole there, under the same rule as `/members`: no date it sends
+  is stored, and a dated row keeps its stored name unless the copy carries
+  exactly the stored date.
+- **The Dashboard's member edit is not dated.** It posts `/members` with the
+  row it holds: a stale copy carrying the stored date can still undo an edit
+  made on the Dashboard, as any stale copy could before 48.0, and an edit
+  made on a copy older than a person's own rename is kept out (the rename
+  stays, and the Dashboard shows the edit until its next refresh).
+- **Another socket of the same member keeps the old name** until it reloads:
+  a second tab, the projected screen, a phone, or anyone else on the
+  facilitator's seat. The rename joins again only from the tab that made it,
+  and the server lists one roster entry per socket. Its own header and name
+  field show the old name until its next refresh. The room does not see it.
+  The roster merge (`mergeRosterIntoParticipants`) reads one entry per id,
+  the one that agrees with the listed row, and never replaces a name the
+  route dated (`nameAt`) with a socket's copy. A roster that changes nothing
+  writes nothing. Found in the review of 48.0: folding each entry in turn
+  wrote the session on every roster event, and put the old name back for
+  everyone when the stale socket came last (`sessionRoster.test.ts`).
+- **A name the route did not date still follows the roster**, as every name
+  did before 48.0: a session from before it, or an entry whose date the
+  server dropped. An entry whose patch failed keeps its earlier name until a
+  screen holding the newer record merges a roster that lists its person, or
+  a retrospective screen reconciles its first state: a health check lists an
+  absent person's old name until they join.
+- **During a rolling update** a pod from before 48.0 answers the route with
+  an HTML 404, retried for about seven seconds before "The name could not be
+  saved."; its `/members` has no keep rule, so a stale roster posted to it
+  can put an old name back, until the person renames again; and its
+  `update-session` vouches for no date, so a date saved through it is held
+  afterwards like one the route wrote.
+
+The guards: `memberName.test.ts` (the rule, the key, the dates,
+`reconciledNameAndDate`), `participantNameGuard.test.ts` (the vouching: a
+date held or recorded kept, any other dropped with its name kept, archived
+rows, failing closed, nothing changed in place),
+`socketParticipantNameDates.test.ts` (its wiring into `update-session`: a
+planted date dropped and the sender sent the saved state, the session's
+first write, the record's pair kept and then read no more, an unreadable
+record, degraded mode), `sessionRoster.test.ts` (the record's dated names in
+the roster merge, a passing row's date left behind, a row that passed to
+another id and back), `teamMemberNameRoutes.test.ts` (the route: dating,
+credentials, refusals, the 409, the live patch and its out-of-order and
+planted dates, its limiter's 301st request, `/members` keeping a stored
+name over a stale roster while the same date lets a Dashboard edit through,
+and `/update` storing no date a copy sends, in either member list, and
+keeping the new name whichever of the lists it carries),
+`dataServiceRename.test.ts` (the queued roster posts awaited, the rollout's
+retry, the final refusals, a later rename kept, a late answer after a
+sign-out), `ownNameForm.test.tsx` (the field in both languages, one write at
+a time, a name typed during a write kept, the refusals, a stored name
+followed, the focus, under React's strict double run too, contrast), `sessionJoinName.test.tsx`, the name cases of
+`participantsPanel.test.tsx` (the pencil: on the viewer's own row only,
+named, on the open board too, not in an anonymous session, its size and its
+contrast), of `avatarScreensWiring.test.tsx` (both session types: the
+opener's name, the pencil opening the field focused, a rename joining again
+without leaving; the retrospective's dated reconcile, and the record's date
+carried with its name) and of
+`appAvatar.test.tsx` (the name stored everywhere, nothing applied after a
+sign-out), and the name block of `e2e/avatars.spec.ts` (two browsers: a
+guest's rename reaching the facilitator's panel and surviving a reload of
+both, the facilitator named from the pencil of their own row with the focus
+back on it, a name taken refused in words).

@@ -544,6 +544,24 @@ const App: React.FC = () => {
     setCurrentTeam((open) => (open?.id === teamId ? { ...open, memberAvatars: mergeMemberAvatars(open, memberAvatars) } : open));
   }, []);
 
+  // The viewer's own name as the rename route stored it (AGENTS.md, *Avatars*,
+  // "Your own name"), put on the person signed in and on their row of the open
+  // team, as new objects, so every screen draws it at once: the top bar, the
+  // Members tab, a session (whose join follows the name, useSessionJoinName),
+  // and the saved session a reload restores. Only onto the team and person
+  // still open, and never after a sign-out: an answer arriving then opens
+  // nothing, as a sign-out is final for everything still on its way.
+  const renameSelf = useCallback(async (teamId: string, memberId: string, name: string, sessionId?: string): Promise<string> => {
+    const signOutsAtStart = signOutsRef.current;
+    const stored = await dataService.renameMember(memberId, name, sessionId);
+    if (signOutsRef.current !== signOutsAtStart) return stored.name;
+    setCurrentTeam((open) => (open?.id === teamId
+      ? { ...open, members: open.members.map((member) => (member.id === memberId ? { ...member, ...stored } : member)) }
+      : open));
+    setCurrentUser((open) => (open?.id === memberId ? { ...open, ...stored } : open));
+    return stored.name;
+  }, []);
+
   // Decision D3b: the team's password was changed and this client's token is
   // revoked. A session and the Dashboard say so themselves, with "Log in
   // again" — useSessionRevoked in a session, DashboardRevokedBanner here — so
@@ -887,6 +905,7 @@ const App: React.FC = () => {
                 showTeamAvatars(teamId, await dataService.setMemberAvatar(currentUser.id, avatarId));
             }}
             avatarPickerDisabled={sessionRevoked}
+            onRename={(name) => renameSelf(currentTeam.id, currentUser.id, name)}
         />
     );
   };
@@ -913,6 +932,8 @@ const App: React.FC = () => {
                 team={currentTeam}
                 currentUser={currentUser}
                 onTeamAvatars={showTeamAvatars}
+                // Told the session's id, so the server shows the new name in it at once.
+                onRename={(name) => renameSelf(currentTeam.id, currentUser.id, name, activeSessionId)}
                 sessionId={activeSessionId}
                 // A refused socket join means the team credential is gone or
                 // expired (audit H12): send the user back to the login screen
@@ -937,6 +958,7 @@ const App: React.FC = () => {
                 team={currentTeam}
                 currentUser={currentUser}
                 onTeamAvatars={showTeamAvatars}
+                onRename={(name) => renameSelf(currentTeam.id, currentUser.id, name, activeHealthCheckId)}
                 sessionId={activeHealthCheckId}
                 // See the retrospective session above (audit H12).
                 onSessionExpired={handleSessionExpired}

@@ -27,7 +27,8 @@ const handlers: {
   update: ((session: unknown) => void) | null;
   denied: ((data: { sessionId: string; reason: string }) => void) | null;
   connection: ((connected: boolean) => void) | null;
-} = { update: null, denied: null, connection: null };
+  roster: ((roster: { id: string; name: string }[]) => void) | null;
+} = { update: null, denied: null, connection: null, roster: null };
 
 vi.mock('../services/dataService', () => ({
   dataService: {
@@ -55,7 +56,10 @@ vi.mock('../services/syncService', () => ({
     }),
     onMemberJoined: vi.fn(() => () => {}),
     onMemberLeft: vi.fn(() => () => {}),
-    onRoster: vi.fn(() => () => {}),
+    onRoster: vi.fn((callback: (roster: { id: string; name: string }[]) => void) => {
+      handlers.roster = callback;
+      return () => {};
+    }),
     onActivity: vi.fn(() => () => {}),
     sendActivity: vi.fn(),
     onConnectionChange: vi.fn((callback: (connected: boolean) => void) => {
@@ -186,6 +190,7 @@ beforeEach(() => {
   handlers.update = null;
   handlers.denied = null;
   handlers.connection = null;
+  handlers.roster = null;
   Object.defineProperty(window.HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() });
   global.fetch = vi.fn(() => Promise.resolve({ json: () => Promise.resolve({ enabled: false }) })) as unknown as typeof fetch;
 });
@@ -197,13 +202,14 @@ describe.each<Kind>(['retro', 'health check'])('avatars on the %s screen', (kind
     const rows = screen.getAllByTestId('participant-row');
     const rowArt = rows.map((row) => row.querySelector('[data-avatar-art]')?.getAttribute('data-avatar-art') ?? null);
     expect(rowArt).toEqual(expect.arrayContaining(['owl', 'fox']));
-    // A picture has no disc: the presence dot sits on its box's corner, off the art.
+    // The presence dot is a badge on the avatar's own corner, picture or
+    // initials alike: out in the gap it read as the first contribution dot (48.0).
     const dots = rows.filter((row) => row.querySelector('[data-presence-dot]'));
     expect(dots.length).toBeGreaterThan(0);
     for (const row of dots) {
-      const dot = row.querySelector('[data-presence-dot]')!;
-      const hasPicture = !!row.querySelector('[data-avatar-art]');
-      expect(dot.className.split(/\s+/)).toEqual(expect.arrayContaining(hasPicture ? ['-bottom-1', '-right-1.5'] : ['-bottom-0.5', '-right-0.5']));
+      const classes = row.querySelector('[data-presence-dot]')!.className.split(/\s+/);
+      expect(classes).toEqual(expect.arrayContaining(['bottom-0', 'right-0']));
+      expect(classes.filter((name) => /^-(bottom|right)-/.test(name))).toEqual([]);
     }
     const opener = screen.getByRole('button', { name: 'Fran, choose my avatar' });
     expect(opener.querySelector('[data-avatar-art="fox"]')).not.toBeNull();
@@ -445,6 +451,123 @@ describe.each<Kind>(['retro', 'health check'])('avatars on the %s screen', (kind
       fireEvent.click(within(dialog).getByRole('button', { name: /^Cat$/ }));
       await waitFor(() => expect(onTeamAvatars).toHaveBeenCalledWith('team-1', answered));
       expect(dataService.setMemberAvatar).toHaveBeenCalledWith('me', 'cat', local.id);
+    });
+  });
+
+  // The person's own name (AGENTS.md, *Avatars*, "Your own name"): stored
+  // through the screen's `onRename` (App's part), from the same picker.
+  describe('the own name', () => {
+    const rename = () => vi.fn(async (name: string) => name);
+
+    it('says the header avatar stores the name too, and the picker it opens holds the name, unfocused', async () => {
+      renderScreen(kind, team(CHOICES), sessionOf(kind), me, { onRename: rename() });
+      fireEvent.click(screen.getByRole('button', { name: 'Mina, change my name or avatar' }));
+      const dialog = await screen.findByRole('dialog', { name: 'My name and avatar' });
+      const field = within(dialog).getByRole('textbox', { name: 'My name' });
+      expect(field).toHaveValue('Mina');
+      expect(field).not.toHaveFocus();
+      // The avatars are still there.
+      expect(within(dialog).getByRole('tab', { name: /animals/i })).toBeTruthy();
+    });
+
+    it("opens the picker on the name field from the pencil of the viewer's own row", async () => {
+      renderScreen(kind, team(CHOICES), sessionOf(kind), fran, { onRename: rename() });
+      const pencil = screen.getByRole('button', { name: 'Change my name' });
+      expect(screen.getAllByTestId('participant-row').find((row) => row.contains(pencil))?.textContent).toContain('Fran');
+      fireEvent.click(pencil);
+      const dialog = await screen.findByRole('dialog', { name: 'My name and avatar' });
+      expect(within(dialog).getByRole('textbox', { name: 'My name' })).toHaveFocus();
+    });
+
+    // Value: protects=opening from the header avatar after the pencil leaves the name field unfocused; fails_when=openPicker stops clearing the focus-the-name flag openNamePicker set; why_new=the tests above open from one opener each, never both in turn; seam=none; no_claim=real browser focus (jsdom; ModalDialog real)
+    it('opens from the header avatar unfocused after the pencil opened it on the name', async () => {
+      renderScreen(kind, team(CHOICES), sessionOf(kind), fran, { onRename: rename() });
+      fireEvent.click(screen.getByRole('button', { name: 'Change my name' }));
+      const first = await screen.findByRole('dialog', { name: 'My name and avatar' });
+      expect(within(first).getByRole('textbox', { name: 'My name' })).toHaveFocus();
+      fireEvent.click(within(first).getByRole('button', { name: 'Done' }));
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'My name and avatar' })).toBeNull());
+
+      fireEvent.click(screen.getByRole('button', { name: 'Fran, change my name or avatar' }));
+      const second = await screen.findByRole('dialog', { name: 'My name and avatar' });
+      expect(within(second).getByRole('textbox', { name: 'My name' })).not.toHaveFocus();
+    });
+
+    it('offers neither the field nor the pencil where the screen stores no name', () => {
+      renderScreen(kind, team(CHOICES), sessionOf(kind), fran);
+      expect(screen.queryByRole('button', { name: 'Change my name' })).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Fran, choose my avatar' }));
+      expect(screen.getByRole('dialog', { name: 'Choose my avatar' })).toBeTruthy();
+      expect(screen.queryByRole('textbox', { name: 'My name' })).toBeNull();
+    });
+
+    // A rename used to be a change of the join effect's dependencies: its
+    // cleanup left the session (everyone saw the person leave and come back,
+    // and the writes still queued were dropped), then it joined again.
+    it('stores the name through the screen and joins the same session again under it, without leaving', async () => {
+      const onRename = rename();
+      const local = sessionOf(kind);
+      const view = renderScreen(kind, team(CHOICES), local, fran, { onRename });
+      const joinsBefore = vi.mocked(syncService.joinSession).mock.calls.length;
+      expect(joinsBefore).toBeGreaterThan(0);
+      expect(vi.mocked(syncService.joinSession).mock.calls.every(([, , name]) => name === 'Fran')).toBe(true);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Change my name' }));
+      const dialog = await screen.findByRole('dialog', { name: 'My name and avatar' });
+      fireEvent.change(within(dialog).getByRole('textbox', { name: 'My name' }), { target: { value: '  Frances ' } });
+      await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'Save' })); });
+      expect(onRename).toHaveBeenCalledWith('Frances');
+      expect(await within(dialog).findByText('Name saved.')).toBeTruthy();
+
+      // App's part: the stored name on a new viewer.
+      const renamed: User = { ...fran, name: 'Frances', nameAt: 600 };
+      if (kind === 'retro') view.rerender(<Session team={view.team} sessionId={local.id} currentUser={renamed} onExit={() => {}} onRename={onRename} />);
+      else view.rerender(<HealthCheckSession team={view.team} sessionId={local.id} currentUser={renamed} onExit={() => {}} onRename={onRename} />);
+
+      expect(syncService.leaveSession).not.toHaveBeenCalled();
+      expect(vi.mocked(syncService.joinSession).mock.calls.slice(joinsBefore)).toEqual([[local.id, 'fran', 'Frances']]);
+      expect(screen.getByRole('button', { name: 'Frances, change my name or avatar' })).toBeTruthy();
+    });
+
+    // The first state is reconciled with the cached team record, whose names
+    // win over a stale session copy (a Dashboard edit), unless the session's
+    // name is dated later than the record: then the record is the stale one.
+    it.runIf(kind === 'retro')("keeps a name changed later than the cached record when the server's first state arrives", () => {
+      const first = (entry: User) => JSON.parse(JSON.stringify({ ...retro(), participants: [entry, fran], _rev: 2 }));
+
+      renderScreen(kind, team(undefined), retro(), fran, { onRename: rename() });
+      act(() => { handlers.update?.(first({ ...me, name: 'Mina Rossi', nameAt: 500 })); });
+      expect(screen.getAllByTestId('participant-row').map((row) => row.textContent)).toEqual(
+        expect.arrayContaining([expect.stringContaining('Mina Rossi')]));
+      cleanup();
+
+      // The record is the newer one: its name stays.
+      renderScreen(kind, team(undefined, { members: [{ ...me, nameAt: 900 }, { ...fran }] }), retro(), fran, { onRename: rename() });
+      act(() => { handlers.update?.(first({ ...me, name: 'Mina Rossi', nameAt: 500 })); });
+      expect(screen.queryByText('Mina Rossi')).toBeNull();
+      cleanup();
+
+      // An undated copy: the record wins, as it did before names were dated.
+      renderScreen(kind, team(undefined), retro(), fran, { onRename: rename() });
+      act(() => { handlers.update?.(first({ ...me, name: 'Mina Rossi' })); });
+      expect(screen.queryByText('Mina Rossi')).toBeNull();
+    });
+
+    // The record's date goes with its name (memberName.js →
+    // reconciledNameAndDate): the copy then agrees with the record, and the
+    // next roster writes nothing. A copy that kept its own older date was
+    // given the record's pair again by the roster merge, one more write of
+    // the whole session, and the server drops a date it cannot vouch for.
+    it.runIf(kind === 'retro')("carries the cached record's date with its name, so the next roster writes nothing", () => {
+      const first = JSON.parse(JSON.stringify({ ...retro(), participants: [{ ...me, name: 'Mina Rossi', nameAt: 500 }, fran], _rev: 2 }));
+
+      renderScreen(kind, team(undefined, { members: [{ ...me, nameAt: 900 }, { ...fran }] }), retro(), fran, { onRename: rename() });
+      act(() => { handlers.update?.(first); });
+      expect(screen.queryByText('Mina Rossi')).toBeNull();
+      vi.mocked(syncService.updateSession).mockClear();
+
+      act(() => { handlers.roster?.([{ id: 'me', name: 'Mina Rossi' }, { id: 'fran', name: 'Fran' }]); });
+      expect(writes()).toEqual([]);
     });
   });
 

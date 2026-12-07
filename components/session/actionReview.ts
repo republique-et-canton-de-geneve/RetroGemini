@@ -5,15 +5,22 @@ import { dataService } from '../../services/dataService';
 import { noteRevokedResponse } from '../../services/sessionRevocation';
 
 /**
- * The facilitator's AI review of the actions proposed on a Discuss topic
- * (46.0): each proposal judged concrete, too vague, or not an action ("Mieux
+ * The facilitator's AI review of an action proposed on a Discuss topic
+ * (46.0): the proposal judged concrete, too vague, or not an action ("Mieux
  * communiquer" is a goal), with a few concrete actions to propose instead.
  *
- * Only the facilitator asks, one topic at a time, so the AI is called when
- * someone means it. The answer stays on the facilitator's screen: nothing is
- * added to the session until they propose a suggestion, which then goes to the
- * vote like any proposal. A reconnection keeps it (React state); a reload
- * loses it, and the facilitator asks again.
+ * One proposal at a time (48.0): the facilitator asks from the row of a
+ * proposal still to decide, and the answer is drawn inside that proposal's
+ * card (`ProposalReview.tsx`). Reviewing a topic's proposals all at once drew
+ * one large block under the list, far from the proposals it judged (a field
+ * request). The topic's other proposals still go with the request, for
+ * context only, so that a suggestion never repeats one of them.
+ *
+ * Only the facilitator asks, so the AI is called when someone means it. The
+ * answer stays on the facilitator's screen: nothing is added to the session
+ * until they propose a suggestion, which then goes to the vote like any
+ * proposal. A reconnection keeps it (React state); a reload loses it, and the
+ * facilitator asks again.
  */
 
 export type ActionReviewVerdict = 'concrete' | 'vague' | 'not_an_action';
@@ -25,16 +32,17 @@ export interface ActionReview {
   suggestions: string[];
 }
 
-export interface TopicActionReview {
+export interface ProposalActionReview {
   status: 'loading' | 'done' | 'error';
-  reviews: ActionReview[];
-  /** `${proposalId}:${index}` of each suggestion already proposed. */
-  proposed: string[];
+  /** The proposal's review, once an answer holds one for it. */
+  review: ActionReview | null;
+  /** The index of each suggestion already proposed. */
+  proposed: number[];
   /**
-   * Each proposal's text as it was sent. A saved edit keeps the proposal's
+   * The proposal's text as it was sent. A saved edit keeps the proposal's
    * id, so a verdict is drawn only beside the text it was given.
    */
-  reviewedTexts: Record<string, string>;
+  reviewedText: string;
 }
 
 interface ReviewTopic {
@@ -44,20 +52,23 @@ interface ReviewTopic {
   ref: { colId?: string } & Partial<Ticket>;
 }
 
-/** The proposals of a topic the review reads: neither rejected nor empty. */
-export const reviewableProposals = (actions: ActionItem[], onTopic: (action: ActionItem) => boolean): ActionItem[] =>
-  actions.filter((action) => onTopic(action) && !action.rejected && (action.type === 'proposal' || action.type === 'new') && action.text?.trim());
+/** Whether the facilitator may ask about this proposal: one still to decide, with words in it. */
+export const isReviewable = (action: ActionItem): boolean =>
+  action.type === 'proposal' && !action.rejected && !!action.text?.trim();
 
 /**
- * What the review route reads (`POST /api/ai/review-actions`): the topic, its
- * cards with their comments, its proposals, and the other topics for context.
- * No author: the review needs what was said, never who said it.
+ * What the review route reads (`POST /api/ai/review-actions`) for one
+ * proposal: the topic, its cards with their comments, the proposal, and for
+ * context the topic's other proposals (decided ones included: the AI
+ * suggests none of them again) and the other topics. No author: the review
+ * needs what was said, never who said it.
  */
 export const buildActionReviewRequest = (
   retro: Pick<RetroSession, 'name' | 'templateLanguage' | 'columns'>,
   topic: ReviewTopic,
   cards: Ticket[],
-  proposals: ActionItem[],
+  proposal: ActionItem,
+  topicProposals: ActionItem[],
   otherTopics: string[]
 ) => ({
   retroName: retro.name,
@@ -71,7 +82,10 @@ export const buildActionReviewRequest = (
     text: card.text,
     comments: (card.comments ?? []).map((comment) => comment.text).filter(Boolean)
   })),
-  proposals: proposals.map((proposal) => ({ id: proposal.id, text: proposal.text, accepted: proposal.type === 'new' })),
+  proposals: [{ id: proposal.id, text: proposal.text, accepted: proposal.type === 'new' }],
+  otherProposals: topicProposals
+    .filter((other) => other.id !== proposal.id && other.text?.trim())
+    .map((other) => other.text),
   otherTopics
 });
 
@@ -87,21 +101,22 @@ const readReviews = (data: unknown): ActionReview[] => {
     review.suggestions.every((suggestion: unknown) => typeof suggestion === 'string'));
 };
 
-/** The reviews asked during this Discuss, one per topic, and how to ask one. */
+/** The reviews asked during this Discuss, one per proposal, and how to ask one. */
 export const useActionReviews = () => {
-  const [reviews, setReviews] = useState<Record<string, TopicActionReview>>({});
-  // A second request for a topic replaces the first: the slower answer of the
-  // two never overwrites the newer one.
+  const [reviews, setReviews] = useState<Record<string, ProposalActionReview>>({});
+  // A second request for a proposal replaces the first: the slower answer of
+  // the two never overwrites the newer one, and a review closed while it runs
+  // stays closed.
   const latestRequest = useRef<Record<string, number>>({});
 
-  const run = useCallback(async (topicId: string, request: ReturnType<typeof buildActionReviewRequest>) => {
-    const requestNumber = (latestRequest.current[topicId] ?? 0) + 1;
-    latestRequest.current[topicId] = requestNumber;
-    const reviewedTexts = Object.fromEntries(request.proposals.map((proposal) => [proposal.id, proposal.text]));
-    const settled = (status: TopicActionReview['status'], reviews: ActionReview[] = []): TopicActionReview =>
-      ({ status, reviews, proposed: [], reviewedTexts });
-    setReviews((all) => ({ ...all, [topicId]: settled('loading') }));
-    let next: TopicActionReview;
+  const run = useCallback(async (proposalId: string, request: ReturnType<typeof buildActionReviewRequest>) => {
+    const requestNumber = (latestRequest.current[proposalId] ?? 0) + 1;
+    latestRequest.current[proposalId] = requestNumber;
+    const reviewedText = request.proposals.find((proposal) => proposal.id === proposalId)?.text ?? '';
+    const settled = (status: ProposalActionReview['status'], review: ActionReview | null = null): ProposalActionReview =>
+      ({ status, review, proposed: [], reviewedText });
+    setReviews((all) => ({ ...all, [proposalId]: settled('loading') }));
+    let next: ProposalActionReview;
     try {
       const sentToken = dataService.getSessionToken();
       const response = await appFetch('/api/ai/review-actions', {
@@ -110,7 +125,8 @@ export const useActionReviews = () => {
         body: JSON.stringify({ sessionToken: sentToken, ...request })
       });
       if (response.ok) {
-        next = settled('done', readReviews(await response.json()));
+        // A review of another proposal is no review of this one.
+        next = settled('done', readReviews(await response.json()).find((review) => review.id === proposalId) ?? null);
       } else {
         // Decision D3b: a password change signs the session out, which the
         // session screen then says.
@@ -120,22 +136,22 @@ export const useActionReviews = () => {
     } catch {
       next = settled('error');
     }
-    if (latestRequest.current[topicId] !== requestNumber) return;
-    setReviews((all) => ({ ...all, [topicId]: next }));
+    if (latestRequest.current[proposalId] !== requestNumber) return;
+    setReviews((all) => ({ ...all, [proposalId]: next }));
   }, []);
 
-  const markProposed = useCallback((topicId: string, key: string) => {
+  const markProposed = useCallback((proposalId: string, index: number) => {
     setReviews((all) => {
-      const review = all[topicId];
-      if (!review || review.proposed.includes(key)) return all;
-      return { ...all, [topicId]: { ...review, proposed: [...review.proposed, key] } };
+      const review = all[proposalId];
+      if (!review || review.proposed.includes(index)) return all;
+      return { ...all, [proposalId]: { ...review, proposed: [...review.proposed, index] } };
     });
   }, []);
 
-  const close = useCallback((topicId: string) => {
-    latestRequest.current[topicId] = (latestRequest.current[topicId] ?? 0) + 1;
+  const close = useCallback((proposalId: string) => {
+    latestRequest.current[proposalId] = (latestRequest.current[proposalId] ?? 0) + 1;
     setReviews((all) => {
-      const { [topicId]: _closed, ...rest } = all;
+      const { [proposalId]: _closed, ...rest } = all;
       return rest;
     });
   }, []);

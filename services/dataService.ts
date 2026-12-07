@@ -6,6 +6,7 @@ import { BOARD_START_SETTINGS, CARD_AND_VOTE_START_SETTINGS, OPEN_BOARD_PHASE } 
 import { PARTICIPANT_PALETTE } from '../utils/participantColors';
 import { isJiraIssueKey, isJiraIssueTypeId, isJiraLinked, isJiraParentScope, isJiraUncertain } from '../utils/jira.js';
 import { isAvatarId, mergeMemberAvatars } from '../utils/avatars.js';
+import { cleanMemberName, isNameTime } from '../utils/memberName.js';
 import {
   DEFAULT_TIMER_SECONDS,
   createTimerSettings,
@@ -87,6 +88,29 @@ export const AVATAR_NOT_SAVED = 'The avatar could not be saved.';
 const AVATAR_FINAL_REFUSALS: ReadonlySet<string> = new Set([
   'invalid_avatar',
   'invalid_member',
+  'team_not_found',
+  'invalid_token',
+  'invalid_password',
+  'too_many_requests',
+]);
+
+// Thrown by `renameMember` when the server did not store the name, and when
+// another member of the team holds it (the route's 409 `name_taken`).
+export const NAME_NOT_SAVED = 'The name could not be saved.';
+export const NAME_TAKEN = 'Another member of the team already uses this name.';
+
+/**
+ * Answers of the name route that sending the name again cannot change, for
+ * the reason `AVATAR_FINAL_REFUSALS` gives: they come from a pod that serves
+ * the route, and the person is watching "Saving…" meanwhile. A member the
+ * team does not list is one of them: `renameMember` waits for the writes
+ * queued before it, a join's roster post included, before it asks.
+ */
+const NAME_FINAL_REFUSALS: ReadonlySet<string> = new Set([
+  'name_taken',
+  'invalid_name',
+  'invalid_member',
+  'member_not_found',
   'team_not_found',
   'invalid_token',
   'invalid_password',
@@ -2638,6 +2662,66 @@ export const dataService = {
     const map = mergeMemberAvatars(current, answered);
     current.memberAvatars = map;
     return { ...map };
+  },
+
+  /**
+   * Rename one member through its own route (in practice the signed-in
+   * person, from their own name field), and resolve with the name and date the
+   * server stored once they are on the cached row (AGENTS.md, *Avatars*, "Your
+   * own name").
+   *
+   * Awaited like the avatar, so a screen says "saved" only once the server has
+   * it, and riding the same rolling-update retry; the route's own refusals are
+   * final (`NAME_FINAL_REFUSALS`). It first waits, at most
+   * REFRESH_PERSIST_WAIT_MS, for the writes queued before it: a participant who
+   * renames right after joining has their row still on its way in the join's
+   * roster post, and the route renames only a row the team lists. `sessionId`
+   * names the live session the rename was made in, which the server then tells
+   * at once. The roster is never posted from here: the route writes the row,
+   * dated, and `/members` keeps a dated name over an older copy.
+   *
+   * The cached row is replaced, a new row in a new list, so a screen holding
+   * the old one sees the change. A later rename a refresh brought in while the
+   * write ran (a later `nameAt`, from the person's other device) is kept, and
+   * is what it resolves with.
+   */
+  renameMember: async (memberId: string, name: string, sessionId?: string): Promise<{ name: string; nameAt: number }> => {
+    const team = getAuthenticatedTeam();
+    if (!team || !hasTeamCredentials()) throw new Error(NAME_NOT_SAVED);
+    const cleaned = cleanMemberName(name);
+    if (typeof memberId !== 'string' || !memberId || !cleaned.ok) throw new Error(NAME_NOT_SAVED);
+    const teamId = team.id;
+
+    // The tail never rejects (see whenPersisted), and the timer is always
+    // cleared, so nothing outlives the call.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      whenPersisted(),
+      new Promise<void>((resolve) => { timer = setTimeout(resolve, REFRESH_PERSIST_WAIT_MS); })
+    ]);
+    clearTimeout(timer);
+
+    const { data, error } = await postAcrossRolloutFor<{ name?: unknown; nameAt?: unknown }>(
+      `/api/team/${teamId}/member/name`,
+      { memberId, name: cleaned.name, ...(typeof sessionId === 'string' && sessionId ? { sessionId } : {}) },
+      (code) => NAME_FINAL_REFUSALS.has(code)
+    );
+    if (error === 'name_taken') throw new Error(NAME_TAKEN);
+    if (error || !data || typeof data.name !== 'string' || !isNameTime(data.nameAt)) {
+      if (error) console.warn('[dataService] Failed to save the name', error);
+      throw new Error(NAME_NOT_SAVED);
+    }
+
+    const stored = { name: data.name, nameAt: data.nameAt };
+    // Signed out, or another team logged in, while the write ran: the answer
+    // is not this cache's, and goes back as it came.
+    const current = getAuthenticatedTeam();
+    if (!current || current.id !== teamId) return stored;
+    const row = current.members.find((member) => member.id === memberId);
+    if (!row) return stored;
+    if (isNameTime(row.nameAt) && row.nameAt > stored.nameAt) return { name: row.name, nameAt: row.nameAt };
+    current.members = current.members.map((member) => (member.id === memberId ? { ...member, ...stored } : member));
+    return stored;
   },
 
   changeTeamPassword: async (teamId: string, newPassword: string, currentPassword?: string): Promise<void> => {

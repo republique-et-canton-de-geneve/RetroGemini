@@ -71,6 +71,10 @@ const PROTECTED_SETTINGS_FIELDS = [
   'colorBy',
   'showParticipantVotes',
   'timerInitial',
+  // The duration the facilitator set for each phase, which entering the phase
+  // again starts from (utils/sessionTimer.ts → phaseTimerSeconds): a timebox
+  // is the facilitator's call, as the run length is.
+  'timerPhaseSeconds',
   // The vote rules an open board adds (utils/voteBudget.ts, utils/boardView.ts):
   // a participant who could lift the budget, re-open voting or show the totals
   // would decide them for everyone.

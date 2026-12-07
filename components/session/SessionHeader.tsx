@@ -36,6 +36,8 @@ interface Props {
   viewerAvatarMarked?: boolean;
   /** The viewer's avatar button, which the hint focuses before it opens the picker. */
   viewerAvatarRef?: React.Ref<HTMLButtonElement>;
+  /** The picker the viewer's avatar opens also stores their name: the button says so. */
+  viewerOffersName?: boolean;
 }
 
 const SessionHeader: React.FC<Props> = ({
@@ -56,7 +58,8 @@ const SessionHeader: React.FC<Props> = ({
   viewerAvatarId = null,
   onOpenAvatarPicker = () => {},
   viewerAvatarMarked = false,
-  viewerAvatarRef
+  viewerAvatarRef,
+  viewerOffersName = false
 }) => {
   const { t, language } = useTranslation();
   // When the bar is narrower than its phases it scrolls, and nothing would
@@ -242,6 +245,7 @@ const SessionHeader: React.FC<Props> = ({
         visibilityClass={isFacilitator ? 'hidden min-[360px]:flex' : 'flex'}
         marked={viewerAvatarMarked}
         ref={viewerAvatarRef}
+        offersName={viewerOffersName}
       />
     </div>
   </header>

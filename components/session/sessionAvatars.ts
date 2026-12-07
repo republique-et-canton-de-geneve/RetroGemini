@@ -146,6 +146,16 @@ export const withoutAvatar = (entry: User): User => {
 };
 
 /**
+ * Whether two participant entries hold the same avatar of their own: the same
+ * picture and the same time, a cleared choice (null) being a choice. The
+ * roster merge (`sessionRoster.ts`) asks it whether a row it folded the
+ * roster into still holds the picture it started with: one that passed to
+ * another id and back has lost it (`withoutAvatar`).
+ */
+export const sameAvatar = (a: User, b: User): boolean =>
+  a.avatar === b.avatar && a.avatarAt === b.avatarAt;
+
+/**
  * The viewer's own choice as it is stored (an id, or null for initials), for
  * the picker to mark: the newer of the team's map and the viewer's own entry
  * in `session`, which a pick made in another browser reaches first (the

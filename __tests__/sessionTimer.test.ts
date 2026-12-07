@@ -16,9 +16,13 @@ import {
   isTimerEnding,
   parseTimerInput,
   pauseTimer,
+  phaseTimerSeconds,
   readTimer,
+  rememberPhaseTimer,
+  rememberedPhaseSeconds,
   remainingSeconds,
   resetTimer,
+  setTimerDuration,
   startTimer,
   timerEndsAt,
   timerRingFraction,
@@ -775,5 +779,139 @@ describe('who may write timerInitial (mirrors server/services/sessionGuard.js)',
       gestures[name](incoming.settings);
       expect(findProtectedFieldViolations(incoming, authoritative), name).toEqual(['settings.timerInitial']);
     }
+  });
+});
+
+// The facilitator's own timebox for a phase, kept for the session: set 10:00
+// for Brainstorm, leave it, come back, and the timer starts from 10:00 again,
+// not from the phase's default. One optional settings field, written by the
+// facilitator's editor and +30 s / +1 min on a stopped timer, read when a phase
+// is entered.
+describe('the duration a phase keeps for the session', () => {
+  it('starts a phase from its default until the facilitator sets one', () => {
+    expect(phaseTimerSeconds(undefined, 'BRAINSTORM', 420)).toBe(420);
+    expect(phaseTimerSeconds(stopped(), 'BRAINSTORM', 420)).toBe(420);
+    expect(rememberedPhaseSeconds(stopped(), 'BRAINSTORM')).toBeNull();
+  });
+
+  it('starts a phase from the duration set for it, and only for it', () => {
+    const settings = stopped({ timerPhaseSeconds: { BRAINSTORM: 600 } });
+    expect(phaseTimerSeconds(settings, 'BRAINSTORM', 420)).toBe(600);
+    expect(phaseTimerSeconds(settings, 'GROUP', 300)).toBe(300);
+  });
+
+  // Every client writes the session; what is stored is data until checked.
+  it.each([
+    ['not an object', 'BRAINSTORM' as unknown],
+    ['a list', [600]],
+    ['a string duration', { BRAINSTORM: '600' }],
+    ['NaN', { BRAINSTORM: Number.NaN }],
+    ['infinity', { BRAINSTORM: Number.POSITIVE_INFINITY }],
+    ['null', null]
+  ])('falls back to the default when the stored durations are %s', (_name, stored) => {
+    const settings = { ...stopped(), timerPhaseSeconds: stored } as TimerSettings;
+    expect(phaseTimerSeconds(settings, 'BRAINSTORM', 420)).toBe(420);
+  });
+
+  it('never finds a duration on the prototype of the stored object', () => {
+    for (const phase of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) {
+      expect(rememberedPhaseSeconds(stopped({ timerPhaseSeconds: {} }), phase), phase).toBeNull();
+    }
+  });
+
+  it('reads a stored duration as the timer would accept it', () => {
+    expect(phaseTimerSeconds(stopped({ timerPhaseSeconds: { BRAINSTORM: 90.7 } }), 'BRAINSTORM', 420)).toBe(90);
+    expect(phaseTimerSeconds(stopped({ timerPhaseSeconds: { BRAINSTORM: -5 } }), 'BRAINSTORM', 420)).toBe(0);
+    expect(phaseTimerSeconds(stopped({ timerPhaseSeconds: { BRAINSTORM: 1e9 } }), 'BRAINSTORM', 420)).toBe(MAX_TIMER_SECONDS);
+  });
+
+  it('keeps a duration per phase, on a new object, and says whether it changed anything', () => {
+    const shared = { GROUP: 240 };
+    const settings = stopped({ timerPhaseSeconds: shared });
+    expect(rememberPhaseTimer(settings, 'BRAINSTORM', 600)).toBe(true);
+    expect(settings.timerPhaseSeconds).toEqual({ GROUP: 240, BRAINSTORM: 600 });
+    // The gestures dry-run on a shallow copy of what the screen shows: the
+    // stored object must never be changed in place.
+    expect(shared).toEqual({ GROUP: 240 });
+    expect(rememberPhaseTimer(settings, 'BRAINSTORM', 600)).toBe(false);
+    expect(rememberPhaseTimer(settings, 'BRAINSTORM', 1e9)).toBe(true);
+    expect(settings.timerPhaseSeconds?.BRAINSTORM).toBe(MAX_TIMER_SECONDS);
+  });
+
+  it('starts a fresh record over stored durations it cannot read', () => {
+    const settings = { ...stopped(), timerPhaseSeconds: [600] } as unknown as TimerSettings;
+    expect(rememberPhaseTimer(settings, 'BRAINSTORM', 600)).toBe(true);
+    expect(settings.timerPhaseSeconds).toEqual({ BRAINSTORM: 600 });
+  });
+
+  it('the editor sets the timer and keeps the duration for the phase, in one gesture', () => {
+    const settings = running();
+    expect(setTimerDuration(settings, 600, 'BRAINSTORM')).toBe(true);
+    expect(settings).toMatchObject({ timerRunning: false, timerSeconds: 600, timerInitial: 600, timerPhaseSeconds: { BRAINSTORM: 600 } });
+    expect(settings.timerStartedAt).toBeUndefined();
+    // Saved again unchanged: nothing to send.
+    expect(setTimerDuration(settings, 600, 'BRAINSTORM')).toBe(false);
+  });
+
+  // The time pressed by mistake, then a click away (leaving the fields saves):
+  // nothing was chosen, and nothing is sent.
+  it('keeps nothing when the editor is saved on the time the timer already showed', () => {
+    const settings = createTimerSettings(420);
+    expect(setTimerDuration(settings, 420, 'BRAINSTORM')).toBe(false);
+    expect(settings.timerPhaseSeconds).toBeUndefined();
+  });
+
+  // Set to 10:00, then back to the default: coming back starts from the default.
+  it('keeps the latest duration set for the phase, its default included', () => {
+    const settings = createTimerSettings(420);
+    expect(setTimerDuration(settings, 600, 'BRAINSTORM')).toBe(true);
+    expect(setTimerDuration(settings, 420, 'BRAINSTORM')).toBe(true);
+    expect(phaseTimerSeconds(settings, 'BRAINSTORM', 420)).toBe(420);
+    expect(settings.timerPhaseSeconds).toEqual({ BRAINSTORM: 420 });
+  });
+
+  it('keeps the new length when +30 s / +1 min set a stopped timer at its full length', () => {
+    const fresh = createTimerSettings(420);
+    expect(addTimerSeconds(fresh, 60, T0, FALLBACK, 'BRAINSTORM')).toBe(true);
+    expect(fresh).toMatchObject({ timerSeconds: 480, timerInitial: 480, timerPhaseSeconds: { BRAINSTORM: 480 } });
+
+    // A run that ended and was silenced shows its length again: adding to it
+    // sets the length too.
+    const silenced = ranOut({ timerAcknowledged: true, timerSeconds: 300 });
+    expect(addTimerSeconds(silenced, 30, T0, FALLBACK, 'BRAINSTORM')).toBe(true);
+    expect(silenced.timerPhaseSeconds).toEqual({ BRAINSTORM: 330 });
+  });
+
+  // More time for this run is not a new timebox for the phase.
+  it('keeps nothing when +30 s / +1 min lengthen a run, a paused one or one that ran out', () => {
+    const lengthened = running();
+    expect(addTimerSeconds(lengthened, 60, T0 + seconds(10), FALLBACK, 'BRAINSTORM')).toBe(true);
+    expect(lengthened.timerPhaseSeconds).toBeUndefined();
+
+    const paused = stopped({ timerSeconds: 120, timerInitial: 300 });
+    expect(addTimerSeconds(paused, 60, T0, FALLBACK, 'BRAINSTORM')).toBe(true);
+    expect(paused.timerPhaseSeconds).toBeUndefined();
+
+    const ringing = ranOut();
+    expect(addTimerSeconds(ringing, 30, T0, FALLBACK, 'BRAINSTORM')).toBe(true);
+    expect(ringing.timerPhaseSeconds).toBeUndefined();
+  });
+
+  it('keeps nothing when no phase is named', () => {
+    const fresh = createTimerSettings(420);
+    expect(addTimerSeconds(fresh, 60, T0, FALLBACK)).toBe(true);
+    expect(fresh.timerPhaseSeconds).toBeUndefined();
+  });
+
+  // Who sets a phase's timebox is the facilitator's call, as the run length
+  // is: a participant's client that changed it would have it put back.
+  it('is facilitator-only on the server', () => {
+    expect(PROTECTED_SETTINGS_FIELDS).toContain('timerPhaseSeconds');
+    const authoritative = { settings: stopped({ timerPhaseSeconds: { BRAINSTORM: 600 } }) };
+    const incoming = structuredClone(authoritative);
+    rememberPhaseTimer(incoming.settings, 'GROUP', 60);
+    expect(findProtectedFieldViolations(incoming, authoritative)).toEqual(['settings.timerPhaseSeconds']);
+    // Carried unchanged, it passes.
+    expect(findProtectedFieldViolations(structuredClone(authoritative), authoritative)).toEqual([]);
   });
 });

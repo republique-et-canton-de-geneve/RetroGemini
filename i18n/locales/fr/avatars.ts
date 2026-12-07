@@ -14,6 +14,18 @@ const avatars: Record<keyof typeof en, string> = {
   'avatars.picker.saving': 'Enregistrement…',
   'avatars.picker.saved': 'Avatar enregistré.',
   'avatars.picker.unavailable': 'Votre avatar ne peut pas être enregistré pour le moment.',
+  // The picker where the screen also stores the person's name
+  'avatars.picker.titleWithName': 'Mon nom et mon avatar',
+  'avatars.picker.openWithName': '{name}, changer mon nom ou mon avatar',
+  'avatars.picker.openWithNameAndInitials': '{initials}, {name}, changer mon nom ou mon avatar',
+  'avatars.picker.unavailableWithName': 'Votre nom et votre avatar ne peuvent pas être enregistrés pour le moment.',
+  // The name field beside the big avatar
+  'avatars.ownName.label': 'Mon nom',
+  'avatars.ownName.save': 'Enregistrer',
+  'avatars.ownName.saving': 'Enregistrement de votre nom…',
+  'avatars.ownName.saved': 'Nom enregistré.',
+  'avatars.ownName.empty': 'Saisissez votre nom.',
+  'avatars.ownName.tooLong': 'Votre nom peut compter {max}\u00a0caractères au plus.',
   // The one-time hint under the header
   'avatars.hint.title': 'Nouveau\u00a0: choisissez votre avatar',
   'avatars.hint.body': 'Remplacez vos initiales par l’un des {count} dessins. Vous pourrez le changer à tout moment depuis vos initiales, en haut à droite.',
