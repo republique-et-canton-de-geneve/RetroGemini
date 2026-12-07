@@ -31,8 +31,15 @@
 //
 // A stale or degraded write starts no run: its claims were not saved (stale),
 // or the live session cannot be patched (degraded); a later write claims the
-// text again once the claim is two minutes old. There is no cost bound on
-// purpose (owner's decision D12, docs/agents/api.md).
+// text again once the claim is two minutes old.
+//
+// What one write and one pod may ask (ACTION_CHECK_BOUNDS): a write claims at
+// most 10 actions, those it adds or rewords first, and a pod asks the AI about
+// at most 4 at once. A finished session (it reached Close) claims only what
+// the write adds or rewords, and the checks due again, never the actions it
+// left unchecked. A check belongs to one action and one text: an id held twice
+// gets none, and a changed text keeps none. There is no cost bound per session
+// on purpose (owner's decision D12, docs/agents/realtime.md).
 
 import { randomBytes } from 'crypto';
 import { valuesEqual } from './sessionGuard.js';
@@ -55,8 +62,28 @@ const ACTION_CHECK_TIMING = Object.freeze({
   retryAfterMs: 2 * 60 * 1000,
   // A run that has no answer by then is a failure.
   runDeadlineMs: 90 * 1000,
+  // A run that waits longer for its turn on the pod (ACTION_CHECK_BOUNDS) asks
+  // the AI nothing and is a failure: with the deadline, this keeps every
+  // answer within the life of its claim (turnWaitMs + runDeadlineMs ≤
+  // claimLifetimeMs), before a later write may claim the text again.
+  turnWaitMs: 30 * 1000,
   // The super admin's AI switch is read at most this often per pod.
   aiSwitchCacheMs: 30 * 1000
+});
+
+/**
+ * How much the automatic check asks at once: a bound on load, not on cost
+ * (D12). One write used to claim every due action and each claim asked the AI
+ * at once, so the first write to a session saved before 49.0, or the switch
+ * turned back on, sent one request per action in a burst.
+ */
+const ACTION_CHECK_BOUNDS = Object.freeze({
+  // One write claims at most this many actions, those it adds or rewords
+  // first; the others stay due, and the next writes claim them.
+  claimsPerWrite: 10,
+  // One pod asks the AI about at most this many actions at once; the others
+  // wait their turn (ACTION_CHECK_TIMING.turnWaitMs).
+  runsPerPod: 4
 });
 
 // What the AI may be handed about one action: the limits of the 48.0 review
@@ -85,12 +112,51 @@ const asArray = (value) => (Array.isArray(value) ? value : []);
 const hasCheck = (action) => hasOwn(action, 'aiReview') && action.aiReview != null;
 
 /**
+ * The ids `actions` holds exactly once. A check belongs to one action: an id
+ * held twice (a crafted write, corrupt data) gets none, is never claimed nor
+ * filled, and each step reads the same copy — there is none to choose.
+ *
+ * @param {unknown[]} actions
+ * @returns {Set<string>}
+ */
+const singleIds = (actions) => {
+  const counts = new Map();
+  for (const action of actions) {
+    if (isPlainObject(action) && typeof action.id === 'string') counts.set(action.id, (counts.get(action.id) ?? 0) + 1);
+  }
+  const single = new Set();
+  for (const [id, count] of counts) if (count === 1) single.add(id);
+  return single;
+};
+
+/**
+ * The normalised text of each action `session` holds once, by id; `null` when
+ * there is no session to read.
+ *
+ * @param {unknown} session
+ * @returns {Map<string, string> | null}
+ */
+const textsById = (session) => {
+  if (!isPlainObject(session) || !Array.isArray(session.actions)) return null;
+  const single = singleIds(session.actions);
+  const texts = new Map();
+  for (const action of session.actions) {
+    if (isPlainObject(action) && single.has(action.id)) texts.set(action.id, normaliseActionText(action.text));
+  }
+  return texts;
+};
+
+/**
  * The write as it may be saved: each action keeps exactly the check the stored
- * state holds for it (the same id), and an action the stored state holds
- * without one, or does not hold, is saved without one. With nothing stored —
- * the session's first write — no check is kept. Answers `{ blob, changed }`;
- * `blob` is the very object given when nothing changed, a copy otherwise (the
- * given blob is never modified). Total: it reads any blob without throwing.
+ * state holds for it (the same id, held once on each side) while its text is
+ * the stored one, and any other action is saved without one: one the stored
+ * state holds without a check, or does not hold, and one whose text the write
+ * changes. The text is compared whole: the check's `key` is a 32-bit hash, and
+ * a crafted text that shared the old one's would have kept a verdict the AI
+ * never gave it. With nothing stored — the session's first write — no check is
+ * kept. Answers `{ blob, changed }`; `blob` is the very object given when
+ * nothing changed, a copy otherwise (the given blob is never modified). Total:
+ * it reads any blob without throwing.
  *
  * @param {unknown} incoming
  * @param {unknown} stored
@@ -99,19 +165,22 @@ const hasCheck = (action) => hasOwn(action, 'aiReview') && action.aiReview != nu
 const keepStoredChecks = (incoming, stored) => {
   if (!isPlainObject(incoming) || !Array.isArray(incoming.actions)) return { blob: incoming, changed: false };
 
-  const storedChecks = new Map();
+  const storedActions = new Map();
   if (isPlainObject(stored) && Array.isArray(stored.actions)) {
+    const single = singleIds(stored.actions);
     for (const action of stored.actions) {
-      if (isPlainObject(action) && typeof action.id === 'string' && hasCheck(action)) {
-        storedChecks.set(action.id, action.aiReview);
-      }
+      if (isPlainObject(action) && single.has(action.id) && hasCheck(action)) storedActions.set(action.id, action);
     }
   }
+  const sentOnce = singleIds(incoming.actions);
 
   let changed = false;
   const actions = incoming.actions.map((action) => {
     if (!isPlainObject(action)) return action;
-    const storedCheck = typeof action.id === 'string' ? storedChecks.get(action.id) : undefined;
+    const storedAction = sentOnce.has(action.id) ? storedActions.get(action.id) : undefined;
+    const storedCheck = storedAction && normaliseActionText(storedAction.text) === normaliseActionText(action.text)
+      ? storedAction.aiReview
+      : undefined;
     if (storedCheck === undefined) {
       if (!hasCheck(action)) return action;
       changed = true;
@@ -127,22 +196,29 @@ const keepStoredChecks = (incoming, stored) => {
 };
 
 /**
- * The actions as the team record stores them: without any AI check. A check
- * lives in the live session, where the server writes it; a team-record persist
- * carries a whole session blob from any participant's client, so a check it
- * holds was not the server's. Total: anything but an array is returned as is.
+ * An action as the team record stores it: without any AI check. A check lives
+ * in the live session, where the server writes it; a team-record write carries
+ * an action from any participant's client (a whole session blob, or one action
+ * sent by the Review phase), so a check it holds was not the server's. Total:
+ * anything but an object is returned as is.
+ *
+ * @param {unknown} action
+ * @returns {unknown}
+ */
+const withoutCheck = (action) => {
+  if (!isPlainObject(action) || !hasOwn(action, 'aiReview')) return action;
+  const { aiReview: _sessionOnly, ...rest } = action;
+  return rest;
+};
+
+/**
+ * The actions as the team record stores them (`withoutCheck`). Total: anything
+ * but an array is returned as is.
  *
  * @param {unknown} actions
  * @returns {unknown}
  */
-const withoutChecks = (actions) => {
-  if (!Array.isArray(actions)) return actions;
-  return actions.map((action) => {
-    if (!isPlainObject(action) || !hasOwn(action, 'aiReview')) return action;
-    const { aiReview: _sessionOnly, ...rest } = action;
-    return rest;
-  });
-};
+const withoutChecks = (actions) => (Array.isArray(actions) ? actions.map(withoutCheck) : actions);
 
 // --- The claim: which actions need a check, stamped in the write ----------
 
@@ -177,26 +253,75 @@ const isCheckDue = (action, now, timing = ACTION_CHECK_TIMING) => {
   return now - at >= (check.state === 'pending' ? timing.claimLifetimeMs : timing.retryAfterMs);
 };
 
-const hasDueCheck = (blob, now, timing) =>
-  isPlainObject(blob) && Array.isArray(blob.actions) && isAutoCheckOn(blob) &&
-  blob.actions.some((action) => isCheckDue(action, now, timing));
+/**
+ * Whether the session reached its Close phase, for good: the rule of
+ * `utils/sessionStatus.ts` (`effectiveSessionStatus`), which the server cannot
+ * import (TypeScript); `__tests__/proposalReviews.test.ts` keeps the two equal.
+ *
+ * @param {Record<string, unknown>} session
+ */
+const isFinished = (session) => session.status === 'CLOSED' || session.phase === 'CLOSE';
 
 /**
- * The write with each due action stamped in progress, with a claim of its own:
- * `{ blob, claims: [{ actionId, key, claim }] }`. `blob` is the very object
- * given when nothing is due. Total.
+ * The actions a write may claim, at most `maxClaims`: the due ones whose id it
+ * holds once, those it adds or rewords first (compared with `baseline`, the
+ * stored state; with none, every action reads as added), the others in their
+ * order. In a finished session only those it adds or rewords, and the ones
+ * claimed before whose check is due again: the ROTI follow-up is proposed at
+ * Close, but a write to a finished session (its facilitator going back through
+ * the phases, a reader healing its status) never checks the actions it left
+ * unchecked — made while AI or the switch was off, or before 49.0. With no
+ * baseline there, nothing reads as added.
  *
  * @param {unknown} blob
- * @param {{ now: number, newClaim: () => string, timing?: { claimLifetimeMs: number, retryAfterMs: number } }} options
+ * @param {{ now: number, timing: { claimLifetimeMs: number, retryAfterMs: number }, baseline: unknown, maxClaims: number }} options
+ * @returns {object[]}
  */
-const claimDueChecks = (blob, { now, newClaim, timing = ACTION_CHECK_TIMING }) => {
-  if (!hasDueCheck(blob, now, timing)) return { blob, claims: [] };
+const claimableActions = (blob, { now, timing, baseline, maxClaims }) => {
+  if (!isPlainObject(blob) || !Array.isArray(blob.actions) || !isAutoCheckOn(blob)) return [];
+  const single = singleIds(blob.actions);
+  const before = textsById(baseline);
+  const finished = isFinished(blob);
+  const addedOrReworded = [];
+  const others = [];
+  for (const action of blob.actions) {
+    if (!isCheckDue(action, now, timing) || !single.has(action.id)) continue;
+    const isNew = before === null ? !finished : before.get(action.id) !== normaliseActionText(action.text);
+    if (isNew) addedOrReworded.push(action);
+    else if (!finished || readActionCheck(action.aiReview) !== null) others.push(action);
+  }
+  const limit = Number.isFinite(maxClaims) ? Math.max(0, Math.floor(maxClaims)) : 0;
+  return [...addedOrReworded, ...others].slice(0, limit);
+};
+
+/**
+ * The write with each action it may claim (`claimableActions`) stamped in
+ * progress, with a claim of its own: `{ blob, claims: [{ actionId, key,
+ * claim }] }`, the claims in the order of the actions. `blob` is the very
+ * object given when nothing is claimed. Total.
+ *
+ * @param {unknown} blob
+ * @param {{
+ *   now: number,
+ *   newClaim: () => string,
+ *   timing?: { claimLifetimeMs: number, retryAfterMs: number },
+ *   baseline?: unknown,
+ *   maxClaims?: number
+ * }} options
+ */
+const claimDueChecks = (blob, {
+  now,
+  newClaim,
+  timing = ACTION_CHECK_TIMING,
+  baseline = null,
+  maxClaims = ACTION_CHECK_BOUNDS.claimsPerWrite
+}) => {
+  const chosen = new Set(claimableActions(blob, { now, timing, baseline, maxClaims }));
+  if (chosen.size === 0) return { blob, claims: [] };
   const at = new Date(now).toISOString();
   const claims = [];
-  const claimed = new Set();
   const actions = blob.actions.map((action) => {
-    if (!isCheckDue(action, now, timing) || claimed.has(action.id)) return action;
-    claimed.add(action.id);
+    if (!chosen.has(action)) return action;
     const claim = { actionId: action.id, key: actionTextKey(action.text), claim: newClaim() };
     claims.push(claim);
     return { ...action, aiReview: { state: 'pending', key: claim.key, at, claim: claim.claim } };
@@ -205,32 +330,51 @@ const claimDueChecks = (blob, { now, newClaim, timing = ACTION_CHECK_TIMING }) =
 };
 
 /**
- * What a run writes into the live session: its outcome (`{ state: 'done',
- * verdict, reason }` or `{ state: 'failed' }`) on the action, only while the
- * action still holds this very claim for this very text. `null` otherwise —
+ * What the runs of one batch write into the live session, in one pass over its
+ * actions: each outcome (`{ state: 'done', verdict, reason }` or `{ state:
+ * 'failed' }`) on its action, only while the action — its id held once —
+ * still holds this very claim for this very text. `null` when none is written:
  * another claim holds the text, the text changed, the action is gone.
  *
  * @param {unknown} current
- * @param {{ actionId: string, key: string, claim: string }} claim
- * @param {{ state: 'done', verdict: string, reason: string } | { state: 'failed' }} outcome
+ * @param {Array<{ held: { actionId: string, key: string, claim: string }, outcome: { state: 'done', verdict: string, reason: string } | { state: 'failed' } }>} fills
  * @param {string} at
  */
-const fillClaim = (current, { actionId, key, claim }, outcome, at) => {
+const fillClaims = (current, fills, at) => {
   if (!isPlainObject(current) || !Array.isArray(current.actions)) return null;
+  const byAction = new Map();
+  for (const fill of fills) {
+    const list = byAction.get(fill.held.actionId);
+    if (list) list.push(fill);
+    else byAction.set(fill.held.actionId, [fill]);
+  }
+  const single = singleIds(current.actions);
   let filled = false;
   const actions = current.actions.map((action) => {
-    if (filled || !isPlainObject(action) || action.id !== actionId) return action;
+    if (!isPlainObject(action) || !single.has(action.id) || !byAction.has(action.id)) return action;
     const check = readActionCheck(action.aiReview);
-    if (!check || check.state !== 'pending' || check.claim !== claim || check.key !== key) return action;
-    if (actionTextKey(action.text) !== key) return action;
+    if (!check || check.state !== 'pending') return action;
+    const fill = byAction.get(action.id).find(({ held }) => held.claim === check.claim && held.key === check.key);
+    if (!fill || actionTextKey(action.text) !== fill.held.key) return action;
     filled = true;
-    const aiReview = outcome.state === 'done'
-      ? { state: 'done', key, at, verdict: outcome.verdict, reason: outcome.reason }
+    const { key } = fill.held;
+    const aiReview = fill.outcome.state === 'done'
+      ? { state: 'done', key, at, verdict: fill.outcome.verdict, reason: fill.outcome.reason }
       : { state: 'failed', key, at };
     return { ...action, aiReview };
   });
   return filled ? { ...current, actions } : null;
 };
+
+/**
+ * What one run writes into the live session (`fillClaims` with one outcome).
+ *
+ * @param {unknown} current
+ * @param {{ actionId: string, key: string, claim: string }} held
+ * @param {{ state: 'done', verdict: string, reason: string } | { state: 'failed' }} outcome
+ * @param {string} at
+ */
+const fillClaim = (current, held, outcome, at) => fillClaims(current, [{ held, outcome }], at);
 
 // --- The context: what the AI reads about one action ----------------------
 
@@ -345,14 +489,15 @@ const contentLanguage = (session, isHealthCheck) => {
  * dimension, the ROTI follow-up, or none) with what the team wrote on it, the
  * other topics and the topic's other proposals for context, and the action.
  * Bounded as REVIEW_LIMITS says; never an author's name. `null` for an action
- * the session does not hold, or one with no words. Total.
+ * the session does not hold once, or one with no words. Total.
  *
  * @param {unknown} session
  * @param {unknown} actionId
  */
 const buildCheckContext = (session, actionId) => {
   if (!isPlainObject(session) || !Array.isArray(session.actions)) return null;
-  const action = session.actions.find((candidate) => isPlainObject(candidate) && candidate.id === actionId);
+  const copies = session.actions.filter((candidate) => isPlainObject(candidate) && candidate.id === actionId);
+  const action = copies.length === 1 ? copies[0] : null;
   if (!action || typeof action.id !== 'string' || !normaliseActionText(action.text)) return null;
 
   const isHealthCheck = Array.isArray(session.dimensions);
@@ -389,15 +534,57 @@ const withDeadline = (run, ms) => new Promise((resolve, reject) => {
 });
 
 /**
+ * The turns of one pod: at most `limit` holders at once, the others waiting in
+ * order. `take()` answers `true` once a turn is the caller's — who gives it
+ * back with `release()` — or `false` when none came within `waitMs`; a caller
+ * that gave up is passed over.
+ *
+ * @param {{ limit: number, waitMs: number }} options
+ */
+const createTurns = ({ limit, waitMs }) => {
+  let holders = 0;
+  /** @type {Array<{ gaveUp: boolean, timer: any, go: () => void }>} */
+  const waiting = [];
+  const next = () => {
+    while (holders < limit && waiting.length > 0) {
+      const entry = waiting.shift();
+      if (entry.gaveUp) continue;
+      clearTimeout(entry.timer);
+      holders += 1;
+      entry.go();
+    }
+  };
+  const take = () => new Promise((resolve) => {
+    const entry = { gaveUp: false, timer: null, go: () => resolve(true) };
+    entry.timer = setTimeout(() => {
+      entry.gaveUp = true;
+      resolve(false);
+    }, waitMs);
+    if (typeof entry.timer?.unref === 'function') entry.timer.unref();
+    waiting.push(entry);
+    next();
+  });
+  const release = () => {
+    holders -= 1;
+    next();
+  };
+  return { take, release };
+};
+
+/**
  * The automatic check, as the socket handlers use it (`server.js` wires it):
  *
- *  - `claim(blob)`, before the save: the write with its due actions claimed,
- *    `{ blob, claims }`. The AI switch is read only when an action is due, at
- *    most once per `aiSwitchCacheMs`; AI off or unreadable claims nothing.
+ *  - `claim(blob, baseline)`, before the save: the write with the actions it
+ *    may claim claimed (`claimDueChecks`, at most `claimsPerWrite`, `baseline`
+ *    being the stored state the write is compared with), `{ blob, claims }`.
+ *    The AI switch is read only when an action may be claimed, at most once
+ *    per `aiSwitchCacheMs`; AI off or unreadable claims nothing.
  *  - `start(sessionId, savedState, claims)`, after the answer: runs each claim
- *    detached, writes its outcome with `livePatch` (createLiveSessionPatch),
- *    one patch at a time per session with the outcomes ready by then, and
- *    answers a promise that settles once every run has, for the tests.
+ *    detached, `runsPerPod` at a time on this pod (a run that waits longer
+ *    than `turnWaitMs` for its turn asks nothing, and is a failure), writes its
+ *    outcome with `livePatch` (createLiveSessionPatch), one patch at a time per
+ *    session with the outcomes ready by then, and answers a promise that
+ *    settles once every run has, for the tests.
  *  - `forgetAiSwitch()`, once the super-admin saved the AI settings on this
  *    pod (superAdminRoutes.js): the next due write reads the switch again, so
  *    turning AI on or off applies at once here, within the cache elsewhere.
@@ -407,7 +594,7 @@ const withDeadline = (run, ms) => new Promise((resolve, reject) => {
  *
  * @typedef {{ actionId: string, key: string, claim: string }} CheckClaim
  * @typedef {{
- *   claim: <T>(blob: T) => Promise<{ blob: T, claims: CheckClaim[] }>,
+ *   claim: <T>(blob: T, baseline?: unknown) => Promise<{ blob: T, claims: CheckClaim[] }>,
  *   start: (sessionId: string, savedState: unknown, claims: unknown) => Promise<void>,
  *   forgetAiSwitch: () => void
  * }} ProposalReviews
@@ -417,7 +604,10 @@ const withDeadline = (run, ms) => new Promise((resolve, reject) => {
  *   now?: () => number,
  *   newClaim?: () => string,
  *   runDeadlineMs?: number,
+ *   turnWaitMs?: number,
  *   aiSwitchCacheMs?: number,
+ *   claimsPerWrite?: number,
+ *   runsPerPod?: number,
  *   log?: { warn: (line: string) => void }
  * }} options
  * @returns {ProposalReviews}
@@ -428,9 +618,13 @@ const createProposalReviews = ({
   now = Date.now,
   newClaim = () => randomBytes(6).toString('base64url'),
   runDeadlineMs = ACTION_CHECK_TIMING.runDeadlineMs,
+  turnWaitMs = ACTION_CHECK_TIMING.turnWaitMs,
   aiSwitchCacheMs = ACTION_CHECK_TIMING.aiSwitchCacheMs,
+  claimsPerWrite = ACTION_CHECK_BOUNDS.claimsPerWrite,
+  runsPerPod = ACTION_CHECK_BOUNDS.runsPerPod,
   log = console
 }) => {
+  const turns = createTurns({ limit: runsPerPod, waitMs: turnWaitMs });
   // An AI outage fails every check it is asked: one line per window, not one
   // per action (logCoalescer.js).
   const failures = createRepeatCoalescer({ emit: (_level, line) => log.warn(line) });
@@ -457,11 +651,12 @@ const createProposalReviews = ({
     return on;
   };
 
-  const claim = async (blob) => {
+  const claim = async (blob, baseline = null) => {
     try {
-      if (!hasDueCheck(blob, now(), ACTION_CHECK_TIMING)) return { blob, claims: [] };
+      const scope = { timing: ACTION_CHECK_TIMING, baseline, maxClaims: claimsPerWrite };
+      if (claimableActions(blob, { now: now(), ...scope }).length === 0) return { blob, claims: [] };
       if (!(await isAiOn())) return { blob, claims: [] };
-      return claimDueChecks(blob, { now: now(), newClaim });
+      return claimDueChecks(blob, { now: now(), newClaim, ...scope });
     } catch (err) {
       reportFailure(null, err);
       return { blob, claims: [] };
@@ -485,12 +680,7 @@ const createProposalReviews = ({
           teamId: batch[0].teamId,
           sessionId,
           purpose: 'AI check',
-          mutate: (current) => {
-            const at = new Date(now()).toISOString();
-            let next = null;
-            for (const item of batch) next = fillClaim(next ?? current, item.held, item.outcome, at) ?? next;
-            return next;
-          }
+          mutate: (current) => fillClaims(current, batch, new Date(now()).toISOString())
         });
       } catch (err) {
         reportFailure(sessionId, err);
@@ -517,7 +707,17 @@ const createProposalReviews = ({
     try {
       const context = buildCheckContext(saved, held.actionId);
       if (context) {
-        const answer = await withDeadline(() => aiService.checkAction(context), runDeadlineMs);
+        if (!(await turns.take())) {
+          throw new Error(`no turn within ${Math.round(turnWaitMs / 1000)} s: ${runsPerPod} checks already running on this pod`);
+        }
+        // The turn is given back at the deadline even if the AI still has the
+        // request: its own idle timeout ends that one (aiService.js).
+        let answer;
+        try {
+          answer = await withDeadline(() => aiService.checkAction(context), runDeadlineMs);
+        } finally {
+          turns.release();
+        }
         if (isPlainObject(answer) && isActionCheckVerdict(answer.verdict)) {
           const reason = typeof answer.reason === 'string' ? cutCodeUnits(answer.reason, ACTION_CHECK_REASON_MAX_LENGTH) : '';
           outcome = { state: 'done', verdict: answer.verdict, reason };
@@ -559,6 +759,7 @@ const NO_OP_PROPOSAL_REVIEWS = Object.freeze({
 });
 
 export {
+  ACTION_CHECK_BOUNDS,
   ACTION_CHECK_TIMING,
   NO_OP_PROPOSAL_REVIEWS,
   REVIEW_LIMITS,
@@ -570,5 +771,6 @@ export {
   isAutoCheckOn,
   isCheckDue,
   keepStoredChecks,
+  withoutCheck,
   withoutChecks
 };

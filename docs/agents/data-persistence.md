@@ -183,9 +183,12 @@ AI's check of its text (`{ state: 'pending' | 'done' | 'failed', key, at,
 claim?, verdict?, reason? }`, read through `utils/actionCheck.js`), is the
 server's alone and lives where the session is live: the `session:{id}` row and
 the pods' copies. `update-session` keeps on each action the check its baseline
-holds and nothing else, and the team record stores none: the full-session
-persists (`/retrospective/:id`, `/healthcheck/:id`) drop every check, on a
-stored session and on a new one (`withoutChecks`, *Real-time Events*). A check
+holds while its text is the stored one, and nothing else, and the team record
+stores none: the full-session persists (`/retrospective/:id`, `/healthcheck/:id`)
+drop every check, on a stored session and on a new one (`withoutChecks`,
+*Real-time Events*), the whole-action route drops the one the Review phase
+sends with the live copy of an action (`withoutCheck`, *API*), and a team merge
+takes none from a live row (*Team merge*). A check
 is a moment of a live session, not a record of the team: a team record that
 kept one would show a verdict a client wrote. `authorId` is the participant
 id of whoever added the action, written by the adding screen like a card's, and

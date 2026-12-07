@@ -4,6 +4,7 @@ import { memberAvatarEntries, rosterIds } from '../../utils/avatars.js';
 import { parseEmailInput } from '../../utils/emailAddress.js';
 import { isJiraLinked, isJiraUncertain } from '../../utils/jira.js';
 import { valuesEqual } from './sessionGuard.js';
+import { withoutChecks } from './proposalReviews.js';
 
 /**
  * Merging two teams into a new, third one — the super-admin operation behind
@@ -104,7 +105,9 @@ const withRecordFields = (action, record, fields) => {
  * votes) come from the row. An action only the row holds is kept: an
  * unpersisted creation, or a deletion that comes back, which is the safe way
  * to be wrong — but without a Jira link, which only the record's copy can
- * legitimately hold. The name is the record's too (the rename routes own it).
+ * legitimately hold. No action keeps the AI's check (49.0): the live session
+ * holds it and the team record none, so a row whose checks alone differ is not
+ * ahead. The name is the record's too (the rename routes own it).
  *
  * A row only counts when it is bound to this team: a row another team owns is
  * that team's session, whatever id it shares. A row whose content then equals
@@ -139,12 +142,12 @@ const applyFresherSessionRows = (team, rowsById) => {
       // The record's fields on every action it holds, and on one only the row
       // holds no Jira link at all: the Jira route never links an action the
       // record lacks, so that one was planted (the persist handlers drop it
-      // too).
+      // too). No AI check: the team record stores none.
       actions: Array.isArray(row.actions)
-        ? withoutUnstoredJiraLinks(
+        ? withoutChecks(withoutUnstoredJiraLinks(
           entry.actions,
           row.actions.map((action) => withRecordFields(action, ownActions.get(action?.id), RECORD_OWNED_ACTION_FIELDS))
-        ).actions
+        ).actions)
         : row.actions
     };
     for (const snapshot of ['openActionsSnapshot', 'historyActionsSnapshot']) {
@@ -341,6 +344,9 @@ const createRewriter = ({ userIds, actionIds, retroIds, templateIds, conflicts, 
     if (!isPlainObject(item)) return item;
     const next = { ...item, id: action(item.id) };
     if ('assigneeId' in item) next.assigneeId = user(item.assigneeId);
+    // Who proposed the action (49.0): it offers its author the rewording and
+    // the way back to the original wording.
+    if ('authorId' in item) next.authorId = user(item.authorId);
     if (item.proposalVotes !== undefined) next.proposalVotes = userKeys(item.proposalVotes, `${where}.proposalVotes`);
     if (item.impactRatings !== undefined) next.impactRatings = userKeys(item.impactRatings, `${where}.impactRatings`);
     if (item.impactDeferredBy !== undefined) next.impactDeferredBy = retro(item.impactDeferredBy);

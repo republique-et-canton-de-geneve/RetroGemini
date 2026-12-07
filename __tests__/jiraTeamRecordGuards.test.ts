@@ -326,6 +326,26 @@ describe('Jira fields on the team record, through the existing team routes', () 
       // The rest of each action is kept, its stored Jira link included.
       expect(stored().retrospectives.find((r: Json) => r.id === 'r1').actions[0].jira).toEqual(LINK);
     });
+
+    // The Review phase sends the live session's copy of an action, its check
+    // and claim included, and any team member can send one with any reason:
+    // the session's first render, drawn from the team record, would show it.
+    it('is never stored by the whole-action route, in any home', async () => {
+      stored().globalActions[0].aiReview = structuredClone(CHECK);
+      const writes = [
+        post(`/api/team/${teamId}/action`, { sessionToken, action: action('a1', { aiReview: CHECK, text: 'Edited' }) }),
+        post(`/api/team/${teamId}/action`, { sessionToken, action: action('a2', { aiReview: CHECK }), retroId: 'r1' }),
+        post(`/api/team/${teamId}/action`, { sessionToken, action: action('a3', { aiReview: CHECK }), healthCheckId: 'h1' }),
+        post(`/api/team/${teamId}/action`, { sessionToken, action: action('a-new', { aiReview: CHECK }) })
+      ];
+      for (const res of await Promise.all(writes)) expect(res.status).toBe(200);
+
+      expect(stored().globalActions.find((a: Json) => a.id === 'a1')).toMatchObject({ text: 'Edited', jira: LINK });
+      for (const home of [stored().globalActions, stored().retrospectives[0].actions, stored().healthChecks[0].actions]) {
+        for (const storedAction of home) expect(storedAction).not.toHaveProperty('aiReview');
+      }
+      expect(stored().globalActions.find((a: Json) => a.id === 'a-new')).toBeDefined();
+    });
   });
 
   // A session's parent lives on the team record, never on the session entry

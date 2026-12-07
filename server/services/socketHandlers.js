@@ -1228,17 +1228,20 @@ const registerSocketHandlers = ({
 
         // The AI's check of each action is the server's (proposalReviews.js,
         // 49.0): whoever sends the write, the facilitator included, each
-        // action keeps the check the stored state holds for it and any other
-        // is dropped. Before anything is saved, so the degraded-mode branch
-        // saves the guarded blob too, and marked like a restored field so
-        // acceptWrite sends the sender the saved state.
+        // action keeps the check the stored state holds for it while its text
+        // is the stored one, and any other is dropped. Before anything is
+        // saved, so the degraded-mode branch saves the guarded blob too, and
+        // marked like a restored field so acceptWrite sends the sender the
+        // saved state.
         const checks = keepStoredChecks(outgoing, authoritative);
-        // Then each action this write makes due (a new one, a changed text, a
-        // claim two minutes old) is claimed in it: the compare-and-swap below
-        // lets one write hold a claim, and only a saved claim is run, after
-        // the answer. Never throws; with AI off, or nothing due, it claims
-        // nothing (and reads no setting when nothing is due).
-        const claimed = await proposalReviews.claim(checks.blob);
+        // Then the actions this write makes due (a new one, a changed text, a
+        // claim two minutes old) are claimed in it, at most ten, those it adds
+        // or rewords first — compared with the same baseline, which also
+        // tells what a write to a finished session adds. The compare-and-swap
+        // below lets one write hold a claim, and only a saved claim is run,
+        // after the answer. Never throws; with AI off, or nothing due, it
+        // claims nothing (and reads no setting when nothing is due).
+        const claimed = await proposalReviews.claim(checks.blob, authoritative);
         if (checks.changed || claimed.claims.length > 0) {
           outgoing = claimed.blob;
           restoredFields = [...restoredFields, 'actions.aiReview'];

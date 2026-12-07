@@ -262,16 +262,31 @@ none.
 
 - **The guard, on every `update-session` write, before the save.**
   `keepStoredChecks` gives each action exactly the check the write's baseline
-  (the stored state it is compared with) holds for that id, and drops any
-  other, the facilitator's write included. A changed check is marked like a
+  (the stored state it is compared with) holds for that id while its text is
+  the stored one, and drops any other, the facilitator's write included. The
+  text is compared whole: the check's `key` is a 32-bit hash, and a crafted
+  text that shared the old text's key kept a verdict the AI never gave it. A
+  check belongs to one action: an id held twice, in the write or in the
+  baseline, keeps none, is never claimed and never filled (each step used to
+  pick its own copy, and every later write claimed the second one again). A
+  changed check is marked like a
   restored field (`restoredFields` gains `actions.aiReview`), so `acceptWrite`
   answers the sender with the saved state before its ack; the degraded-mode
   branch saves the guarded blob too. The team record never stores a check:
-  the full-session persists drop them (`withoutChecks`, *Data Persistence*).
+  the full-session persists drop them (`withoutChecks`), so do the
+  whole-action route and a team merge (*Data Persistence*).
 - **The claim, in the write that makes an action due.** Due: no check, a check
   of another text (`key`, an FNV-1a hash of the normalised text), a `pending`
   claim older than 2 minutes (its pod was restarted, or its run was lost), or a
-  `failed` check older than 2 minutes. Each due action is stamped
+  `failed` check older than 2 minutes. A write claims at most 10 actions
+  (`ACTION_CHECK_BOUNDS.claimsPerWrite`), those it adds or rewords first
+  (compared with the same baseline); the others stay due and the next writes
+  claim them. A finished session (`status` CLOSED or phase CLOSE, the rule of
+  `utils/sessionStatus.ts`) claims only what the write adds or rewords — the
+  ROTI follow-up is proposed at Close — and the checks due again, never the
+  actions it left unchecked (made while AI or the switch was off, or before
+  49.0): its facilitator going back through the phases asks the AI nothing.
+  Each claimed action is stamped
   `{ state: 'pending', key, at, claim }` in that same write, so the `_rev`
   compare-and-swap lets one write, on one pod, hold a claim. Nothing is claimed
   while AI is off or the facilitator's switch is (`settings.aiActionReview ===
@@ -282,7 +297,12 @@ none.
   detached, and never throws nor rejects: it builds the action's context from
   the saved state (`buildCheckContext`: its topic, cards and comments, the other
   proposals, bounded by `REVIEW_LIMITS`), asks `aiService.checkAction` within
-  90 s, and writes `done` (`verdict`, `reason` cut to 300 code units) or
+  90 s — at most 4 runs at once on a pod (`ACTION_CHECK_BOUNDS.runsPerPod`); a
+  run that waits more than 30 s for its turn asks nothing and is a failure, so
+  every answer lands within its claim's life (30 s + 90 s ≤ 2 minutes), and a
+  turn is given back at the deadline even if the AI still holds the request
+  (its own idle timeout ends that one) — and writes `done` (`verdict`,
+  `reason` cut to 300 code units) or
   `failed` through `createLiveSessionPatch`, **into its own claim of the same
   text only** (`fillClaim`): a text changed or claimed again since, or an
   action deleted, takes nothing, and a late verdict never brings a deleted
@@ -321,18 +341,27 @@ Stated residuals, each an owner's decision of the 49.0 review:
   (`baselineBehindSender`), that copy's checks are kept, so a check written
   since on another pod can go back to its older state, which the next write
   claims again once it is due.
-- **No cost bound** (D12). Every action added is checked, and checked again at
-  each change of its text, with no cap per session or per pod; a failure is
-  tried again 2 minutes later, on a write, with no limit on attempts. Only the
-  bounds above hold: a run stops after 90 s, a claim lives 2 minutes, the
+- **No cost bound per session** (D12). Every action added is checked, and
+  checked again at each change of its text, with no cap per session; a failure
+  is tried again 2 minutes later, on a write, with no limit on attempts. The
+  load is bounded, not the cost: a write claims at most 10 actions, a pod asks
+  about at most 4 at once, a run stops after 90 s, a claim lives 2 minutes, the
   switch is read at most once per 30 s per pod, and a patch fills only the
   claim it holds.
+- **What waits for a write.** An action left over by the cap of 10 is claimed
+  by a later write: in a session where nobody writes, it waits unchecked. A
+  session that reaches Close with actions still unchecked (left over, or added
+  while AI or the switch was off) keeps them so: the switch turned on at Close
+  checks only what is added or reworded after.
 
-Guarded by `__tests__/proposalReviews.test.ts` (the guard, the claim, the run
-and its bounds, a burst filled in fewer patches than claims),
+Guarded by `__tests__/proposalReviews.test.ts` (the guard and its whole-text
+comparison, ids held twice, the claim, its cap and the finished-session rule,
+the run and its bounds, the turns of a pod, a burst filled in fewer patches
+than claims),
 `__tests__/socketActionChecks.test.ts` (the loop through real
 sockets and a real SQLite store: the claim reaches the sender before its ack,
 two racing writes claim a text once, a degraded write runs nothing, a late
-verdict of an old text is dropped, the facilitator's switch is theirs alone),
+verdict of an old text is dropped, the facilitator's switch is theirs alone, a
+write to a finished session checks what it adds only),
 `__tests__/actionCheck.test.ts` and `e2e/action-check.spec.ts` (two screens
 and a local stand-in for the AI, `e2e/helpers/aiTwin.ts`).

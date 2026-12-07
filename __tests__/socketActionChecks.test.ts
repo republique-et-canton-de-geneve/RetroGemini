@@ -472,6 +472,30 @@ describe('update-session: the AI check of each action is the server\'s (integrat
     });
   }, 20000);
 
+  // A session reached Close is finished, but still takes the ROTI follow-up
+  // proposals. A write to it compares the actions with the stored state: what
+  // it adds is checked, what was left unchecked (here, added while AI was off)
+  // is not, so reading an old retro asks the AI nothing.
+  it('checks what a write adds to a finished session, never the actions it left unchecked', async () => {
+    const { fiona, paul, initial } = await setupSession('checks-finished');
+    let toPaul = once<SessionBlob>(paul, 'session-update');
+    await sendAndCollect(fiona, withActions(initial, [proposal('a1', 'Communicate better')]));
+    let seen = await toPaul;
+    toPaul = once<SessionBlob>(paul, 'session-update');
+    await sendAndCollect(fiona, { ...structuredClone(seen), status: 'CLOSED', phase: 'CLOSE' });
+    seen = await toPaul;
+
+    await withAi(async () => {
+      const followUp = proposal('f1', 'Shorten the retro to one hour', { linkedTicketId: '__roti_follow_up__' });
+      const { received } = await sendAndCollect(paul, withActions(seen, [...seen.actions, followUp]));
+      expect(checkOf(received[0].payload, 'f1')).toMatchObject({ state: 'pending' });
+      expect(checkOf(received[0].payload, 'a1')).toBeUndefined();
+      await waitForAsk(1);
+      await settle(100);
+      expect(asked.map((entry) => entry.context.action.id)).toEqual(['f1']);
+    });
+  }, 20000);
+
   it('stores a failure the screens draw nothing for when the AI fails', async () => {
     await withAi(async () => {
       const { fiona, paul, initial } = await setupSession('checks-failed');

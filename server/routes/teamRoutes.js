@@ -17,7 +17,7 @@ import { cleanRosterEmails } from '../services/emailMigration.js';
 import { SECURITY_ACTIONS, NO_OP_SECURITY_EVENTS } from '../services/securityEvents.js';
 import { NO_OP_LIVE_SESSION_PATCH, NO_OP_LIVE_SESSION_RENAME } from '../services/liveSessionRename.js';
 import { NO_OP_SESSION_REVOCATION } from '../services/sessionRevocation.js';
-import { withoutChecks } from '../services/proposalReviews.js';
+import { withoutCheck, withoutChecks } from '../services/proposalReviews.js';
 import {
   claimTeamNameKey,
   nameHeldByAnotherRecord,
@@ -1204,9 +1204,12 @@ const registerTeamRoutes = ({
         //
         // The Jira link is the record's, never the caller's: only the Jira
         // route writes one, and a link written here would make that route
-        // answer "already linked" for an issue that does not exist.
+        // answer "already linked" for an issue that does not exist. Nor is an
+        // AI check stored here: the Review phase sends the live session's copy
+        // of the action, its check included, and the team record keeps none
+        // (proposalReviews.js → withoutCheck).
         const fold = (stored) =>
-          withRecordedJiraLink(currentTeam, stored, mergeActionImpactState(stored, action));
+          withoutCheck(withRecordedJiraLink(currentTeam, stored, mergeActionImpactState(stored, action)));
 
         const globalIdx = currentTeam.globalActions.findIndex((a) => a.id === action.id);
         if (globalIdx !== -1) {

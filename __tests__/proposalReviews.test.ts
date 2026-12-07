@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  ACTION_CHECK_BOUNDS,
+  ACTION_CHECK_TIMING,
   NO_OP_PROPOSAL_REVIEWS,
   REVIEW_LIMITS,
   ROTI_FOLLOW_UP_LINK,
@@ -13,6 +15,7 @@ import {
 } from '../server/services/proposalReviews.js';
 import { actionTextKey } from '../utils/actionCheck.js';
 import { ROTI_FOLLOW_UP_LINK_ID } from '../components/session/retroConstants';
+import { effectiveSessionStatus, type SessionStatus } from '../utils/sessionStatus';
 
 // The AI's check of an action is the server's (49.0): `actions` is not a
 // protected session field, so every client writes whole actions, and a check
@@ -49,11 +52,48 @@ describe('keepStoredChecks', () => {
     expect(result.blob).toBe(incoming);
   });
 
-  it('puts the stored check back on an action the write sent without it', () => {
+  it('puts the stored check back on an action the write sent without it, its text unchanged but for spaces', () => {
     const stored = session([action('a1', 'Write the wiki page', { aiReview: done('Write the wiki page') })]);
-    const result = keepStoredChecks(session([action('a1', 'Write the wiki page, today')]), stored);
+    const result = keepStoredChecks(session([action('a1', ' Write the  wiki page ')]), stored);
     expect(result.changed).toBe(true);
-    expect(result.blob.actions[0]).toEqual(action('a1', 'Write the wiki page, today', { aiReview: done('Write the wiki page') }));
+    expect(result.blob.actions[0]).toEqual(action('a1', ' Write the  wiki page ', { aiReview: done('Write the wiki page') }));
+  });
+
+  // A check belongs to the text the AI read. It is tied to that text by a
+  // 32-bit hash only (`key`), so a crafted text that shares the old text's key
+  // (zero-width characters the normalisation keeps) would have kept the old
+  // verdict beside words the AI never read. The stored text is the reference.
+  it('drops the stored check of an action whose text the write changes, even when the two texts share a key', () => {
+    const stored = session([action('a1', 'Write the wiki page', { aiReview: done('Write the wiki page') })]);
+    const reworded = keepStoredChecks(session([action('a1', 'Write the wiki page, today', { aiReview: done('Write the wiki page') })]), stored);
+    expect(reworded.changed).toBe(true);
+    expect(reworded.blob.actions[0]).toEqual(action('a1', 'Write the wiki page, today'));
+
+    // A collision, as if 'Be more agile' hashed like the stored text.
+    const colliding = session([action('a1', 'Communicate better', { aiReview: done('Be more agile') })]);
+    const result = keepStoredChecks(session([action('a1', 'Be more agile', { aiReview: done('Be more agile') })]), colliding);
+    expect(result.blob.actions[0]).toEqual(action('a1', 'Be more agile'));
+  });
+
+  // Each step picked its own copy of a duplicated id (the guard the last, the
+  // claim the first due, the fill the first pending), so a second copy carried
+  // the first one's verdict and every later write claimed it again.
+  it('keeps no check for an id the write or the stored state holds twice', () => {
+    const stored = session([action('a1', 'Write the wiki page', { aiReview: done('Write the wiki page') }), action('a2', 'Pair on reviews', { aiReview: done('Pair on reviews') })]);
+    const twiceSent = keepStoredChecks(session([
+      action('a1', 'Write the wiki page', { aiReview: done('Write the wiki page') }),
+      action('a1', 'Write the wiki page'),
+      action('a2', 'Pair on reviews')
+    ]), stored);
+    expect(twiceSent.blob.actions).toEqual([
+      action('a1', 'Write the wiki page'),
+      action('a1', 'Write the wiki page'),
+      action('a2', 'Pair on reviews', { aiReview: done('Pair on reviews') })
+    ]);
+
+    const twiceStored = session([action('a1', 'Write the wiki page', { aiReview: done('Write the wiki page') }), action('a1', 'Write the wiki page', { aiReview: done('Write the wiki page', 'vague') })]);
+    expect(keepStoredChecks(session([action('a1', 'Write the wiki page', { aiReview: done('Write the wiki page') })]), twiceStored).blob.actions)
+      .toEqual([action('a1', 'Write the wiki page')]);
   });
 
   it('lets the stored check win over another one the write carries', () => {
@@ -231,8 +271,69 @@ describe('claimDueChecks', () => {
     expect(claimAll(session([action('a1', 'x')], { settings: null })).claims).toHaveLength(1);
   });
 
-  it('claims an id once when the write holds it twice', () => {
-    expect(claimAll(session([action('a1', 'x'), action('a1', 'x')])).claims).toHaveLength(1);
+  it('claims no action whose id the write holds twice', () => {
+    const result = claimAll(session([action('a1', 'x'), action('a2', 'y'), action('a1', 'x')]));
+    expect(result.claims.map((entry) => entry.actionId)).toEqual(['a2']);
+    expect(result.blob.actions[0]).not.toHaveProperty('aiReview');
+    expect(result.blob.actions[2]).not.toHaveProperty('aiReview');
+  });
+
+  // One write used to claim every due action, and each claim asked the AI at
+  // once: the first write to a session saved before 49.0, or the facilitator
+  // turning the switch back on, sent one request per action in a burst.
+  it(`claims at most ${ACTION_CHECK_BOUNDS.claimsPerWrite} actions in one write, those it adds or rewords first; the others stay due`, () => {
+    expect(ACTION_CHECK_BOUNDS.claimsPerWrite).toBe(10);
+    const older = Array.from({ length: 12 }, (_, i) => action(`old${i}`, `Older action ${i}`));
+    const baseline = session([...older, action('re1', 'Book a room')]);
+    const blob = session([...older, action('re1', 'Book the demo room'), action('new1', 'Pair on reviews')]);
+
+    const result = claimDueChecks(blob, { now: NOW, newClaim, baseline });
+    expect(result.claims).toHaveLength(10);
+    const claimed = result.claims.map((entry) => entry.actionId);
+    expect(claimed).toEqual(expect.arrayContaining(['re1', 'new1']));
+    expect(claimed.filter((id) => id.startsWith('old'))).toEqual(['old0', 'old1', 'old2', 'old3', 'old4', 'old5', 'old6', 'old7']);
+    // The others are untouched, and due for the next write.
+    const left = result.blob.actions.filter((entry: Json) => !claimed.includes(entry.id));
+    expect(left.map((entry: Json) => entry.id)).toEqual(['old8', 'old9', 'old10', 'old11']);
+    for (const entry of left) expect(isCheckDue(entry, NOW)).toBe(true);
+
+    // The cap is the service's to set.
+    expect(claimDueChecks(blob, { now: NOW, newClaim, baseline, maxClaims: 2 }).claims.map((entry) => entry.actionId)).toEqual(['re1', 'new1']);
+  });
+
+  // A finished session (it reached Close) still takes proposals: the ROTI
+  // follow-up is made at Close. A write to it checks those, and claims again a
+  // check that is due again, but never the actions it left unchecked (made
+  // while AI or the switch was off, or before 49.0): reading an old retro, or
+  // its facilitator going back through its phases, asks the AI nothing.
+  it('in a finished session, claims only what the write adds or rewords, and the checks due again', () => {
+    const left = [
+      action('a1', 'Communicate better'),
+      action('a2', 'Write the wiki page', { aiReview: failed('Write the wiki page', ago(3 * MINUTE)) }),
+      action('a3', 'Rotate the on-call', { aiReview: pending('Rotate the on-call', ago(3 * MINUTE)) }),
+      action('a4', 'Book a room')
+    ];
+    const closed = { status: 'CLOSED', phase: 'CLOSE' };
+    const baseline = session(left, closed);
+    const blob = session([
+      ...left.slice(0, 3),
+      action('a4', 'Book the demo room'),
+      action('f1', 'Shorten the retro to one hour', { linkedTicketId: ROTI_FOLLOW_UP_LINK })
+    ], closed);
+
+    expect(claimDueChecks(blob, { now: NOW, newClaim, baseline }).claims.map((entry) => entry.actionId)).toEqual(['a2', 'a3', 'a4', 'f1']);
+    // With no stored state to tell what the write adds, only the checks due again.
+    expect(claimDueChecks(blob, { now: NOW, newClaim, baseline: null }).claims.map((entry) => entry.actionId)).toEqual(['a2', 'a3']);
+  });
+
+  it('reads a session as finished as the screens do (utils/sessionStatus.ts)', () => {
+    const unchecked = [action('a1', 'Communicate better')];
+    for (const status of ['IN_PROGRESS', 'CLOSED'] as SessionStatus[]) {
+      for (const phase of ['ICEBREAKER', 'BRAINSTORM', 'DISCUSS', 'REVIEW', 'SURVEY', 'CLOSE']) {
+        const claims = claimDueChecks(session(unchecked, { status, phase }), { now: NOW, newClaim, baseline: session(unchecked, { status, phase }) }).claims;
+        expect(claims.length === 0, `${status} at ${phase}`).toBe(effectiveSessionStatus({ status, phase }) === 'CLOSED');
+      }
+    }
   });
 
   it('never throws, whatever the blob holds', () => {
@@ -264,6 +365,12 @@ describe('fillClaim: what the run writes into the live session', () => {
     expect(fillClaim(live(pending('Communicate better', ago(0), 'mine'), 'Communicate better, weekly'), claim, outcome, at)).toBeNull();
     expect(fillClaim(session([action('a2', 'Other')]), claim, outcome, at)).toBeNull();
     for (const notASession of [null, 42, [], {}, session(null)]) expect(fillClaim(notASession, claim, outcome, at)).toBeNull();
+  });
+
+  it('changes nothing on an id the live session holds twice', () => {
+    const mine = { aiReview: pending('Communicate better', ago(MINUTE), 'mine') };
+    const twice = session([action('a1', 'Communicate better', mine), action('a1', 'Communicate better', mine)]);
+    expect(fillClaim(twice, claim, { state: 'done', verdict: 'concrete', reason: 'Clear.' }, at)).toBeNull();
   });
 });
 
@@ -393,6 +500,7 @@ describe('buildCheckContext: what the AI reads about one action', () => {
   it('reads nothing for an action it cannot find or that has no words, and never throws', () => {
     expect(buildCheckContext(retro(), 'missing')).toBeNull();
     expect(buildCheckContext(retro({ actions: [action('a1', '  ')] }), 'a1')).toBeNull();
+    expect(buildCheckContext(retro({ actions: [action('a1', 'Pair on reviews'), action('a1', 'Pair on reviews')] }), 'a1')).toBeNull();
     const odd = { actions: [null, 7, { id: 'a1', text: 'x', type: 'proposal', linkedTicketId: {} }], tickets: 'x', groups: [null], columns: 7, ratings: 'x', dimensions: [null] };
     for (const shape of [null, 42, [], {}, { actions: 'x' }, odd]) {
       expect(() => buildCheckContext(shape, 'a1')).not.toThrow();
@@ -540,6 +648,80 @@ describe('createProposalReviews', () => {
 
     expect(stored.actions.map((entry: Json) => entry.aiReview?.state)).toEqual(['done', 'done', 'done', 'done', 'done']);
     expect(livePatch.mock.calls.length).toBeLessThan(claims.length);
+  });
+
+  // What every patch of a run writes, applied in order to the saved state.
+  const patched = (saved: Json, livePatch: ReturnType<typeof makeReviews>['livePatch']) => {
+    let state: Json = saved;
+    for (const call of livePatch.mock.calls) state = call[0].mutate(state) ?? state;
+    return state;
+  };
+  const flush = () => new Promise((resolve) => setTimeout(resolve, 5));
+  const sixActions = () => session([
+    'Pair on the release job', 'Write the onboarding page', 'Book the demo room',
+    'Rotate the on-call', 'Share the calendar', 'Shorten the stand-up'
+  ].map((text, i) => action(`a${i + 1}`, text)));
+
+  // Every claim used to ask the AI at once, with no bound on a pod: writes to
+  // several sessions sent it as many requests together as they held actions.
+  it(`asks the AI about at most ${ACTION_CHECK_BOUNDS.runsPerPod} actions at once on a pod; the others wait their turn`, async () => {
+    expect(ACTION_CHECK_BOUNDS.runsPerPod).toBe(4);
+    const answers: Array<(value: unknown) => void> = [];
+    const { reviews, aiService, livePatch } = makeReviews();
+    aiService.checkAction.mockImplementation(() => new Promise((resolve) => { answers.push(resolve); }));
+    const { blob, claims } = await reviews.claim(sixActions());
+    expect(claims).toHaveLength(6);
+
+    const running = reviews.start('s1', blob, claims);
+    await flush();
+    expect(aiService.checkAction).toHaveBeenCalledTimes(4);
+    answers[0]({ verdict: 'concrete', reason: 'Clear.' });
+    await flush();
+    expect(aiService.checkAction).toHaveBeenCalledTimes(5);
+    answers[1]({ verdict: 'concrete', reason: 'Clear.' });
+    await flush();
+    expect(aiService.checkAction).toHaveBeenCalledTimes(6);
+    for (const answer of answers.slice(2)) answer({ verdict: 'vague', reason: 'Too broad.' });
+    await running;
+    expect(patched(blob, livePatch).actions.map((entry: Json) => entry.aiReview.state)).toEqual(Array(6).fill('done'));
+  });
+
+  it('gives a turn back at the deadline of a check the AI never answers', async () => {
+    const { reviews, aiService } = makeReviews({ runsPerPod: 1, runDeadlineMs: 20 });
+    aiService.checkAction.mockImplementationOnce(() => new Promise(() => {}));
+    const { blob, claims } = await reviews.claim(session([action('a1', 'Pair on reviews'), action('a2', 'Book the demo room')]));
+    await reviews.start('s1', blob, claims);
+    expect(aiService.checkAction).toHaveBeenCalledTimes(2);
+  });
+
+  // A check that waited too long for its turn could be answered after its
+  // claim expired, when a later write may have claimed the text again: it asks
+  // the AI nothing, and is stored as a failure, tried again 2 minutes later.
+  it('stores a failure, and asks the AI nothing, for a check whose turn does not come in time', async () => {
+    expect(ACTION_CHECK_TIMING.turnWaitMs + ACTION_CHECK_TIMING.runDeadlineMs).toBeLessThanOrEqual(ACTION_CHECK_TIMING.claimLifetimeMs);
+    const { reviews, aiService, livePatch } = makeReviews({ runsPerPod: 1, turnWaitMs: 20, runDeadlineMs: 200 });
+    aiService.checkAction.mockImplementation(() => new Promise(() => {}));
+    const { blob, claims } = await reviews.claim(session([action('a1', 'Pair on reviews'), action('a2', 'Book the demo room')]));
+    await reviews.start('s1', blob, claims);
+    expect(aiService.checkAction).toHaveBeenCalledTimes(1);
+    expect(patched(blob, livePatch).actions.map((entry: Json) => entry.aiReview.state)).toEqual(['failed', 'failed']);
+  });
+
+  it(`claims at most ${ACTION_CHECK_BOUNDS.claimsPerWrite} actions in one write, unless told otherwise`, async () => {
+    const twelve = session(Array.from({ length: 12 }, (_, i) => action(`a${i}`, `Action ${i}`)));
+    expect((await makeReviews().reviews.claim(twelve)).claims).toHaveLength(10);
+    expect((await makeReviews({ claimsPerWrite: 1 }).reviews.claim(twelve)).claims).toHaveLength(1);
+  });
+
+  it('claims, in a finished session, only what the write adds, and reads no setting for the rest', async () => {
+    const { reviews, aiService } = makeReviews();
+    const closed = session([action('a1', 'Communicate better')], { status: 'CLOSED', phase: 'CLOSE' });
+    const reread = await reviews.claim(closed, closed);
+    expect(reread).toEqual({ blob: closed, claims: [] });
+    expect(aiService.getAiSettings).not.toHaveBeenCalled();
+
+    const followUp = { ...closed, actions: [...closed.actions, action('f1', 'Shorten the retro', { linkedTicketId: ROTI_FOLLOW_UP_LINK })] };
+    expect((await reviews.claim(followUp, closed)).claims.map((entry) => entry.actionId)).toEqual(['f1']);
   });
 
   it('writes the claims of different sessions independently, each into its own session', async () => {

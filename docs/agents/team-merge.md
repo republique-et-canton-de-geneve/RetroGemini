@@ -41,8 +41,10 @@ Rules that look like details and are not:
   something the record lacked. The record still wins for the
   fields only granular routes write — an action's `done`, `assigneeId`, `text`,
   `closedAt`, `impactRatings`, `impactDeferredBy` — exactly as `Session.tsx`
-  reconciles them. A row that cannot be *read* is not "no row": the merge
-  refuses (`503 session_read_failed`).
+  reconciles them. No action keeps the AI's check a row holds (`aiReview`,
+  49.0): the team record stores none (*Data Persistence*), and a row whose
+  checks alone differ from the record is not ahead. A row that cannot be *read*
+  is not "no row": the merge refuses (`503 session_read_failed`).
 - **Retros and health checks get new ids** in the merged team, with `teamId`
   rewritten: `session:{id}` rows are global keys, and reusing an id would put
   the merged team in the sources' live rooms.
@@ -51,7 +53,10 @@ Rules that look like details and are not:
   unique on both sides, with no conflicting email. Anything else is kept as two
   members and listed in the preview ("Same name, kept as two members"), and two
   members left apart with one email are reported, because member emails are
-  identities on the client.
+  identities on the client. Every field that holds a member id follows the
+  member, an action's `authorId` included (49.0): it offers its author the
+  rewording and the way back to the original wording, so a stale one would
+  offer them on someone else's action.
 - **The admin confirms the plan shown, not a later one.** The preview returns
   `fingerprints` of both teams as planned (roster included). The merge requires
   them (`400 missing_fingerprints`) and refuses with
