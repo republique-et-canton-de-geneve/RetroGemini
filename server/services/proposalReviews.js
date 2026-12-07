@@ -479,12 +479,10 @@ const createProposalReviews = ({
 
   const drain = async (sessionId, queue) => {
     while (queue.waiting.length > 0) {
-      const { teamId } = queue.waiting[0];
-      const batch = queue.waiting.filter((item) => item.teamId === teamId);
-      queue.waiting = queue.waiting.filter((item) => item.teamId !== teamId);
+      const batch = queue.waiting.splice(0);
       try {
         await livePatch({
-          teamId,
+          teamId: batch[0].teamId,
           sessionId,
           purpose: 'AI check',
           mutate: (current) => {
