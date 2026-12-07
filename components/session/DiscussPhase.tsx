@@ -7,12 +7,12 @@ import { cardTones } from '../../utils/cardTones';
 import { columnHue } from '../../utils/columnHue';
 import { columnIconName } from '../iconPickerIcons';
 import ProposalActionRow from './ProposalActionRow';
+import ProposalCheck from './ProposalCheck';
 import ProposalNumber from './ProposalNumber';
 import { numberTopicProposals } from './proposalNumbering';
 import { sessionParticipants } from './sessionRoster';
 import TicketOriginBadge from './TicketOriginBadge';
-import ProposalReview, { ProposalReviewButton } from './ProposalReview';
-import { buildActionReviewRequest, isReviewable, useActionReviews } from './actionReview';
+import ActionCheckSwitch from './ActionCheckSwitch';
 
 interface DiscussItem {
   id: string;
@@ -61,10 +61,11 @@ interface Props {
   /** Signal that the current user stopped editing a proposal (e.g. on blur) */
   onProposalActivityStop?: () => void;
   setPhase: (phase: string) => void;
-  /** The facilitator may ask the AI to review a proposal still to decide (`actionReview.ts`). */
+  /**
+   * Whether the deployment's AI is on: the facilitator's switch of the
+   * automatic AI analysis of actions shows only then (`ActionCheckSwitch`).
+   */
   aiEnabled?: boolean;
-  /** Put an AI suggestion to the vote on a topic, as a proposal; the draft in the field is kept. */
-  onProposeSuggestion?: (topicId: string, text: string) => void;
 }
 
 const DiscussPhase: React.FC<Props> = ({
@@ -97,8 +98,7 @@ const DiscussPhase: React.FC<Props> = ({
   onProposalDraftChange,
   onProposalActivityStop,
   setPhase,
-  aiEnabled = false,
-  onProposeSuggestion
+  aiEnabled = false
 }) => {
   const { t, tp, tRich } = useTranslation();
   const showVoteTypes = session.settings.showParticipantVotes ?? false;
@@ -107,12 +107,6 @@ const DiscussPhase: React.FC<Props> = ({
   const leftSet = new Set(session.leftUsers ?? []);
   // The people the board lists, where it finds a card's author.
   const people = sessionParticipants(session.participants, currentUser);
-  const actionReviews = useActionReviews();
-  // Closing a proposal's review goes back to its review button, or to the
-  // proposal field once the proposal offers none (decided since). Only the
-  // topic in focus shows its proposals, so one proposal field at a time.
-  const reviewButtonRefs = React.useRef<Record<string, HTMLButtonElement | null>>({});
-  const proposalFieldRef = React.useRef<HTMLInputElement>(null);
 
   return (
     <div className="flex flex-col h-full overflow-hidden bg-slate-50">
@@ -131,6 +125,12 @@ const DiscussPhase: React.FC<Props> = ({
               />
               <span>{t('phases.discuss.showVotes')}</span>
             </label>
+          )}
+          {isFacilitator && aiEnabled && (
+            <ActionCheckSwitch
+              checked={session.settings.aiActionReview !== false}
+              onChange={(on) => updateSession((s) => { s.settings.aiActionReview = on; })}
+            />
           )}
         </div>
         {isFacilitator && (
@@ -306,24 +306,6 @@ const DiscussPhase: React.FC<Props> = ({
                     {/* Single list in creation order: accepting or rejecting keeps each row in place */}
                     {topicProposals.map((action) => {
                         const number = proposalNumbers.get(action.id);
-                        // The facilitator's AI review of this proposal, drawn in its
-                        // card whatever its state: rejecting "Mieux communiquer"
-                        // after "Not an action" keeps its suggestions on offer.
-                        const review = isFacilitator ? actionReviews.reviews[action.id] : undefined;
-                        const reviewBox = review && (
-                          <ProposalReview
-                            proposalText={action.text}
-                            review={review}
-                            onPropose={(index, text) => {
-                              onProposeSuggestion?.(item.id, text);
-                              actionReviews.markProposed(action.id, index);
-                            }}
-                            onClose={() => {
-                              actionReviews.close(action.id);
-                              (reviewButtonRefs.current[action.id] ?? proposalFieldRef.current)?.focus();
-                            }}
-                          />
-                        );
                         if (action.type === 'new') {
                           return (
                             <div
@@ -348,7 +330,7 @@ const DiscussPhase: React.FC<Props> = ({
                                   </button>
                                 )}
                               </div>
-                              {reviewBox}
+                              <ProposalCheck action={action} spacing="below" />
                             </div>
                           );
                         }
@@ -381,7 +363,6 @@ const DiscussPhase: React.FC<Props> = ({
                                   </button>
                                 )}
                               </div>
-                              {reviewBox}
                             </div>
                           );
                         }
@@ -406,31 +387,12 @@ const DiscussPhase: React.FC<Props> = ({
                             onDelete={() => handleDeleteProposal(action.id)}
                             showVoteTypes={showVoteTypes}
                             number={number}
-                            facilitatorTools={isFacilitator && aiEnabled && isReviewable(action) ? (
-                              <ProposalReviewButton
-                                ref={(element) => { reviewButtonRefs.current[action.id] = element; }}
-                                loading={review?.status === 'loading'}
-                                onClick={() => {
-                                  void actionReviews.run(action.id, buildActionReviewRequest(
-                                    session,
-                                    item,
-                                    item.type === 'group' ? subItems : [item.ref],
-                                    action,
-                                    topicProposals,
-                                    sortedItems.filter((other) => other.id !== item.id).map((other) => other.text)
-                                  ));
-                                }}
-                              />
-                            ) : undefined}
-                          >
-                            {reviewBox}
-                          </ProposalActionRow>
+                          />
                         );
                       })}
                   </div>
                   <div className="flex gap-2">
                     <input
-                      ref={proposalFieldRef}
                       type="text"
                       className="grow min-w-0 border border-slate-400 rounded-lg px-3 py-2 text-sm outline-hidden focus:border-indigo-600 focus:ring-4 focus:ring-indigo-600/15 bg-white text-slate-900 placeholder:text-slate-500"
                       placeholder={t('phases.discuss.proposePlaceholder')}

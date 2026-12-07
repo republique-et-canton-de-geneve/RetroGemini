@@ -80,7 +80,12 @@ const PROTECTED_SETTINGS_FIELDS = [
   // would decide them for everyone.
   'unlimitedVotes',
   'votingDisabled',
-  'voteCountHidden'
+  'voteCountHidden',
+  // Whether the actions added in the session go to the AI on their own (49.0,
+  // server/services/proposalReviews.js; absent means on): the facilitator's
+  // call, in retros and health checks alike. A participant who could write it
+  // would switch the check off for everyone, or on against that call.
+  'aiActionReview'
 ];
 
 // Deep structural equality, insensitive to object key order, with null and

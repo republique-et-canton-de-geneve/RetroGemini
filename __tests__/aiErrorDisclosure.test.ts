@@ -71,7 +71,14 @@ const createApp = (failure: Error) => {
   };
   const dataStore = {
     loadTeam: vi.fn(async () => ({ id: 'team-1', name: 'Team One' })),
-    loadTeamAuthState: vi.fn(async () => ({ exists: true, sessionEpoch: '0', revokedAt: null }))
+    loadTeamAuthState: vi.fn(async () => ({ exists: true, sessionEpoch: '0', revokedAt: null })),
+    // The session the rewording of 49.0 reads its action from.
+    loadSessionState: vi.fn(async () => ({
+      id: 's1',
+      teamId: 'team-1',
+      name: 'Retro',
+      actions: [{ id: 'a1', text: 'Mieux communiquer', type: 'proposal' }]
+    }))
   };
   registerAiRoutes({
     app,
@@ -82,8 +89,11 @@ const createApp = (failure: Error) => {
       suggestTicketGroups: rejects,
       generateRetroSummary: rejects,
       generateReleaseAnalysis: rejects,
-      reviewActionProposals: rejects
-    }
+      reviewActionProposals: rejects,
+      rewordAction: rejects
+    },
+    dataStore,
+    sessionCache: new Map()
   });
   return { app };
 };
@@ -93,7 +103,8 @@ const aiEndpoints = [
   { path: '/api/ai/suggest-groups', body: { tickets: [{ id: 't1', text: 'a' }, { id: 't2', text: 'b' }] } },
   { path: '/api/ai/generate-retro-summary', body: { sessionData: { name: 'Retro' } } },
   { path: '/api/ai/generate-release-analysis', body: { retrospectives: [{ id: 'r1' }] } },
-  { path: '/api/ai/review-actions', body: { topic: { title: 'T' }, proposals: [{ id: 'p1', text: 'Mieux communiquer' }] } }
+  { path: '/api/ai/review-actions', body: { topic: { title: 'T' }, proposals: [{ id: 'p1', text: 'Mieux communiquer' }] } },
+  { path: '/api/ai/reword-action', body: { sessionId: 's1', actionId: 'a1' } }
 ] as const;
 
 const credentials = { sessionToken: 'a-valid-token' };

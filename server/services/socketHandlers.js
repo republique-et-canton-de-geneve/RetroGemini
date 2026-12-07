@@ -1,5 +1,6 @@
 import { findProtectedFieldViolations, restoreProtectedFields, isSameSessionState } from './sessionGuard.js';
 import { needsMemberRows, vouchParticipantNames } from './participantNameGuard.js';
+import { NO_OP_PROPOSAL_REVIEWS, keepStoredChecks } from './proposalReviews.js';
 import { runWithContext, setContextValue } from './logContext.js';
 import { createRepeatCoalescer } from './logCoalescer.js';
 import { SESSION_REVOKED_ERROR, TeamAuthRowCorruptError, sessionVerdict } from './sessionEpoch.js';
@@ -352,7 +353,13 @@ const registerSocketHandlers = ({
   // How long a sweep waits for undecided joins, and the periodic sweep's
   // clock: injectable for the same reason.
   joinAuthWaitMs = JOIN_AUTH_WAIT_MS,
-  clock = Date.now
+  clock = Date.now,
+  // The AI's check of each action added (proposalReviews.js, 49.0): due
+  // actions are claimed in the write that makes them due, and checked after
+  // its answer. A no-op by default for the test harnesses (the guard of the
+  // field, `keepStoredChecks`, runs whatever this is); `server.js` is the
+  // wiring, and `__tests__/socketActionChecks.test.ts` asserts it.
+  proposalReviews = NO_OP_PROPOSAL_REVIEWS
 }) => {
   // Per-socket update-session throttle configuration, read once at startup.
   const updateThrottle = parseUpdateThrottleConfig();
@@ -1219,6 +1226,24 @@ const registerSocketHandlers = ({
           }
         }
 
+        // The AI's check of each action is the server's (proposalReviews.js,
+        // 49.0): whoever sends the write, the facilitator included, each
+        // action keeps the check the stored state holds for it and any other
+        // is dropped. Before anything is saved, so the degraded-mode branch
+        // saves the guarded blob too, and marked like a restored field so
+        // acceptWrite sends the sender the saved state.
+        const checks = keepStoredChecks(outgoing, authoritative);
+        // Then each action this write makes due (a new one, a changed text, a
+        // claim two minutes old) is claimed in it: the compare-and-swap below
+        // lets one write hold a claim, and only a saved claim is run, after
+        // the answer. Never throws; with AI off, or nothing due, it claims
+        // nothing (and reads no setting when nothing is due).
+        const claimed = await proposalReviews.claim(checks.blob);
+        if (checks.changed || claimed.claims.length > 0) {
+          outgoing = claimed.blob;
+          restoredFields = [...restoredFields, 'actions.aiReview'];
+        }
+
         // Logged once the write is known to be going ahead: a refused write is
         // reported (and coalesced) above, and logging it here too put one line
         // per refused write back into the log ring. Debug: stdout only, the
@@ -1241,6 +1266,10 @@ const registerSocketHandlers = ({
         }
 
         acceptWrite(sessionId, result.data, restoredFields);
+        // After the answer: the claims this write saved are checked, detached.
+        // `start` never throws nor rejects (a handler does nothing that can
+        // throw once it has answered). A degraded or stale write runs none.
+        void proposalReviews.start(sessionId, result.data, claimed.claims);
       } catch (err) {
         console.error('[Server] Failed to persist session state', err);
 

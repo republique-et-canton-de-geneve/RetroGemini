@@ -178,6 +178,26 @@ row holds that very name and date, and drops it otherwise, the name kept
 renamed by its person, and every reader treats it as dated 0 (see *Avatars*,
 "Your own name").
 
+An action added in a session carries three fields of 49.0. `aiReview`, the
+AI's check of its text (`{ state: 'pending' | 'done' | 'failed', key, at,
+claim?, verdict?, reason? }`, read through `utils/actionCheck.js`), is the
+server's alone and lives where the session is live: the `session:{id}` row and
+the pods' copies. `update-session` keeps on each action the check its baseline
+holds and nothing else, and the team record stores none: the full-session
+persists (`/retrospective/:id`, `/healthcheck/:id`) drop every check, on a
+stored session and on a new one (`withoutChecks`, *Real-time Events*). A check
+is a moment of a live session, not a record of the team: a team record that
+kept one would show a verdict a client wrote. `authorId` is the participant
+id of whoever added the action, written by the adding screen like a card's, and
+never shown (an anonymous session stays anonymous on screen); the screen offers
+the rewording to that person and to the facilitator. `originalText` is the
+action's first wording, set by the first rewording applied and removed when
+the text goes back to it, so a rewording never loses what was proposed; votes
+stay with the action whatever its text. Both are ordinary fields of the
+action, saved wherever the action is. The facilitator's
+switch of the automatic check is `settings.aiActionReview` (absent means on), a
+protected settings field (`server/services/sessionGuard.js`).
+
 `teamFeedbacks` is stored on the record and stripped from every team-side
 answer (`sanitizeTeamForClient`): the Feedback Hub reads `/api/feedbacks/*`,
 no client version read it from a team, and its inline images were the largest

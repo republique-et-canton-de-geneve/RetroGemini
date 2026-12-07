@@ -46,6 +46,15 @@
   the specs that still ask the old way (they predate 45.3): a count only goes
   down, and a spec fixed leaves its table in the same change.
 
+- **An e2e spec that needs the AI gives the server a local one.** What the
+  server asks the AI on its own (the check of each action, 49.0) cannot be
+  answered by a route mock in the browser: `e2e/helpers/aiTwin.ts` serves an
+  OpenAI-compatible endpoint on 127.0.0.1 that answers from the action's text,
+  and `e2e/action-check.spec.ts` saves it through the super-admin AI settings
+  route, then puts the stored settings back in `afterAll`, so the specs after
+  it find the deployment's AI as it was. The save makes the e2e server read
+  the AI switch at once (`forgetAiSwitch`), so no spec waits out its cache.
+
 - **A guard that follows a class list through constants looks a name up once
   per file.** `__tests__/helpers/sourceDeclarations.ts` parses each file once
   (`sourceOf`) and walks its tree once per file and name (`declarationOf`,

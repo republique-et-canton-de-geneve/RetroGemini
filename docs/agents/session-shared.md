@@ -318,6 +318,24 @@ change to it lands in both.**
   its Delete. Both screens mount it before anything that listens for a press;
   the retrospective's board asks it about the taps it claims
   (`pressesClaimedTap`).
+- **One AI check of each action** — `components/session/ProposalCheck.tsx`
+  (49.0; the check itself is the server's, see *Real-time Events*). Every row
+  that lists an action draws it, in both types: a proposal
+  (`ProposalActionRow`, light and dark), an action accepted or added directly
+  (the retrospective's Discuss rows, the health check's dimension rows, the
+  ROTI follow-up of both Close screens). It reads what it needs from
+  `ActionCheckContext` (`actionCheckContext.ts`), which both session screens
+  provide around their whole tree: whether AI is on (`useAiEnabled`, one read
+  of `/api/ai-status` per screen), the facilitator's switch, who is looking,
+  and the two writes it may ask for, `applyRewording` and `restoreOriginalText`
+  (`actionRewording.ts`), so no row threads them through its props. The
+  switch is `ActionCheckSwitch.tsx`, in both Discuss bars, beside "Show votes",
+  for the facilitator with AI on. Every path that adds an action, in both
+  types, builds it with `newSessionAction`, which names its author
+  (`authorId`); the rewording is offered to that author and to the
+  facilitator (`mayRewordAction`), a screen rule, as their edit of a proposal
+  is. The facilitator's 48.0 "Review with AI" button lived in the
+  retrospective alone: a health check's actions were never reviewed.
 
 What is deliberately **not** shared yet: the session headers themselves (the
 retro's carries the tips and counts different things, and both are pinned by the

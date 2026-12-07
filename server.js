@@ -22,6 +22,7 @@ import { createJsonCompression } from './server/services/jsonCompression.js';
 import { createRequestContext } from './server/services/logContext.js';
 import { createSecurityEventLog } from './server/services/securityEvents.js';
 import { createLiveSessionPatch, createLiveSessionRename } from './server/services/liveSessionRename.js';
+import { createProposalReviews } from './server/services/proposalReviews.js';
 import { createSessionRevocation } from './server/services/sessionRevocation.js';
 
 import { registerAiRoutes } from './server/routes/aiRoutes.js';
@@ -117,6 +118,13 @@ const liveSessionRename = createLiveSessionRename({ dataStore, sessionCache, io 
 // into the live session, so every participant's screen shows the link. The
 // same default and the same source assertion as the rename above.
 const liveSessionPatch = createLiveSessionPatch({ dataStore, sessionCache, io });
+// 49.0: every action added in a session is checked by the AI, with no screen
+// involved. The socket handlers claim a due action in the write that makes it
+// due and run its check after the answer; the verdict reaches the live session
+// through the same patch as a Jira key. `registerSocketHandlers` defaults it to
+// a no-op, so this wiring is load-bearing — `__tests__/socketActionChecks`
+// asserts it against this file.
+const proposalReviews = createProposalReviews({ aiService, livePatch: liveSessionPatch });
 
 // Built here, before the routes, so the Jira batch can ask whether the pod is
 // draining (`isShuttingDown`) and start no new creation once it is; the signal
@@ -248,14 +256,17 @@ registerSuperAdminRoutes({
   aiService,
   serverRuntime,
   securityEvents,
-  sessionRevocation
+  sessionRevocation,
+  proposalReviews
 });
 
 registerAiRoutes({
   app,
   tokenService,
   teamService,
-  aiService
+  aiService,
+  dataStore,
+  sessionCache
 });
 
 // Optional single sign-on through OpenID Connect (docs/agents/sso.md). Off
@@ -271,7 +282,7 @@ registerOidcRoutes({
   securityEvents
 });
 
-registerSocketHandlers({ io, dataStore, sessionCache, tokenService, sessionRevocation });
+registerSocketHandlers({ io, dataStore, sessionCache, tokenService, sessionRevocation, proposalReviews });
 
 // The built frontend, last: the hashed bundle precompressed and cached for a
 // year, everything else revalidated, a missing asset a text 404 that keeps the

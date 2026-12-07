@@ -165,25 +165,6 @@ const phases = {
   'phases.discuss.undoRejectTitle': 'Undo reject (back to proposals)',
   'phases.discuss.undoReject': 'Undo reject',
   'phases.discuss.proposePlaceholder': 'Propose an action...',
-  // The facilitator's AI review of one proposal, in its card (46.0; one proposal at a time from 48.0).
-  'phases.discuss.aiReview.run': 'Review with AI',
-  'phases.discuss.aiReview.runTitle': 'Check that this proposal is an action the team can carry out, and get concrete ones if it is not',
-  'phases.discuss.aiReview.running': 'Reviewing…',
-  'phases.discuss.aiReview.heading': 'AI review, visible only to you',
-  'phases.discuss.aiReview.regionLabel': 'AI review of “{text}”',
-  'phases.discuss.aiReview.loading': 'The AI is reviewing this proposal…',
-  'phases.discuss.aiReview.failed': 'The review could not be done. Try again in a moment.',
-  'phases.discuss.aiReview.empty': 'The AI gave no review this time. Try again.',
-  'phases.discuss.aiReview.changed': 'This proposal changed since this review. Review it again to check it.',
-  'phases.discuss.aiReview.close': 'Close the AI review',
-  'phases.discuss.aiReview.verdict.concrete': 'Concrete action',
-  'phases.discuss.aiReview.verdict.vague': 'Too vague to carry out',
-  'phases.discuss.aiReview.verdict.not_an_action': 'Not an action',
-  'phases.discuss.aiReview.suggestions': 'Concrete actions to propose instead',
-  'phases.discuss.aiReview.propose': 'Propose',
-  'phases.discuss.aiReview.proposeAria': 'Propose “{text}”',
-  'phases.discuss.aiReview.proposed': 'Proposed',
-  'phases.discuss.aiReview.proposedAria': 'Proposed “{text}”',
 
   // A proposal row and its vote-status tooltip (discuss and close phases).
   'phases.proposal.votedRatio': '{voted}/{total} voted',
@@ -218,6 +199,25 @@ const phases = {
   'phases.proposal.rejectTitle': 'Reject proposal (can be undone)',
   'phases.proposal.reject': 'Reject',
   'phases.proposal.accept': 'Accept',
+
+  // The automatic AI check of each action (49.0), shared by both session types
+  // (components/session/ActionCheckSwitch.tsx, ProposalCheck.tsx).
+  'phases.actionCheck.switch': 'AI analysis of actions',
+  'phases.actionCheck.verdict.concrete': 'AI: concrete action',
+  'phases.actionCheck.verdict.vague': 'AI: needs more detail',
+  'phases.actionCheck.verdict.not_an_action': 'AI: not an action',
+  'phases.actionCheck.showWhy': '{verdict}, show why',
+  'phases.actionCheck.pending': 'AI analysis in progress…',
+  'phases.actionCheck.reword': 'Suggest a rewording',
+  'phases.actionCheck.rewording': 'Rewording…',
+  'phases.actionCheck.choicesLabel': 'AI rewordings of “{text}”',
+  'phases.actionCheck.choicesHeading': 'AI rewordings, visible only to you',
+  'phases.actionCheck.use': 'Use',
+  'phases.actionCheck.useAria': 'Use “{text}”',
+  'phases.actionCheck.closeChoices': 'Close the rewordings',
+  'phases.actionCheck.failed': 'The rewording could not be done. Try again in a moment.',
+  'phases.actionCheck.original': 'Original wording: “{text}”',
+  'phases.actionCheck.restore': 'Back to the original',
 
   // Review phase.
   'phases.review.actionText': 'Action text',

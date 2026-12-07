@@ -30,15 +30,17 @@ the colours of what the audit cannot open (last row).
 | axe-core, the avatar hint | The same rules on the band under the header that tells each person that the avatar can be changed, until they choose an avatar, open the picker or put the band away (45.3), audited on its own in two states: a guest's on a French phone (390 × 844) in a named retrospective, where it shows its title and its two buttons and its sentence is read but not shown, and the facilitator's on the dashboard at 1280px, where its three sample pictures, hidden from assistive technology, and its sentence sit beside the buttons. A note named by its title, "Choose my avatar" with `aria-haspopup="dialog"`, and "Got it" described by the title. The same tests measure that the band starts where the header ends and that each of its buttons is in view and at least 24px tall | `e2e/avatars.spec.ts` |
 | axe-core, the login screen's team list | The same rules on the login screen's team list as tiles (45.3), the whole page, in French at 1280 × 800: fourteen teams with long names, found by a search, two of them favourites listed first, each team a button holding its name and its meta line, followed by its star, a switch with `aria-checked` named "Ajouter … aux favoris" or "Retirer … des favoris". The main flows' audit of the login screen reads whatever list the server holds, which may be short | `e2e/login-team-picker.spec.ts` |
 | axe-core, the login screen with single sign-on | The same rules on the login screen with single sign-on on (47.0), the whole page, served by `server.js` under its CSP with the suite's own OpenID provider: signed out, the "Sign in with …" link and the sentence saying what it is for; signed in, the heading naming who, the Sign out button, and the list of linked teams, each team a button holding its name and its role, followed by an icon button named "Remove … from your account". A link that no longer opens its team says why in words, and is no button (`__tests__/ssoPanel.test.tsx` measures those texts) | `e2e-prod/sso.spec.ts` |
+| axe-core, the AI check of an action | The same rules on a participant's Discuss screen, the whole page, with the AI check of each action (49.0), served by the suite's own stand-in for the AI on 127.0.0.1: each proposal's verdict said in words ("AI: not an action", "AI: needs more detail", "AI: concrete action"), its icon hidden from assistive technology, a button with `aria-expanded` that opens its reason in a status, open; and the author's rewordings open, a region named after the proposal, each choice a "Use" button named after its text. The same spec checks on two screens that Escape closes the reason with the focus on its button. `__tests__/actionCheckRows.test.tsx` measures every text of the check on each row that draws it, light and dark | `e2e/action-check.spec.ts` |
 | `eslint-plugin-jsx-a11y` | Accessibility rules across the whole React tree, inside the repository's two-way lint budget | `eslint.config.js`, `scripts/lint.mjs` |
 | Measured colour pairs, in the unit suites | What a screen paints, measured with axe-core's own colour engine against the colours the build actually ships: Tailwind's palette and then the application's own theme tokens (`index.css`), a translucent background blended over the one behind it, and a colour the helper cannot name (an arbitrary value, a gradient, an opacity) refused rather than guessed. Each token's job is stated as a pair (muted text, a control's edge, the brand on its tints, the initials of each person's tone); a card's colours are measured for hundreds of column colours, the facilitator's and random ones; every field's edge in `components/` is read from the source and measured against its fill. This is the layer that reaches what the e2e audit never opens: a hover, a tooltip, a state only one kind of link shows | `__tests__/helpers/tailwindTheme.ts`, `__tests__/lookTokens.test.ts`, `__tests__/cardTones.test.ts`, `__tests__/fieldEdgeContrast.test.ts`, `__tests__/participantColors.test.ts` and the `*Look.test.tsx` suites |
 
-**Current measurement (2026-12-02): zero serious or critical axe violations
-on every audited state — 43 in all: sixteen in the main flows, eight console
+**Current measurement (2026-12-07): zero serious or critical axe violations
+on every audited state — 44 in all: sixteen in the main flows, eight console
 states and three console dialogs, seven Jira screens, the backup import card,
 the open board and its settings dialog, the avatar picker, the avatar hint in
-its two states, the login screen's team list as tiles, and the login screen
-with single sign-on, signed out and signed in.** The main
+its two states, the login screen's team list as tiles, the login screen
+with single sign-on, signed out and signed in, and the Discuss screen with
+the AI check of an action.** The main
 screens have been at zero since 2026-08-25 (nine then, ten now),
 the Jira screens since 2026-10-20 (five, seven since 41.0), the import card
 since 41.0, the four multi-participant states and the console since
@@ -47,7 +49,8 @@ since it joined (42.1), the Brainstorm phase while a participant writes
 and the Vote phase's participants panel since they joined (43.0), the
 avatar picker since it joined (45.0), the avatar hint's two states and
 the team list as tiles since they joined (45.3), and the login screen with
-single sign-on, signed out and signed in, since they joined (47.0). The cap
+single sign-on, signed out and signed in, since they joined (47.0), and the
+Discuss screen with the AI check of an action since it joined (49.0). The cap
 for every state is one table, `BASELINE` in `e2e/helpers/axe.ts`, and each
 `color-contrast` finding is printed with its colour pairs and ratios, so a fix
 can be checked against the surface it lands on. The lint budget carries 11 accessibility warnings (recounted 2026-11-23, four fewer since the participants count of both session headers became a plain count), listed by

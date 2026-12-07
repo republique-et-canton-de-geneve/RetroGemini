@@ -6,6 +6,7 @@ import { syncService } from '../services/syncService';
 import { randomId } from '../utils/randomId';
 import InviteModal from './InviteModal';
 import ProposalActionRow from './session/ProposalActionRow';
+import ProposalCheck from './session/ProposalCheck';
 import ProposalNumber from './session/ProposalNumber';
 import { numberTopicProposals } from './session/proposalNumbering';
 import RotiFollowUpActions from './session/RotiFollowUpActions';
@@ -51,6 +52,10 @@ import { useSessionJoinName } from './session/useSessionJoinName';
 import { isAnonymousSession, sessionAvatarOf, stampOwnAvatarEntry, viewerInitials } from './session/sessionAvatars';
 import AvatarDiscoveryHint from './common/AvatarDiscoveryHint';
 import { useAvatarDiscoveryHint } from './common/useAvatarDiscoveryHint';
+import ActionCheckSwitch from './session/ActionCheckSwitch';
+import { useAiEnabled } from './session/useAiEnabled';
+import { applyRewording, newSessionAction, restoreOriginalText } from './session/actionRewording';
+import { ActionCheckContext, type ActionCheckEnvironment } from './session/actionCheckContext';
 
 interface Props {
   team: Team;
@@ -98,48 +103,51 @@ const AcceptedActionRow: React.FC<{
   };
 
   return (
-    <div className="flex flex-wrap items-center gap-2 text-sm bg-emerald-50 px-3 py-2 rounded-lg border border-emerald-200 mb-2" data-proposal-state="accepted">
-      {number !== undefined && <ProposalNumber number={number} />}
-      <span className="material-symbols-outlined text-emerald-700 text-base! leading-none" aria-hidden="true">check_circle</span>
-      <span className="text-emerald-800 font-semibold text-xs">{t('healthCheck.discuss.accepted')}</span>
-      {isFacilitator ? (
-        <input
-          type="text"
-          value={editText}
-          onChange={(e) => setEditText(e.target.value)}
-          onBlur={handleUpdateAction}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault();
-              handleUpdateAction();
-            }
-          }}
-          className="grow basis-40 min-w-0 bg-white border border-slate-400 rounded-lg px-2.5 py-1.5 text-slate-900 outline-hidden focus:border-indigo-600 focus:ring-4 focus:ring-indigo-600/15 transition"
-        />
-      ) : (
-        <span className="grow min-w-0 text-slate-900 wrap-break-word">{action.text}</span>
-      )}
-      {isFacilitator && (
-        <div className="shrink-0">
-          {!confirmingDelete ? (
-            // Shown at rest, so it reads at 3:1 on the green row (emerald-400
-            // measured 1.9:1); the hover says what it does.
-            <button
-              onClick={() => setConfirmingDelete(true)}
-              className="grid place-items-center w-8 h-8 rounded-lg text-emerald-800 hover:bg-rose-50 hover:text-rose-700 transition"
-              aria-label={t('healthCheck.discuss.deleteAction')}
-            >
-              <span className="material-symbols-outlined text-lg! leading-none" aria-hidden="true">delete</span>
-            </button>
-          ) : (
-            <div className="flex items-center gap-2 text-xs bg-white border border-slate-200 rounded-lg px-2.5 py-1 shadow-xs">
-              <span className="text-slate-600">{t('healthCheck.discuss.confirmDelete')}</span>
-              <button className="text-rose-700 font-semibold rounded-md px-1.5 py-0.5 hover:bg-rose-50" onClick={onDelete}>{t('common.yes')}</button>
-              <button className="text-slate-600 font-semibold rounded-md px-1.5 py-0.5 hover:bg-slate-100" onClick={() => setConfirmingDelete(false)}>{t('common.no')}</button>
-            </div>
-          )}
-        </div>
-      )}
+    <div className="text-sm bg-emerald-50 px-3 py-2 rounded-lg border border-emerald-200 mb-2" data-proposal-state="accepted">
+      <div className="flex flex-wrap items-center gap-2">
+        {number !== undefined && <ProposalNumber number={number} />}
+        <span className="material-symbols-outlined text-emerald-700 text-base! leading-none" aria-hidden="true">check_circle</span>
+        <span className="text-emerald-800 font-semibold text-xs">{t('healthCheck.discuss.accepted')}</span>
+        {isFacilitator ? (
+          <input
+            type="text"
+            value={editText}
+            onChange={(e) => setEditText(e.target.value)}
+            onBlur={handleUpdateAction}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                handleUpdateAction();
+              }
+            }}
+            className="grow basis-40 min-w-0 bg-white border border-slate-400 rounded-lg px-2.5 py-1.5 text-slate-900 outline-hidden focus:border-indigo-600 focus:ring-4 focus:ring-indigo-600/15 transition"
+          />
+        ) : (
+          <span className="grow min-w-0 text-slate-900 wrap-break-word">{action.text}</span>
+        )}
+        {isFacilitator && (
+          <div className="shrink-0">
+            {!confirmingDelete ? (
+              // Shown at rest, so it reads at 3:1 on the green row (emerald-400
+              // measured 1.9:1); the hover says what it does.
+              <button
+                onClick={() => setConfirmingDelete(true)}
+                className="grid place-items-center w-8 h-8 rounded-lg text-emerald-800 hover:bg-rose-50 hover:text-rose-700 transition"
+                aria-label={t('healthCheck.discuss.deleteAction')}
+              >
+                <span className="material-symbols-outlined text-lg! leading-none" aria-hidden="true">delete</span>
+              </button>
+            ) : (
+              <div className="flex items-center gap-2 text-xs bg-white border border-slate-200 rounded-lg px-2.5 py-1 shadow-xs">
+                <span className="text-slate-600">{t('healthCheck.discuss.confirmDelete')}</span>
+                <button className="text-rose-700 font-semibold rounded-md px-1.5 py-0.5 hover:bg-rose-50" onClick={onDelete}>{t('common.yes')}</button>
+                <button className="text-slate-600 font-semibold rounded-md px-1.5 py-0.5 hover:bg-slate-100" onClick={() => setConfirmingDelete(false)}>{t('common.no')}</button>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+      <ProposalCheck action={action} spacing="below" />
     </div>
   );
 };
@@ -222,6 +230,9 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
   useHoldOwnStateWhileStalled(sessionId, pendingCreationsRef, ownChangesRef);
 
   const isFacilitator = currentUser.role === 'facilitator';
+  // Whether the deployment's AI is on: the facilitator's switch of the
+  // automatic check of actions shows only then (49.0), as in a retro.
+  const aiEnabled = useAiEnabled();
   const [showInvite, setShowInvite] = useState(false);
   // Local to this browser, as in a retro: the facilitator collapsing the panel
   // must not collapse it for every participant, and a toggle is not worth a
@@ -782,16 +793,9 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
 
     const proposalId = createPendingActionId();
     updateSession(s => {
-      s.actions.push({
-        id: proposalId,
-        text: newProposalText.trim(),
-        assigneeId: null,
-        done: false,
-        type: 'proposal',
-        proposalVotes: {},
-        linkedTicketId: linkedDimensionId,
-        createdAt: new Date().toISOString()
-      });
+      s.actions.push(newSessionAction({
+        id: proposalId, text: newProposalText.trim(), type: 'proposal', linkedTicketId: linkedDimensionId, authorId: currentUser.id
+      }));
     });
     setNewProposalText('');
   };
@@ -801,16 +805,9 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
 
     const actionId = createPendingActionId();
     updateSession(s => {
-      s.actions.push({
-        id: actionId,
-        text: newProposalText.trim(),
-        assigneeId: null,
-        done: false,
-        type: 'new',
-        proposalVotes: {},
-        linkedTicketId: linkedDimensionId,
-        createdAt: new Date().toISOString()
-      });
+      s.actions.push(newSessionAction({
+        id: actionId, text: newProposalText.trim(), type: 'new', linkedTicketId: linkedDimensionId, authorId: currentUser.id
+      }));
     });
     setNewProposalText('');
   };
@@ -866,16 +863,9 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
     if (!text?.trim()) return;
     const proposalId = createPendingActionId();
     updateSession(s => {
-      s.actions.push({
-        id: proposalId,
-        text: text.trim(),
-        assigneeId: null,
-        done: false,
-        type: 'proposal',
-        proposalVotes: {},
-        linkedTicketId: ROTI_FOLLOW_UP_LINK_ID,
-        createdAt: new Date().toISOString()
-      });
+      s.actions.push(newSessionAction({
+        id: proposalId, text: text.trim(), type: 'proposal', linkedTicketId: ROTI_FOLLOW_UP_LINK_ID, authorId: currentUser.id
+      }));
     });
     setCloseProposalText('');
   };
@@ -884,16 +874,9 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
     if (!text?.trim()) return;
     const actionId = createPendingActionId();
     updateSession(s => {
-      s.actions.push({
-        id: actionId,
-        text: text.trim(),
-        assigneeId: null,
-        done: false,
-        type: 'new',
-        proposalVotes: {},
-        linkedTicketId: ROTI_FOLLOW_UP_LINK_ID,
-        createdAt: new Date().toISOString()
-      });
+      s.actions.push(newSessionAction({
+        id: actionId, text: text.trim(), type: 'new', linkedTicketId: ROTI_FOLLOW_UP_LINK_ID, authorId: currentUser.id
+      }));
     });
     setCloseProposalText('');
   };
@@ -1192,6 +1175,12 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
                 />
                 <span>{t('healthCheck.discuss.showVotes')}</span>
               </label>
+            )}
+            {isFacilitator && aiEnabled && (
+              <ActionCheckSwitch
+                checked={session.settings.aiActionReview !== false}
+                onChange={(on) => updateSession((draft) => { draft.settings.aiActionReview = on; })}
+              />
             )}
           </div>
           {isFacilitator && (
@@ -1824,7 +1813,27 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
       ? t('healthCheck.participants.closeProgress', { voted: activeRotiCount, total: activeParticipants.length })
       : tp('healthCheck.participants.count', activeParticipants.length);
 
+  // What every row that draws an action's AI check reads (49.0,
+  // components/session/actionCheckContext.ts): the rows of every phase, the
+  // ROTI follow-ups included.
+  const actionCheckEnvironment: ActionCheckEnvironment = {
+    sessionId: session.id,
+    aiEnabled,
+    autoCheck: session.settings.aiActionReview !== false,
+    currentUserId: currentUser.id,
+    isFacilitator,
+    onApplyRewording: (actionId, text) => updateSession((draft) => {
+      const action = draft.actions.find((candidate) => candidate.id === actionId);
+      if (action) applyRewording(action, text);
+    }),
+    onRestoreOriginal: (actionId) => updateSession((draft) => {
+      const action = draft.actions.find((candidate) => candidate.id === actionId);
+      if (action) restoreOriginalText(action);
+    })
+  };
+
   return (
+    <ActionCheckContext.Provider value={actionCheckEnvironment}>
     <div className="flex flex-col h-full bg-slate-50">
       {renderHeader()}
       <SessionConnectionBanner
@@ -1894,6 +1903,7 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
         focusName={ownAvatar.pickerFocusesName}
       />
     </div>
+    </ActionCheckContext.Provider>
   );
 };
 

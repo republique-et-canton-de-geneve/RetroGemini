@@ -143,6 +143,9 @@ import AvatarDiscoveryHint from './common/AvatarDiscoveryHint';
 import { useAvatarDiscoveryHint } from './common/useAvatarDiscoveryHint';
 import { useOwnAvatar } from './session/useOwnAvatar';
 import { useSessionJoinName } from './session/useSessionJoinName';
+import { useAiEnabled } from './session/useAiEnabled';
+import { applyRewording, newSessionAction, restoreOriginalText } from './session/actionRewording';
+import { ActionCheckContext, type ActionCheckEnvironment } from './session/actionCheckContext';
 import { reconciledNameAndDate } from '../utils/memberName.js';
 import { isAnonymousSession, sessionAvatarOf, stampOwnAvatarEntry, viewerInitials } from './session/sessionAvatars';
 
@@ -570,8 +573,9 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
   // A field React only moves, and gives the focus back, is the same element.
   const typedGroupTitleFieldRef = useRef<HTMLInputElement | null>(null);
 
-  // AI feature availability
-  const [aiEnabled, setAiEnabled] = useState(false);
+  // AI feature availability (components/session/useAiEnabled.ts, shared with
+  // the health check).
+  const aiEnabled = useAiEnabled();
   const [aiSuggestingGroupId, setAiSuggestingGroupId] = useState<string | null>(null);
 
   // AI ticket-group suggestions (facilitator-driven, requires validation)
@@ -582,10 +586,6 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
   const [aiGroupSuggestionsError, setAiGroupSuggestionsError] = useState<Notice>(null);
   const [aiGroupSuggestions, setAiGroupSuggestions] = useState<AiSuggestedGroup[] | null>(null);
 
-
-  useEffect(() => {
-    appFetch('/api/ai-status').then(r => r.json()).then(d => setAiEnabled(!!d.enabled)).catch(() => {});
-  }, []);
 
   // Interaction State
   const [emojiPickerOpenId, setEmojiPickerOpenId] = useState<string | null>(null);
@@ -2859,24 +2859,14 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
   };
 
   // --- Discuss & Proposals ---
-  // A proposal put on a topic. An AI suggestion the facilitator proposes
-  // (DiscussPhase's review) takes this path alone: the draft stays as typed.
+  // A proposal put on a topic, its author the participant who puts it.
   const pushProposal = (linkedId: string, proposalText: string) => {
       const text = proposalText.trim();
       if(!text) return;
       const proposalId = generateLocalId();
       registerPendingCreation(pendingCreationsRef.current, proposalId, 'action');
       updateSession(s => {
-          s.actions.push({
-              id: proposalId,
-              text,
-              assigneeId: null,
-              done: false,
-              type: 'proposal',
-              linkedTicketId: linkedId,
-              proposalVotes: {},
-              createdAt: new Date().toISOString()
-          });
+          s.actions.push(newSessionAction({ id: proposalId, text, type: 'proposal', linkedTicketId: linkedId, authorId: currentUser.id }));
       });
   };
 
@@ -2898,16 +2888,8 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
       const actionId = generateLocalId();
       registerPendingCreation(pendingCreationsRef.current, actionId, 'action');
       updateSession(s => {
-          s.actions.push({
-              id: actionId,
-              text,
-              assigneeId: null,
-              done: false,
-              type: 'new', // Directly 'new' instead of 'proposal'
-              linkedTicketId: linkedId,
-              proposalVotes: {},
-              createdAt: new Date().toISOString()
-          });
+          // Directly 'new' instead of 'proposal'.
+          s.actions.push(newSessionAction({ id: actionId, text, type: 'new', linkedTicketId: linkedId, authorId: currentUser.id }));
       });
       if (linkedId === ROTI_FOLLOW_UP_LINK_ID) {
         setNewCloseProposalText('');
@@ -4737,7 +4719,27 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
       </div>
   );
 
+  // What every row that draws an action's AI check reads (49.0,
+  // components/session/actionCheckContext.ts): the rows of every phase, the
+  // ROTI follow-ups included.
+  const actionCheckEnvironment: ActionCheckEnvironment = {
+    sessionId: session.id,
+    aiEnabled,
+    autoCheck: session.settings.aiActionReview !== false,
+    currentUserId: currentUser.id,
+    isFacilitator,
+    onApplyRewording: (actionId, text) => updateSession((s) => {
+      const action = s.actions.find((candidate) => candidate.id === actionId);
+      if (action) applyRewording(action, text);
+    }),
+    onRestoreOriginal: (actionId) => updateSession((s) => {
+      const action = s.actions.find((candidate) => candidate.id === actionId);
+      if (action) restoreOriginalText(action);
+    })
+  };
+
   return (
+    <ActionCheckContext.Provider value={actionCheckEnvironment}>
     <div className="flex flex-col h-full bg-slate-50">
         <SessionHeader
           session={session}
@@ -4929,7 +4931,6 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
                   onProposalActivityStop={stopMyActivity}
                   setPhase={setPhase}
                   aiEnabled={aiEnabled}
-                  onProposeSuggestion={pushProposal}
                 />
               )}
               {session.phase === 'REVIEW' && (
@@ -5026,6 +5027,7 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
             focusName={ownAvatar.pickerFocusesName}
         />
     </div>
+    </ActionCheckContext.Provider>
   );
 };
 

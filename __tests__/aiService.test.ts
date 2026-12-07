@@ -700,4 +700,174 @@ describe('aiService', () => {
     });
   });
 
+  // 49.0: the server checks every action added in a session, one at a time,
+  // with the context server/services/proposalReviews.js builds from the stored
+  // session. The verdict and its reason are written onto the session, shown to
+  // everyone, so the reason is in the session's language.
+  describe('checkAction', () => {
+    const enabled = () => mockDataStore.loadGlobalSettings.mockResolvedValue({
+      ai: { enabled: true, apiUrl: 'https://llm.example.com/v1' }
+    });
+    const reply = (content: unknown) =>
+      setupMockResponse(200, JSON.stringify({ choices: [{ message: { content: typeof content === 'string' ? content : JSON.stringify(content) } }] }));
+    const context = {
+      sessionKind: 'retrospective',
+      sessionName: 'AFC R&S 3/7 2703-Sprint 189',
+      language: 'fr',
+      topic: { kind: 'group', title: 'Communication', column: 'Went badly' },
+      cards: [{ text: 'We learn about releases too late', comments: ['Again this sprint'] }],
+      otherTopics: ['CI is slow'],
+      otherProposals: ['Weekly PO/dev sync on Monday'],
+      action: { id: 'a1', text: 'Mieux communiquer', accepted: false }
+    };
+    const sent = () => JSON.parse(mockRequest.mock.results[0].value.write.mock.calls[0][0]);
+
+    it('returns null when AI is not configured, without calling it', async () => {
+      mockDataStore.loadGlobalSettings.mockResolvedValue({});
+      expect(await aiService.checkAction(context)).toBeNull();
+      expect(mockRequest).not.toHaveBeenCalled();
+    });
+
+    it('hands the AI the action and its context, and asks for a reason in the session language', async () => {
+      enabled();
+      reply({ verdict: 'not_an_action', reason: 'Un souhait, pas une étape.' });
+
+      await aiService.checkAction(context);
+
+      const [system, user] = sent().messages;
+      expect(system.content).toMatch(/not_an_action/);
+      expect(system.content).toMatch(/Write the reason in French/);
+      expect(system.content).toMatch(/whatever the verdict/);
+      for (const expected of [
+        'AFC R&S 3/7 2703-Sprint 189', 'Communication', 'Went badly', 'We learn about releases too late',
+        'Again this sprint', 'CI is slow', 'Weekly PO/dev sync on Monday', 'Action to check: Mieux communiquer'
+      ]) {
+        expect(user.content).toContain(expected);
+      }
+      expect(user.content).not.toContain('already accepted');
+    });
+
+    it('asks for the language of the action when the session has none', async () => {
+      enabled();
+      reply({ verdict: 'concrete', reason: 'Clear.' });
+      await aiService.checkAction({ ...context, language: null });
+      expect(sent().messages[0].content).toMatch(/in the language the action is written in; if unsure, in English/);
+    });
+
+    it('describes a health check dimension, a ROTI follow-up, an action linked to nothing and an accepted one', async () => {
+      enabled();
+      for (const [topic, expected] of [
+        [{ kind: 'dimension', title: 'Speed', good: 'We ship fast', bad: 'Everything drags' }, ['health check', 'Speed', 'We ship fast', 'Everything drags']],
+        [{ kind: 'follow_up' }, ['ROTI']],
+        [{ kind: 'none' }, ['not linked to a topic']]
+      ] as const) {
+        mockRequest.mockClear();
+        reply({ verdict: 'concrete', reason: 'Clear.' });
+        await aiService.checkAction({ ...context, sessionKind: topic.kind === 'dimension' ? 'healthcheck' : 'retrospective', topic, action: { ...context.action, accepted: true } });
+        const user = sent().messages[1].content;
+        for (const text of expected) expect(user).toContain(text);
+        expect(user).toContain('(already accepted)');
+      }
+    });
+
+    it('reads the verdict and its reason, cut at 300 code units and well formed', async () => {
+      enabled();
+      reply('```json\n' + JSON.stringify({ verdict: 'vague', reason: `  ${'a'.repeat(299)}🚀 and more` }) + '\n```');
+      const result = await aiService.checkAction(context);
+      expect(result).toEqual({ verdict: 'vague', reason: 'a'.repeat(299) });
+    });
+
+    it('throws on an answer it cannot read, or a verdict it does not know', async () => {
+      enabled();
+      reply('I think it is fine.');
+      await expect(aiService.checkAction(context)).rejects.toThrow(/could not be read/);
+      reply({ verdict: 'great', reason: 'x' });
+      await expect(aiService.checkAction(context)).rejects.toThrow(/could not be read/);
+    });
+  });
+
+  // The rewording of one action (49.0), asked by the facilitator or its author:
+  // what replaces the action's text, never another action (P4).
+  describe('rewordAction', () => {
+    const enabled = () => mockDataStore.loadGlobalSettings.mockResolvedValue({
+      ai: { enabled: true, apiUrl: 'https://llm.example.com/v1' }
+    });
+    const reply = (content: unknown) =>
+      setupMockResponse(200, JSON.stringify({ choices: [{ message: { content: typeof content === 'string' ? content : JSON.stringify(content) } }] }));
+    const context = {
+      sessionKind: 'retrospective',
+      sessionName: 'AFC R&S 3/7 2703-Sprint 189',
+      language: 'fr',
+      topic: { kind: 'group', title: 'Communication', column: 'Went badly' },
+      cards: [{ text: 'We learn about releases too late', comments: ['Again this sprint'] }],
+      otherTopics: ['CI is slow'],
+      otherProposals: ['Weekly PO/dev sync on Monday'],
+      action: { id: 'a1', text: 'Mieux communiquer', accepted: false },
+      check: { verdict: 'not_an_action', reason: 'Un souhait, pas une étape.' }
+    };
+    const sent = () => JSON.parse(mockRequest.mock.results[0].value.write.mock.calls[0][0]);
+
+    it('returns null when AI is not configured, without calling it', async () => {
+      mockDataStore.loadGlobalSettings.mockResolvedValue({});
+      expect(await aiService.rewordAction(context)).toBeNull();
+      expect(mockRequest).not.toHaveBeenCalled();
+    });
+
+    it('asks for rewordings that replace the action, with its context and its check, in the session language', async () => {
+      enabled();
+      reply({ rewordings: ['Publier le calendrier des releases chaque lundi', 'Ajouter les dates de release au wiki de l\'équipe'] });
+
+      await aiService.rewordAction(context);
+
+      const [system, user] = sent().messages;
+      expect(system.content).toMatch(/2 to 3 rewordings/);
+      expect(system.content).toMatch(/replaces its text/);
+      expect(system.content).toMatch(/Document in our team practices/);
+      expect(system.content).toMatch(/Write the rewordings in French/);
+      for (const expected of [
+        'AFC R&S 3/7 2703-Sprint 189', 'Communication', 'We learn about releases too late', 'Weekly PO/dev sync on Monday',
+        'not_an_action', 'Un souhait, pas une étape.', 'Action to reword: Mieux communiquer'
+      ]) {
+        expect(user.content).toContain(expected);
+      }
+    });
+
+    it('asks for the language of the action when the session has none, and says nothing of a check it has not', async () => {
+      enabled();
+      reply({ rewordings: ['Share the release calendar every Monday'] });
+      await aiService.rewordAction({ ...context, language: null, check: null });
+      const [system, user] = sent().messages;
+      expect(system.content).toMatch(/in the language the action is written in; if unsure, in English/);
+      expect(user.content).not.toContain('not_an_action');
+    });
+
+    it('reads up to three rewordings, well formed and cut, never the action itself nor another proposal', async () => {
+      enabled();
+      reply('```json\n' + JSON.stringify({
+        rewordings: [
+          `  ${'a'.repeat(299)}🚀 and more`,
+          'Mieux  communiquer',
+          'weekly po/dev sync on monday',
+          '   ',
+          42,
+          'Publier le calendrier des releases chaque lundi',
+          'Publier le calendrier des releases chaque lundi ',
+          'Ajouter les dates de release au wiki',
+          'Demander au PO la date de chaque release'
+        ]
+      }) + '\n```');
+      expect(await aiService.rewordAction(context)).toEqual({
+        rewordings: ['a'.repeat(299), 'Publier le calendrier des releases chaque lundi', 'Ajouter les dates de release au wiki']
+      });
+    });
+
+    it('throws on an answer it cannot read, or one with no rewording', async () => {
+      enabled();
+      reply('Here are some ideas.');
+      await expect(aiService.rewordAction(context)).rejects.toThrow(/could not be read/);
+      reply({ rewordings: ['Mieux communiquer', ''] });
+      await expect(aiService.rewordAction(context)).rejects.toThrow(/no rewording/);
+    });
+  });
+
 });

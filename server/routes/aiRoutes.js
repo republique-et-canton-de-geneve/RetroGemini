@@ -1,27 +1,23 @@
 import rateLimit from 'express-rate-limit';
 import { cutCodeUnits } from '../../utils/textCut.js';
+// What the review of one Discuss topic's proposals may hand the AI (46.0),
+// shared with the automatic check of 49.0, whose context the rewording reads.
+import { REVIEW_LIMITS, buildCheckContext } from '../services/proposalReviews.js';
+import { currentActionCheck } from '../../utils/actionCheck.js';
 
 const MAX_RELEASE_ANALYSIS_RETROSPECTIVES = 50;
 const MAX_RELEASE_ANALYSIS_PROMPT_CHARS = 4000;
 
-// What the review of one Discuss topic's proposals may hand the AI (46.0).
-const REVIEW_LIMITS = {
-  proposals: 20,
-  proposalChars: 500,
-  cards: 30,
-  cardChars: 1000,
-  comments: 10,
-  commentChars: 500,
-  otherTopics: 30,
-  topicChars: 500,
-  otherTopicChars: 200,
-  retroNameChars: 200
-};
 
 /** Trimmed text cut at `max` code units, or '' for anything that is not text. */
 const boundedText = (value, max) => (typeof value === 'string' ? cutCodeUnits(value.trim(), max) : '');
 
-const registerAiRoutes = ({ app, tokenService, teamService, aiService }) => {
+/** A session or action id as a request names it: words, of a sane length. */
+const isRequestId = (value) => typeof value === 'string' && value !== '' && value.length <= 200;
+
+const revOf = (state) => Number(state?._rev ?? 0);
+
+const registerAiRoutes = ({ app, tokenService, teamService, aiService, dataStore, sessionCache }) => {
   // Product decision: authenticated team members are never rate limited on AI
   // actions (a facilitator grouping tickets must not lock up mid-session).
   // The per-IP budget only throttles unauthenticated callers, whose requests
@@ -207,6 +203,58 @@ const registerAiRoutes = ({ app, tokenService, teamService, aiService }) => {
       res.json(result);
     } catch (err) {
       failAiRequest(res, 'AI review actions', err);
+    }
+  });
+
+  // The freshest copy of a session: the stored row, or this pod's copy when
+  // it is ahead (a write accepted while the store was down) or the store does
+  // not answer (loadSessionState answers null on a read failure), as the
+  // socket handlers read it.
+  const freshestSession = async (sessionId) => {
+    const persisted = await dataStore.loadSessionState(sessionId);
+    const cached = sessionCache?.get(sessionId) ?? null;
+    if (!cached) return persisted;
+    if (!persisted) return cached;
+    return revOf(cached) > revOf(persisted) ? cached : persisted;
+  };
+
+  // The rewording of one action (49.0): 2 to 3 texts that would replace the
+  // action's own, asked from its row by the facilitator or by its author (a
+  // screen rule, as the facilitator's edit is: docs/agents/api.md). Nothing is
+  // stored: the asker's screen shows the choices, and the one chosen is an
+  // ordinary write of the action's text. By ids: the server reads the action,
+  // its topic and what the team wrote on it from the stored session, with the
+  // context builder of the automatic check, so both read the same context and
+  // no text a client sends reaches the AI. Another team's session answers as
+  // a missing one.
+  app.post('/api/ai/reword-action', aiActionLimiter, async (req, res) => {
+    try {
+      const claims = await authenticateTeamRequest(req, res);
+      if (!claims) return;
+
+      const { sessionId, actionId } = req.body || {};
+      if (!isRequestId(sessionId) || !isRequestId(actionId)) {
+        return res.status(400).json({ error: 'missing_ids' });
+      }
+      const session = await freshestSession(sessionId);
+      if (!session?.teamId || session.teamId !== claims.teamId) {
+        return res.status(404).json({ error: 'session_not_found' });
+      }
+      const context = buildCheckContext(session, actionId);
+      if (!context) {
+        return res.status(404).json({ error: 'action_not_found' });
+      }
+      const action = session.actions.find((candidate) => candidate?.id === actionId);
+      const current = currentActionCheck(action);
+      const check = current?.state === 'done' ? { verdict: current.verdict, reason: current.reason } : null;
+
+      const result = await aiService.rewordAction({ ...context, check });
+      if (result === null) {
+        return res.status(404).json({ error: 'ai_not_enabled' });
+      }
+      res.json(result);
+    } catch (err) {
+      failAiRequest(res, 'AI reword action', err);
     }
   });
 

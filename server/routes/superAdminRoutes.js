@@ -17,6 +17,7 @@ import { getTeamInviteEpoch } from '../services/teamService.js';
 import { claimTeamNameKey, nameHeldByAnotherRecord, releaseTeamNameKey, releaseTeamNameKeys } from '../services/teamNameIndex.js';
 import { SECURITY_ACTIONS, NO_OP_SECURITY_EVENTS } from '../services/securityEvents.js';
 import { NO_OP_SESSION_REVOCATION } from '../services/sessionRevocation.js';
+import { NO_OP_PROPOSAL_REVIEWS } from '../services/proposalReviews.js';
 import { registerSuperAdminTeamMergeRoutes } from './superAdminTeamMergeRoutes.js';
 import { registerSuperAdminTeamRestoreRoutes } from './superAdminTeamRestoreRoutes.js';
 import { registerSuperAdminBackupImportRoutes } from './superAdminBackupImportRoutes.js';
@@ -55,6 +56,10 @@ const registerSuperAdminRoutes = ({
   // re-checks every socket after a whole-store restore. A no-op by default for
   // the reason given for `securityEvents`; `server.js` is the wiring.
   sessionRevocation = NO_OP_SESSION_REVOCATION,
+  // The automatic AI check of actions (49.0) caches the AI switch per pod: a
+  // saved configuration makes this pod read it again. A no-op by default for
+  // the reason given for `securityEvents`; `server.js` is the wiring.
+  proposalReviews = NO_OP_PROPOSAL_REVIEWS,
   // What the Jira route tests inject into the Jira client (short timeouts).
   jiraClientOptions = {}
 }) => {
@@ -1689,6 +1694,7 @@ Log in to the Super Admin Dashboard to review and respond to this feedback.
         allowSelfSignedCerts: !!allowSelfSignedCerts
       };
       await dataStore.updateGlobalSettings((settings) => ({ ...settings, ai }));
+      proposalReviews.forgetAiSwitch();
       logService.addServerLog('info', 'server', `AI settings updated (enabled: ${ai.enabled})`);
       // The endpoint retrospective content is sent to. `detail` records where
       // it now points, never the credential — `securityEvents` redacts, and
@@ -1730,6 +1736,7 @@ Log in to the Super Admin Dashboard to review and respond to this feedback.
           allowSelfSignedCerts: !!allowSelfSignedCerts
         };
         await dataStore.updateGlobalSettings((settings) => ({ ...settings, ai }));
+        proposalReviews.forgetAiSwitch();
       } catch (err) {
         console.error('[Server] Failed to save the AI settings before testing them', err);
         return res.status(500).json({ error: 'failed_to_save' });

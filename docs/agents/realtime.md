@@ -194,3 +194,87 @@ ack, merge, re-send) between two browsers of one participant and fails when the
 exchange does not terminate. An assertion on the final state alone passes
 mid-flicker — the bug was never a wrong value, it was a value that would not
 sit still.
+
+### The AI check of each action (49.0) — written by the server alone
+
+Every action added in a session — a proposal in Discuss, in the ROTI follow-up
+or on a health check dimension, an action the facilitator adds directly —
+carries the AI's check of its text in `aiReview`, and **only the server writes
+it** (`server/services/proposalReviews.js`; the states, the text key and the
+reader in `utils/actionCheck.js`). `actions` is not a protected session field:
+every client writes whole actions, so a check a client wrote would be shown to
+the whole team as the AI's words. Before 49.0 only the facilitator could ask,
+from a button, and an inattentive facilitator let through actions that were
+none.
+
+- **The guard, on every `update-session` write, before the save.**
+  `keepStoredChecks` gives each action exactly the check the write's baseline
+  (the stored state it is compared with) holds for that id, and drops any
+  other, the facilitator's write included. A changed check is marked like a
+  restored field (`restoredFields` gains `actions.aiReview`), so `acceptWrite`
+  answers the sender with the saved state before its ack; the degraded-mode
+  branch saves the guarded blob too. The team record never stores a check:
+  the full-session persists drop them (`withoutChecks`, *Data Persistence*).
+- **The claim, in the write that makes an action due.** Due: no check, a check
+  of another text (`key`, an FNV-1a hash of the normalised text), a `pending`
+  claim older than 2 minutes (its pod was restarted, or its run was lost), or a
+  `failed` check older than 2 minutes. Each due action is stamped
+  `{ state: 'pending', key, at, claim }` in that same write, so the `_rev`
+  compare-and-swap lets one write, on one pod, hold a claim. Nothing is claimed
+  while AI is off or the facilitator's switch is (`settings.aiActionReview ===
+  false`; absent means on). The AI switch is read only when something is due,
+  at most once per 30 s per pod; a super-admin's save of the AI settings makes
+  the pod that served it read the switch again (`forgetAiSwitch`).
+- **The run, after the answer.** `start` runs each claim the write saved,
+  detached, and never throws nor rejects: it builds the action's context from
+  the saved state (`buildCheckContext`: its topic, cards and comments, the other
+  proposals, bounded by `REVIEW_LIMITS`), asks `aiService.checkAction` within
+  90 s, and writes `done` (`verdict`, `reason` cut to 300 code units) or
+  `failed` through `createLiveSessionPatch`, **into its own claim of the same
+  text only** (`fillClaim`): a text changed or claimed again since, or an
+  action deleted, takes nothing, and a late verdict never brings a deleted
+  action back. The room receives it as an ordinary `session-update`. A stale
+  or degraded write starts no run: its claims were not saved, or the live
+  session cannot be patched.
+- **The screens read it through `currentActionCheck`**, which answers only for
+  the action's current text, so a verdict is never drawn beside a text it did
+  not judge. `ProposalCheck.tsx` draws it on every row (*Retrospectives and
+  health checks*). The client merge (`mergeRemoteSession.ts`) takes the
+  incoming actions with their checks and re-asserts only the person's own
+  proposal votes; the facilitator's switch is a protected settings field
+  (`sessionGuard.js`) and, like "Show votes", not one the merge claims back.
+- **The rewording** is a route, not a write of the server's
+  (`/api/ai/reword-action`, *API*): the text the asker chooses is an ordinary
+  write, and the new text is due, so it is checked in turn. The first wording
+  is kept in `originalText`, and the way back to it is a write too.
+
+Stated residuals, each an owner's decision of the 49.0 review:
+
+- **The rolling update.** A 48.0 pod has no guard and claims nothing. A write
+  it saves keeps whatever check it carries, so a crafted 48.0 client could
+  plant a check for the length of the rollout, and a 49.0 pod then keeps it as
+  the stored one until the text changes; an action added through a 48.0 pod is
+  claimed by the next write that lands on a 49.0 pod. A 48.0 tab keeps its
+  "Review with AI" button, which still answers (`/api/ai/review-actions`, kept
+  one release).
+- **A baseline the pod cannot read** (D7). The guard reads the same baseline
+  the write is compared with. With none (the store does not answer and this
+  pod holds no copy), every check in the write is dropped and the actions are
+  checked again; with a copy known to be older than the write
+  (`baselineBehindSender`), that copy's checks are kept, so a check written
+  since on another pod can go back to its older state, which the next write
+  claims again once it is due.
+- **No cost bound** (D12). Every action added is checked, and checked again at
+  each change of its text, with no cap per session or per pod; a failure is
+  tried again 2 minutes later, on a write, with no limit on attempts. Only the
+  bounds above hold: a run stops after 90 s, a claim lives 2 minutes, the
+  switch is read at most once per 30 s per pod, and a patch fills only the
+  claim it holds.
+
+Guarded by `__tests__/proposalReviews.test.ts` (the guard, the claim, the run
+and its bounds), `__tests__/socketActionChecks.test.ts` (the loop through real
+sockets and a real SQLite store: the claim reaches the sender before its ack,
+two racing writes claim a text once, a degraded write runs nothing, a late
+verdict of an old text is dropped, the facilitator's switch is theirs alone),
+`__tests__/actionCheck.test.ts` and `e2e/action-check.spec.ts` (two screens
+and a local stand-in for the AI, `e2e/helpers/aiTwin.ts`).

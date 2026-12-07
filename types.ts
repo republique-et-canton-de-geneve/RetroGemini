@@ -135,7 +135,37 @@ export interface ActionItem {
   // The Jira issue created from this action, or the mark of a creation whose
   // answer was lost. Written only by the Jira route; see JiraLink.
   jira?: JiraLink;
+  // The participant id of the person who added it in a session (49.0),
+  // written by the adding screen as a card's author is (Ticket.authorId), in
+  // anonymous sessions too, and never shown: the screen offers the rewording
+  // to the facilitator and to this author. Absent on actions added before it
+  // and on those the Dashboard adds.
+  authorId?: string;
+  // The text the action had before the first rewording chosen for it (49.0):
+  // set then, and removed when the text goes back to it
+  // (components/session/actionRewording.ts). Absent otherwise.
+  originalText?: string;
+  // The AI's check of this action (49.0): written only by the server
+  // (server/services/proposalReviews.js), which keeps it as stored whoever
+  // writes the session. Data until checked: a screen reads it through
+  // `currentActionCheck` (utils/actionCheck.js), which answers only for the
+  // text it was made for.
+  aiReview?: ActionCheck;
 }
+
+/** What the AI says of an action (utils/actionCheck.js → ACTION_CHECK_VERDICTS). */
+export type ActionCheckVerdict = 'concrete' | 'vague' | 'not_an_action';
+
+/**
+ * An action's AI check as `readActionCheck` returns it: in progress (a claim
+ * the server holds), done (a verdict and its reason) or failed. `key` is the
+ * key of the text it was made for (`actionTextKey`), `at` the time of its last
+ * change, or null when the stored value was not a date.
+ */
+export type ActionCheck =
+  | { state: 'pending'; key: string; at: string | null; claim?: string }
+  | { state: 'done'; key: string; at: string | null; verdict: ActionCheckVerdict; reason: string }
+  | { state: 'failed'; key: string; at: string | null };
 
 // ==================== JIRA ====================
 // The shared rules (what a key, an address and a target are) live in
@@ -366,6 +396,9 @@ export interface RetroSettings extends SessionTimerSettings {
   // and the board is not sorted by them (the Vote phase keeps its totals to
   // itself whatever this says).
   voteCountHidden?: boolean;
+  // Whether each action added goes to the AI on its own (49.0): absent or true
+  // is on, false is off. Facilitator-only (sessionGuard.js).
+  aiActionReview?: boolean;
 }
 
 // A teammate the facilitator invited by email while the session was open.
@@ -581,6 +614,8 @@ export interface HealthCheckSettings extends Partial<SessionTimerSettings> {
   // write this during a rolling update, and nothing reads it any more.
   participantsPanelCollapsed?: boolean;
   showParticipantVotes?: boolean; // Show individual vote types in proposal vote tooltip
+  // As in a retro (RetroSettings): absent or true is on. Facilitator-only.
+  aiActionReview?: boolean;
 }
 
 export interface HealthCheckSession extends RevisionStamped {
