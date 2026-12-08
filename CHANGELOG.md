@@ -5,6 +5,11 @@ All notable changes to RetroGemini will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 Version follows `X.Y` format where X increments for new features and Y for bug fixes.
 
+## [49.0] - 2026-12-08
+
+### Changed
+- See at a glance whether each action is concrete, needs more detail or is not an action at all, because the AI now checks every action as soon as anyone adds or proposes it, in place of the facilitator's review button, and click its mark to see why; as the action's author or the facilitator, ask the AI to suggest a rewording and keep your original wording to go back to, and as a facilitator, switch off the AI analysis of actions for a session
+
 ## [48.0] - 2026-12-06
 
 ### Added
