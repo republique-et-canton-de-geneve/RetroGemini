@@ -61,7 +61,7 @@ Render's free web services sleep after 15 minutes without traffic and use an eph
 | Live collaboration | Real-time WebSocket sync, participant presence, who is writing or proposing an action shown at the top of the participants panel, each person's votes left in the Vote phase, an avatar each person can choose (hidden in anonymous sessions) and a name each person can change for themselves, anonymous brainstorming, comments, grouping, and voting |
 | Continuous improvement | Action proposals, assignees, carry-over between sessions, ROTI follow-up, reports, and team health trends |
 | Team administration | Password-protected workspaces with a mandatory recovery email, member management, invitations, favorites, search, feedback hub, backup, and restore (the whole store or a single team, also from a backup file) |
-| Optional AI | OpenAI-compatible ticket grouping, an analysis of every action added to a retrospective or health check (a concrete action, one that needs more detail, or not an action, with its reason), a rewording of an action for its author or the facilitator, retrospective summaries, and cross-retrospective release analysis. Each action is sent to the LLM with its topic as soon as it is added, unless the facilitator turns the analysis off for the session |
+| Optional AI | OpenAI-compatible ticket grouping, an analysis of every action added to a retrospective or health check (a concrete action, one that needs more detail, or not an action, with its reason), a rewording of an action for its author or the facilitator, retrospective summaries, and cross-retrospective release analysis. Each action is sent to the LLM as soon as it is added or reworded, with its topic, what the team wrote on it and the topic's other proposals, unless the facilitator turns the analysis off for the session |
 | Optional Jira | Create the actions of a retrospective or health check as Jira issues in one click, from the Review step or the Dashboard, on Jira Data Center or Jira Cloud, each action then linked to its issue |
 | Optional single sign-on | Sign in with your organization's account through any OpenID Connect provider (Keycloak, Microsoft Entra ID, Okta, Authentik, ADFS…): the teams you opened once with their password or an invitation link are listed at every later sign-in and open in one click |
 | Enterprise deployment | SQLite or PostgreSQL, multi-pod Socket.IO adapters, Redis support, rolling-update recovery, proxies, custom CAs, Kubernetes, and OpenShift |
@@ -394,7 +394,7 @@ The backend runs on port 3000 and the Vite development server on port 5173.
 
 RetroGemini was developed with extensive assistance from Gemini, Claude, and Codex. That describes the development process, not a runtime dependency: the application works without an internet connection or an AI service.
 
-Administrators can optionally connect an OpenAI-compatible model for grouping suggestions and summaries. Those features remain off until explicitly configured.
+Administrators can optionally connect an OpenAI-compatible model for grouping suggestions, summaries and a check of each action as it is added. Those features remain off until explicitly configured; once they are, every session checks its actions unless its facilitator turns the analysis off.
 
 ## Contributing
 
