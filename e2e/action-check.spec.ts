@@ -60,6 +60,20 @@ const joinThroughInvite = async (page: Page, inviteUrl: string, name: string, jo
   await expect(joined).toBeVisible({ timeout: 20_000 });
 };
 
+/**
+ * Waits for a newcomer to reach the facilitator's screen before the
+ * facilitator changes the phase. A phase change sent on the revision before
+ * the newcomer's arrival loses the compare-and-swap to it, and the heal puts
+ * the phase back (`update-session`, docs/agents/realtime.md): the health
+ * check stayed on its survey that way in a Step 5 run. The participants panel
+ * draws the session's stored participants, so the newcomer's row there means
+ * the facilitator's next write starts from the revision that holds them.
+ */
+const expectArrival = async (facilitator: Page, name: string) => {
+  const row = facilitator.getByTestId('participants-panel').getByTestId('participant-row').filter({ hasText: name });
+  await expect(row).toBeVisible({ timeout: 15_000 });
+};
+
 const inviteLink = async (facilitator: Page): Promise<string> => {
   await facilitator.locator('button[title="Invite / Join"]').click();
   await facilitator.getByRole('button', { name: 'CODE & LINK' }).click();
@@ -129,6 +143,7 @@ test.describe('The AI check of each action', () => {
     await facilitator.locator('text=Start, Stop, Continue').first().click();
     await expect(facilitator.getByRole('heading', { name: 'Icebreaker' })).toBeVisible({ timeout: 15_000 });
     await joinThroughInvite(participant, await inviteLink(facilitator), 'Alice Participant', participant.getByRole('heading', { name: 'Icebreaker' }));
+    await expectArrival(facilitator, 'Alice Participant');
 
     await facilitator.locator('.phase-nav-btn', { hasText: 'BRAINSTORM' }).click();
     const idea = facilitator.locator('textarea[placeholder="Add an idea..."]').first();
@@ -253,6 +268,7 @@ test.describe('The AI check of each action', () => {
 
     const colleague = await newPage(browser);
     await joinThroughInvite(colleague, await inviteLink(facilitator), 'Bob Colleague', colleague.getByText('Rate each health dimension'));
+    await expectArrival(facilitator, 'Bob Colleague');
 
     await facilitator.getByRole('button', { name: 'Next: Discuss' }).click();
     await expect(facilitator.getByText('Discuss survey results and identify actions')).toBeVisible({ timeout: 15_000 });
