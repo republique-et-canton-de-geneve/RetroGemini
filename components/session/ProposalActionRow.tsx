@@ -4,6 +4,7 @@ import { ActionItem, User } from '../../types';
 import ProposalNumber from './ProposalNumber';
 import { participantColorClass } from '../../utils/participantColors';
 import { PRESS_KEY_ATTRIBUTE } from './doubleGestureGuard';
+import ProposalCheck from './ProposalCheck';
 
 /**
  * A colour of the look at `alpha` of its strength, over whatever lies behind.
@@ -226,10 +227,6 @@ interface Props {
   leftUserIds?: string[];
   /** Position among the discussed topic's proposals (`proposalNumbering.ts`); no badge when absent */
   number?: number;
-  /** More facilitator controls, drawn before Reject and Accept (the Discuss AI review button). */
-  facilitatorTools?: React.ReactNode;
-  /** Drawn inside the card, under its controls (the Discuss AI review of this proposal). */
-  children?: React.ReactNode;
 }
 
 const ProposalActionRow: React.FC<Props> = ({
@@ -250,9 +247,7 @@ const ProposalActionRow: React.FC<Props> = ({
   showVoteTypes,
   surface = 'light',
   leftUserIds,
-  number,
-  facilitatorTools,
-  children
+  number
 }) => {
   const { t, tp } = useTranslation();
   const upVotes = Object.values(proposal.proposalVotes || {}).filter((vote) => vote === 'up').length;
@@ -375,6 +370,9 @@ const ProposalActionRow: React.FC<Props> = ({
               </button>
             )}
           </div>
+          {/* The AI check of this proposal (49.0), between its words and its
+              votes, in both session types and the ROTI follow-ups. */}
+          <ProposalCheck action={proposal} surface={surface} />
           <div className="flex items-center justify-between flex-wrap gap-2">
             <div className="flex items-center flex-wrap gap-2">
               {hasVoted ? (
@@ -440,7 +438,6 @@ const ProposalActionRow: React.FC<Props> = ({
             </div>
             {isFacilitator && (
               <div className="flex items-center flex-wrap justify-end gap-2 ml-auto">
-                {facilitatorTools}
                 {onReject && (
                   <button
                     onClick={onReject}
@@ -461,7 +458,6 @@ const ProposalActionRow: React.FC<Props> = ({
           </div>
         </div>
       )}
-      {children}
     </div>
   );
 };

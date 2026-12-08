@@ -2,8 +2,9 @@
  * AI Service - OpenAI-compatible LLM integration for RetroGemini.
  *
  * Provides these capabilities when AI is configured and enabled: a group
- * title, ticket groupings, a retrospective summary, a release analysis, and
- * the review of the actions proposed on a Discuss topic.
+ * title, ticket groupings, a retrospective summary, a release analysis, the
+ * review of the actions proposed on a Discuss topic (46.0), and the check and
+ * the rewording of one action (49.0).
  *
  * The service talks to any OpenAI-compatible chat completion endpoint.
  * Supports self-signed TLS certificates for internal/air-gapped deployments.
@@ -11,14 +12,94 @@
 
 import { request as outboundRequest } from './outboundHttp.js';
 import { cutCodeUnits } from '../../utils/textCut.js';
+import { ACTION_CHECK_REASON_MAX_LENGTH, isActionCheckVerdict, normaliseActionText } from '../../utils/actionCheck.js';
 
 // Thirty seconds without a byte on the socket fails the call. It is an idle
 // timeout, not a deadline, and no size cap applies: the AI calls behave as
 // they did before the transport was shared with the Jira client.
 const AI_REQUEST_TIMEOUT_MS = 30000;
 
-// What the review of a Discuss topic's proposals says of each one.
-const REVIEW_VERDICTS = new Set(['concrete', 'vague', 'not_an_action']);
+// What an action is, for the automatic check and the rewording of 49.0. The
+// coaching rules of the owner's test of 46.0 (see reviewActionProposals): the
+// next step assigns owners, so a missing one is never a fault; a practice is
+// made real by documenting it in the team's working agreements; the Scrum
+// Guide (2020) sizes an improvement for the next Sprint Backlog.
+const ACTION_DEFINITION =
+  'An action is a one-off step the team can finish during the next sprint, alongside its work, and whose result anyone can check at the next retrospective: done or not done. ' +
+  'It starts with a verb and says what will be done or produced. ' +
+  'Owners and dates are not part of this: the team gives each action its owner afterwards, and every action is meant for the next sprint. ' +
+  'Never call an action vague because it names no owner, person, role or date, and never say who should carry it out. ' +
+  'A practice is not an action: a habit, a rule or a way of working the team means to keep ("from now on", "always", "each time", "before every", "stop doing") has no end and is never done. ' +
+  'The action that makes a practice real is for the team to agree on it and write it into its team practices, its working agreements: ' +
+  '"Document in our team practices: <the practice, stated precisely>". An action that does this is concrete. ';
+
+const VERDICT_RULES =
+  '"concrete": an action as defined above. ' +
+  '"vague": it points at a real action but is too broad, too imprecise or too big to finish in one sprint (no clear result or scope). ' +
+  '"not_an_action": a goal, a wish, a value, a complaint or a practice ("Communicate better", "Be more agile", "Stop rejecting ideas before trying them"). ';
+
+// A rewording replaces an action's text when the person who asked chooses
+// it: at most three are offered, each cut as the 48.0 suggestions were.
+const REWORDINGS_MAX = 3;
+const REWORDING_MAX_LENGTH = 300;
+
+/** How two action texts are compared: normalised (utils/actionCheck.js), case ignored. */
+const sameActionText = (text) => normaliseActionText(text).toLowerCase();
+
+/**
+ * The language what the AI writes onto a session is written in: the session's
+ * own (`'en'`, `'fr'`), or the action's when the session has none.
+ */
+const languageRule = (language, what) => (language === 'fr' || language === 'en'
+  ? `Write ${what} in ${language === 'fr' ? 'French' : 'English'}. `
+  : `Write ${what} in the language the action is written in; if unsure, in English. `);
+
+/**
+ * The lines that describe one action's context to the AI, from what
+ * server/services/proposalReviews.js → buildCheckContext built (already
+ * bounded): the session, the topic and what the team wrote on it, the other
+ * topics and proposals for context, and the action. Never an author.
+ */
+const describeActionContext = (context) => {
+  const lines = [];
+  const isHealthCheck = context?.sessionKind === 'healthcheck';
+  lines.push(`${isHealthCheck ? 'Team health check' : 'Retrospective'}: "${context?.sessionName || 'Untitled'}"`);
+  const topic = context?.topic || { kind: 'none' };
+  const cards = Array.isArray(context?.cards) ? context.cards : [];
+  const listCards = (heading) => {
+    if (cards.length === 0) return;
+    lines.push(heading);
+    for (const card of cards) {
+      lines.push(`- ${card.text}`);
+      for (const comment of card.comments || []) lines.push(`  - comment: ${comment}`);
+    }
+  };
+  if (topic.kind === 'group' || topic.kind === 'card') {
+    const where = topic.column ? ` — column "${topic.column}"` : '';
+    lines.push(`Topic (${topic.kind === 'group' ? 'a group of cards' : 'a card'}): "${topic.title || ''}"${where}`);
+    listCards('Cards of the topic:');
+  } else if (topic.kind === 'dimension') {
+    lines.push(`Health check dimension: "${topic.title || ''}"`);
+    if (topic.good) lines.push(`- when it goes well: ${topic.good}`);
+    if (topic.bad) lines.push(`- when it goes badly: ${topic.bad}`);
+    listCards('What team members wrote when rating it:');
+  } else if (topic.kind === 'follow_up') {
+    lines.push('The action was proposed after the ROTI vote (return on time invested), to improve the team\'s next sessions.');
+  } else {
+    lines.push('The action is not linked to a topic.');
+  }
+  const otherTopics = Array.isArray(context?.otherTopics) ? context.otherTopics : [];
+  if (otherTopics.length > 0) {
+    lines.push(isHealthCheck ? 'Other dimensions of this health check, for context only:' : 'Other topics of this retrospective, for context only:');
+    for (const title of otherTopics) lines.push(`- ${title}`);
+  }
+  const otherProposals = Array.isArray(context?.otherProposals) ? context.otherProposals : [];
+  if (otherProposals.length > 0) {
+    lines.push('Other actions already proposed on this topic, for context only:');
+    for (const text of otherProposals) lines.push(`- ${text}`);
+  }
+  return lines;
+};
 
 const createAiService = ({ dataStore }) => {
   /**
@@ -667,7 +748,7 @@ const createAiService = ({ dataStore }) => {
       if (!review || typeof review !== 'object') continue;
       const { id, verdict } = review;
       if (typeof id !== 'string' || !asked.has(id) || reviewed.has(id)) continue;
-      if (!REVIEW_VERDICTS.has(verdict)) continue;
+      if (!isActionCheckVerdict(verdict)) continue;
       reviewed.add(id);
       // Shown on the facilitator's screen, and a suggestion becomes a
       // proposal's text, stored: never half an emoji (utils/textCut.js), and
@@ -685,13 +766,133 @@ const createAiService = ({ dataStore }) => {
     return { reviews };
   };
 
+  /**
+   * Check one action added in a session (49.0): is it one the team can carry
+   * out? `context` is what proposalReviews.js → buildCheckContext built from
+   * the stored session. Returns `{ verdict, reason }` — `reason` one sentence
+   * for every verdict, in the session's language, at most 300 code units — or
+   * null when AI is disabled. Throws on an answer it cannot read: the caller
+   * stores a failure and tries again later.
+   */
+  const checkAction = async (context) => {
+    const ai = await getAiSettings();
+    if (!ai) return null;
+
+    const action = context?.action || {};
+    const messages = [
+      {
+        role: 'system',
+        content:
+          'You are an experienced agile coach. A team member has just added an action in one of the team\'s sessions (a retrospective or a team health check). ' +
+          'Check whether it is an action the team can carry out during the next sprint, so that everyone sees it at once. ' +
+          ACTION_DEFINITION +
+          'Judge the action: ' + VERDICT_RULES +
+          'Give one short sentence, at most 25 words, that says why, whatever the verdict: what makes a concrete action checkable, or what a vague one or one that is not an action is missing. ' +
+          'Never invent names, tools or facts the context does not mention. ' +
+          languageRule(context?.language, 'the reason') +
+          'Reply with valid JSON only — no markdown, no prose, no code fences. ' +
+          'Schema: {"verdict":"concrete"|"vague"|"not_an_action","reason":"..."}.'
+      },
+      {
+        role: 'user',
+        content: [
+          ...describeActionContext(context),
+          `Action to check: ${action.text || ''}${action.accepted ? ' (already accepted)' : ''}`
+        ].join('\n') + '\n\nRespond now with the JSON object only.'
+      }
+    ];
+
+    const { content } = await chatCompletionWithContinuation(ai, messages, { temperature: 0.2, maxTokens: 400 }, { maxContinuations: 1 });
+    const parsed = parseJsonObject(content);
+    if (!parsed || !isActionCheckVerdict(parsed.verdict)) throw new Error('AI action check could not be read');
+    // Shown to everyone in the session, and stored there: never half an emoji,
+    // never a lone surrogate the model escaped (docs/agents/data-persistence.md).
+    const reason = typeof parsed.reason === 'string'
+      ? cutCodeUnits(parsed.reason.toWellFormed().trim(), ACTION_CHECK_REASON_MAX_LENGTH)
+      : '';
+    return { verdict: parsed.verdict, reason };
+  };
+
+  /**
+   * Reword one action of a session (49.0), on the request of the facilitator
+   * or of its author: texts that would replace the action's own, never
+   * another action. `context` is what proposalReviews.js → buildCheckContext
+   * built from the stored session, with `check`, the action's current verdict
+   * and its reason (`{ verdict, reason }`) or null. Returns `{ rewordings }`,
+   * one to three texts in the session's language, none the action's own text
+   * nor a text already proposed on its topic, or null when AI is disabled.
+   * Throws on an answer it cannot read or that holds no rewording: the route
+   * answers `ai_error`.
+   */
+  const rewordAction = async (context) => {
+    const ai = await getAiSettings();
+    if (!ai) return null;
+
+    const action = context?.action || {};
+    const check = context?.check;
+    const messages = [
+      {
+        role: 'system',
+        content:
+          'You are an experienced agile coach. A team member asks you to reword one action of the team\'s session (a retrospective or a team health check), ' +
+          'so that it becomes an action the team can carry out during the next sprint. ' +
+          ACTION_DEFINITION +
+          'Give 2 to 3 rewordings of the action, each an action as defined above, with at most 25 words. ' +
+          'Each keeps the intent of the action and replaces its text: it is the same action, written so that it can be done, never another action next to it. ' +
+          'For an action too big for one sprint, a rewording is its first step that fits in one. ' +
+          'When the action is a practice, one rewording documents it ("Document in our team practices: …"). ' +
+          'When the cause lies outside the team\'s reach (another team, management), a rewording is the step the team itself can take: a specific request, a proposal to prepare, a point to raise. ' +
+          'Put no owner, person, role or date in a rewording. ' +
+          'Never invent names, tools or facts the context does not mention. Never repeat an action already proposed on the topic. ' +
+          languageRule(context?.language, 'the rewordings') +
+          'Reply with valid JSON only — no markdown, no prose, no code fences. ' +
+          'Schema: {"rewordings":["..."]}.'
+      },
+      {
+        role: 'user',
+        content: [
+          ...describeActionContext(context),
+          ...(check && isActionCheckVerdict(check.verdict)
+            ? [`The check of this action: ${check.verdict}${check.reason ? ` — ${check.reason}` : ''}`]
+            : []),
+          `Action to reword: ${action.text || ''}${action.accepted ? ' (already accepted)' : ''}`
+        ].join('\n') + '\n\nRespond now with the JSON object only.'
+      }
+    ];
+
+    const { content } = await chatCompletionWithContinuation(ai, messages, { temperature: 0.4, maxTokens: 500 }, { maxContinuations: 1 });
+    const parsed = parseJsonObject(content);
+    if (!parsed || !Array.isArray(parsed.rewordings)) throw new Error('AI rewording could not be read');
+
+    // A rewording becomes the action's text, stored and shown to everyone:
+    // never half an emoji, never a lone surrogate the model escaped
+    // (docs/agents/data-persistence.md). The action's own text and the
+    // topic's other proposals are left out: choosing one would change
+    // nothing, or make two proposals of one.
+    const taken = new Set([action.text, ...(Array.isArray(context?.otherProposals) ? context.otherProposals : [])].map(sameActionText));
+    const rewordings = [];
+    for (const candidate of parsed.rewordings) {
+      if (typeof candidate !== 'string') continue;
+      const text = cutCodeUnits(candidate.toWellFormed().trim(), REWORDING_MAX_LENGTH);
+      const compared = sameActionText(text);
+      if (!compared || taken.has(compared)) continue;
+      taken.add(compared);
+      rewordings.push(text);
+      if (rewordings.length === REWORDINGS_MAX) break;
+    }
+    if (rewordings.length === 0) throw new Error('AI answered no rewording');
+    return { rewordings };
+  };
+
   return {
     getAiSettings,
     suggestGroupTitle,
     suggestTicketGroups,
     generateRetroSummary,
     generateReleaseAnalysis,
-    reviewActionProposals
+    reviewActionProposals,
+    checkAction,
+    rewordAction
   };
 };
 

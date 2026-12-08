@@ -50,7 +50,7 @@ const admin = {
   // AI assistant
   'admin.ai.title': 'AI Assistant',
   'admin.ai.description':
-    'Connect an OpenAI-compatible LLM to enable automatic group title suggestions and retrospective summary generation.',
+    'Connect an OpenAI-compatible LLM to enable automatic group title suggestions, retrospective summary generation and the AI analysis of actions: each action added to a retrospective or health check is sent to the LLM with its topic as soon as it is added, unless the facilitator turns the analysis off for the session, and its author or the facilitator can ask for a rewording.',
   'admin.ai.apiUrlLabel': 'API URL',
   'admin.ai.apiUrlPlaceholder': 'https://api.openai.com/v1',
   'admin.ai.apiUrlHint': 'Base URL of the OpenAI-compatible API (e.g. https://api.openai.com/v1)',

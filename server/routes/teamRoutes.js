@@ -17,6 +17,7 @@ import { cleanRosterEmails } from '../services/emailMigration.js';
 import { SECURITY_ACTIONS, NO_OP_SECURITY_EVENTS } from '../services/securityEvents.js';
 import { NO_OP_LIVE_SESSION_PATCH, NO_OP_LIVE_SESSION_RENAME } from '../services/liveSessionRename.js';
 import { NO_OP_SESSION_REVOCATION } from '../services/sessionRevocation.js';
+import { withoutCheck, withoutChecks } from '../services/proposalReviews.js';
 import {
   claimTeamNameKey,
   nameHeldByAnotherRecord,
@@ -69,9 +70,15 @@ const AVATAR_TEAM_FIELDS = ['memberAvatars'];
 // win), then every Jira link the store does not hold is dropped. Only the Jira
 // route writes a link, on the team record first, so a link the store lacks
 // was planted by a session write (`actions` is not a protected session field)
-// — on a new action, or on a session the store does not hold yet, too.
+// — on a new action, or on a session the store does not hold yet, too. No AI
+// check is stored either (49.0): it lives in the live session, where only the
+// server writes it (proposalReviews.js).
 const guardPersistedActions = (storedActions, incomingActions) =>
-  withoutUnstoredJiraLinks(storedActions, reconcileStoredActions(storedActions, incomingActions).actions).actions;
+  withoutChecks(withoutUnstoredJiraLinks(storedActions, reconcileStoredActions(storedActions, incomingActions).actions).actions);
+
+// The actions of a session the store does not hold yet: every Jira link and
+// every AI check on them was planted.
+const newSessionActions = (actions) => withoutChecks(withoutUnstoredJiraLinks([], actions).actions);
 
 // Whether a full-blob persist (`/retrospective/:id`, `/healthcheck/:id`) must
 // leave the stored entry alone.
@@ -883,7 +890,7 @@ const registerTeamRoutes = ({
         } else {
           // Nothing stored to compare with: every Jira link on it was planted.
           const created = { ...retrospective, id: retroId, teamId };
-          if (Array.isArray(created.actions)) created.actions = withoutUnstoredJiraLinks([], created.actions).actions;
+          if (Array.isArray(created.actions)) created.actions = newSessionActions(created.actions);
           currentTeam.retrospectives.unshift(created);
         }
 
@@ -937,7 +944,7 @@ const registerTeamRoutes = ({
         } else {
           // Nothing stored to compare with: every Jira link on it was planted.
           const created = { ...healthCheck, id: hcId, teamId };
-          if (Array.isArray(created.actions)) created.actions = withoutUnstoredJiraLinks([], created.actions).actions;
+          if (Array.isArray(created.actions)) created.actions = newSessionActions(created.actions);
           currentTeam.healthChecks.unshift(created);
         }
 
@@ -1197,9 +1204,12 @@ const registerTeamRoutes = ({
         //
         // The Jira link is the record's, never the caller's: only the Jira
         // route writes one, and a link written here would make that route
-        // answer "already linked" for an issue that does not exist.
+        // answer "already linked" for an issue that does not exist. Nor is an
+        // AI check stored here: the Review phase sends the live session's copy
+        // of the action, its check included, and the team record keeps none
+        // (proposalReviews.js → withoutCheck).
         const fold = (stored) =>
-          withRecordedJiraLink(currentTeam, stored, mergeActionImpactState(stored, action));
+          withoutCheck(withRecordedJiraLink(currentTeam, stored, mergeActionImpactState(stored, action)));
 
         const globalIdx = currentTeam.globalActions.findIndex((a) => a.id === action.id);
         if (globalIdx !== -1) {

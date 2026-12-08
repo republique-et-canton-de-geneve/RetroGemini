@@ -119,6 +119,9 @@ export const BASELINE: Record<string, number> = {
   // whole page, signed out (the way in) and signed in (who, and a linked team).
   'sso-login-signed-out': 0,
   'sso-login-signed-in': 0,
+  // e2e/action-check.spec.ts: a participant's Discuss screen with the AI check
+  // of an action (49.0), its reason open and the author's rewordings open.
+  'discuss-action-check': 0,
 };
 
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];

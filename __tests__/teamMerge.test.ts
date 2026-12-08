@@ -160,6 +160,9 @@ const secondaryTeam = () => ({
       actions: [
         action('act-b1', {
           assigneeId: 'b-luc',
+          // Who proposed it (49.0): their rewording and way back to the
+          // original wording, on their own action only.
+          authorId: 'b-jean',
           proposalVotes: { 'b-jean': 'up', 'a-paul': 'down' },
           impactRatings: { 'b-marie': 3 },
           impactDeferredBy: 'rb0'
@@ -187,7 +190,7 @@ const secondaryTeam = () => ({
       leftUsers: ['b-luc'],
       invitedUsers: [{ id: 'b-jean', name: 'Jean' }],
       ratings: { 'b-marie': { d2: { rating: 4 } }, 'a-paul': { d2: { rating: 2 } } },
-      actions: [action('act-hb1', { assigneeId: 'b-marie', proposalVotes: { 'b-luc': 'neutral' }, linkedTicketId: 'd2' })],
+      actions: [action('act-hb1', { assigneeId: 'b-marie', authorId: 'b-marie', proposalVotes: { 'b-luc': 'neutral' }, linkedTicketId: 'd2' })],
       roti: { 'b-marie': 3 },
       finishedUsers: ['b-marie']
     })
@@ -615,6 +618,7 @@ describe('planTeamMerge — one person, one member', () => {
     expect(rb1.tickets[0].comments[0].authorId).toBe('a-marie');
     expect(rb1.groups[0].votes).toEqual(['b-luc', 'b-luc']);
     expect(rb1.actions[0].proposalVotes).toEqual({ 'a-jean': 'up', [sophieId]: 'down' });
+    expect(rb1.actions[0].authorId).toBe('a-jean');
     expect(rb1.actions[0].impactRatings).toEqual({ 'a-marie': 3 });
     expect(rb1.openActionsSnapshot[0].assigneeId).toBe('admin-aaa111');
     expect(rb1.closedActionsSnapshot[0].impactRatings).toEqual({ 'a-jean': 2 });
@@ -626,7 +630,7 @@ describe('planTeamMerge — one person, one member', () => {
     expect(hb1.participants[0].id).toBe('a-marie');
     expect(hb1.invitedUsers[0].id).toBe('a-jean');
     expect(Object.keys(hb1.ratings).sort()).toEqual(['a-marie', sophieId].sort());
-    expect(hb1.actions[0]).toMatchObject({ assigneeId: 'a-marie', proposalVotes: { 'b-luc': 'neutral' } });
+    expect(hb1.actions[0]).toMatchObject({ assigneeId: 'a-marie', authorId: 'a-marie', proposalVotes: { 'b-luc': 'neutral' } });
     expect(hb1.roti).toEqual({ 'a-marie': 3 });
     expect(hb1.finishedUsers).toEqual(['a-marie']);
 
@@ -1057,6 +1061,25 @@ describe('applyFresherSessionRows', () => {
     expect(ra1.actions[1].id).toBe('act-gone');
     expect(ra1.openActionsSnapshot[0]).toMatchObject({ text: 'Backlog text', assigneeId: 'a-paul' });
     expect(freshened).toHaveLength(1);
+  });
+
+  // The live session holds the AI's check of each action, the team record none
+  // (49.0): the merged team stores none either, and a row that differs from
+  // the record by its checks alone is not ahead in anything it would keep.
+  it('takes no AI check from a row, and does not count checks as work', () => {
+    const check = { state: 'done', key: 'bf9cf968', at: '2026-12-07T10:00:00.000Z', verdict: 'concrete', reason: 'Clear.' };
+    const team = primaryTeam();
+    const entry = team.retrospectives[1] as Record<string, any>;
+    entry.actions = [action('act-a1')];
+    const checkedOnly = { ...entry, _rev: entry._rev + 1, actions: [action('act-a1', { aiReview: check })] };
+    expect(applyFresherSessionRows(team, new Map([['ra1', checkedOnly]])).freshened).toEqual([]);
+
+    const ahead = { ...checkedOnly, actions: [...checkedOnly.actions, action('act-new', { aiReview: check })] };
+    const { team: effective, freshened } = applyFresherSessionRows(team, new Map([['ra1', ahead]]));
+    expect(freshened).toHaveLength(1);
+    const ra1 = effective.retrospectives[1] as Record<string, any>;
+    expect(ra1.actions.map((kept: { id: string }) => kept.id)).toEqual(['act-a1', 'act-new']);
+    for (const kept of ra1.actions) expect(kept).not.toHaveProperty('aiReview');
   });
 
   // The Jira route writes the link on the team record, so a row ahead of the

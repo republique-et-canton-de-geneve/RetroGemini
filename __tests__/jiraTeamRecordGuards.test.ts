@@ -288,6 +288,66 @@ describe('Jira fields on the team record, through the existing team routes', () 
     });
   });
 
+  // The AI's check of an action (49.0) lives in the live session, where only
+  // the server writes it (server/services/proposalReviews.js). A persist
+  // carries a whole session blob from any participant's client, so the team
+  // record stores no check at all, on a stored session or on a new one.
+  describe('the AI check of an action', () => {
+    const CHECK = { state: 'done', key: 'bf9cf968', at: '2026-12-07T10:00:00.000Z', verdict: 'concrete', reason: 'Clear.' };
+
+    it('is never stored by the retrospective or health-check persist', async () => {
+      stored().retrospectives[0].actions[1].aiReview = structuredClone(CHECK);
+
+      const persists = [
+        post(`/api/team/${teamId}/retrospective/r1`, {
+          sessionToken,
+          retrospective: { id: 'r1', _rev: 4, actions: [action('a1', { aiReview: CHECK }), action('a2', { aiReview: CHECK })] }
+        }),
+        post(`/api/team/${teamId}/retrospective/r-checked`, {
+          sessionToken,
+          retrospective: { id: 'r-checked', actions: [action('a9', { aiReview: CHECK })] }
+        }),
+        post(`/api/team/${teamId}/healthcheck/h1`, {
+          sessionToken,
+          healthCheck: { id: 'h1', _rev: 3, actions: [action('a1', { aiReview: CHECK }), action('a3', { aiReview: CHECK })] }
+        }),
+        post(`/api/team/${teamId}/healthcheck/h-checked`, {
+          sessionToken,
+          healthCheck: { id: 'h-checked', actions: [action('a8', { aiReview: CHECK })] }
+        })
+      ];
+      for (const res of await Promise.all(persists)) expect(res.status).toBe(200);
+
+      const sessions = [...stored().retrospectives, ...stored().healthChecks];
+      expect(sessions.map((s: Json) => s.id).sort()).toEqual(['h-checked', 'h1', 'r-checked', 'r1']);
+      for (const persisted of sessions) {
+        for (const persistedAction of persisted.actions) expect(persistedAction).not.toHaveProperty('aiReview');
+      }
+      // The rest of each action is kept, its stored Jira link included.
+      expect(stored().retrospectives.find((r: Json) => r.id === 'r1').actions[0].jira).toEqual(LINK);
+    });
+
+    // The Review phase sends the live session's copy of an action, its check
+    // and claim included, and any team member can send one with any reason:
+    // the session's first render, drawn from the team record, would show it.
+    it('is never stored by the whole-action route, in any home', async () => {
+      stored().globalActions[0].aiReview = structuredClone(CHECK);
+      const writes = [
+        post(`/api/team/${teamId}/action`, { sessionToken, action: action('a1', { aiReview: CHECK, text: 'Edited' }) }),
+        post(`/api/team/${teamId}/action`, { sessionToken, action: action('a2', { aiReview: CHECK }), retroId: 'r1' }),
+        post(`/api/team/${teamId}/action`, { sessionToken, action: action('a3', { aiReview: CHECK }), healthCheckId: 'h1' }),
+        post(`/api/team/${teamId}/action`, { sessionToken, action: action('a-new', { aiReview: CHECK }) })
+      ];
+      for (const res of await Promise.all(writes)) expect(res.status).toBe(200);
+
+      expect(stored().globalActions.find((a: Json) => a.id === 'a1')).toMatchObject({ text: 'Edited', jira: LINK });
+      for (const home of [stored().globalActions, stored().retrospectives[0].actions, stored().healthChecks[0].actions]) {
+        for (const storedAction of home) expect(storedAction).not.toHaveProperty('aiReview');
+      }
+      expect(stored().globalActions.find((a: Json) => a.id === 'a-new')).toBeDefined();
+    });
+  });
+
   // A session's parent lives on the team record, never on the session entry
   // or row: a persist carries a whole session blob from any participant, and
   // must not be a way to re-point, drop or plant a parent.

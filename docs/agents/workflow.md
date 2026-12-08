@@ -86,7 +86,10 @@
    reads whatever list the server holds, which may be short);
    `e2e-prod/sso.spec.ts` the login screen with single sign-on on, the whole
    page, served by `server.js` under its CSP, signed out and signed in
-   (`sso-login-signed-out`, `sso-login-signed-in`, 47.0); and
+   (`sso-login-signed-out`, `sso-login-signed-in`, 47.0);
+   `e2e/action-check.spec.ts` a participant's Discuss screen with the AI check
+   of an action, the whole page, its reason and the author's rewordings open
+   (`discuss-action-check`, 49.0); and
    `e2e/admin-team-merge.spec.ts` / `e2e/admin-team-restore.spec.ts` the merge,
    delete and one-team-restore dialogs and the backup import card, scoped, so
    any new serious or critical rule on those screens fails the pull request.

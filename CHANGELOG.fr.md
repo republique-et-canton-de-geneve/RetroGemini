@@ -4,6 +4,11 @@ French translation of `CHANGELOG.md`, shown in the "What's New" list to readers
 whose interface is in French. `CHANGELOG.md` is the source; this file only
 translates the releases it already lists.
 
+## [49.0] - 2026-12-08
+
+### Changed
+- Voyez d'un coup d'œil si chaque action est concrète, à compléter ou pas une action du tout, car l'IA analyse désormais chaque action dès que quelqu'un l'ajoute ou la propose, à la place du bouton de revue du facilitateur, et cliquez sur son indicateur pour en voir la raison ; en tant qu'auteur de l'action ou facilitateur, demandez à l'IA de proposer une reformulation et gardez votre formulation d'origine pour y revenir, et en tant que facilitateur, désactivez l'analyse IA des actions pour une session
+
 ## [48.0] - 2026-12-06
 
 ### Added

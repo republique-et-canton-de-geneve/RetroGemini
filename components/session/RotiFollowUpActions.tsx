@@ -2,6 +2,7 @@ import React from 'react';
 import { useTranslation } from '../../i18n/I18nContext';
 import { ActionItem, User } from '../../types';
 import ProposalActionRow from './ProposalActionRow';
+import ProposalCheck from './ProposalCheck';
 import { ROTI_FOLLOW_UP_LINK_ID } from './retroConstants';
 
 interface Props {
@@ -85,37 +86,41 @@ const RotiFollowUpActions: React.FC<Props> = ({
           {rotiAcceptedActions.map((action) => (
             <div
               key={action.id}
-              className="flex items-center justify-between gap-3 bg-emerald-500/10 border border-emerald-400/40 rounded-lg p-3"
+              data-proposal-state="accepted"
+              className="bg-emerald-500/10 border border-emerald-400/40 rounded-lg p-3"
             >
-              <div className="text-sm text-emerald-100">
-                <span className="material-symbols-outlined text-sm align-middle mr-1" aria-hidden="true">check_circle</span>
-                {action.text}
+              <div className="flex items-center justify-between gap-3">
+                <div className="text-sm text-emerald-100">
+                  <span className="material-symbols-outlined text-sm align-middle mr-1" aria-hidden="true">check_circle</span>
+                  {action.text}
+                </div>
+                {isFacilitator ? (
+                  <select
+                    aria-label={t('phases.rotiFollowUp.assignee', { text: action.text })}
+                    value={action.assigneeId || ''}
+                    onChange={(event) => onAssignAction(action.id, event.target.value || null)}
+                    className="text-xs border border-slate-500 rounded-lg px-2 py-1.5 bg-slate-900 text-slate-100 outline-hidden focus:border-indigo-400 focus:ring-4 focus:ring-indigo-400/25"
+                  >
+                    <option value="">{t('phases.shared.unassigned')}</option>
+                    {assignableMembers.map((member) => (
+                      <option key={member.id} value={member.id}>
+                        {member.name}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <span className="text-xs text-slate-300">
+                    {action.assigneeId
+                      ? t('phases.rotiFollowUp.owner', {
+                          name:
+                            assignableMembers.find((member) => member.id === action.assigneeId)?.name ||
+                            t('phases.rotiFollowUp.unknownOwner')
+                        })
+                      : t('phases.shared.unassigned')}
+                  </span>
+                )}
               </div>
-              {isFacilitator ? (
-                <select
-                  aria-label={t('phases.rotiFollowUp.assignee', { text: action.text })}
-                  value={action.assigneeId || ''}
-                  onChange={(event) => onAssignAction(action.id, event.target.value || null)}
-                  className="text-xs border border-slate-500 rounded-lg px-2 py-1.5 bg-slate-900 text-slate-100 outline-hidden focus:border-indigo-400 focus:ring-4 focus:ring-indigo-400/25"
-                >
-                  <option value="">{t('phases.shared.unassigned')}</option>
-                  {assignableMembers.map((member) => (
-                    <option key={member.id} value={member.id}>
-                      {member.name}
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <span className="text-xs text-slate-300">
-                  {action.assigneeId
-                    ? t('phases.rotiFollowUp.owner', {
-                        name:
-                          assignableMembers.find((member) => member.id === action.assigneeId)?.name ||
-                          t('phases.rotiFollowUp.unknownOwner')
-                      })
-                    : t('phases.shared.unassigned')}
-                </span>
-              )}
+              <ProposalCheck action={action} surface="dark" spacing="below" />
             </div>
           ))}
         </div>

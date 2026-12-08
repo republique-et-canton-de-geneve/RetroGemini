@@ -97,6 +97,14 @@ describe('restoreProtectedFields', () => {
     ]));
   });
 
+  // Whether the actions of a session go to the AI on their own (49.0): the
+  // facilitator's call, in retros and health checks. A participant who could
+  // write it would turn the check off for everyone, or on against the
+  // facilitator's choice.
+  it('protects the switch of the automatic AI check of actions', () => {
+    expect(PROTECTED_SETTINGS_FIELDS).toContain('aiActionReview');
+  });
+
   // Which numbers of a retro's name go up decides the next retro's proposed
   // name (46.0): the facilitator chooses it when starting the retro.
   it('protects the numbers a retro name moves up', () => {

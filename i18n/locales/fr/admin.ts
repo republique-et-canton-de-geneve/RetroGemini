@@ -47,7 +47,7 @@ const admin: Record<keyof typeof en, string> = {
   // AI assistant
   'admin.ai.title': 'Assistant IA',
   'admin.ai.description':
-    'Connectez un LLM compatible OpenAI pour activer les suggestions automatiques de titres de groupe et la génération de synthèses de rétrospective.',
+    'Connectez un LLM compatible OpenAI pour activer les suggestions automatiques de titres de groupe, la génération de synthèses de rétrospective et l’analyse IA des actions\u00a0: chaque action ajoutée à une rétrospective ou à un bilan de santé est envoyée au LLM avec son sujet dès son ajout, sauf si le facilitateur désactive l’analyse pour la session, et son auteur ou le facilitateur peut en demander une reformulation.',
   'admin.ai.apiUrlLabel': 'URL de l’API',
   'admin.ai.apiUrlPlaceholder': 'https://api.openai.com/v1',
   'admin.ai.apiUrlHint': 'URL de base de l’API compatible OpenAI (p. ex. https://api.openai.com/v1)',

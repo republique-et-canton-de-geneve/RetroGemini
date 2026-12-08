@@ -244,6 +244,35 @@ colours, `__tests__/sessionActionControlsContrast.test.tsx` the action rows,
 and `e2e/retro-touch-card-controls.spec.ts` the layout, on an emulated phone
 and a computer: jsdom applies no media query.
 
+**A reason behind a verdict is a toggletip, not a tooltip** (the AI check of
+an action, 49.0, `components/session/ProposalCheck.tsx`). The verdict is said
+in words on the row ("AI: not an action"), its icon hidden; its reason opens
+from that word, which is a button with `aria-expanded` and `aria-controls`,
+named "<verdict>, show why" (the visible words first, WCAG 2.5.3). A click, a
+tap, Enter or Space opens it; Escape, a second press or a press anywhere else
+closes it. Escape gives the focus back to the button only when the focus was
+inside the check: from a dialog over the page, it closes the reason and
+leaves the focus where the dialog keeps it. The reason is written into a
+`role="status"` container that is always in the page, so it is said as it
+opens; a container mounted with its text is said by no screen reader. A hover
+tooltip would have hidden the reason from a phone and from the keyboard.
+"In progress" is said in words, never by a spinner, and nothing is drawn for
+a failure (the server tries again). The rewording follows the rules above: its
+button stays focusable while it runs (`aria-disabled`, `aria-busy`, never
+`disabled`, which drops the focus to the page), the choices are a region named
+after the action with an `aria-live` list, each "Use" button named after the
+text it applies ("Use “…”"), a failure is said in a `role="alert"`, and
+closing the choices gives the focus back to the button that asked. "Back to
+the original" goes with the line that offers it: the focus moves to that
+button too, or, with AI switched off since, to the next control when the
+keyboard pressed it (`seenOnce.ts`, `nextFocusAfterDismiss`), never to the
+page.
+`__tests__/proposalCheck.test.tsx` holds the behaviour,
+`__tests__/actionCheckRows.test.tsx` measures every text of the check on each
+row that draws it, light and dark (an accepted row's green tint, the ROTI
+follow-up's dark rows), and `e2e/action-check.spec.ts` audits the Discuss
+screen with the reason and the rewordings open (`discuss-action-check`).
+
 **An icon is not a name, and `title` does not rescue it (audit H52).** A button
 whose only content is `<span className="material-symbols-outlined">delete</span>`
 is announced as **"delete"**: in the accessible-name algorithm a button's content

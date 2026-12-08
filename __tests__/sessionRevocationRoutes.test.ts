@@ -108,7 +108,9 @@ describe('a password rotation revokes the team\'s session tokens (decision D3b)'
       app,
       tokenService,
       teamService,
-      aiService: { suggestGroupTitle: async () => 'A title' }
+      aiService: { suggestGroupTitle: async () => 'A title' },
+      dataStore,
+      sessionCache: new Map()
     });
 
     await new Promise<void>((resolve) => {

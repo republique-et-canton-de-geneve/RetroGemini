@@ -1714,6 +1714,22 @@ describe('super-admin AI configuration', () => {
     error.mockRestore();
   });
 
+  // The automatic AI check of actions (49.0) reads the AI switch at most once
+  // per 30 s on each pod: the pod that saved a configuration reads it again
+  // at once (proposalReviews.js).
+  it('makes this pod read the AI switch again once a configuration is saved', async () => {
+    const proposalReviews = { forgetAiSwitch: vi.fn() };
+    const { app } = buildApp({ proposalReviews });
+
+    await request(app, '/api/super-admin/update-ai-settings', postJson(auth({ enabled: true, apiUrl: 'https://llm.internal/v1' })));
+    expect(proposalReviews.forgetAiSwitch).toHaveBeenCalledTimes(1);
+    await request(app, '/api/super-admin/test-ai', postJson(auth({ apiUrl: 'https://llm.internal/v1' })));
+    expect(proposalReviews.forgetAiSwitch).toHaveBeenCalledTimes(2);
+    // A test of the stored configuration saves nothing.
+    await request(app, '/api/super-admin/test-ai', postJson(auth()));
+    expect(proposalReviews.forgetAiSwitch).toHaveBeenCalledTimes(2);
+  });
+
   it('answers 500 when the AI settings cannot be read or written', async () => {
     const dataStore = createDataStore();
     dataStore.loadGlobalSettings = vi.fn(async () => { throw new Error('store down'); });

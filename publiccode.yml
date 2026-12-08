@@ -2,7 +2,7 @@ publiccodeYmlVersion: 0.5.0
 name: RetroGemini
 url: https://github.com/republique-et-canton-de-geneve/RetroGemini
 landingURL: https://github.com/republique-et-canton-de-geneve/RetroGemini#readme
-softwareVersion: "48.0"
+softwareVersion: "49.0"
 platforms:
   - web
 categories:
@@ -33,11 +33,12 @@ description:
       The interface and retrospective templates are available in English and
       French. The core application works without Internet access, with all
       interface assets hosted locally. Optional AI features can assist with
-      grouping and summaries when an administrator configures a compatible
-      service. An administrator can also connect Jira Data Center or Jira
-      Cloud, so that teams create their actions as Jira issues in one click;
-      each issue then carries the action's text and context, the session's
-      name and date, and the requester's name.
+      grouping, summaries and checking each action as it is added when an
+      administrator configures a compatible service. An administrator can
+      also connect Jira Data Center or Jira Cloud, so that teams create their
+      actions as Jira issues in one click; each issue then carries the
+      action's text and context, the session's name and date, and the
+      requester's name.
 
 
       RetroGemini can be deployed with Docker, Docker Compose, Kubernetes or
@@ -78,9 +79,10 @@ description:
       L’interface et les modèles de rétrospective sont disponibles en français
       et en anglais. Les fonctions principales opèrent sans accès à Internet,
       avec toutes les ressources de l’interface hébergées localement. Des
-      fonctions d’IA facultatives peuvent aider au regroupement et aux synthèses
-      si un administrateur configure un service compatible. Un administrateur
-      peut aussi connecter Jira Data Center ou Jira Cloud, afin que les équipes
+      fonctions d’IA facultatives peuvent aider au regroupement, aux synthèses
+      et à l’analyse de chaque action dès son ajout si un administrateur
+      configure un service compatible. Un administrateur peut aussi connecter
+      Jira Data Center ou Jira Cloud, afin que les équipes
       créent leurs actions en tickets Jira en un clic ; chaque ticket reprend
       alors le texte et le contexte de l’action, le nom et la date de la séance
       ainsi que le nom du demandeur.
