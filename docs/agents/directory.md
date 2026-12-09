@@ -117,7 +117,11 @@ request and its mapping), with its variables on every deployment surface:
   without an address are left out; the address is checked and lowercased by the
   rule the server and the screens share (`utils/emailAddress.js`), and a second
   person with the same address is dropped. SCIM's address is the primary one,
-  else the work one, else the first.
+  else the work one, else the first. The name becomes the new member's name in
+  the roster, so it is cleaned by the rule a member's own name follows
+  (`utils/memberName.js`): an override or another character that reorders the
+  text or draws nothing is dropped, and a name the rule refuses (nothing left,
+  or longer than 60 characters) gives way to the address.
 - **The token.** Taken with the client credentials grant, kept until a minute
   before it expires, shared by the searches that ask for it at the same time,
   and taken again once when the directory answers 401 (a token revoked early).
@@ -186,7 +190,7 @@ The token cache is per pod; a new pod takes its own token on its first search.
 | Test | Holds |
 |---|---|
 | `__tests__/directoryConfig.test.ts` | Off unless asked for; off with a reason for every unusable value, never its value; the scope default; the plain-HTTP warning |
-| `__tests__/directoryService.test.ts` | The words; Graph's filter and its token body against a fake fetch, a disabled account, and the token cache on a fake clock; SCIM's filter, address and `active`; Keycloak against the fake provider (namesakes, a disabled account, no address, a token revoked early, a wrong secret); a later refusal of the old token keeps the new one; every answer not read is cancelled; every failure is `DirectoryUnavailableError`; the startup lines never hold a secret |
+| `__tests__/directoryService.test.ts` | The words; each name by the member-name rule (an override dropped, a name too long or empty given way to the address); Graph's filter and its token body against a fake fetch, a disabled account, and the token cache on a fake clock; SCIM's filter, address and `active`; Keycloak against the fake provider (namesakes, a disabled account, no address, a token revoked early, a wrong secret); a later refusal of the old token keeps the new one; every answer not read is cancelled; every failure is `DirectoryUnavailableError`; the startup lines never hold a secret |
 | `__tests__/directoryRoutes.test.ts` | On a real store with the team routes: who may search (a person single sign-on signed in, whichever way the team session was opened; nobody else, not even with the team password or a team created moments ago), refused credentials, too short, unavailable without the query in the logs, off, the search budget, the startup line without single sign-on |
 | `__tests__/oidcSignOn.test.ts` | The routes as `server.js` wires them, with the real sign-in cookie: refused before the sign-in, searched after it, refused again after the sign-out; never shown with single sign-on off |
 | `__tests__/directorySearchClient.test.ts` | The browser's calls: a failure is "no directory", the error codes, an abort is not an error, malformed people dropped |

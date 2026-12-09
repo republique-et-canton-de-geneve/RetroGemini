@@ -95,6 +95,31 @@ describe('Microsoft Graph', () => {
       ]
     }));
 
+  // A directory name becomes a member's name in the roster, drawn on every
+  // panel and card: the member-name rule applies (utils/memberName.js).
+  it('cleans each name by the member-name rule, and names by the address anyone it refuses', async () => {
+    const { fetchImpl } = fakeFetch((url) => (url.pathname.endsWith('/token')
+      ? jsonResponse(200, { access_token: 'graph-access-token', expires_in: 3599, token_type: 'Bearer' })
+      : jsonResponse(200, {
+        value: [
+          // An override, which makes a name read as another one.
+          { id: '1', displayName: 'Ada‮ Lovelace', mail: 'ada@example.org' },
+          // Longer than a member's name may be.
+          { id: '2', displayName: 'B'.repeat(100), mail: 'long@example.org' },
+          // Nothing a name is made of.
+          { id: '3', displayName: '‏‪', mail: 'blank@example.org' }
+        ]
+      })));
+
+    const people = await serviceFor(GRAPH_ENV, fetchImpl).search(directoryTerms('ada'));
+
+    expect(people).toEqual([
+      { name: 'Ada Lovelace', email: 'ada@example.org' },
+      { name: 'long@example.org', email: 'long@example.org' },
+      { name: 'blank@example.org', email: 'blank@example.org' }
+    ]);
+  });
+
   it('asks, as the application, for whoever every word starts a name or the address of', async () => {
     const { requests, fetchImpl } = fakeFetch(route);
     const people = await serviceFor(GRAPH_ENV, fetchImpl).search(directoryTerms('jean d\'up'));

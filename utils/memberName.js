@@ -1,9 +1,10 @@
 /**
  * A member's name as the person types it for themselves, written once for the
  * server and the screens (like `emailAddress.js`): the rename route
- * (`server/routes/teamMemberNameRoutes.js`) judges with it, and the field that
+ * (`server/routes/teamMemberNameRoutes.js`) judges with it, the field that
  * sends it (`components/common/OwnNameForm.tsx`) says the same thing before
- * anything is sent. `vitest.config.ts` measures `utils/**` on both extensions,
+ * anything is sent, and the company directory's search
+ * (`server/services/directoryService.js`) cleans the names it returns with it. `vitest.config.ts` measures `utils/**` on both extensions,
  * so it sits inside the coverage gate. AGENTS.md, *Avatars*, "Your own name".
  *
  * A name is drawn in every participant's panel, on every card the person

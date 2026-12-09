@@ -13,12 +13,12 @@
 
 import { parseDirectoryConfig, insecureDirectoryWarning } from './directoryConfig.js';
 import { parseEmailInput } from '../../utils/emailAddress.js';
+import { cleanMemberName } from '../../utils/memberName.js';
 
 // The words a query is cut into: the rule the dialog shares (utils/directoryQuery.js).
 export { directoryQueryLongEnough, directoryTerms } from '../../utils/directoryQuery.js';
 
 export const DIRECTORY_MAX_RESULTS = 10;
-const MAX_NAME_LENGTH = 120;
 const REQUEST_TIMEOUT_MS = 5_000;
 // A token is renewed this long before the directory says it expires.
 const TOKEN_EARLY_RENEWAL_MS = 60_000;
@@ -128,7 +128,10 @@ const PROVIDERS = {
  * The people a directory answered, as the dialog shows them: a name and an
  * address the shared rule accepts (`utils/emailAddress.js`), each address
  * once, ten at most. Someone without an address cannot be invited by mail and
- * is left out.
+ * is left out. The name becomes a member's name in the roster, so it is the
+ * one a member may hold (`utils/memberName.js`): what reorders the text or
+ * draws nothing is dropped, and a name the rule refuses (nothing left, or
+ * longer than a member's name may be) gives way to the address.
  */
 const cleanPeople = (people) => {
   const seen = new Set();
@@ -139,8 +142,8 @@ const cleanPeople = (people) => {
     const key = parsed.email.toLowerCase();
     if (seen.has(key)) continue;
     seen.add(key);
-    const name = typeof person.name === 'string' ? person.name.replace(/\s+/g, ' ').trim().slice(0, MAX_NAME_LENGTH) : '';
-    result.push({ name: name || parsed.email, email: parsed.email });
+    const name = cleanMemberName(person.name);
+    result.push({ name: name.ok ? name.name : parsed.email, email: parsed.email });
     if (result.length === DIRECTORY_MAX_RESULTS) break;
   }
   return result;
