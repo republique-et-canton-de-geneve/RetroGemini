@@ -351,9 +351,13 @@ The number is derived, never stored: it is the topic's place in the order
 `discussTopics.ts` computes, most votes first and, between equal votes, the
 board's order (the loose cards, then the groups), a stable sort every client
 computes the same from its own copy of the session, so it survives a
-reconnection and a pod restart with nothing to sync. The same function orders
-the list and picks the topic Discuss opens on, so topic 1 is always the one
-in focus when the phase starts (`discussTopicNumber.test.tsx`). The badge is a
+reconnection and a pod restart with nothing to sync
+(`discussTopicNumber.test.tsx`; two browsers number alike in
+`e2e/retro-discuss-my-votes.spec.ts`). The same function orders the list and
+picks the topic Discuss opens on, so topic 1 is always the one in focus when
+the phase starts (`sessionOpenBoard.test.tsx` pins it on the way back from an
+open board that grouped the topic under discussion: *expands the most voted
+topic instead when the board grouped the one under discussion*). The badge is a
 rounded square in the brand colour, read "Topic N" (the digit itself is
 hidden from screen readers), so it is told apart from the round black number
 of a proposal inside the open topic. The health check's Discuss is

@@ -21,9 +21,9 @@ first: in the development build, which the e2e suite serves, StrictMode
 unmounts the dialog's effects once, `useReturnFocus`'s cleanup gives the
 focus back to the opener after `autoFocus` ran, and the dialog then focuses
 its first control. A control that must take the focus does so in a layout
-effect, which runs again after that cleanup (`OwnNameForm`;
-`ownNameForm.test.tsx` → *keeps the focus on the field under React's strict
-double run*). It also gives every
+effect, which runs again after that cleanup (`OwnNameForm` did so for the
+48.0 pencil, which 50.0 removed: see *Avatars*, "Your own name"). It also
+gives every
 dialog its **entrance** (45.0): the veil fades in and the panel rises a few
 pixels, once, when the dialog mounts, and nothing plays on the way out (an exit
 would delay the return of focus and keep the focus trap alive). The effect

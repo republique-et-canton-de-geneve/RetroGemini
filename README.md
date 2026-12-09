@@ -62,7 +62,7 @@ Render's free web services sleep after 15 minutes without traffic and use an eph
 | Continuous improvement | Action proposals, assignees, carry-over between sessions, ROTI follow-up, reports, and team health trends |
 | Team administration | Password-protected workspaces with a mandatory recovery email, member management, invitations, favorites, search, feedback hub, backup, and restore (the whole store or a single team, also from a backup file) |
 | Optional AI | OpenAI-compatible ticket grouping, an analysis of every action added to a retrospective or health check (a concrete action, one that needs more detail, or not an action, with its reason), a rewording of an action for its author or the facilitator, retrospective summaries, and cross-retrospective release analysis. Each action is sent to the LLM as soon as it is added or reworded, with its topic, what the team wrote on it and the topic's other proposals, unless the facilitator turns the analysis off for the session |
-| Optional Jira | Create the actions of a retrospective or health check as Jira issues in one click, from the Review step or the Dashboard, on Jira Data Center or Jira Cloud, each action then linked to its issue |
+| Optional Jira | Create the actions of a retrospective or health check as Jira issues in one click, from the Review step or the Dashboard, on Jira Data Center or Jira Cloud, each action then linked to its issue; once the team names its board and its members' Jira users, each issue also goes into the board's sprint or column and is assigned to the action's assignee |
 | Optional single sign-on | Sign in with your organization's account through any OpenID Connect provider (Keycloak, Microsoft Entra ID, Okta, Authentik, ADFS…): the teams you opened once with their password or an invitation link are listed at every later sign-in and open in one click |
 | Enterprise deployment | SQLite or PostgreSQL, multi-pod Socket.IO adapters, Redis support, rolling-update recovery, proxies, custom CAs, Kubernetes, and OpenShift |
 | Privacy | Self-hosted assets, no CDN dependency, offline and air-gapped operation, non-root container, and organization-controlled storage |
@@ -252,7 +252,12 @@ until it is set up in two places:
    one parent issue, or the sub-tasks of a parent issue RetroGemini creates for
    each retrospective or health check (and one for the Dashboard's actions),
    plus labels (`retrospective` by default). In both sub-task modes, another
-   parent issue can be named when the actions are sent.
+   parent issue can be named when the actions are sent. The team can also name
+   its Jira board there, and each member's Jira user: each issue then goes into
+   the active sprint of a Scrum board (else the next one; a sub-task follows its
+   parent) or into the column chosen on a Kanban board, and is assigned to the
+   Jira user of its action's assignee. The issue is created even when Jira
+   refuses either step, and the results say so beside its key.
    - **Data Center / Server:** a personal access token (Jira 8.14 or later),
      with the email left empty.
    - **Cloud:** the account's email and a **classic API token**, not an API
@@ -261,10 +266,12 @@ until it is set up in two places:
      plan to replace it.
    - **Use a technical account.** The token belongs to the team: anyone signed
      in to the team, through an invitation link included, can create issues
-     with it through RetroGemini, change where they go, and look up which
-     projects and issue keys its account can see. Each issue carries the name
-     the requester's browser sent, which RetroGemini cannot verify. Give that
-     account access to the team's projects only.
+     with it through RetroGemini, change where they go, look up which
+     projects, issue keys and boards its account can see, and search the Jira
+     users it can see by login, name or email, to whom the team's issues are
+     then assigned. Each issue carries the name the requester's browser sent,
+     which RetroGemini cannot verify. Give that account access to the team's
+     projects only.
 
 The token is write-only: checked against Jira when it is saved, encrypted at rest
 with a key derived from `SESSION_TOKEN_SECRET`, never sent back to a browser, and

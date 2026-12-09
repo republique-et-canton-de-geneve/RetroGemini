@@ -53,7 +53,15 @@ and `server/services/teamRestore.js` (pure) decides the record it writes.
   lookup first (`destinationOf`), and a key this Jira also holds is accepted
   silently. Before sending, check the parent issues the batch dialog and the
   Review step list; to re-point a session, name a parent and tick the replace
-  box (`replaceParents`), or change the target in *Settings → Jira*.
+  box (`replaceParents`), or change the target in *Settings → Jira*. *Since
+  50.0 it also keeps its board and each member's Jira user* (the target's
+  `board` and the team's `jiraUsers`, by the same branch): its next issues go
+  into the sprint of the board with that id, or on Kanban through a transition
+  to the status ids its column holds, and are assigned to those logins or
+  account ids in **this** Jira, which is right only when both deployments use
+  the same Jira. An id this Jira lacks fails that step, said beside each key
+  (the issue is still created); one it also holds is used as it is. Check both
+  in *Settings → Jira* before sending.
 
 - **The work comes back; how people get in does not.** The restored record is
   the backup's, less what `KEPT_FROM_CURRENT` keeps: its retrospectives,
