@@ -639,6 +639,29 @@ describe('POST /jira/assignees', () => {
     }
   });
 
+  // Value: protects=only a jsonb refusal of the summary falls back to the whole record;
+  // fails_when=the fallback becomes a catch-all that hides a failing store;
+  // why_new=only the jsonb case was tested; seam=none;
+  // no_claim=real PostgreSQL errors (the store's summary read is spied to throw)
+  it('answers a failure that is not a jsonb refusal as one, without reading the whole record', async () => {
+    await editRecord(withAssignees);
+    await connect(server, TARGET);
+    const project = store.loadTeamSummary.bind(store);
+    const summaries = vi.spyOn(store, 'loadTeamSummary').mockImplementation(async (teamId, options) => {
+      if (options?.withJiraUsers) throw Object.assign(new Error('connection terminated'), { code: '57P01' });
+      return project(teamId, options);
+    });
+    const loads = vi.spyOn(store, 'loadTeam');
+    try {
+      const answer = await pod.post('/assignees', { memberIds: ['m1'] });
+      expect(answer.status).toBe(500);
+      expect(loads).not.toHaveBeenCalled();
+    } finally {
+      summaries.mockRestore();
+      loads.mockRestore();
+    }
+  });
+
   it('says who cannot be assigned issues where they go: the target’s project, or the parent issue named for this send', async () => {
     await editRecord(withAssignees);
     await connect(server, TARGET);
