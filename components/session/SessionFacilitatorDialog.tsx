@@ -38,7 +38,11 @@ const TEAM_FACILITATOR = ' team';
 const SessionFacilitatorDialog: React.FC<Props> = ({ choices, facilitatorId, viewerIsNamed, disabled = false, onChoose, onClose }) => {
   const { t } = useTranslation();
   const ids = { title: useId(), body: useId(), hint: useId() };
-  const [selected, setSelected] = useState<string>(facilitatorId ?? TEAM_FACILITATOR);
+  // The viewer's own pick, once they make one. Until then the radios follow the
+  // choice in force, which someone else may change while the dialog is open
+  // (the member named hands it on), so confirming untouched writes nothing.
+  const [picked, setPicked] = useState<string | null>(null);
+  const selected = picked ?? facilitatorId ?? TEAM_FACILITATOR;
   // The dialog opens on the choice in force: its radio takes the focus, before
   // the dialog's own move to its first control (which keeps a focus already
   // inside it).
@@ -94,7 +98,7 @@ const SessionFacilitatorDialog: React.FC<Props> = ({ choices, facilitatorId, vie
             name={`${ids.title}-facilitator`}
             value={TEAM_FACILITATOR}
             checked={selected === TEAM_FACILITATOR}
-            onChange={() => setSelected(TEAM_FACILITATOR)}
+            onChange={() => setPicked(TEAM_FACILITATOR)}
             ref={inForce === TEAM_FACILITATOR ? inForceRef : undefined}
           />
           <span className="font-semibold">{t('phases.facilitator.teamFacilitator')}</span>
@@ -107,7 +111,7 @@ const SessionFacilitatorDialog: React.FC<Props> = ({ choices, facilitatorId, vie
               name={`${ids.title}-facilitator`}
               value={choice.id}
               checked={selected === choice.id}
-              onChange={() => setSelected(choice.id)}
+              onChange={() => setPicked(choice.id)}
               ref={inForce === choice.id ? inForceRef : undefined}
             />
             <span className="min-w-0 truncate">

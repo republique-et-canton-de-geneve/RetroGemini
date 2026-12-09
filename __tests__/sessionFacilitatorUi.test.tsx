@@ -181,6 +181,30 @@ describe('SessionFacilitatorDialog', () => {
     expect(onChoose).not.toHaveBeenCalled();
   });
 
+  // Someone else may change the choice while the dialog is open (the member
+  // named hands it on, another holder of the team password names someone):
+  // until the viewer picks, the radios follow the choice in force, so
+  // confirming untouched never writes back one that is no longer in force.
+  it('follows a change made meanwhile until the viewer picks, and keeps their pick after', () => {
+    const onChoose = vi.fn();
+    const onClose = vi.fn();
+    const dialog = (facilitatorId: string | null) => (
+      <SessionFacilitatorDialog choices={choices} facilitatorId={facilitatorId} viewerIsNamed={false} onChoose={onChoose} onClose={onClose} />
+    );
+    const { rerender } = render(dialog('par1'));
+    rerender(dialog('par2'));
+    expect((screen.getByRole('radio', { name: 'Pia' }) as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+    expect(onChoose).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Paul' }));
+    rerender(dialog(null));
+    expect((screen.getByRole('radio', { name: 'Paul' }) as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+    expect(onChoose).toHaveBeenCalledWith('par1');
+  });
+
   it('tells namesakes apart by their address, in the name of each radio', () => {
     const onChoose = vi.fn();
     render(

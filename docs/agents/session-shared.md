@@ -281,6 +281,11 @@ change to it lands in both.**
     (`phases.facilitator.nameWithAddress`), taken from the team's own row and
     shown only when it is one valid address (`utils/emailAddress.js`), in the
     dialog's radios and the creation dialogs' field alike.
+  - **The dialog follows the choice in force until the viewer picks**
+    (`SessionFacilitatorDialog.tsx`): someone else may change it while the
+    dialog is open (the member named hands it on, another holder of the team
+    password names someone), so its radios show the choice in force and
+    confirming untouched writes nothing; a pick the viewer made stays theirs.
   - **The band** says who facilitates, at every width, while a member is
     named. Its status region stays mounted, empty and of no height while
     nobody is: a region that arrives with its words is not read by every
@@ -320,8 +325,9 @@ change to it lands in both.**
   - Tests: `sessionFacilitator.test.ts` (the rules),
     `socketSessionAuthorization.test.ts` → *a facilitator for one session* and
     `sessionGuardRestore.test.ts` (the guard), `sessionFacilitatorUi.test.tsx`
-    (the choices and their namesakes, the dialog, the creation dialogs'
-    field, the band, the panel's lines, their colours),
+    (the choices and their namesakes, the dialog and a change made while it
+    is open, the creation dialogs' field, the band, the panel's lines, their
+    colours),
     `sessionFacilitatorScreens.test.tsx` (both screens; the closed-action
     stars and the Close screen's way out as the member named and as the seat),
     `dashboardSessionFacilitator.test.tsx` (the creation dialogs) and

@@ -225,7 +225,11 @@ export const optOutOfAutomaticSignIn = (): void => {
   writeFlag(() => localStorage, AUTO_SIGN_IN_OPT_OUT_KEY, true);
 };
 
-/** No automatic sign-in from this tab until the server says who is signed in: it tried, or the provider sent it back. */
+/**
+ * No automatic sign-in from this tab until the server says who is signed in:
+ * it tried, the provider sent it back, or a reset link brought the person here
+ * for a team password.
+ */
 export const pauseAutomaticSignIn = (): void => {
   pausedInPage = true;
   writeFlag(() => sessionStorage, AUTO_SIGN_IN_PAUSE_KEY, true);

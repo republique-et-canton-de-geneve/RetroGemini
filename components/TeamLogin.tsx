@@ -24,6 +24,7 @@ import SsoLinkHint from './login/SsoLinkHint';
 import {
   automaticSignInAllowed,
   enterSsoTeam,
+  pauseAutomaticSignIn,
   refreshSso,
   signInAutomatically,
   useSso,
@@ -301,6 +302,10 @@ const TeamLogin: React.FC<Props> = ({ onLogin, onJoin, inviteData, onSuperAdminL
     const urlParams = new URLSearchParams(window.location.search);
     const rawToken = urlParams.get('reset');
     if (!rawToken) return;
+    // The person came for a team password: this tab makes no automatic
+    // sign-in, not even once a reset clears the link and the team list
+    // returns for the new password to open the team.
+    pauseAutomaticSignIn();
 
     const resetToken = rawToken.trim();
     const tokenPattern = /^[a-f0-9]{64}$/i;
@@ -328,8 +333,9 @@ const TeamLogin: React.FC<Props> = ({ onLogin, onJoin, inviteData, onSuperAdminL
   }, []);
 
   // The automatic sign-in (OIDC_AUTO_LOGIN): the home page as the browser
-  // arrives — the team list, no reset link — sends a visitor nobody signed in
-  // yet to the provider, once per tab (`signInAutomatically` brakes it first).
+  // arrives — the team list, no reset link (whose handler above brakes the
+  // tab) — sends a visitor nobody signed in yet to the provider, once per tab
+  // (`signInAutomatically` brakes it first).
   // Someone already signed in there comes straight back, signed in here.
   useEffect(() => {
     if (!autoSignIn || !onSsoEnter || view !== 'LIST' || leavingForProvider) return;

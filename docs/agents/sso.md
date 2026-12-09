@@ -197,6 +197,9 @@ before.
 - **`/?sso=off`** reaches the login screen without the trip, for that tab: a
   bookmark for someone who works with the team password, or an operator whose
   provider is down.
+- **A reset link** brakes its tab the same way (`TeamLogin.tsx`): the person
+  came for a team password, so the team list the reset ends on, once the
+  link has left the address, stays for the new password to open the team.
 - A browser that refuses storage counts as braked: no automatic sign-in.
 
 On a shared computer, set `OIDC_PROVIDER_LOGOUT=true` with it: without it, the
@@ -440,6 +443,6 @@ distincte pour se déconnecter du compte").
 | `__tests__/ssoLinks.test.ts` | The link rules: the identity id, no downgrade, the cap, the status |
 | `__tests__/ssoIdentityStore.test.ts` | The row on a real store: locked writes, deletion, never in a team scan, an archive or a restore; the identity token and the `via` claim |
 | `__tests__/securityEventAudit.test.ts` | `team.sso-link` / `team.sso-unlink` recorded, and `registerOidcRoutes` given the recorder in `server.js` |
-| `__tests__/ssoService.test.ts`, `__tests__/ssoPanel.test.tsx`, `__tests__/appSso.test.tsx` | The browser: defensive reads, the panel (contrast measured), automatic linking and its retries, entering, leaving the team (the sign-in stays) and signing out of the account (whatever the tab believes, and only once the queued writes are sent), a sign-out that failed (tried once more, said, nothing linked and no link promised while it stands), the invitation remembered across a sign-in; linked teams opening from the team list and the favourites, and the password form when a link no longer opens; the automatic sign-in and every brake (off, a restored team, an error return, the opt-out, an invitation, `?sso=off`, a reset link, storage that throws), and Back bringing the page back from the browser's cache (the link again, no second trip) |
+| `__tests__/ssoService.test.ts`, `__tests__/ssoPanel.test.tsx`, `__tests__/appSso.test.tsx` | The browser: defensive reads, the panel (contrast measured), automatic linking and its retries, entering, leaving the team (the sign-in stays) and signing out of the account (whatever the tab believes, and only once the queued writes are sent), a sign-out that failed (tried once more, said, nothing linked and no link promised while it stands), the invitation remembered across a sign-in; linked teams opening from the team list and the favourites, and the password form when a link no longer opens; the automatic sign-in and every brake (off, a restored team, an error return, the opt-out, an invitation, `?sso=off`, a reset link and the team list a reset ends on, storage that throws), and Back bringing the page back from the browser's cache (the link again, no second trip) |
 | `e2e-prod/sso.spec.ts` (`npm run test:e2e:sso`) | The built application under its CSP with a real browser and the fake provider's sign-in form: create a team signed in, leave it and open it again from the team list and the favourites, sign out of the account, sign in again elsewhere and open it; join by invitation and reopen as that member; a password change retires the link; a refused sign-out is said and links nothing from that tab; the automatic sign-in on the suite's second server (`OIDC_AUTO_LOGIN=true`): a cancelled trip is said and not repeated, a person the provider remembers comes straight back signed in, a sign-out stops it in that browser; axe at zero on the panel |
 | `__tests__/deploymentManifestParity.test.ts` | Every `OIDC_*` variable on every deployment surface |

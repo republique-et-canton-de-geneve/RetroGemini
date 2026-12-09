@@ -46,8 +46,9 @@ vi.mock('../services/dataService', () => ({
     ensureHealthCheckPlaceholder: vi.fn(),
     openTeamWithSessionToken: vi.fn((team: Team) => team),
     whenPersisted: vi.fn(() => Promise.resolve()),
-    // A reset link being checked: it never answers in these tests.
-    verifyResetToken: vi.fn(() => new Promise(() => {}))
+    // A reset link being checked: it never answers in these tests, unless one says otherwise.
+    verifyResetToken: vi.fn(() => new Promise(() => {})),
+    resetPassword: vi.fn()
   }
 }));
 
@@ -463,10 +464,17 @@ describe('the automatic sign-in', () => {
   const AUTO = { ...SIGNED_IN, autoLogin: true, user: null };
 
   // The address the browser arrives at, then a location whose navigation the
-  // test can see (a copy: jsdom's own cannot be spied on).
+  // test can see (a copy: jsdom's own cannot be spied on). Its address stays
+  // the page's own, so a link the page clears from it is gone here too.
   const arrive = (url = '/') => {
     window.history.replaceState({}, '', url);
-    vi.stubGlobal('location', { ...window.location, assign });
+    const address = window.location;
+    vi.stubGlobal('location', {
+      ...address,
+      assign,
+      get search() { return address.search; },
+      get pathname() { return address.pathname; }
+    });
   };
 
   beforeEach(() => {
@@ -567,5 +575,28 @@ describe('the automatic sign-in', () => {
     render(<App />);
     await settled();
     expect(assign).not.toHaveBeenCalled();
+  });
+
+  // The reset clears its link from the address, and the screen goes back to
+  // the team list two seconds later: the person came for the team password,
+  // so the list stays, for the new password to open the team.
+  it('stays after the password is reset, on the team list', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.mocked(dataService.verifyResetToken).mockResolvedValueOnce({ valid: true });
+    vi.mocked(dataService.resetPassword).mockResolvedValueOnce({ success: true, message: 'ok', teamName: 'Rocket Squad' });
+    arrive(`/?reset=${'a'.repeat(64)}`);
+    const view = render(<App />);
+    fireEvent.change(await screen.findByLabelText('New Password'), { target: { value: 'a new password' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Reset Password' }));
+    expect(await screen.findByText('Password updated for Rocket Squad. You can now log in.')).toBeInTheDocument();
+    expect(window.location.search).toBe('');
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(2_000); });
+    expect(await screen.findByRole('heading', { name: 'Your Teams' })).toBeInTheDocument();
+    await settled();
+    expect(assign).not.toHaveBeenCalled();
+    view.unmount();
+    act(() => { vi.runOnlyPendingTimers(); });
+    vi.useRealTimers();
   });
 });
