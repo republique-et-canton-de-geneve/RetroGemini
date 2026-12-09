@@ -5,7 +5,7 @@ import Session from '../components/Session';
 import HealthCheckSession from '../components/HealthCheckSession';
 import { syncService } from '../services/syncService';
 import { dataService } from '../services/dataService';
-import { HealthCheckSession as HealthCheckSessionType, RetroSession, Team, User } from '../types';
+import { ActionItem, HealthCheckSession as HealthCheckSessionType, RetroSession, Team, User } from '../types';
 
 /**
  * Both session screens follow the member a session names as its facilitator
@@ -189,6 +189,36 @@ describe('the facilitator of one retrospective', () => {
     expect(screen.queryByRole('button', { name: 'Choose the facilitator…' })).toBeNull();
     expect((screen.getByRole('button', { name: 'GROUP' }) as HTMLButtonElement).disabled).toBe(true);
   });
+
+  it('gives the stars of the closed-action round to the member it names, never to the team’s seat', () => {
+    // The round counts the people and leaves out the seat (`impactRaters`):
+    // the stars go to whoever it counts, the member named included.
+    const closed = { id: 'closed-1', text: 'Ship the runbook', assigneeId: null, done: true, type: 'new', proposalVotes: {} } as ActionItem;
+    const session = retro({ facilitatorId: 'par1', phase: 'OPEN_ACTIONS', closedActionsSnapshot: [closed] });
+    const stars = () => screen.queryByRole('group', { name: 'Impact of the action: Ship the runbook' });
+
+    const asPaul = renderRetro(session, paul);
+    expect(stars()).not.toBeNull();
+    expect(screen.getByText('0 of 2 rated')).toBeTruthy();
+    asPaul.unmount();
+
+    renderRetro(session, fran);
+    expect(stars()).toBeNull();
+  });
+
+  it('labels the way out of the Close screen by where it leads', () => {
+    // The exit sends the team’s seat back to the dashboard and anyone else,
+    // the member named included, out of the team (App).
+    const session = retro({ facilitatorId: 'par1', phase: 'CLOSE' });
+    const asPaul = renderRetro(session, paul);
+    expect(screen.getByRole('button', { name: 'Leave Retrospective' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Return to Dashboard' })).toBeNull();
+    asPaul.unmount();
+
+    renderRetro(session, fran);
+    expect(screen.getByRole('button', { name: 'Return to Dashboard' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Leave Retrospective' })).toBeNull();
+  });
 });
 
 describe('the facilitator of one health check', () => {
@@ -223,5 +253,17 @@ describe('the facilitator of one health check', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm' }));
 
     expect(lastHealthCheckWrite().facilitatorId).toBe('par1');
+  });
+
+  it('labels the way out of the Close screen by where it leads', () => {
+    const session = healthCheck({ facilitatorId: 'par1', phase: 'CLOSE' });
+    const asPaul = renderHealthCheck(session, paul);
+    expect(screen.getByRole('button', { name: 'Leave Health Check' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Return to Dashboard' })).toBeNull();
+    asPaul.unmount();
+
+    renderHealthCheck(session, fran);
+    expect(screen.getByRole('button', { name: 'Return to Dashboard' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Leave Health Check' })).toBeNull();
   });
 });

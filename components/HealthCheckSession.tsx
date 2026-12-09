@@ -1785,7 +1785,9 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
           )}
         </div>
 
-        {isFacilitator ? (
+        {/* Named after where the exit leads (the team role, as App routes it),
+            as in the retrospective's Close screen. */}
+        {currentUser.role === 'facilitator' ? (
           <button onClick={handleExit} className="mt-8 bg-white text-slate-900 px-8 py-3 rounded-lg font-semibold hover:bg-slate-100 transition">
             {t('healthCheck.close.returnToDashboard')}
           </button>

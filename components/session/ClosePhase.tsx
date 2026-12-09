@@ -147,7 +147,10 @@ const ClosePhase: React.FC<Props> = ({
       </div>
 
       <div className="mx-auto">
-        {isFacilitator ? (
+        {/* Named after where the exit leads, which App decides by the team
+            role: the team's facilitator seat goes back to the dashboard,
+            anyone else (the member a session names included) leaves the team. */}
+        {currentUser.role === 'facilitator' ? (
           <button onClick={handleExit} className="mt-8 bg-white text-slate-900 px-8 py-3 rounded-lg font-semibold hover:bg-slate-200 transition">
             {t('phases.close.returnToDashboard')}
           </button>

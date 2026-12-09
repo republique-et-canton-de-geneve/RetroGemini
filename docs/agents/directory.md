@@ -134,7 +134,10 @@ request and its mapping), with its variables on every deployment surface:
   keys go from the field to the results and back, and Enter in the field sends
   nothing. A person who is already a member with that address is that
   member's toggle above (one row, one state); anyone else joins "From the
-  directory", each with a button that removes them.
+  directory", each with a button that removes them. A toggle's `aria-pressed`
+  says what a click on it does: an address typed below is not picked, so its
+  result is not pressed until it is. The invitations go once per address,
+  whatever its capitals (a member's, a typed one and a pick can be the same).
 
 ## Privacy and audit
 
@@ -187,6 +190,6 @@ The token cache is per pod; a new pod takes its own token on its first search.
 | `__tests__/directoryRoutes.test.ts` | On a real store with the team routes: who may search (a person single sign-on signed in, whichever way the team session was opened; nobody else, not even with the team password or a team created moments ago), refused credentials, too short, unavailable without the query in the logs, off, the search budget, the startup line without single sign-on |
 | `__tests__/oidcSignOn.test.ts` | The routes as `server.js` wires them, with the real sign-in cookie: refused before the sign-in, searched after it, refused again after the sign-out; never shown with single sign-on off |
 | `__tests__/directorySearchClient.test.ts` | The browser's calls: a failure is "no directory", the error codes, an abort is not an error, malformed people dropped |
-| `__tests__/inviteModalDirectory.test.tsx` | The dialog: no search without a directory, the debounce, the status line, choosing and removing, a member found is the member's toggle, the keyboard path, the invitation sent with the directory's name |
+| `__tests__/inviteModalDirectory.test.tsx` | The dialog: no search without a directory, the debounce, the status line, choosing and removing, a member found is the member's toggle, a typed address is not pressed until picked and is invited once, the keyboard path, the invitation sent with the directory's name |
 | `e2e-prod/sso.spec.ts` (`npm run test:e2e:sso`) | The built application with the suite's provider as its directory: a facilitator signed in with single sign-on finds Bob by his last name (and neither a disabled account nor one without an address), chooses him, finds nobody else, and sends; axe at zero on the dialog (`invite-directory`) |
 | `__tests__/deploymentManifestParity.test.ts`, `__tests__/structuredLogging.test.ts` | Every `DIRECTORY_*` variable on every deployment surface; the two secrets redacted by value |

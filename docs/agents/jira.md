@@ -632,7 +632,8 @@ sub-task rule, the trouble stops and the 12 s bound),
 `jiraErrorCodes.test.ts`, `jiraServiceBoardAndUsers.test.ts` (the check read as
 data) and `jiraBatchDialogAssignees.test.tsx` (each line, the count tied to
 Create, the click that waits and stops, a parent named for one send, the
-one-click that opens the dialog); and `e2e/jira.spec.ts` — the whole flow with two
+one-click that opens the dialog, a check handed in not asked again, on a fake
+clock past the re-check pause); and `e2e/jira.spec.ts` — the whole flow with two
 browsers, one parent issue per retrospective reused for its later actions, the
 dashboard's own parent and a parent named for one send, a ~300-character card
 reaching Jira whole, the Dashboard's reason note measured under its button at

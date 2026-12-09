@@ -9,7 +9,7 @@ import {
 
 interface Props {
   teamId: string;
-  /** Whether this address is already on the invitation: its result shows as chosen. */
+  /** Whether this person is picked (a team member's toggle, or the directory's): its result shows as chosen. */
   isChosen: (email: string) => boolean;
   /** Puts the person on the invitation, or takes them off it. */
   onToggle: (person: DirectoryPerson) => void;

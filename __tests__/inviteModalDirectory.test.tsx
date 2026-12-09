@@ -151,6 +151,31 @@ describe('InviteModal — the company directory', () => {
     expect(screen.queryByRole('list', { name: 'From the directory' })).toBeNull();
   });
 
+  it('shows a person whose address is typed as chosen only once picked, and invites them once', async () => {
+    serve();
+    render(<InviteModal team={team} onClose={vi.fn()} />);
+    // Typed with other capitals than the directory's.
+    const typed = await screen.findByLabelText('Or type email addresses');
+    fireEvent.change(typed, { target: { value: 'Jean.Dupont@Example.org' } });
+    type(await directoryField(), 'jean');
+    const jean = await screen.findByRole('button', { name: /^Jean Dupont/ });
+    // The toggle says what a click on it does: typed is not picked.
+    expect(jean.getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(jean);
+    expect(jean.getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(jean);
+    expect(jean.getAttribute('aria-pressed')).toBe('false');
+    expect(screen.queryByRole('list', { name: 'From the directory' })).toBeNull();
+
+    // Typed and picked: one invitation, not one per spelling.
+    fireEvent.click(jean);
+    fireEvent.click(screen.getByRole('button', { name: 'Send invites' }));
+    await waitFor(() => expect((typed as HTMLTextAreaElement).value).toBe(''));
+    const invited = vi.mocked(dataService.createMemberInvite).mock.calls.map(([, email, , name]) => [email.toLowerCase(), name]);
+    expect(invited).toEqual([['alice@example.org', 'Alice Martin'], ['jean.dupont@example.org', 'Jean Dupont']]);
+    expect(dataService.sendInviteEmail).toHaveBeenCalledTimes(2);
+  });
+
   it('shows a team member found in the directory as that member\'s own toggle', async () => {
     serve({ find: () => answer(200, { people: [ALICE] }) });
     render(<InviteModal team={team} onClose={vi.fn()} />);

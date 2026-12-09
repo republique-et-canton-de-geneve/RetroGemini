@@ -161,15 +161,31 @@ const InviteModal: React.FC<Props> = ({ team, activeSession, activeHealthCheck, 
       .map(m => m.email!)
       .filter(Boolean);
 
-    return Array.from(new Set([
+    // One invitation per address, whatever its capitals: a member's, a typed
+    // one and a directory pick can name the same person.
+    const seen = new Set<string>();
+    return [
       ...preselected,
       ...manualInvites.map(entry => entry.email),
       ...directoryPicks.map(person => person.email)
-    ]));
+    ].filter(email => {
+      const address = email.toLowerCase();
+      if (seen.has(address)) return false;
+      seen.add(address);
+      return true;
+    });
   }, [membersWithEmail, selectedMemberIds, manualInvites, directoryPicks]);
 
   const sameAddress = (a: string | undefined, b: string) => !!a && a.toLowerCase() === b.toLowerCase();
-  const isInvited = (email: string) => emailsToInvite.some(invited => sameAddress(invited, email));
+  // What a directory result's toggle controls, so its `aria-pressed` says
+  // what a click does: the team member with that address, or the people
+  // picked from the directory. An address typed below is not picked.
+  const isPicked = (email: string) => {
+    const member = membersWithEmail.find(m => sameAddress(m.email, email));
+    return member
+      ? selectedMemberIds.includes(member.id)
+      : directoryPicks.some(person => sameAddress(person.email, email));
+  };
   // A person found in the directory who is already a team member with that
   // address is that member's toggle above; anyone else joins the chosen list.
   const toggleDirectoryPerson = (person: DirectoryPerson) => {
@@ -319,7 +335,7 @@ const InviteModal: React.FC<Props> = ({ team, activeSession, activeHealthCheck, 
       )}
 
       {directoryOn && (
-        <DirectorySearch teamId={team.id} isChosen={isInvited} onToggle={toggleDirectoryPerson} />
+        <DirectorySearch teamId={team.id} isChosen={isPicked} onToggle={toggleDirectoryPerson} />
       )}
 
       {directoryPicks.length > 0 && (

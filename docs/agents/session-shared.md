@@ -285,7 +285,15 @@ change to it lands in both.**
   - **The rounds' counters still leave out the seat, and count the member
     named** (`impactRaters`, the proposal votes): the seat is a driving
     identity connected on top of the people (`closedActionsForRating.ts`),
-    while the member named is one of those people, who votes and rates.
+    while the member named is one of those people, who votes and rates. So
+    the closed-action round draws its stars by the team role, for whoever
+    it counts: the member named rates, the seat never does
+    (`ClosedActionsRating.tsx`); the session role keeps the round's controls
+    (the reveal, Rate later).
+  - **The Close screen's way out is named after where it leads**, which App
+    decides by the team role: the seat reads "Return to Dashboard", anyone
+    else, the member named included, reads "Leave…" and leaves the team
+    (`ClosePhase.tsx`, the health check's Close screen).
   - **The server** protects `facilitatorId` like `phase` and decides the role
     on every write from the stored session (*Real-time Events*); a value of
     another shape is put back whoever writes it. A retrospective's screen stops
@@ -304,7 +312,8 @@ change to it lands in both.**
     `socketSessionAuthorization.test.ts` → *a facilitator for one session* and
     `sessionGuardRestore.test.ts` (the guard), `sessionFacilitatorUi.test.tsx`
     (the choices, the dialog, the band, the panel's lines, their colours),
-    `sessionFacilitatorScreens.test.tsx` (both screens),
+    `sessionFacilitatorScreens.test.tsx` (both screens; the closed-action
+    stars and the Close screen's way out as the member named and as the seat),
     `dashboardSessionFacilitator.test.tsx` (the creation dialogs) and
     `e2e/session-facilitator.spec.ts` (two browsers: the hand-over, the member
     named moving the phase, the take-back; axe on both new states).

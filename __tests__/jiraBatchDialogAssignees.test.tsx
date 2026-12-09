@@ -323,17 +323,28 @@ describe('the assignees of the issues, checked in Jira before anything is create
     });
 
     it('says a check it was handed without asking again', async () => {
-      const routes = installJiraFetch({ '/jira/issue-types': issueTypes });
-      render(<JiraBatchDialog {...props({
-        actions: [A1],
-        initialAssignees: {
-          key: assigneeCheckKey('team-1', ['m1'], { projectKey: 'TEAM' }),
-          answer: { checks: { m1: { status: 'not_found', email: 'ann@example.org' } }, error: null }
-        }
-      })} />);
-      expect(assigneeOf('Speed up the build')).toHaveTextContent('Nobody: no Jira account has the address of Ann (ann@example.org)');
-      await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
-      expect(routes.callsTo('/jira/assignees')).toHaveLength(0);
+      // On a fake clock run past the pause a check asked again waits for
+      // (`RECHECK_DELAY_MS`): a short real wait would end before it.
+      vi.useFakeTimers();
+      let view: ReturnType<typeof render> | null = null;
+      try {
+        const routes = installJiraFetch({ '/jira/issue-types': issueTypes });
+        view = render(<JiraBatchDialog {...props({
+          actions: [A1],
+          initialAssignees: {
+            key: assigneeCheckKey('team-1', ['m1'], { projectKey: 'TEAM' }),
+            answer: { checks: { m1: { status: 'not_found', email: 'ann@example.org' } }, error: null }
+          }
+        })} />);
+        expect(assigneeOf('Speed up the build')).toHaveTextContent('Nobody: no Jira account has the address of Ann (ann@example.org)');
+        await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+        expect(routes.callsTo('/jira/assignees')).toHaveLength(0);
+      } finally {
+        // docs/agents/testing.md: unmount, run the clock dry, then the real clock.
+        view?.unmount();
+        act(() => { vi.runOnlyPendingTimers(); });
+        vi.useRealTimers();
+      }
     });
 
     it('waits for a target being typed before checking where it goes', async () => {
