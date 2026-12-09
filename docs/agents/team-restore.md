@@ -61,8 +61,9 @@ and `server/services/teamRestore.js` (pure) decides the record it writes.
   impact-rating settings (the switch and the date its notice was dismissed)
   come back. While the team exists, its **name, password, invite epoch,
   recovery address, feedbacks, merge provenance, last connection, Jira target,
-  each member's avatar (`memberAvatars`) and the server-only `jiraClaims` and
-  `jiraParentClaims`** stay as they are now (`KEPT_FROM_CURRENT`; one the
+  each member's avatar (`memberAvatars`), each member's Jira user
+  (`jiraUsers`, 50.0, which goes with the token and the target) and the
+  server-only `jiraClaims` and `jiraParentClaims`** stay as they are now (`KEPT_FROM_CURRENT`; one the
   current record lacks is dropped, never revived from the archive): rolling a
   password back locks out everyone who knows the current one, rolling the
   invite epoch back revives revoked invite links, and an avatar is each

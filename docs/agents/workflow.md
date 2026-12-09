@@ -75,7 +75,8 @@
    once per tab (Teams, a team's inline editor, the settings cards opened up,
    Feedback and its comment dialog, Live, Logs, Backups), behind an allowlist
    that aborts any console call it did not mean to make; `e2e/jira.spec.ts` the
-   seven Jira screens, at 0 since they joined (2026-10-20);
+   nine Jira screens, at 0 since they joined (2026-10-20; the last two, the
+   team's board and its members' Jira users, in 50.0);
    `e2e/retro-open-board.spec.ts` the open board and, scoped, its settings
    dialog; `e2e/avatars.spec.ts` the avatar picker over a session, scoped
    (45.0), and the one-time avatar band, scoped, in two states: a guest's on

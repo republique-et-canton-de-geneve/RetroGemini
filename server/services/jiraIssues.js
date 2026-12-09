@@ -110,6 +110,34 @@
  * parent. A parent counts as one creation for the time budget, and nothing
  * new starts after its write once the caller has gone or the pod drains.
  *
+ * ## After the creation: the assignee and the board
+ *
+ * Two follow-ups may come after an issue is created, and neither may ever
+ * cost it: they run once its key is stored, and what Jira answers them is
+ * reported on the action's result (`assignment`, `placement`), never as a
+ * stop or a refusal of the action.
+ *
+ *  - Its assignee: the action's assignee, when the team stored a Jira user for
+ *    that member (`team.jiraUsers`, `jiraUserOf`), read with the content
+ *    under the row lock.
+ *  - Its place on the team's board (`target.board`): on a Kanban board, a
+ *    transition to one of the statuses of the column the team chose (none
+ *    when the issue already is in one); on a Scrum board, the board's active
+ *    sprint, else its next one (read once per request). A sub-task cannot be
+ *    put in a sprint, it follows its parent: so in the sub-task modes a Scrum
+ *    board places the session parents this request created, at its end, in
+ *    one call, and nothing else — a parent the team named is theirs.
+ *
+ * An issue with a follow-up has its key written at once, in a write of its
+ * own, rather than with the next claim: a follow-up is one or two more Jira
+ * calls, and a draining pod waits for one call and one write only. A
+ * follow-up call starts only while the caller is there, the pod is not
+ * draining, the request has not stopped on a Jira that does not answer (or
+ * refuses the token), and the request is younger than `finishBudgetMs` (12 s:
+ * with one call of at most 15 s after it, a request stays inside an
+ * OpenShift Route's 30 s); otherwise it is reported `not_attempted`, for the
+ * facilitator to finish in Jira. Nothing retries a follow-up later.
+ *
  * ## Naming the parent at send time
  *
  * A `parent`-mode one-time target names the parent this send goes under. With
@@ -124,7 +152,14 @@
 
 import { randomUUID } from 'crypto';
 import { isDeepStrictEqual } from 'util';
-import { isJiraIssueTypeId, isJiraLinked, isJiraUncertain, jiraProjectKeyOf, JIRA_CLAIM_TTL_MS } from '../../utils/jira.js';
+import {
+  isJiraIssueTypeId,
+  isJiraLinked,
+  isJiraUncertain,
+  jiraProjectKeyOf,
+  jiraUserOf,
+  JIRA_CLAIM_TTL_MS
+} from '../../utils/jira.js';
 import { issueFields, issueSource, jiraParentScope, parentIssueFields } from '../../utils/jiraIssueContent.js';
 import { cannotHoldSubtasks, JiraError, logUnreachable } from './jiraClient.js';
 import { NO_OP_LIVE_SESSION_PATCH } from './liveSessionRename.js';
@@ -402,7 +437,10 @@ const decideClaim = (team, {
     return { wrote: ownClaim, homes, result: { status: 'refused', reason: 'no_text', jiraMessages: [] } };
   }
 
-  const content = { summary: fields.summary, description: fields.description };
+  // Who the issue is assigned to once created: the assignee's Jira user, when
+  // the team stored one (`jiraUsers`), read under the lock with the content.
+  const assignee = jiraUserOf(team, source.action?.assigneeId);
+  const content = { summary: fields.summary, description: fields.description, ...(assignee ? { assignee } : {}) };
   const claimAction = (extra) => {
     claims[actionId] = { at: nowIso, requestId };
     storeClaims(team, claims);
@@ -533,6 +571,19 @@ const refusalStop = (err) => {
   }
 };
 
+// Why a follow-up (an assignment, a placement) was not done, from Jira's
+// answer: a refusal Jira explained is said in its words; anything else — no
+// answer, a lost one, a rate limit, a refused token — is a failure, whose
+// effect may or may not have happened.
+const REFUSING_CODES = new Set(['jira_refused', 'jira_forbidden', 'jira_not_found']);
+const followUpFailure = (err) => (REFUSING_CODES.has(err.code)
+  ? { reason: 'refused', jiraMessages: [...err.jiraMessages] }
+  : { reason: 'failed' });
+
+// The stops that say Jira is not answering, or refuses the token: a follow-up
+// call after one of them would only wait for the same answer.
+const JIRA_TROUBLE_STOPS = new Set(['token_refused', 'jira_rate_limited', 'jira_unreachable', 'jira_unavailable']);
+
 /**
  * @param {object} deps
  * @param {(teamId: string, updater: Function) => Promise<{ success: boolean, team?: object, error?: string }>} deps.atomicUpdateTeam
@@ -541,6 +592,7 @@ const refusalStop = (err) => {
  * @param {() => boolean} [deps.isShuttingDown]
  * @param {() => Date} [deps.now] Dates the claims, links and marks, and measures the time budget.
  * @param {number} [deps.timeBudgetMs] No creation starts after this long, the first excepted.
+ * @param {number} [deps.finishBudgetMs] No follow-up call (an assignment, a placement) starts after this long.
  * @param {number} [deps.claimTtlMs]
  * @param {number} [deps.linkWriteRetries] Further attempts at writing a created issue's key.
  * @param {() => string} [deps.createRequestId]
@@ -552,6 +604,7 @@ export const createJiraIssues = ({
   isShuttingDown = () => false,
   now = () => new Date(),
   timeBudgetMs = 10000,
+  finishBudgetMs = 12000,
   claimTtlMs = JIRA_CLAIM_TTL_MS,
   linkWriteRetries = 2,
   createRequestId = randomUUID
@@ -565,7 +618,8 @@ export const createJiraIssues = ({
    * }} input.request
    * @param {{
    *   mode: 'project' | 'parent' | 'sessionParent', projectKey?: string, parentKey?: string,
-   *   parentIssueTypeId?: string, issueTypeId: string, labels: string[]
+   *   parentIssueTypeId?: string, issueTypeId: string, labels: string[],
+   *   board?: { id: string, type: 'scrum' | 'kanban', name?: string, column?: { name: string, statusIds: string[] } }
    * }} input.target
    * @param {object} input.client The Jira client, built with the team's token.
    * @param {object} input.envelope The stored token envelope the client was built from.
@@ -797,6 +851,109 @@ export const createJiraIssues = ({
       notSaved(landing, cause);
     };
 
+    // The follow-ups (see "After the creation"). A call starts only while the
+    // caller is there, the pod is not draining and the request is young
+    // enough; the rest is `not_attempted`.
+    const { board } = target;
+    const mayFollowUp = () => !isClientGone()
+      && !isShuttingDown()
+      && !JIRA_TROUBLE_STOPS.has(stopped)
+      && now().getTime() - startedAt < finishBudgetMs;
+    const NOT_ATTEMPTED = { reason: 'not_attempted' };
+
+    const assign = async (key, user) => {
+      if (!mayFollowUp()) return { status: 'not_assigned', ...NOT_ATTEMPTED };
+      try {
+        await client.assignIssue(key, user);
+        return { status: 'assigned', displayName: user.displayName };
+      } catch (err) {
+        if (!(err instanceof JiraError)) throw err;
+        logUnreachable('assigning an issue', teamId, err);
+        return { status: 'not_assigned', ...followUpFailure(err) };
+      }
+    };
+
+    // The sprint a Scrum board takes issues into: its active sprint, else the
+    // next one to start. Read once per request, its failure included.
+    let sprintRead = null;
+    const sprintOfBoard = () => {
+      if (!sprintRead) {
+        sprintRead = client.boardSprints(board.id).then(
+          (sprints) => ({ sprint: sprints.find((sprint) => sprint.state === 'active') ?? sprints.find((sprint) => sprint.state === 'future') ?? null }),
+          (err) => {
+            if (!(err instanceof JiraError)) throw err;
+            logUnreachable('reading the sprints of the board', teamId, err);
+            return { failure: followUpFailure(err) };
+          }
+        );
+      }
+      return sprintRead;
+    };
+
+    // Puts issues in the sprint: one placement for all of them, since the
+    // Agile API moves them in one call.
+    const placeInSprint = async (keys) => {
+      if (!mayFollowUp()) return { status: 'not_placed', ...NOT_ATTEMPTED };
+      const read = await sprintOfBoard();
+      if (read.failure) return { status: 'not_placed', ...read.failure };
+      if (!read.sprint) return { status: 'not_placed', reason: 'no_sprint' };
+      if (!mayFollowUp()) return { status: 'not_placed', ...NOT_ATTEMPTED };
+      try {
+        await client.moveToSprint(read.sprint.id, keys);
+        return { status: 'placed', sprint: { name: read.sprint.name, state: read.sprint.state } };
+      } catch (err) {
+        if (!(err instanceof JiraError)) throw err;
+        logUnreachable('putting issues in a sprint', teamId, err);
+        return { status: 'not_placed', ...followUpFailure(err) };
+      }
+    };
+
+    // Moves an issue to the Kanban column: a transition to the first of the
+    // column's statuses its workflow reaches, none when it is in one already.
+    const placeInColumn = async (key) => {
+      const { column } = board;
+      if (!mayFollowUp()) return { status: 'not_placed', ...NOT_ATTEMPTED };
+      try {
+        const { statusId, transitions } = await client.issueTransitions(key);
+        if (column.statusIds.includes(statusId)) return { status: 'placed', column: column.name };
+        const transition = column.statusIds
+          .map((wanted) => transitions.find((candidate) => candidate.toStatusId === wanted))
+          .find(Boolean);
+        if (!transition) return { status: 'not_placed', reason: 'no_transition' };
+        if (!mayFollowUp()) return { status: 'not_placed', ...NOT_ATTEMPTED };
+        await client.transitionIssue(key, transition.id);
+        return { status: 'placed', column: column.name };
+      } catch (err) {
+        if (!(err instanceof JiraError)) throw err;
+        logUnreachable('moving an issue on the board', teamId, err);
+        return { status: 'not_placed', ...followUpFailure(err) };
+      }
+    };
+
+    // What follows the creation of an action's issue, or `null`. A Scrum
+    // board takes an issue that is not a sub-task; a Kanban board, any.
+    const followUpsOf = (decision, destination) => {
+      const assignee = decision.content.assignee ?? null;
+      const place = !!board && (board.type === 'kanban' || destination.parentKey === null);
+      return assignee || place ? { assignee, place } : null;
+    };
+    const followUp = async (result, { assignee, place }) => {
+      if (assignee) result.assignment = await assign(result.key, assignee);
+      if (place) result.placement = board.type === 'kanban' ? await placeInColumn(result.key) : await placeInSprint([result.key]);
+    };
+
+    // The session parents this request created and stored, which a Scrum
+    // board takes into the sprint at the end of the request.
+    const createdParents = [];
+    const placeCreatedParents = async () => {
+      if (board?.type !== 'scrum' || createdParents.length === 0) return;
+      const placement = await placeInSprint(createdParents.map(({ key }) => key));
+      for (const { scope, key } of createdParents) {
+        const entry = parentResults.get(scope);
+        if (entry?.status === 'created' && entry.key === key) entry.placement = { ...placement };
+      }
+    };
+
     /**
      * Creates the parent issue `decision` claimed for its scope, then stores
      * its key and claims the action under it. Answers `{ halt: true }` when
@@ -904,6 +1061,7 @@ export const createJiraIssues = ({
         noteParent({ scope, status: 'created', key: written.kept.key });
       } else {
         noteParent({ scope, status: 'created', key: issue.key });
+        createdParents.push({ scope, key: issue.key });
       }
       if (!mayContinue) {
         // The parent is saved and the action waits in `remaining`: the next
@@ -1112,10 +1270,21 @@ export const createJiraIssues = ({
           ...(decision.adopt ? { adopt: decision.adopt } : {})
         };
         next += 1;
+
+        // An assignee or a board: the key is written first, at once, then the
+        // follow-ups run (see "After the creation").
+        const followUps = followUpsOf(decision, destination);
+        if (followUps) {
+          await flush();
+          if (stopped) break;
+          const result = results[results.length - 1];
+          if (result?.actionId === actionId && result.status === 'created') await followUp(result, followUps);
+        }
       }
 
       // The last key, whatever ended the loop: that issue exists.
       await flush();
+      await placeCreatedParents();
     } finally {
       await patchSessions();
     }

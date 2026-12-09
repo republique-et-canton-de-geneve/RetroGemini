@@ -58,7 +58,10 @@ const LEGACY_MERGED_LIST_FIELDS = ['customTemplates', 'customHealthCheckTemplate
 // `jiraParentClaims` (the parents being created right now) are written by
 // `/jira/issues` alone, for the same two reasons: a stale tab must not put an
 // old parent back, and clearing a claim could create a parent twice.
-const JIRA_TEAM_FIELDS = ['jiraTarget', 'jiraClaims', 'jiraParents', 'jiraParentClaims'];
+// `jiraUsers` (whom each member's issues are assigned to) is written by
+// `/jira/users`, which finds each user in Jira: a stale tab must not put an
+// old one back, nor any client a user Jira never named.
+const JIRA_TEAM_FIELDS = ['jiraTarget', 'jiraClaims', 'jiraParents', 'jiraParentClaims', 'jiraUsers'];
 
 // Each member's avatar, written by `/member/avatar` alone (teamAvatarRoutes.js)
 // with the server's clock: a stale tab sending its cached map here would put

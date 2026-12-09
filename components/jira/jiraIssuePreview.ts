@@ -1,5 +1,5 @@
-import type { ActionItem, JiraParentLink } from '../../types';
-import { isJiraIssueKey } from '../../utils/jira.js';
+import type { ActionItem, JiraParentLink, JiraUserLink, User } from '../../types';
+import { isJiraIssueKey, jiraUserEntries, jiraUserOf } from '../../utils/jira.js';
 import { issueFields, issueSource, jiraParentScope, parentIssueFields } from '../../utils/jiraIssueContent.js';
 import type { JiraActionKind } from './jiraAvailability';
 
@@ -19,7 +19,30 @@ export interface PreviewTeam {
   globalActions?: ActionItem[];
   /** The parent issue of each session in `sessionParent` mode, as this browser last read it. */
   jiraParents?: Record<string, JiraParentLink>;
+  /** Who an action's assignee is, and whom their issues are assigned to in Jira. */
+  members?: Pick<User, 'id' | 'name'>[];
+  archivedMembers?: Pick<User, 'id' | 'name'>[];
+  jiraUsers?: Record<string, JiraUserLink>;
 }
+
+/**
+ * Whom an action's issue will be assigned to in Jira, decided as the server
+ * decides it (`jiraUserOf` on the action's assignee, `jiraIssues.js`): their
+ * Jira user, or the assignee's name when they have none, so the dialog can
+ * say where to add it. `null` when there is nothing to say: no assignee, or a
+ * team that links nobody to Jira, which does not use the assignment.
+ */
+export type JiraAssigneePreview = { user: JiraUserLink } | { memberName: string };
+
+export const jiraAssigneePreview = (team: PreviewTeam | null | undefined, action: Pick<ActionItem, 'assigneeId'>): JiraAssigneePreview | null => {
+  const assigneeId = action?.assigneeId;
+  if (!assigneeId) return null;
+  const user = jiraUserOf(team, assigneeId);
+  if (user) return { user };
+  if (jiraUserEntries(team).length === 0) return null;
+  const member = [...(team?.members ?? []), ...(team?.archivedMembers ?? [])].find(entry => entry?.id === assigneeId);
+  return member && typeof member.name === 'string' && member.name.trim() !== '' ? { memberName: member.name } : null;
+};
 
 /**
  * The team as the server will read it once this screen's writes have landed:

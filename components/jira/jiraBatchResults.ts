@@ -1,4 +1,4 @@
-import type { JiraIssueResult } from '../../types';
+import type { JiraAssignment, JiraIssueResult, JiraPlacement } from '../../types';
 import type { CreateIssuesOutcome } from '../../services/jiraService';
 import { isJiraIssueKey } from '../../utils/jira.js';
 
@@ -8,7 +8,9 @@ import { isJiraIssueKey } from '../../utils/jira.js';
  *
  *  - `created`, `alreadyLinked`, `notSaved`: an issue exists and its key is
  *    known (`notSaved`: created, but the link could not be stored, so the
- *    next click would create it again — said separately);
+ *    next click would create it again — said separately). A `created` entry
+ *    keeps what followed the creation: its assignment and its placement on
+ *    the team's board, which never move it to another group;
  *  - `refused`: Jira refused it, with Jira's own messages — none when Jira
  *    gave no words (a gateway's page, an empty `errors` object);
  *  - `noText`: the server refused it without calling Jira, because its copy
@@ -31,7 +33,8 @@ import { isJiraIssueKey } from '../../utils/jira.js';
  *    being created by another request (`parent_in_progress`) is `skipped`.
  */
 export interface JiraBatchGroups {
-  created: { actionId: string; key: string }[];
+  /** With what followed each creation, when the server says (`jiraFollowUps.ts`). */
+  created: { actionId: string; key: string; assignment?: JiraAssignment; placement?: JiraPlacement }[];
   alreadyLinked: { actionId: string; key: string }[];
   notSaved: { actionId: string; key: string }[];
   refused: { actionId: string; messages: string[]; refusesLabels: boolean }[];
@@ -83,7 +86,13 @@ export const groupJiraResults = (outcome: CreateIssuesOutcome): JiraBatchGroups 
       case 'already_linked':
       case 'created_not_saved':
         if (!keyed) groups.uncertain.push(result.actionId);
-        else if (result.status === 'created') groups.created.push(keyed);
+        else if (result.status === 'created') {
+          groups.created.push({
+            ...keyed,
+            ...(result.assignment ? { assignment: result.assignment } : {}),
+            ...(result.placement ? { placement: result.placement } : {})
+          });
+        }
         else if (result.status === 'already_linked') groups.alreadyLinked.push(keyed);
         else groups.notSaved.push(keyed);
         break;

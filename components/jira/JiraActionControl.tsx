@@ -7,6 +7,8 @@ import { useTranslation } from '../../i18n/I18nContext';
 import { noticeText, type Notice } from '../../i18n/notice';
 import JiraLinkBadge from './JiraLinkBadge';
 import JiraBatchDialog from './JiraBatchDialog';
+import JiraFollowUpNotes from './JiraFollowUpNotes';
+import { followUpLines } from './jiraFollowUps';
 import { jiraInFlight, useJiraActionInFlight } from './jiraInFlight';
 import { isJiraStatusStaleCode, isOpenForJira, jiraAvailability, type JiraActionKind } from './jiraAvailability';
 import { jiraSearchUrl } from './jiraSearchUrl';
@@ -53,9 +55,11 @@ interface Learned {
   jiraMessages: string[];
   /** Said after Jira's words: where to fix what Jira refused (the target's labels). */
   hint: Notice;
+  /** What followed the creation: whom it was assigned to, where it went on the board. */
+  followUps: Pick<JiraIssueResult, 'assignment' | 'placement'>;
 }
 
-const NOTHING_LEARNED: Learned = { key: null, uncertain: false, message: null, jiraMessages: [], hint: null };
+const NOTHING_LEARNED: Learned = { key: null, uncertain: false, message: null, jiraMessages: [], hint: null, followUps: {} };
 
 const SKIPPED_MESSAGES: Partial<Record<JiraIssueResult['status'], Exclude<Notice, null>>> = {
   in_progress: { key: 'jira.action.inProgress' },
@@ -129,7 +133,9 @@ type FocusTarget = 'badge' | 'primary' | 'confirm';
  *
  * The status region is rendered with the control and holds every message, so
  * a screen reader hears each change; the success it announces is visually
- * hidden, since the link itself shows it.
+ * hidden, since the link itself shows it. What followed a creation (whom the
+ * issue was assigned to in Jira, where it went on the team's board, or why
+ * not) stays visible in it, as notes beside the new link.
  */
 const JiraActionControl: React.FC<Props> = ({
   action,
@@ -250,7 +256,8 @@ const JiraActionControl: React.FC<Props> = ({
         settle(actionId, { ...NOTHING_LEARNED, key, message: { key: 'jira.action.notSaved', params: { key } } }, '', 'badge');
       } else {
         const say = result.status === 'already_linked' ? t('jira.action.alreadyLinked', { key }) : t('jira.action.created', { key });
-        settle(actionId, { ...NOTHING_LEARNED, key }, say, 'badge');
+        const followUps = result.status === 'created' ? { assignment: result.assignment, placement: result.placement } : {};
+        settle(actionId, { ...NOTHING_LEARNED, key, followUps }, say, 'badge');
       }
       return;
     }
@@ -313,7 +320,7 @@ const JiraActionControl: React.FC<Props> = ({
       moveFocusTo('primary');
     }
     setAnnouncement('');
-    setLearnedFor({ actionId, learned: { ...learned, message: null, jiraMessages: [], hint: null } });
+    setLearnedFor({ actionId, learned: { ...learned, message: null, jiraMessages: [], hint: null, followUps: {} } });
 
     jiraInFlight.add([actionId]);
     try {
@@ -347,7 +354,7 @@ const JiraActionControl: React.FC<Props> = ({
     if (!offered || sending || jiraInFlight.has(action.id) || !status) return;
     setLingering(true);
     setAnnouncement('');
-    setLearnedFor({ actionId: action.id, learned: { ...learned, message: null, jiraMessages: [], hint: null } });
+    setLearnedFor({ actionId: action.id, learned: { ...learned, message: null, jiraMessages: [], hint: null, followUps: {} } });
     focusOnClose.current = null;
     setDialog({ force, action, status, wasUncertain: uncertain });
   };
@@ -407,8 +414,9 @@ const JiraActionControl: React.FC<Props> = ({
   const unavailable = sending || !offered;
 
   const hasMessage = !!learned.message;
+  const hasFollowUps = followUpLines(learned.followUps).length > 0;
   const region = (
-    <div id={regionId} role="status" className={hasMessage ? 'basis-full text-xs text-slate-700' : 'sr-only'}>
+    <div id={regionId} role="status" className={hasMessage || hasFollowUps ? 'basis-full text-xs text-slate-700' : 'sr-only'}>
       {hasMessage && (
         <>
           <span>{noticeText(learned.message, t)}</span>
@@ -420,6 +428,7 @@ const JiraActionControl: React.FC<Props> = ({
           {learned.hint && <span className="mt-1 block">{noticeText(learned.hint, t)}</span>}
         </>
       )}
+      <JiraFollowUpNotes assignment={learned.followUps.assignment} placement={learned.followUps.placement} />
       {announcement && <span className="sr-only">{announcement}</span>}
     </div>
   );

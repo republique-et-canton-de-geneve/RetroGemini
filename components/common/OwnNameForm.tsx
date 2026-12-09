@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { cleanMemberName, MEMBER_NAME_MAX_LENGTH } from '../../utils/memberName.js';
 import { FIELD_BOX } from '../dashboard/dashboardLook';
 import { useTranslation } from '../../i18n/I18nContext';
@@ -34,8 +34,6 @@ interface Props {
   onRename: (name: string) => Promise<string | void>;
   /** True while nothing can be stored (the session reconnects, the credential was revoked). */
   disabled?: boolean;
-  /** Take the focus when it opens: the dialog was opened to change the name. */
-  focusOnOpen?: boolean;
 }
 
 // The picker's own outline (AvatarPicker: a solid one, which forced colours keep).
@@ -44,7 +42,7 @@ const FOCUS_RING = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus
 // own while it cannot save (never a fade, which no contrast check can read).
 const SAVE_BUTTON = `shrink-0 rounded-lg px-3 py-2 text-sm font-semibold bg-indigo-600 text-white hover:bg-indigo-700 btn-brand-glow active:bg-indigo-800 aria-disabled:bg-slate-200 aria-disabled:hover:bg-slate-200 aria-disabled:text-slate-600 aria-disabled:shadow-none aria-disabled:cursor-not-allowed ${FOCUS_RING}`;
 
-const OwnNameForm: React.FC<Props> = ({ name, onRename, disabled = false, focusOnOpen = false }) => {
+const OwnNameForm: React.FC<Props> = ({ name, onRename, disabled = false }) => {
   const { t } = useTranslation();
   const baseId = useId();
   const fieldId = `${baseId}-field`;
@@ -57,17 +55,6 @@ const OwnNameForm: React.FC<Props> = ({ name, onRename, disabled = false, focusO
   const [error, setError] = useState<Notice>(null);
 
   const fieldRef = useRef<HTMLInputElement>(null);
-  // Opened to change the name (the pencil of the person's own row): the field
-  // takes the focus, and ModalDialog leaves it to content that took it. An
-  // effect rather than React's `autoFocus`, which runs once: React's strict
-  // double run (the development build) then unmounts the dialog's effects
-  // once, ModalDialog's cleanup gives the focus back to the opener, and the
-  // dialog focused its first control instead. An effect runs again after it.
-  useLayoutEffect(() => {
-    if (focusOnOpen) fieldRef.current?.focus();
-    // Once, on opening: a later change of the prop moves nothing.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
   const inFlight = useRef(false);
   const onRenameRef = useRef(onRename);
   onRenameRef.current = onRename;

@@ -75,6 +75,11 @@ const jira: Record<keyof typeof en, string> = {
     'En sous-tâches d’un ticket par rétrospective ou bilan de santé, dans le projet {project}',
   'jira.batch.target.parentIssueType': 'Type du ticket parent\u00a0: {type}',
   'jira.batch.target.subtaskType': 'Type de sous-tâche\u00a0: {type}',
+  'jira.batch.target.boardScrum': 'Tableau {board} : chaque ticket va dans le sprint actif, sinon dans le suivant',
+  'jira.batch.target.boardScrumSessionParent':
+    'Tableau {board} : chaque ticket parent créé va dans le sprint actif, sinon dans le suivant, avec ses sous-tâches',
+  'jira.batch.target.boardScrumParent': 'Tableau {board} : les sous-tâches vont là où est leur ticket parent',
+  'jira.batch.target.boardKanban': 'Tableau {board} : le ticket de chaque action va dans la colonne {column}',
   'jira.batch.forceWarning':
     'Cette action est peut-être déjà dans Jira. Ne créez un autre ticket que si Jira n’en a aucun pour elle.',
   'jira.batch.parent.label': 'Ticket parent (facultatif)',
@@ -112,6 +117,8 @@ const jira: Record<keyof typeof en, string> = {
   'jira.batch.previewHeading': 'Ce qui sera envoyé dans Jira',
   'jira.batch.previewSummary': 'Résumé',
   'jira.batch.previewDescription': 'Description',
+  'jira.batch.previewAssignee': 'Responsable dans Jira',
+  'jira.batch.previewAssigneeNone': 'Personne : {name} n’a pas d’utilisateur Jira dans Paramètres → Jira',
   'jira.batch.confirm_one': 'Créer {count} ticket',
   'jira.batch.confirm_other': 'Créer {count} tickets',
   'jira.batch.progress': 'Création\u00a0: {done} sur {total} envoyées…',
@@ -133,6 +140,10 @@ const jira: Record<keyof typeof en, string> = {
   'jira.batch.result.notSent_other': '{count} non envoyées',
   'jira.batch.result.unknown_one': '{count} résultat inconnu\u00a0: vérifiez dans Jira avant de réessayer',
   'jira.batch.result.unknown_other': '{count} résultats inconnus\u00a0: vérifiez dans Jira avant de réessayer',
+  'jira.batch.result.notAssigned_one': '{count} ticket non attribué dans Jira',
+  'jira.batch.result.notAssigned_other': '{count} tickets non attribués dans Jira',
+  'jira.batch.result.notPlaced_one': '{count} ticket non placé sur le tableau',
+  'jira.batch.result.notPlaced_other': '{count} tickets non placés sur le tableau',
   'jira.batch.result.parentUncertain_one': '{count} non envoyée\u00a0: son ticket parent est peut-être déjà dans Jira',
   'jira.batch.result.parentUncertain_other': '{count} non envoyées\u00a0: leur ticket parent est peut-être déjà dans Jira',
   'jira.batch.result.parentRefused_one': '{count} non envoyée\u00a0: Jira a refusé son ticket parent',
@@ -158,6 +169,20 @@ const jira: Record<keyof typeof en, string> = {
   'jira.batch.rateLimited_other': 'Jira demande d’attendre {count} secondes avant de créer d’autres tickets.',
   'jira.batch.rateLimitedNoDelay': 'Jira demande d’attendre avant de créer d’autres tickets.',
   'jira.batch.close': 'Fermer',
+
+  'jira.followUp.assigned': 'Attribué à {name}',
+  'jira.followUp.notAssignedRefused': 'Non attribué : Jira l’a refusé :',
+  'jira.followUp.notAssignedRefusedNoMessage': 'Non attribué : Jira l’a refusé.',
+  'jira.followUp.notAssignedFailed': 'Non attribué : Jira n’a pas répondu. Vérifiez le ticket dans Jira.',
+  'jira.followUp.notAssignedNotAttempted': 'Non attribué : il ne restait plus de temps. Attribuez-le dans Jira.',
+  'jira.followUp.placedSprint': 'Dans le sprint {sprint}',
+  'jira.followUp.placedColumn': 'Dans la colonne {column}',
+  'jira.followUp.noSprint': 'Dans le backlog : le tableau n’a aucun sprint actif ni prévu.',
+  'jira.followUp.noTransition': 'Pas déplacé dans la colonne : son workflow n’y mène pas.',
+  'jira.followUp.notPlacedRefused': 'Pas placé sur le tableau : Jira l’a refusé :',
+  'jira.followUp.notPlacedRefusedNoMessage': 'Pas placé sur le tableau : Jira l’a refusé.',
+  'jira.followUp.notPlacedFailed': 'Pas placé sur le tableau : Jira n’a pas répondu. Vérifiez le ticket dans Jira.',
+  'jira.followUp.notPlacedNotAttempted': 'Pas placé sur le tableau : il ne restait plus de temps. Placez-le dans Jira.',
   'jira.batch.cancel': 'Annuler',
 
   'jira.settings.title': 'Jira',
@@ -232,6 +257,50 @@ const jira: Record<keyof typeof en, string> = {
   'jira.target.clear': 'Effacer la destination',
   'jira.target.cleared': 'Destination effacée',
   'jira.target.none': 'Aucune destination choisie pour l’instant.',
+
+  'jira.target.board.label': 'Tableau (facultatif)',
+  'jira.target.board.placeholder': '42',
+  'jira.target.board.hint':
+    'Le numéro à la fin de l’adresse du tableau dans Jira (rapidView=42, ou /boards/42). Chaque ticket créé y est placé : dans le sprint en cours d’un tableau Scrum, dans la colonne que vous choisissez d’un tableau Kanban. Laissez vide pour laisser les tickets là où Jira les met.',
+  'jira.target.board.invalid': 'Saisissez le numéro du tableau, par exemple 42.',
+  'jira.target.board.reading': 'Lecture du tableau…',
+  'jira.target.board.read': 'Lire le tableau',
+  'jira.target.board.scrumActive': 'Tableau Scrum {name} : chaque ticket va dans le sprint actif, {sprint}.',
+  'jira.target.board.scrumFuture':
+    'Tableau Scrum {name} : aucun sprint n’est actif, chaque ticket va donc dans le suivant, {sprint}.',
+  'jira.target.board.scrumNone':
+    'Tableau Scrum {name} : il n’a aucun sprint actif ni prévu, les tickets restent donc dans le backlog jusqu’à ce qu’un sprint soit prévu.',
+  'jira.target.board.scrumStored': 'Tableau Scrum {name} : chaque ticket va dans le sprint actif, sinon dans le suivant.',
+  'jira.target.board.kanban': 'Tableau Kanban {name} : chaque ticket va dans la colonne choisie ci-dessous.',
+  'jira.target.board.subtasksScrum':
+    'Une sous-tâche va là où est son ticket parent : le ticket créé pour chaque rétrospective ou bilan de santé va dans le sprint, avec ses sous-tâches.',
+  'jira.target.board.subtasksScrumParent':
+    'Une sous-tâche va là où est son ticket parent : sur un tableau Scrum, RetroGemini ne déplace rien dans ce mode.',
+  'jira.target.board.column': 'Colonne',
+  'jira.target.board.chooseColumn': 'Choisissez une colonne',
+  'jira.target.board.columnHint': 'RetroGemini y déplace chaque ticket par son workflow, juste après l’avoir créé.',
+  'jira.target.board.columnGone': 'Tableau Kanban {name} : la colonne {column} n’y est plus. Choisissez la colonne où va chaque ticket.',
+  'jira.target.board.noColumns': 'Aucune colonne de ce tableau n’a de statut, aucun ticket ne peut donc y être déplacé.',
+
+  'jira.users.title': 'Responsables dans Jira',
+  'jira.users.description':
+    'Le ticket d’une action est attribué dans Jira à son responsable dès que vous saisissez ici l’utilisateur Jira de ce membre. Jira trouve l’utilisateur avec le jeton de l’équipe, à partir d’un identifiant, d’un e-mail ou d’un nom.',
+  'jira.users.none': 'Aucun utilisateur Jira',
+  'jira.users.linkedLogin': '{user} ({login})',
+  'jira.users.inputLabel': 'Utilisateur Jira de {name}',
+  'jira.users.placeholder': 'Identifiant ou e-mail',
+  'jira.users.save': 'Enregistrer',
+  'jira.users.saveLabel': 'Enregistrer, utilisateur Jira de {name}',
+  'jira.users.change': 'Modifier',
+  'jira.users.changeLabel': 'Modifier, utilisateur Jira de {name}',
+  'jira.users.remove': 'Retirer',
+  'jira.users.removeLabel': 'Retirer, utilisateur Jira de {name}',
+  'jira.users.cancel': 'Annuler',
+  'jira.users.cancelLabel': 'Annuler, utilisateur Jira de {name}',
+  'jira.users.finding': 'Recherche de l’utilisateur dans Jira…',
+  'jira.users.loginRequired': 'Saisissez d’abord un identifiant, un e-mail ou un nom.',
+  'jira.users.saved': 'Les tickets de {member} sont désormais attribués à {user} dans Jira.',
+  'jira.users.removed': 'Les tickets de {member} ne sont plus attribués dans Jira.',
 };
 
 export default jira;

@@ -90,8 +90,8 @@ const PASS_THROUGHS: Record<string, Record<string, { times: number; from: string
     error: { times: 1, from: '`authenticated` sends authenticateTeam’s refusal on: collected from teamService.js' },
     'validation.error': { times: 1, from: 'validateJiraTarget: the *_ERROR constants of utils/jira.js' },
     'target.error': { times: 1, from: 'resolveJiraTarget: validateJiraTarget’s constants, or its own literal in this file' },
-    'access.error': { times: 2, from: 'teamAccess: its literals in this file' },
-    'result.error': { times: 1, from: 'atomicUpdateTeam: the { success: false, error } failures of dataStore.js' },
+    'access.error': { times: 4, from: 'teamAccess: its literals in this file' },
+    'result.error': { times: 2, from: 'atomicUpdateTeam: the { success: false, error } failures of dataStore.js' },
     'err.code': { times: 1, from: 'test-jira’s JiraError: the code of every new JiraError' }
   },
   'server/services/jiraIssues.js': {

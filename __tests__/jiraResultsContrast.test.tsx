@@ -48,7 +48,7 @@ describe('a Jira link, in each of its states', () => {
 describe('what became of each parent issue', () => {
   it('says every outcome in words that read on the dialog', () => {
     const parents: JiraParentResult[] = [
-      { scope: 'retro:r1', status: 'created', key: 'TEAM-1' },
+      { scope: 'retro:r1', status: 'created', key: 'TEAM-1', placement: { status: 'not_placed', reason: 'refused', jiraMessages: ['Sprint is closed.'] } },
       { scope: 'retro:r2', status: 'adopted', key: 'TEAM-2' },
       { scope: 'retro:r3', status: 'uncertain', uncertainSince: '2026-10-20T10:00:00.000Z' },
       { scope: 'retro:r4', status: 'in_progress' },
@@ -62,7 +62,10 @@ describe('what became of each parent issue', () => {
         </ul>
       </div>,
     );
-    expect(container.querySelectorAll('li li')).toHaveLength(parents.length + 1);
+    // A row per parent, Jira's words after a refusal, and the created parent's
+    // note on the sprint with Jira's words after it.
+    expect(container.querySelectorAll('li li')).toHaveLength(parents.length + 3);
+    expect(container).toHaveTextContent('Not placed on the board: Jira refused it:');
     expectReadable(container.firstElementChild as HTMLElement);
   });
 });

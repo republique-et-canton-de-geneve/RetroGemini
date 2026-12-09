@@ -208,6 +208,29 @@ describe('planTeamRestore — each member\'s avatar', () => {
   });
 });
 
+// Each member's Jira user goes with the team's Jira token and target, which a
+// restore never touches: rolled back, issues would go to someone the team
+// has since unlinked.
+describe('planTeamRestore — each member\'s Jira user', () => {
+  const archivedMap = { u1: { name: 'old-login', displayName: 'Old' } };
+  const currentMap = { u1: { name: 'alice', displayName: 'Alice Martin' } };
+
+  it('keeps the current map on a team that still exists, and drops the archived one when it has none now', () => {
+    const current = { ...currentTeam(), jiraUsers: currentMap };
+    const kept = plan({ archived: { ...archivedTeam(), jiraUsers: archivedMap }, current }).team;
+    expect(kept.jiraUsers).toEqual(currentMap);
+    expect(kept.jiraUsers).not.toBe(current.jiraUsers);
+    expect(KEPT_FROM_CURRENT).toContain('jiraUsers');
+
+    const dropped = plan({ archived: { ...archivedTeam(), jiraUsers: archivedMap }, current: currentTeam() }).team;
+    expect('jiraUsers' in dropped).toBe(false);
+  });
+
+  it('brings a deleted team\'s users back as the archive holds them', () => {
+    expect(plan({ archived: { ...archivedTeam(), jiraUsers: archivedMap }, current: null }).team.jiraUsers).toEqual(archivedMap);
+  });
+});
+
 // sessionParent mode (F2): each session's parent issue is a routing decision
 // the team keeps making, and the claims on parents being created are live
 // bookkeeping. Rolled back, the first would send a session's next actions

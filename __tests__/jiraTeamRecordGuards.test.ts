@@ -16,9 +16,10 @@ import { createTeamAuthStateDouble } from './helpers/teamAuthStateDouble';
  *    handlers keep the stored link and drop any link the store does not hold —
  *    on a new action and on a new session too. The whole-action route takes
  *    the link from the team record, never from the caller.
- *  - `jiraTarget` (a team setting, written by `/jira/target`) and `jiraClaims`
- *    (server-only bookkeeping of issues being created) are not `/update`'s to
- *    write, like `mergedFrom`.
+ *  - `jiraTarget` (a team setting, written by `/jira/target`), `jiraClaims`
+ *    (server-only bookkeeping of issues being created) and `jiraUsers` (whom
+ *    each member's issues are assigned to, written by `/jira/users` once Jira
+ *    found the user) are not `/update`'s to write, like `mergedFrom`.
  *  - `jiraClaims` never reaches a browser.
  */
 
@@ -34,6 +35,8 @@ const CLAIMS = { a1: { at: '2026-10-20T09:00:00.000Z', requestId: 'req-1' } };
 // parents being created. Written by `/jira/issues` alone.
 const PARENTS = { 'retro:r1': { key: 'RETRO-5', createdAt: '2026-10-20T08:00:00.000Z', subtaskTypeId: '10005' }, backlog: { uncertainSince: '2026-10-20T08:30:00.000Z' } };
 const PARENT_CLAIMS = { 'healthcheck:h1': { at: '2026-10-20T09:00:00.000Z', requestId: 'req-parent-1' } };
+// Each member's Jira user, written by `/jira/users` alone.
+const USERS = { m1: { name: 'alice', displayName: 'Alice Martin' } };
 
 const createMockDataStore = () => {
   const teams = new Map<string, Team>();
@@ -151,6 +154,7 @@ describe('Jira fields on the team record, through the existing team routes', () 
     stored().jiraClaims = structuredClone(CLAIMS);
     stored().jiraParents = structuredClone(PARENTS);
     stored().jiraParentClaims = structuredClone(PARENT_CLAIMS);
+    stored().jiraUsers = structuredClone(USERS);
   });
 
   afterEach(async () => {
@@ -412,6 +416,26 @@ describe('Jira fields on the team record, through the existing team routes', () 
       expect(line).toContain('jiraParentClaims');
     });
 
+    // A stale tab must not put back a user the team changed since, nor any
+    // client store a user Jira never named: an issue would be assigned to them.
+    it('ignores jiraUsers, keeps the stored ones, and says so, a removal included', async () => {
+      const warn = vi.mocked(console.warn);
+      warn.mockClear();
+
+      const planted = await post(`/api/team/${teamId}/update`, {
+        sessionToken,
+        updates: { jiraUsers: { m1: { name: 'mallory', displayName: 'Mallory' } }, actionImpactRatingEnabled: false }
+      });
+      expect(planted.status).toBe(200);
+      expect(stored().jiraUsers).toEqual(USERS);
+      expect(stored().actionImpactRatingEnabled).toBe(false);
+      const line = warn.mock.calls.map((call) => String(call[0])).find((text) => text.includes('/api/team/:teamId/update'));
+      expect(line).toContain('jiraUsers');
+
+      expect((await post(`/api/team/${teamId}/update`, { sessionToken, updates: { jiraUsers: null } })).status).toBe(200);
+      expect(stored().jiraUsers).toEqual(USERS);
+    });
+
     // `null` is how `/update` clears a field (`facilitatorEmail`), so it is
     // the removal a client would send.
     it('cannot remove them either: null leaves both stored values, and the line says so', async () => {
@@ -486,6 +510,8 @@ describe('Jira fields on the team record, through the existing team routes', () 
         expect(res.body.team.jiraParents).toEqual(PARENTS);
         expect(res.body.team).not.toHaveProperty('jiraParentClaims');
         expect(JSON.stringify(res.body)).not.toContain('req-parent-1');
+        // Whom each member's issues go to is shown by the settings and the dialog.
+        expect(res.body.team.jiraUsers).toEqual(USERS);
       }
     });
 

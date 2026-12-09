@@ -190,6 +190,7 @@ export type JiraLink = { key: string; createdAt: string } | { uncertainSince: st
  * one parent for the whole team). `projectKey` is present in `project` and
  * `sessionParent` modes, `parentKey` in `parent` mode only, and
  * `parentIssueTypeId` in `sessionParent` mode only; `labels` may be empty.
+ * `board`, in any mode, places each created issue on the team's board.
  * Validated by `validateJiraTarget` on both sides of the wire.
  */
 export interface JiraTarget {
@@ -202,7 +203,67 @@ export interface JiraTarget {
   issueTypeId: string;
   /** On every issue created, parent issues included. */
   labels: string[];
+  /** Where each created issue is placed on the team's board; absent: wherever Jira puts it. */
+  board?: JiraBoard;
 }
+
+/**
+ * The team's board (`normalizeJiraBoard`). Scrum: each issue goes into the
+ * board's active sprint, else its next one (a sub-task follows its parent,
+ * so in the sub-task modes the session parents RetroGemini creates go in).
+ * Kanban: each action's issue is moved to `column`, through a transition to
+ * one of the statuses Jira maps to it.
+ */
+export interface JiraBoard {
+  id: string;
+  type: 'scrum' | 'kanban';
+  /** The board's name when it was chosen. */
+  name?: string;
+  /** Kanban only. */
+  column?: { name: string; statusIds: string[] };
+}
+
+/** `/api/team/:teamId/jira/board`: what the target form offers for a board id. */
+export type JiraBoardLookup =
+  | {
+      id: string;
+      name: string;
+      type: 'scrum';
+      /** The sprint an issue would go into now: the active one, else the next one; `null` when there is none. */
+      sprint: { name: string; state: 'active' | 'future' } | null;
+    }
+  | { id: string; name: string; type: 'kanban'; columns: { name: string; statusIds: string[] }[] };
+
+/**
+ * The Jira user a team member's issues are assigned to (`team.jiraUsers`,
+ * `jiraUserLinkOf`): by login on Data Center, by account id on Cloud, with
+ * the display name Jira gave. Written only by `/api/team/:teamId/jira/users`.
+ */
+export type JiraUserLink = { name: string; displayName: string } | { accountId: string; displayName: string };
+
+/**
+ * Why a step after a creation (an assignment, a placement) was not done: Jira
+ * refused it (with its words), it got no usable answer (it may or may not
+ * have happened), or it was not tried (the request ran out of time, or the
+ * server was restarting). The issue was created either way.
+ */
+export type JiraFollowUpFailure = 'refused' | 'failed' | 'not_attempted';
+
+/** What became of assigning a created issue to its action's assignee in Jira. */
+export type JiraAssignment =
+  | { status: 'assigned'; displayName: string }
+  | { status: 'not_assigned'; reason: JiraFollowUpFailure; jiraMessages?: string[] };
+
+/** What became of placing a created issue (or a session parent) on the team's board. */
+export type JiraPlacement =
+  | { status: 'placed'; sprint?: { name: string; state: 'active' | 'future' }; column?: string }
+  | {
+      status: 'not_placed';
+      // `no_sprint`: the Scrum board has no active or future sprint.
+      // `no_transition`: the issue's workflow has no transition to the column.
+      reason: JiraFollowUpFailure | 'no_sprint' | 'no_transition';
+      jiraMessages?: string[];
+    };
 
 /**
  * A session's parent issue in `sessionParent` mode: its key and the sub-task
@@ -280,6 +341,16 @@ export interface JiraIssueResult {
    * messages and no reason, and is Jira's.
    */
   reason?: 'no_text';
+  /**
+   * On `created`, when the action's assignee has a Jira user (`jiraUsers`):
+   * whether the issue was assigned to them. Absent from a pod of an older release.
+   */
+  assignment?: JiraAssignment;
+  /**
+   * On `created`, when the target has a board and the issue is placed there
+   * (any issue on a Kanban board; one that is not a sub-task on a Scrum board).
+   */
+  placement?: JiraPlacement;
 }
 
 /** Why a `/jira/issues` request stopped before its last action. */
@@ -327,6 +398,8 @@ export interface JiraParentResult {
   uncertainSince?: string;
   jiraMessages?: string[];
   jiraFields?: string[];
+  /** On `created` by this request, with a Scrum board: the parent's place in the sprint. */
+  placement?: JiraPlacement;
 }
 
 export interface JiraIssuesResponse {
@@ -555,6 +628,10 @@ export interface Team {
   // Written only by /api/team/:teamId/jira/issues; /update ignores it. (The
   // claims on parents being created are server-only and not typed here.)
   jiraParents?: Record<JiraParentScope, JiraParentLink>;
+  // The Jira user each member's issues are assigned to once created, keyed by
+  // member id. Written only by /api/team/:teamId/jira/users; /update ignores
+  // it. Read through `jiraUserOf` (utils/jira.js): an entry is data until checked.
+  jiraUsers?: Record<string, JiraUserLink>;
   // Each member's avatar, keyed by member id. Written only by
   // /api/team/:teamId/member/avatar; /update ignores it. Read through
   // `memberAvatar` / `memberAvatarId` (utils/avatars.js): any team credential

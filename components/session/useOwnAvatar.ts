@@ -64,10 +64,10 @@ interface Options<S extends AvatarSession> {
  *   `SERVER_STAMP_WAIT_MS` (the server's is best effort).
  * - The picker: its open state, the choice it marks, and the pick, stored by
  *   `dataService.setMemberAvatar` with the session's id, so the server also
- *   stamps the live session's entry for the room. Where the screen stores the
- *   name too, the picker opens on its name field from the pencil of the
- *   viewer's own row (`openNamePicker`, `pickerFocusesName`), and from the
- *   avatar where ModalDialog puts the focus.
+ *   stamps the live session's entry for the room. It opens from the viewer's
+ *   avatar in the session header, the one way in to the name too, where the
+ *   screen stores it: the participants panel carries no control of the
+ *   viewer's own since 50.0 (AGENTS.md, *Avatars*).
  * - `hasChoice`: whether the viewer has ever used the picker, which decides
  *   whether the one-time avatar hint shows (`useAvatarDiscoveryHint`).
  *
@@ -84,7 +84,6 @@ export function useOwnAvatar<S extends AvatarSession>({
   entersWithAWrite,
 }: Options<S>) {
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [pickerFocusesName, setPickerFocusesName] = useState(false);
   const me = currentUser.id;
 
   const updateRef = useRef(updateSession);
@@ -160,16 +159,7 @@ export function useOwnAvatar<S extends AvatarSession>({
   return {
     avatarIdOf,
     pickerOpen,
-    openPicker: useCallback(() => {
-      setPickerFocusesName(false);
-      setPickerOpen(true);
-    }, []),
-    /** Opens the picker on its name field: the viewer asked to change their name. */
-    openNamePicker: useCallback(() => {
-      setPickerFocusesName(true);
-      setPickerOpen(true);
-    }, []),
-    pickerFocusesName,
+    openPicker: useCallback(() => setPickerOpen(true), []),
     closePicker: useCallback(() => setPickerOpen(false), []),
     /** The stored choice the picker marks (an id the release may not draw included). */
     currentChoice: ownAvatarChoice(session, team, me),

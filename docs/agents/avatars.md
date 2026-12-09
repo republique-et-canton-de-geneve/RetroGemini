@@ -423,10 +423,14 @@ Wherever its opener can store a name (`AvatarPicker`'s `onRename`, which `App`
 gives the dashboard's top bar and both session screens), the picker shows a
 name field and a Save button beside the big avatar, the dialog is called "My
 name and avatar", and the opener says so ("<name>, change my name or
-avatar"). In a session, a pencil on the viewer's own row of the participants
-panel opens the same dialog with the field focused ("Change my name"); not in
-an anonymous session, whose row shows a number (the header's avatar still
-offers the name there). The pieces: `utils/memberName.js` (the rule and the
+avatar"). In a session the header's avatar is the one way in. The pencil
+48.0 put on the viewer's own row of the participants panel ("Change my
+name", which opened the dialog on the field) went in 50.0: on a row, beside
+the typing indicator's pen, it read as the viewer typing, and the header
+already offered the same dialog. The viewer's row holds no control
+(`participantsPanel.test.tsx` → *the viewer's own row*,
+`avatarScreensWiring.test.tsx`, `e2e/avatars.spec.ts`); nothing opens the
+dialog on its name field any more. The pieces: `utils/memberName.js` (the rule and the
 dates, shared by server and client), `server/routes/teamMemberNameRoutes.js`
 (the one writer), `dataService.renameMember`,
 `components/common/OwnNameForm.tsx` (the field),
@@ -528,11 +532,13 @@ dates, shared by server and client), `server/routes/teamMemberNameRoutes.js`
   text is the stored name, and the answer to the field's own write only while
   the text is still what was sent: the field stays open during a write, which
   the rollout's retries can stretch to seconds, and a name typed meanwhile is
-  kept (Save then offers it). Opened from the pencil, the field takes the focus
-  in a layout effect, not with `autoFocus`: React's strict double run (the
-  development build, which the e2e suite serves) unmounts the dialog's
-  effects once, ModalDialog's cleanup gives the focus back to the opener
-  after `autoFocus` ran, and the dialog then focused its close button.
+  kept (Save then offers it). The field never takes the focus itself: the
+  dialog opens from the avatar, where ModalDialog puts it. Should an opener
+  ever start it on the field again, do it in a layout effect, not with
+  `autoFocus`: React's strict double run (the development build, which the
+  e2e suite serves) unmounts the dialog's effects once, ModalDialog's cleanup
+  gives the focus back to the opener after `autoFocus` ran, and the dialog
+  then focused its close button (the 48.0 pencil met it).
 
 Residuals, stated on purpose:
 
@@ -592,15 +598,17 @@ keeping the new name whichever of the lists it carries),
 retry, the final refusals, a later rename kept, a late answer after a
 sign-out), `ownNameForm.test.tsx` (the field in both languages, one write at
 a time, a name typed during a write kept, the refusals, a stored name
-followed, the focus, under React's strict double run too, contrast), `sessionJoinName.test.tsx`, the name cases of
-`participantsPanel.test.tsx` (the pencil: on the viewer's own row only,
-named, on the open board too, not in an anonymous session, its size and its
-contrast), of `avatarScreensWiring.test.tsx` (both session types: the
-opener's name, the pencil opening the field focused, a rename joining again
-without leaving; the retrospective's dated reconcile, and the record's date
-carried with its name) and of
+followed, the focus left where the dialog puts it, contrast),
+`sessionJoinName.test.tsx`, the own-row cases of
+`participantsPanel.test.tsx` (no button and no pencil on the viewer's own
+row, for a participant, the facilitator and on the open board, the typing
+indicator's pen on someone else's row only), of
+`avatarScreensWiring.test.tsx` (both session types: the opener's name, no
+pencil on the own row, a rename from the header joining again without
+leaving; the retrospective's dated reconcile, and the record's date carried
+with its name) and of
 `appAvatar.test.tsx` (the name stored everywhere, nothing applied after a
 sign-out), and the name block of `e2e/avatars.spec.ts` (two browsers: a
 guest's rename reaching the facilitator's panel and surviving a reload of
-both, the facilitator named from the pencil of their own row with the focus
-back on it, a name taken refused in words).
+both, the facilitator named from their header avatar with the focus back on
+it and no pencil on their row, a name taken refused in words).

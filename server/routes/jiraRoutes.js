@@ -2,12 +2,19 @@ import { isDeepStrictEqual } from 'util';
 import rateLimit from 'express-rate-limit';
 import {
   isJiraIssueKey,
+  isJiraLogin,
+  isJiraNumericId,
   isJiraParentScope,
   isJiraProjectKey,
   JIRA_MAX_ACTIONS_PER_REQUEST,
+  JIRA_USERS_MAX,
+  jiraUserEntries,
+  jiraUserLinkOf,
   parseJiraBaseUrl,
   validateJiraTarget
 } from '../../utils/jira.js';
+import { isValidRaterId } from '../../utils/actionImpact.js';
+import { rosterIds } from '../../utils/avatars.js';
 import { INVALID_EMAIL_ERROR, parseEmailInput } from '../../utils/emailAddress.js';
 import {
   cannotHoldSubtasks,
@@ -24,9 +31,10 @@ import { NO_OP_LIVE_SESSION_PATCH } from '../services/liveSessionRename.js';
 import { NO_OP_SECURITY_EVENTS, SECURITY_ACTIONS } from '../services/securityEvents.js';
 
 /**
- * The Jira routes: a team's status, token, target, issue types and issue
- * creation (`registerJiraTeamRoutes`; the creation itself is `jiraIssues.js`),
- * and the super admin's connection settings (`registerJiraAdminRoutes`).
+ * The Jira routes: a team's status, token, target, issue types, board, its
+ * members' Jira users and issue creation (`registerJiraTeamRoutes`; the
+ * creation itself is `jiraIssues.js`), and the super admin's connection
+ * settings (`registerJiraAdminRoutes`).
  *
  * Neither is registered from `server.js`. The team routes are registered from
  * inside `registerTeamRoutes` and the console routes from inside
@@ -105,6 +113,48 @@ const sendJiraError = (res, err, { where, teamId }) => {
 const isBoundedId = (value) => typeof value === 'string' && value !== '' && value.length <= ID_MAX_LENGTH;
 
 const isOptionalBoolean = (value) => value === undefined || typeof value === 'boolean';
+
+/**
+ * The user a login names among those Jira's search answered: the one whose
+ * login or email it is exactly (letter case aside), else the only one found.
+ * `null` when it names none, or several and none of them exactly.
+ *
+ * @param {Array<{ name: string | null, emailAddress: string | null }>} users
+ * @param {string} login
+ */
+export const chosenJiraUser = (users, login) => {
+  const wanted = login.toLowerCase();
+  const exact = users.filter((user) => [user.name, user.emailAddress]
+    .some((value) => typeof value === 'string' && value.toLowerCase() === wanted));
+  if (exact.length === 1) return exact[0];
+  return users.length === 1 ? users[0] : null;
+};
+
+/**
+ * The team's `jiraUsers` after `memberId`'s user became `link` (`null`
+ * removes it): rebuilt from the valid entries (`jiraUserEntries`), so junk any
+ * path left heals, and bounded as the avatars are. Past `JIRA_USERS_MAX`,
+ * entries for ids on neither roster list go first, then the oldest, never
+ * the one just written. A member row is not required: a row can be missing
+ * for a while (a stale roster post), and its id comes back with it.
+ *
+ * @returns {Record<string, object>}
+ */
+export const nextJiraUsers = (team, memberId, link, { max = JIRA_USERS_MAX } = {}) => {
+  const entries = new Map(jiraUserEntries(team));
+  entries.delete(memberId);
+  if (link) entries.set(memberId, link);
+  const roster = rosterIds(team);
+  for (const offRoster of [true, false]) {
+    for (const id of [...entries.keys()]) {
+      if (entries.size <= max) break;
+      if (id !== memberId && (!offRoster || !roster.has(id))) entries.delete(id);
+    }
+  }
+  // `Object.fromEntries` defines own properties: no key, whatever it is,
+  // writes the prototype (`isValidRaterId` refuses the unsafe ones anyway).
+  return Object.fromEntries(entries);
+};
 
 // The parents in doubt a request may confirm: scopes, each once, and never
 // more than it has actions, since each action goes under one parent.
@@ -472,6 +522,120 @@ const registerJiraTeamRoutes = ({
     } catch (err) {
       console.error('[Server] Failed to read the Jira issue types', err);
       res.status(500).json({ error: 'failed_to_load' });
+    }
+  });
+
+  /**
+   * The board the target form offers to place issues on (`target.board`),
+   * read from Jira with the team's token: its name and how an issue is placed
+   * there. A Scrum board answers the sprint an issue would go into now (its
+   * active sprint, else its next one, or none), for the form to say so; a
+   * Kanban board its columns, each with the statuses Jira maps to it. A
+   * team-managed board (Jira's `simple`) is Scrum when Jira answers its
+   * sprints, Kanban when it refuses them (a board without sprints).
+   */
+  app.post('/api/team/:teamId/jira/board', writeLimiter, async (req, res) => {
+    try {
+      const caller = await authenticated(req, res);
+      if (!caller) return;
+      const { teamId } = caller;
+      const { boardId } = req.body || {};
+      if (!isJiraNumericId(boardId)) return res.status(400).json({ error: 'invalid_jira_target' });
+
+      const access = await teamAccess(teamId);
+      if (access.error) return res.status(409).json({ error: access.error });
+
+      try {
+        const board = await access.client.board(boardId);
+        let type = board.type === 'scrum' || board.type === 'kanban' ? board.type : null;
+        let sprints = null;
+        if (type !== 'kanban') {
+          try {
+            sprints = await access.client.boardSprints(boardId);
+            type = 'scrum';
+          } catch (err) {
+            // "The board does not support sprints": a team-managed board
+            // without them is a Kanban board. A Scrum board's refusal is not.
+            if (!(err instanceof JiraError) || type === 'scrum' || err.code !== 'jira_refused') throw err;
+            type = 'kanban';
+          }
+        }
+        if (type === 'scrum') {
+          const sprint = sprints.find((entry) => entry.state === 'active') ?? sprints.find((entry) => entry.state === 'future') ?? null;
+          return res.json({ board: { id: board.id, name: board.name, type, sprint: sprint && { name: sprint.name, state: sprint.state } } });
+        }
+        const columns = await access.client.boardColumns(boardId);
+        return res.json({ board: { id: board.id, name: board.name, type: 'kanban', columns } });
+      } catch (err) {
+        if (!(err instanceof JiraError)) throw err;
+        if (err.code === 'jira_auth_failed') await credentials.markRefused(teamId, access.secret.envelope);
+        // A board id the account cannot see answers 404, as one that does not exist.
+        if (err.code === 'jira_not_found') return res.status(404).json({ error: 'jira_board_not_found' });
+        return sendJiraError(res, err, { where: 'reading a board', teamId });
+      }
+    } catch (err) {
+      console.error('[Server] Failed to read the Jira board', err);
+      res.status(500).json({ error: 'failed_to_load' });
+    }
+  });
+
+  /**
+   * Stores the Jira user a member's issues are assigned to once created
+   * (`team.jiraUsers[memberId]`), found in Jira from what the facilitator
+   * typed, or removes it (`login` null or blank: no Jira call). Data Center's
+   * user search matches a login, a name or an email, Cloud's an email or a
+   * name; the user kept is the one whose login or email it is, else the only
+   * one found (`chosenJiraUser`): none answers `jira_user_not_found`, several
+   * `jira_user_ambiguous`. What is stored is Jira's: the login (Data Center)
+   * or the account id (Cloud), and the display name — never an email. Written
+   * here only: `/update` ignores `jiraUsers`. Answers the whole map.
+   */
+  app.post('/api/team/:teamId/jira/users', writeLimiter, async (req, res) => {
+    try {
+      const caller = await authenticated(req, res);
+      if (!caller) return;
+      const { teamId } = caller;
+      const { memberId, login } = req.body || {};
+      if (!isValidRaterId(memberId)) return res.status(400).json({ error: 'invalid_request' });
+      const blank = login === undefined || login === null || (typeof login === 'string' && login.trim() === '');
+      if (!blank && !isJiraLogin(login)) return res.status(400).json({ error: 'invalid_request' });
+
+      let link = null;
+      if (!blank) {
+        const access = await teamAccess(teamId);
+        if (access.error) return res.status(409).json({ error: access.error });
+        let users;
+        try {
+          users = await access.client.findUsers(login.trim());
+        } catch (err) {
+          if (!(err instanceof JiraError)) throw err;
+          if (err.code === 'jira_auth_failed') await credentials.markRefused(teamId, access.secret.envelope);
+          return sendJiraError(res, err, { where: 'finding a Jira user', teamId });
+        }
+        const chosen = chosenJiraUser(users, login.trim());
+        if (!chosen) {
+          const none = users.length === 0;
+          return res.status(none ? 404 : 409).json({ error: none ? 'jira_user_not_found' : 'jira_user_ambiguous' });
+        }
+        link = jiraUserLinkOf(chosen.accountId
+          ? { accountId: chosen.accountId, displayName: chosen.displayName }
+          : { name: chosen.name, displayName: chosen.displayName });
+      }
+
+      let answered = {};
+      const result = await atomicUpdateTeam(teamId, (currentTeam) => {
+        const next = nextJiraUsers(currentTeam, memberId, link);
+        answered = next;
+        if (isDeepStrictEqual(currentTeam.jiraUsers ?? {}, next)) return null;
+        if (Object.keys(next).length === 0) delete currentTeam.jiraUsers;
+        else currentTeam.jiraUsers = next;
+        return currentTeam;
+      });
+      if (!result.success) return res.status(500).json({ error: result.error });
+      res.json({ jiraUsers: answered });
+    } catch (err) {
+      console.error('[Server] Failed to save a member\'s Jira user', err);
+      res.status(500).json({ error: 'failed_to_save' });
     }
   });
 

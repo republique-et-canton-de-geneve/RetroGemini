@@ -3,6 +3,7 @@ import type { JiraParentResult, JiraTarget } from '../../types';
 import { isJiraIssueKey } from '../../utils/jira.js';
 import { useTranslation } from '../../i18n/I18nContext';
 import JiraLinkBadge from './JiraLinkBadge';
+import JiraFollowUpNotes from './JiraFollowUpNotes';
 import { jiraSearchUrl } from './jiraSearchUrl';
 import { refusesJiraLabels } from './jiraBatchResults';
 import { jiraScopeLabel, jiraScopeLabelOf } from './jiraParentLabels';
@@ -25,8 +26,9 @@ interface Props {
  * parent issue named for the send, in doubt (with a search to check it), being
  * created from another window, refused by Jira (with Jira's words, and where
  * to remove the labels when it refused them), or created but not saved here
- * (with the key to name next time). Each status is said in words; amber and
- * red only repeat it.
+ * (with the key to name next time). A parent created on a Scrum board says
+ * which sprint it went into, or why it did not. Each status is said in
+ * words; amber and red only repeat it.
  */
 const JiraParentResults: React.FC<Props> = ({ parents, previews, team, baseUrl, target }) => {
   const { t } = useTranslation();
@@ -37,11 +39,16 @@ const JiraParentResults: React.FC<Props> = ({ parents, previews, team, baseUrl, 
     const key = isJiraIssueKey(entry.key) ? entry.key as string : null;
     switch (entry.status) {
       case 'created':
+        // With its place in the sprint, when the target has a Scrum board:
+        // its sub-tasks go wherever it goes.
         return key ? (
-          <span className="inline-flex flex-wrap items-center gap-2 text-green-800">
-            <span>{t('jira.batch.parentResult.created')}</span>
-            <JiraLinkBadge link={{ key, createdAt: '' }} baseUrl={baseUrl} />
-          </span>
+          <>
+            <span className="inline-flex flex-wrap items-center gap-2 text-green-800">
+              <span>{t('jira.batch.parentResult.created')}</span>
+              <JiraLinkBadge link={{ key, createdAt: '' }} baseUrl={baseUrl} />
+            </span>
+            <JiraFollowUpNotes placement={entry.placement} />
+          </>
         ) : null;
       case 'adopted':
         return key ? <span className="text-green-800">{t('jira.batch.parentResult.adopted', { key })}</span> : null;

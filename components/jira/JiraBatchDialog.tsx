@@ -18,9 +18,18 @@ import {
 } from './jiraParentDraft';
 import JiraParentPreviewList from './JiraParentPreviewList';
 import JiraParentResults from './JiraParentResults';
+import JiraFollowUpNotes from './JiraFollowUpNotes';
+import { followUpProblems } from './jiraFollowUps';
 import { jiraInFlight } from './jiraInFlight';
 import { isJiraStatusStaleCode, type JiraActionKind } from './jiraAvailability';
-import { descriptionAsJiraShowsIt, jiraIssuePreview, jiraParentPreviews, type PreviewSession, type PreviewTeam } from './jiraIssuePreview';
+import {
+  descriptionAsJiraShowsIt,
+  jiraAssigneePreview,
+  jiraIssuePreview,
+  jiraParentPreviews,
+  type PreviewSession,
+  type PreviewTeam
+} from './jiraIssuePreview';
 import { jiraScopeLabel } from './jiraParentLabels';
 import { draftFromTarget, targetFromDraft } from './jiraTargetDraft';
 import { groupJiraResults, type JiraBatchGroups } from './jiraBatchResults';
@@ -189,7 +198,13 @@ const JiraBatchDialog: React.FC<Props> = ({
       requestedBy,
       language
     });
-    return { actionId: action.id, summary: fields.summary, description: descriptionAsJiraShowsIt(fields.description), language: fields.language };
+    return {
+      actionId: action.id,
+      summary: fields.summary,
+      description: descriptionAsJiraShowsIt(fields.description),
+      language: fields.language,
+      assignee: jiraAssigneePreview(team, action)
+    };
   }), [actions, team, session, kind, sessionId, requestedBy, language]);
 
   // The target the dialog shows: the stored one, or the change for this
@@ -234,10 +249,16 @@ const JiraBatchDialog: React.FC<Props> = ({
 
   const groups: JiraBatchGroups | null = outcome ? groupJiraResults(outcome) : null;
 
-  const countLines = (g: JiraBatchGroups, result: CreateIssuesOutcome): [PluralKey, number][] => ([
+  const countLines = (g: JiraBatchGroups, result: CreateIssuesOutcome): [PluralKey, number][] => {
+    // What did not follow a creation: the issue exists, so it is counted
+    // apart, after the creations, never as a refusal.
+    const problems = followUpProblems(result.results, result.parents);
+    return ([
     ['jira.batch.result.parentsCreated', result.parents.filter(entry => entry.status === 'created').length],
     ['jira.batch.result.parentsNotSaved', result.parents.filter(entry => entry.status === 'not_saved').length],
     ['jira.batch.result.created', g.created.length],
+    ['jira.batch.result.notAssigned', problems.notAssigned],
+    ['jira.batch.result.notPlaced', problems.notPlaced],
     ['jira.batch.result.alreadyLinked', g.alreadyLinked.length],
     ['jira.batch.result.notSaved', g.notSaved.length],
     ['jira.batch.result.refused', g.refused.length],
@@ -248,7 +269,8 @@ const JiraBatchDialog: React.FC<Props> = ({
     ['jira.batch.result.parentRefused', g.parentRefused.length],
     ['jira.batch.result.notSent', g.notSent.length],
     ['jira.batch.result.unknown', g.unknown.length]
-  ] as [PluralKey, number][]).filter(([, count]) => count > 0);
+    ] as [PluralKey, number][]).filter(([, count]) => count > 0);
+  };
 
   const stopReason = (result: CreateIssuesOutcome): string | null => {
     if (refusal) return translateErrorMessage(refusal, t);
@@ -299,7 +321,15 @@ const JiraBatchDialog: React.FC<Props> = ({
         return;
       }
       adoptParent = target?.mode === 'sessionParent';
-      target = { mode: 'parent', parentKey: typedParent, issueTypeId: subtaskType, labels: target?.labels ?? [] };
+      // The board goes with it: on Kanban the sub-tasks still go to its
+      // column; on Scrum they follow their parent, wherever it is.
+      target = {
+        mode: 'parent',
+        parentKey: typedParent,
+        issueTypeId: subtaskType,
+        labels: target?.labels ?? [],
+        ...(target?.board ? { board: target.board } : {})
+      };
     }
     setParentSendError(null);
     setPhase('sending');
@@ -363,16 +393,27 @@ const JiraBatchDialog: React.FC<Props> = ({
     const named = actionIds.filter(actionId => textOf(actionId).trim() !== '');
     return named.length > 0 ? actionList(named) : null;
   };
-  const linkList = (entries: { actionId: string; key: string }[]) => (
+  const linkList = (entries: JiraBatchGroups['created']) => (
     <ul className="mt-1 flex flex-col gap-1 pl-5">
       {entries.map(entry => (
         <li key={entry.actionId} className="flex flex-wrap items-center gap-2 text-slate-700">
           <span>{textOf(entry.actionId)}</span>
           <JiraLinkBadge link={{ key: entry.key, createdAt: '' }} baseUrl={status.baseUrl} />
+          <JiraFollowUpNotes assignment={entry.assignment} placement={entry.placement} className="basis-full" />
         </li>
       ))}
     </ul>
   );
+  // Where each issue goes on the team's board, said under the target.
+  const boardLine = (target: JiraTarget): string | null => {
+    const board = target.board;
+    if (!board) return null;
+    const name = board.name?.trim() || board.id;
+    if (board.type === 'kanban') return t('jira.batch.target.boardKanban', { board: name, column: board.column?.name ?? '' });
+    if (target.mode === 'sessionParent') return t('jira.batch.target.boardScrumSessionParent', { board: name });
+    if (target.mode === 'parent') return t('jira.batch.target.boardScrumParent', { board: name });
+    return t('jira.batch.target.boardScrum', { board: name });
+  };
 
   return (
     <ModalDialog
@@ -413,6 +454,7 @@ const JiraBatchDialog: React.FC<Props> = ({
                       ? t('jira.batch.target.labels', { labels: storedTarget.labels.join(', ') })
                       : t('jira.batch.target.noLabels')}
                   </p>
+                  {storedTarget.board && <p>{boardLine(storedTarget)}</p>}
                 </div>
               )}
               <div>
@@ -493,6 +535,16 @@ const JiraBatchDialog: React.FC<Props> = ({
                       {/* Its line breaks kept: a group's cards are a list,
                           one per line, as Jira shows them. */}
                       <dd lang={preview.language} className="whitespace-pre-wrap wrap-break-word text-slate-700">{preview.description}</dd>
+                      {preview.assignee && (
+                        <>
+                          <dt className="text-xs font-semibold text-slate-600">{t('jira.batch.previewAssignee')}</dt>
+                          <dd className="text-slate-700">
+                            {'user' in preview.assignee
+                              ? preview.assignee.user.displayName
+                              : t('jira.batch.previewAssigneeNone', { name: preview.assignee.memberName })}
+                          </dd>
+                        </>
+                      )}
                     </dl>
                   </li>
                 ))}

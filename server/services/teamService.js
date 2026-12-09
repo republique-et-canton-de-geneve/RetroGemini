@@ -27,7 +27,10 @@ const createTeamService = ({ dataStore, tokenService = null }) => {
     // jiraParentClaims, its twin for the parent issues of `sessionParent`
     // mode. `jiraTarget` stays: it is a team setting the screens show; so does
     // `jiraParents`, the keys of each session's parent issue, which the batch
-    // dialog and the Review step read.
+    // dialog and the Review step read; and `jiraUsers`, the Jira user each
+    // member's issues are assigned to (a login or an account id, and Jira's
+    // display name, never an email), which the Jira settings and the batch
+    // dialog show.
     // teamFeedbacks stays on the record and leaves every team answer: the
     // Feedback Hub reads `/api/feedbacks/*`, no client version ever read the
     // field from a team, and the images it carries were the largest part of

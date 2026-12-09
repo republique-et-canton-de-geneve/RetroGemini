@@ -1,21 +1,28 @@
 import { appFetch } from './publicPath';
 import type {
+  JiraAssignment,
+  JiraBoardLookup,
   JiraIssueResult,
   JiraIssueType,
   JiraLink,
   JiraParentLink,
   JiraParentResult,
+  JiraPlacement,
   JiraStatus,
   JiraStopCode,
-  JiraTarget
+  JiraTarget,
+  JiraUserLink
 } from '../types';
 import type { Language } from '../i18n/languages';
 import {
   JIRA_MAX_ACTIONS_PER_REQUEST,
   isJiraIssueKey,
   isJiraLinked,
+  isJiraNumericId,
   isJiraParentScope,
-  isJiraUncertain
+  isJiraUncertain,
+  jiraUserEntries,
+  normalizeJiraBoard
 } from '../utils/jira.js';
 import { dataService } from './dataService';
 import { noteRevokedAnswer } from './sessionRevocation';
@@ -249,6 +256,55 @@ export interface CreateIssuesOutcome {
 const stringsOf = (value: unknown): string[] | undefined =>
   Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : undefined;
 
+// A name Jira gave (a user, a sprint, a column), as the screens may show it.
+const nameOf = (value: unknown): string | null =>
+  typeof value === 'string' && value.trim() !== '' && value.length <= 255 ? value : null;
+
+const FOLLOW_UP_FAILURES = new Set(['refused', 'failed', 'not_attempted']);
+const PLACEMENT_FAILURES = new Set([...FOLLOW_UP_FAILURES, 'no_sprint', 'no_transition']);
+const SPRINT_STATES = new Set(['active', 'future']);
+
+const sprintOf = (value: unknown): { name: string; state: 'active' | 'future' } | null => {
+  if (!isObject(value) || !SPRINT_STATES.has(value.state as string)) return null;
+  const name = nameOf(value.name);
+  return name ? { name, state: value.state as 'active' | 'future' } : null;
+};
+
+// What an answer says became of an assignment or a placement, as this client
+// may show it; anything it cannot read is dropped (a pod of a later release
+// may say more).
+const assignmentOf = (value: unknown): JiraAssignment | null => {
+  if (!isObject(value)) return null;
+  if (value.status === 'assigned') {
+    const displayName = nameOf(value.displayName);
+    return displayName ? { status: 'assigned', displayName } : null;
+  }
+  if (value.status !== 'not_assigned' || !FOLLOW_UP_FAILURES.has(value.reason as string)) return null;
+  const jiraMessages = stringsOf(value.jiraMessages);
+  return { status: 'not_assigned', reason: value.reason as 'refused' | 'failed' | 'not_attempted', ...(jiraMessages ? { jiraMessages } : {}) };
+};
+
+const placementOf = (value: unknown): JiraPlacement | null => {
+  if (!isObject(value)) return null;
+  if (value.status === 'placed') {
+    const sprint = sprintOf(value.sprint);
+    const column = nameOf(value.column);
+    if (!sprint && !column) return null;
+    return { status: 'placed', ...(sprint ? { sprint } : {}), ...(column ? { column } : {}) };
+  }
+  if (value.status !== 'not_placed' || !PLACEMENT_FAILURES.has(value.reason as string)) return null;
+  const jiraMessages = stringsOf(value.jiraMessages);
+  return { status: 'not_placed', reason: value.reason as Extract<JiraPlacement, { status: 'not_placed' }>['reason'], ...(jiraMessages ? { jiraMessages } : {}) };
+};
+
+// One result of an answer, its assignment and placement checked.
+const resultOf = (entry: JiraIssueResult): JiraIssueResult => {
+  const { assignment, placement, ...rest } = entry;
+  const readAssignment = assignmentOf(assignment);
+  const readPlacement = placementOf(placement);
+  return { ...rest, ...(readAssignment ? { assignment: readAssignment } : {}), ...(readPlacement ? { placement: readPlacement } : {}) };
+};
+
 // One parent entry of an answer, as this client may show and cache it: a
 // scope the server can hold, a status, and a key only when it is one. Anything
 // else in the entry is dropped; an entry that is not one is dropped whole.
@@ -262,6 +318,8 @@ const parentResultOf = (entry: unknown): JiraParentResult | null => {
   if (jiraMessages) result.jiraMessages = jiraMessages;
   const jiraFields = stringsOf(entry.jiraFields);
   if (jiraFields) result.jiraFields = jiraFields;
+  const placement = placementOf(entry.placement);
+  if (placement) result.placement = placement;
   return result;
 };
 
@@ -271,7 +329,7 @@ const readIssuesAnswer = (data: Record<string, unknown>, sent: string[]) => {
   if (!Array.isArray(data.results) || !Array.isArray(data.remaining)) return null;
   const inRequest = new Set(sent);
   const results = data.results.filter((r): r is JiraIssueResult =>
-    isObject(r) && typeof r.actionId === 'string' && inRequest.has(r.actionId) && typeof r.status === 'string');
+    isObject(r) && typeof r.actionId === 'string' && inRequest.has(r.actionId) && typeof r.status === 'string').map(resultOf);
   const attempted = new Set(results.map(r => r.actionId));
   const leftForLater = new Set<unknown>(data.remaining);
   const remaining = sent.filter(id => !attempted.has(id) && leftForLater.has(id));
@@ -574,6 +632,47 @@ export const jiraService = {
    * types only, so the screens filter by mode and treat a missing flag as "no
    * sub-task list yet".
    */
+  /**
+   * A board, read from Jira with the team's token, as the target form offers
+   * it: a Scrum board with the sprint an issue would go into now, or a Kanban
+   * board with its columns. Rejects with the route's code (a board the token
+   * cannot see is `jira_board_not_found`), or `unknown_error` for an answer
+   * that is not a board.
+   */
+  lookupBoard: async (teamId: string, boardId: string): Promise<JiraBoardLookup> => {
+    const data = dataOrThrow(await postAcrossRollout(teamRoute(teamId, 'board'), { boardId }));
+    const board = isObject(data.board) ? data.board : null;
+    const name = board ? nameOf(board.name) : null;
+    if (!board || !isJiraNumericId(board.id) || !name) throw new JiraServiceError('unknown_error');
+    const id = board.id as string;
+    if (board.type === 'scrum') {
+      return { id, name, type: 'scrum', sprint: sprintOf(board.sprint) };
+    }
+    if (board.type !== 'kanban' || !Array.isArray(board.columns)) throw new JiraServiceError('unknown_error');
+    // A column is kept only as a target could store it (`normalizeJiraBoard`).
+    const columns = board.columns.flatMap((column): { name: string; statusIds: string[] }[] => {
+      const read = normalizeJiraBoard({ id, type: 'kanban', column });
+      return read?.column ? [read.column] : [];
+    });
+    return { id, name, type: 'kanban', columns };
+  },
+
+  /**
+   * Store the Jira user a member's issues are assigned to, found in Jira from
+   * a login, an email or a name (`login`), or remove it (`null` or blank).
+   * Resolves with the team's whole map as the route stored it, which also
+   * replaces the cached team's (`dataService.applyJiraUsers`). Rejects with
+   * the route's code: `jira_user_not_found`, `jira_user_ambiguous`…
+   */
+  setJiraUser: async (teamId: string, memberId: string, login: string | null): Promise<Record<string, JiraUserLink>> => {
+    const typed = login?.trim() ?? '';
+    const data = dataOrThrow(await postAcrossRollout(teamRoute(teamId, 'users'), { memberId, login: typed || null }));
+    if (!isObject(data.jiraUsers)) throw new JiraServiceError('unknown_error');
+    const users = Object.fromEntries(jiraUserEntries({ jiraUsers: data.jiraUsers })) as Record<string, JiraUserLink>;
+    dataService.applyJiraUsers(teamId, users);
+    return users;
+  },
+
   getIssueTypes: async (
     teamId: string,
     source: { projectKey: string } | { parentKey: string }

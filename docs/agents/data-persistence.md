@@ -135,7 +135,12 @@ record of the issues being created right now (see *Jira*), and
 subtaskTypeId? }` or `{ uncertainSince }`), is sent to clients but written by
 `/jira/issues` alone. Neither is on a retro entry nor a `session:{id}` row: a
 persist replaces the whole entry with a participant's blob, and a session row is
-participant-writable.
+participant-writable. `jiraTarget` may carry the team's board (`board`, 50.0).
+`jiraUsers` maps each member id to the Jira user that member's issues are
+assigned to, `{ name, displayName }` (Data Center) or `{ accountId,
+displayName }` (Cloud), never an email: sent to clients, written by
+`/jira/users` alone, ignored by `/update`, kept from the current record by a
+single-team restore and re-keyed by a merge like `memberAvatars`.
 
 `memberAvatars` maps each member id to that member's avatar choice,
 `{ id: <avatar id> | null, at: <server ms> }`, written by `/member/avatar`

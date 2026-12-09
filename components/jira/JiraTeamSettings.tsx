@@ -6,6 +6,7 @@ import { useTranslation } from '../../i18n/I18nContext';
 import { noticeText, type Notice } from '../../i18n/notice';
 import { useJiraStatus } from './useJiraStatus';
 import JiraTargetFields from './JiraTargetFields';
+import JiraMemberUsers from './JiraMemberUsers';
 import { formatJiraDate } from './jiraAvailability';
 import { draftFromTarget, targetFromDraft, type JiraTargetDraft } from './jiraTargetDraft';
 import { DANGER_BUTTON, FIELD, PRIMARY_BUTTON, SECONDARY_BUTTON, SETTING_ICON, SETTING_TITLE } from '../dashboard/dashboardLook';
@@ -525,6 +526,8 @@ const JiraTeamSettings: React.FC<Props> = ({ team, isFacilitatorView = true, cla
           <p role="status" className="text-xs font-medium text-emerald-700">{targetNotice ? noticeText(targetNotice, t) : ''}</p>
         </div>
       )}
+      {/* Whom each member's issues are assigned to: found in Jira with the token, so only while it works. */}
+      {isFacilitatorView && tokenWorks && <JiraMemberUsers team={team} />}
     </section>
   );
 };

@@ -283,11 +283,17 @@ test.describe('the own name', () => {
     await expect(opener(guest)).toHaveAccessibleName(`BE, ${RENAMED}, change my name or avatar`, { timeout: 15_000 });
   });
 
-  test('the facilitator names themself from the pencil of their own row, and a name taken is refused in words', async () => {
-    await panelRow(facilitator, FACILITATOR).getByRole('button', { name: 'Change my name' }).click();
+  // 50.0: the viewer's own row holds no pencil any more (it read as the
+  // viewer typing); the header's avatar is the one way in to the name.
+  test('the facilitator names themself from their header avatar, their row holding no pencil, and a name taken is refused in words', async () => {
+    await expect(panelRow(facilitator, FACILITATOR)).toBeVisible();
+    await expect(panelRow(facilitator, FACILITATOR).getByRole('button')).toHaveCount(0);
+    await expect(panelRow(facilitator, FACILITATOR).getByText('edit', { exact: true })).toHaveCount(0);
+
+    await opener(facilitator).click();
     const picker = facilitator.getByRole('dialog', { name: 'My name and avatar' });
     const field = picker.getByRole('textbox', { name: 'My name' });
-    await expect(field).toBeFocused();
+    await field.click();
 
     // The guest's name, in other capitals: the server refuses it, and the field says why.
     await field.fill(RENAMED.toUpperCase());
@@ -301,10 +307,12 @@ test.describe('the own name', () => {
     await expect(picker.getByText('Name saved.')).toBeVisible({ timeout: 10_000 });
     await facilitator.keyboard.press('Escape');
     await expect(picker).toHaveCount(0);
-    // Back on the pencil it opened from, in the row that now says the new name.
+    // Back on the avatar it opened from, which says the new name, as the row does.
+    await expect(opener(facilitator)).toBeFocused();
+    await expect(opener(facilitator)).toHaveAccessibleName(/Fran Facile, change my name or avatar$/);
     const ownRow = panelRow(facilitator, 'Fran Facile');
     await expect(ownRow).toBeVisible({ timeout: 10_000 });
-    await expect(ownRow.getByRole('button', { name: 'Change my name' })).toBeFocused();
+    await expect(ownRow.getByRole('button')).toHaveCount(0);
     await expect(panelRow(facilitator, FACILITATOR)).toHaveCount(0);
 
     // The guest's panel says it too.

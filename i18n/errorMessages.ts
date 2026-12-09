@@ -93,6 +93,12 @@ const KNOWN_ERRORS: Record<string, MessageKey> = {
   jira_unreachable: 'errors.jiraUnreachable',
   jira_target_missing: 'errors.jiraTargetMissing',
   jira_target_refused: 'errors.jiraTargetRefused',
+  jira_board_not_found: 'errors.jiraBoardNotFound',
+  jira_user_not_found: 'errors.jiraUserNotFound',
+  jira_user_ambiguous: 'errors.jiraUserAmbiguous',
+  // The target form's own refusal: a board id typed and not read from Jira,
+  // or a Kanban board without its column (components/jira/jiraTargetDraft.ts).
+  invalid_jira_board: 'errors.invalidJiraBoard',
   [INVALID_JIRA_TARGET_ERROR]: 'errors.invalidJiraTarget',
   [INVALID_JIRA_LABELS_ERROR]: 'errors.invalidJiraLabels',
   invalid_jira_base_url: 'errors.invalidJiraBaseUrl',

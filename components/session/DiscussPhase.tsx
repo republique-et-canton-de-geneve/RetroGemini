@@ -12,6 +12,7 @@ import ProposalNumber from './ProposalNumber';
 import { numberTopicProposals } from './proposalNumbering';
 import { sessionParticipants } from './sessionRoster';
 import TicketOriginBadge from './TicketOriginBadge';
+import TopicNumber from './TopicNumber';
 import ActionCheckSwitch from './ActionCheckSwitch';
 
 interface DiscussItem {
@@ -143,7 +144,7 @@ const DiscussPhase: React.FC<Props> = ({
         )}
       </div>
       <div className="grow overflow-auto p-4 sm:p-6 max-w-4xl mx-auto w-full space-y-4">
-        {sortedItems.map((item) => {
+        {sortedItems.map((item, index) => {
           const subItems = item.type === 'group' ? session.tickets.filter((ticket) => ticket.groupId === item.id) : [];
           // For groups, also match actions linked to member tickets (created before grouping)
           const linkedIds = new Set([item.id, ...subItems.map((t) => t.id)]);
@@ -205,6 +206,13 @@ const DiscussPhase: React.FC<Props> = ({
                   setActiveDiscussTicket(activeDiscussTicket === item.id ? null : item.id);
                 }}
               >
+                {/* The topic's number, so the room can name it (TopicNumber):
+                    its place in the order every client sorts the same way.
+                    A column of its own, so the title, the votes and the
+                    cards line up beside it as in a numbered list. */}
+                <div className="shrink-0 mr-3">
+                  <TopicNumber number={index + 1} />
+                </div>
                 <div className="grow min-w-0">
                   <div className="text-lg text-slate-900 font-medium mb-1 wrap-break-word">{item.text}</div>
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs font-semibold text-slate-600">

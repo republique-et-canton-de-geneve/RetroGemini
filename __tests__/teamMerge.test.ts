@@ -475,6 +475,53 @@ describe('planTeamMerge — each member\'s avatar', () => {
   });
 });
 
+// Each member's Jira user (AGENTS.md, *Jira*), whom their issues are
+// assigned to, is keyed by member id like the avatars, and merged by their
+// rule: a reminted member must not have another person's issues assigned to
+// them, nor a unified one lose the main team's choice.
+describe('planTeamMerge — each member\'s Jira user', () => {
+  const user = (name: string) => ({ name, displayName: name.toUpperCase() });
+  const reminted = (team: Record<string, any>) => team.members.find((m: Record<string, any>) => m.name === 'Sophie').id;
+
+  it('re-keys the second team\'s users through the member id map, the main team\'s winning for a unified member', () => {
+    const primary = primaryTeam() as Record<string, any>;
+    primary.jiraUsers = { 'a-jean': user('jean'), 'a-paul': user('paul') };
+    const secondary = secondaryTeam() as Record<string, any>;
+    secondary.jiraUsers = {
+      // Unified by name into a-jean, who has one: the primary's wins.
+      'b-jean': user('jean.b'),
+      // Unified by email into a-marie, who has none: the secondary's is used.
+      'b-marie': { accountId: '5b10ac8d82e05b22cc7d0a11', displayName: 'Marie' },
+      'b-luc': user('luc'),
+      // Same id as a primary member, another person: reminted, and so is the key.
+      'a-paul': user('sophie')
+    };
+
+    const { team, report } = merge({ primary, secondary });
+
+    expect(team.jiraUsers).toEqual({
+      'a-jean': user('jean'),
+      'a-paul': user('paul'),
+      'a-marie': { accountId: '5b10ac8d82e05b22cc7d0a11', displayName: 'Marie' },
+      'b-luc': user('luc'),
+      [reminted(team)]: user('sophie')
+    });
+    expect(report.unknownKeys.carried).not.toContain('jiraUsers');
+    expect(report.unknownKeys.conflicting).not.toContain('jiraUsers');
+  });
+
+  it('carries no entry it cannot read, and stores no map when neither team has a user', () => {
+    const primary = primaryTeam() as Record<string, any>;
+    primary.jiraUsers = { 'a-jean': { name: 'jean' }, 'a-old': user('old') };
+    expect(merge({ primary }).team.jiraUsers).toEqual({ 'a-old': user('old') });
+
+    expect(merge().team).not.toHaveProperty('jiraUsers');
+    const odd = primaryTeam() as Record<string, any>;
+    odd.jiraUsers = ['jean'];
+    expect(merge({ primary: odd }).team).not.toHaveProperty('jiraUsers');
+  });
+});
+
 describe('planTeamMerge — the sources are never written', () => {
   it('leaves both inputs exactly as they were', () => {
     const primary = primaryTeam();

@@ -90,13 +90,6 @@ interface Props {
   onInvite: () => void;
   /** Facilitator marks a participant as having left (or as returned). */
   onToggleLeft?: (userId: string) => void;
-  /**
-   * Opens the viewer's avatar picker on its name field (AGENTS.md, *Avatars*,
-   * "Your own name"): a pencil on the viewer's own row, where people look for
-   * their name, except in an anonymous session, where the row shows a number.
-   * Omit where the screen stores no name.
-   */
-  onRenameSelf?: () => void;
   // `avatarId`: the picture to draw (`sessionAvatarOf`), absent or null for initials.
   getMemberDisplay: (member: User) => { displayName: string; initials: string; avatarId?: string | null };
 }
@@ -268,8 +261,7 @@ const SessionParticipantsPanel: React.FC<Props> = ({
   onToggleCollapse,
   onInvite,
   onToggleLeft,
-  getMemberDisplay,
-  onRenameSelf
+  getMemberDisplay
 }) => {
   const { t, tp, locale } = useTranslation();
 
@@ -476,25 +468,6 @@ const SessionParticipantsPanel: React.FC<Props> = ({
                       <ContributionDots count={contributionCounts[member.id] || 0} colorClass={participantColorClass(member.color)} />
                     )}
                   </div>
-                  {/* The viewer's own name, changed where it shows: always in
-                      view (a touch screen has no hover), 24px like the
-                      facilitator's control beside the others' rows, and
-                      top-aligned, so the row keeps its height. Not in an
-                      anonymous session, whose row shows a number instead
-                      (the header's avatar still offers the name). */}
-                  {isCurrentUser && onRenameSelf && !anonymous && (
-                    <button
-                      type="button"
-                      onClick={onRenameSelf}
-                      data-testid="rename-self-btn"
-                      aria-haspopup="dialog"
-                      className="shrink-0 self-start rounded-md p-0.5 min-w-6 min-h-6 grid place-items-center text-slate-600 hover:text-indigo-700 hover:bg-white transition focus-visible:outline-2 focus-visible:outline-indigo-600"
-                      title={t('phases.participants.renameSelf')}
-                      aria-label={t('phases.participants.renameSelf')}
-                    >
-                      <span className="material-symbols-outlined text-lg! leading-none" aria-hidden="true">edit</span>
-                    </button>
-                  )}
                   {isFacilitator && onToggleLeft && !isCurrentUser && (
                     <button
                       onClick={() => onToggleLeft(member.id)}

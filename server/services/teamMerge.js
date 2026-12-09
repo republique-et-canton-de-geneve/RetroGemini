@@ -2,7 +2,7 @@ import { createHash } from 'crypto';
 import { withoutUnstoredJiraLinks } from '../../utils/actionImpact.js';
 import { memberAvatarEntries, rosterIds } from '../../utils/avatars.js';
 import { parseEmailInput } from '../../utils/emailAddress.js';
-import { isJiraLinked, isJiraUncertain } from '../../utils/jira.js';
+import { isJiraLinked, isJiraUncertain, jiraUserEntries } from '../../utils/jira.js';
 import { valuesEqual } from './sessionGuard.js';
 import { withoutChecks } from './proposalReviews.js';
 
@@ -787,6 +787,9 @@ const KNOWN_TEAM_KEYS = new Set([
   // Known for the same reason: each member's avatar is keyed by member id,
   // and the secondary's ids are rewritten (`mergedMemberAvatars`).
   'memberAvatars',
+  // And each member's Jira user, keyed by member id the same way
+  // (`mergedJiraUsers`).
+  'jiraUsers',
   '_rev',
   '_updatedAt'
 ]);
@@ -862,19 +865,34 @@ const mergedJiraParents = (sources) => {
  *
  * @returns {Record<string, { id: string | null, at: number }> | null}
  */
-const mergedMemberAvatars = (primary, secondary, secondaryUserIds) => {
+const mergedMemberAvatars = (primary, secondary, secondaryUserIds) =>
+  mergedMemberMap(primary, secondary, secondaryUserIds, memberAvatarEntries);
+
+/**
+ * Both sources' Jira users (`jiraUsers`, whom each member's issues are
+ * assigned to), keyed by the merged team's member ids by the avatars' rule
+ * (`mergedMemberAvatars`): the main team's entry wins for a member the merge
+ * unified. `jiraUserEntries` answers the valid entries only.
+ *
+ * @returns {Record<string, { name?: string, accountId?: string, displayName: string }> | null}
+ */
+const mergedJiraUsers = (primary, secondary, secondaryUserIds) =>
+  mergedMemberMap(primary, secondary, secondaryUserIds, jiraUserEntries);
+
+// One map keyed by member id, from both sources (see `mergedMemberAvatars`).
+const mergedMemberMap = (primary, secondary, secondaryUserIds, entriesOf) => {
   const entries = new Map();
   const primaryRoster = rosterIds(primary);
   const secondaryRoster = rosterIds(secondary);
-  // `memberAvatarEntries` answers copies of the valid entries only: the ones
-  // the avatar route keeps when it rebuilds the map.
-  for (const [memberId, entry] of memberAvatarEntries(primary)) {
+  // `entriesOf` answers copies of the valid entries only: the ones the
+  // map's own route keeps when it rebuilds it.
+  for (const [memberId, entry] of entriesOf(primary)) {
     // An entry kept for an id the main team's roster no longer holds, which
     // is a member of the second team: in the merged team that id is theirs.
     if (!primaryRoster.has(memberId) && secondaryRoster.has(memberId)) continue;
     entries.set(memberId, entry);
   }
-  for (const [memberId, entry] of memberAvatarEntries(secondary)) {
+  for (const [memberId, entry] of entriesOf(secondary)) {
     // And the mirror: an off-roster entry of the second team under the id of
     // a member of the main team.
     if (!secondaryRoster.has(memberId) && primaryRoster.has(memberId)) continue;
@@ -1079,6 +1097,7 @@ const planTeamMerge = ({
   const unknown = carryUnknownKeys(primary, secondary);
   const jiraParents = mergedJiraParents(sources);
   const memberAvatars = mergedMemberAvatars(primary, secondary, memberPlan.userIds);
+  const jiraUsers = mergedJiraUsers(primary, secondary, memberPlan.userIds);
   const lastConnectionDate = laterDate(primary.lastConnectionDate, secondary.lastConnectionDate);
   const noticeDismissedAt = earlierDate(primary.actionImpactNoticeDismissedAt, secondary.actionImpactNoticeDismissedAt);
   const ratingDisabled = primary.actionImpactRatingEnabled === false || secondary.actionImpactRatingEnabled === false;
@@ -1120,6 +1139,7 @@ const planTeamMerge = ({
     ...(noticeDismissedAt ? { actionImpactNoticeDismissedAt: noticeDismissedAt } : {}),
     ...(jiraParents ? { jiraParents } : {}),
     ...(memberAvatars ? { memberAvatars } : {}),
+    ...(jiraUsers ? { jiraUsers } : {}),
     mergedFrom: [provenance(a), provenance(b)]
   });
 

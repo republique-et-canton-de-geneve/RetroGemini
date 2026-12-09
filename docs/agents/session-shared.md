@@ -84,13 +84,12 @@ change to it lands in both.**
   `e2e/retro-full-flow.spec.ts` measures that the dot ends above the
   contribution line and inside the avatar.
 
-  The viewer's own row carries a pencil, "Change my name" (`onRenameSelf`,
-  48.0), which opens the avatar picker on its name field (see *Avatars*,
-  "Your own name"): always in view, a 24px target top-aligned like the
-  facilitator's control on the others' rows, so the row keeps its height; not
-  in an anonymous session, whose row shows a number. Both screens pass it,
-  the open board's list of who is connected included. A rename never leaves
-  the session: both screens' join effects read the name through
+  The viewer's own row holds no control (50.0). Its pencil, "Change my name"
+  (`onRenameSelf`, 48.0), read as the viewer typing, beside the typing
+  indicator's pen on the others' rows, and the header's avatar already opens
+  the same dialog, name included (see *Avatars*, "Your own name"); it is gone
+  from both screens and from the open board's list of who is connected. A
+  rename never leaves the session: both screens' join effects read the name through
   `useSessionJoinName`, which joins the same session again under the new
   name, instead of listing `currentUser.name` among their dependencies (a
   rename ran their cleanup: the person left and came back for everyone, and
@@ -345,3 +344,19 @@ that test in hand. The two ROTI histograms draw an empty score alike, a
 4px stub in `bg-slate-600`, never a fade: the retrospective's faded its
 indigo bar to 0.2 until 45.3 (`healthCheckLook.test.tsx` → *draws an empty
 score as the retrospective's close does*).
+
+The retrospective's Discuss topics carry a number (50.0, `TopicNumber.tsx`), so
+the room says "topic 3" instead of reading a long card or group title aloud.
+The number is derived, never stored: it is the topic's place in the order
+`discussTopics.ts` computes, most votes first and, between equal votes, the
+board's order (the loose cards, then the groups), a stable sort every client
+computes the same from its own copy of the session, so it survives a
+reconnection and a pod restart with nothing to sync. The same function orders
+the list and picks the topic Discuss opens on, so topic 1 is always the one
+in focus when the phase starts (`discussTopicNumber.test.tsx`). The badge is a
+rounded square in the brand colour, read "Topic N" (the digit itself is
+hidden from screen readers), so it is told apart from the round black number
+of a proposal inside the open topic. The health check's Discuss is
+deliberately unnumbered: its rows are its template's dimensions, each named by
+a word or two and drawn on the radar above, so there is no long title to name
+by a number. Number them only if a team asks, and then through the same badge.

@@ -15,11 +15,14 @@ import { audit } from './helpers/axe';
  * the live session reaches a participant who never clicked anything, and the
  * keys survive a reload because the team record holds them.
  *
- * It also audits the seven screens the feature added (`e2e/helpers/axe.ts`,
+ * It also audits the nine screens the feature added (`e2e/helpers/axe.ts`,
  * at zero like every other screen): they need a Jira and a second browser,
  * which `accessibility-audit.spec.ts` has neither of. Two of them are states of
  * the one-parent-per-session mode (41.0): the settings card with both of its
- * type lists, and the dialog with its parent field and its parent issues.
+ * type lists, and the dialog with its parent field and its parent issues. Two
+ * more have the team's board (50.0): the card with a board read and a
+ * member's Jira user found, and the dialog with the board's line and each
+ * issue's assignee.
  *
  * Needs `SESSION_TOKEN_SECRET` on the e2e server (`playwright.config.ts`): the
  * token store refuses to seal a token with a per-process key.
@@ -616,5 +619,96 @@ test.describe('Creating actions in Jira', () => {
     // Still two parent issues of this team: the retrospective's and the dashboard's.
     expect(parentIssues()).toHaveLength(2);
     expect(subtasksOf(teamParent?.key ?? '')).toHaveLength(2);
+  });
+
+  // The team's board (50.0): on a Scrum board each issue goes into the active
+  // sprint, on a Kanban board to the column chosen; and each issue is
+  // assigned to its action's assignee, through the Jira user stored for them.
+  // Every refusal, the time bound and the rollout are unit- and
+  // route-tested; this shows the settings, the dialog and Jira meet.
+  test('each issue lands on the team\'s board, assigned to its action\'s assignee', async ({ browser }, testInfo) => {
+    test.setTimeout(240_000);
+    const teamName = `Jira-Board-E2E-${STAMP}`;
+    const label = `e2e-board-${STAMP}`;
+    const [scrumAction, kanbanAction] = ['Fix the flaky login test', 'Split the deploy job'];
+    const issueOf = (summary: string) => mock.issues({ label }).find(issue => issue.summary === summary);
+    const facilitator = await newPage(browser);
+
+    await enableJira(facilitator, mock);
+    await createTeam(facilitator, teamName);
+
+    // ---- Settings → Jira: a Scrum board, and the facilitator's Jira user ---
+    await dashboardTab(facilitator, 'Settings').click();
+    const settingsCard = facilitator.getByRole('region', { name: 'Jira', exact: true });
+    await expect(settingsCard.getByText('No token saved yet.')).toBeVisible({ timeout: 15_000 });
+    await settingsCard.getByLabel('Jira access token').fill(JIRA_MOCK_PAT);
+    await settingsCard.getByRole('button', { name: 'Save the token' }).click();
+    await expect(settingsCard.getByText(/^Connected to Jira as Retro Bot, set on /)).toBeVisible({ timeout: 15_000 });
+
+    const projectKey = settingsCard.getByLabel('Project key');
+    await projectKey.fill('PROJ');
+    await projectKey.press('Enter');
+    const issueType = settingsCard.getByLabel('Issue type');
+    await expect(issueType.locator('option', { hasText: 'Task' })).toHaveCount(1, { timeout: 10_000 });
+    await issueType.selectOption({ label: 'Task' });
+    await settingsCard.getByLabel('Labels').fill(label);
+    // Read from Jira with the team's token when the field is left.
+    const board = settingsCard.getByLabel('Board (optional)');
+    await board.fill('7');
+    await board.press('Enter');
+    await expect(board).toHaveAccessibleDescription(
+      /Scrum board PROJ Scrum board: each issue goes into the active sprint, Sprint 12\./,
+      { timeout: 10_000 }
+    );
+    await settingsCard.getByRole('button', { name: 'Save the target' }).click();
+    await expect(settingsCard.getByText('Target saved')).toBeVisible({ timeout: 10_000 });
+
+    // Found in Jira by login before anything is stored.
+    await settingsCard.getByRole('textbox', { name: 'Jira user of Facilitator' }).fill('alice');
+    await settingsCard.getByRole('button', { name: 'Save, Jira user of Facilitator' }).click();
+    await expect(settingsCard.getByText('Alice Martin (alice)')).toBeVisible({ timeout: 10_000 });
+    await expect(settingsCard.getByRole('status').filter({ hasText: 'are now assigned to Alice Martin' })).toBeVisible();
+    await audit(facilitator, testInfo, 'jira-settings-card-board-users', { scope: settingsCard });
+
+    // ---- An action of the facilitator's, sent from the Dashboard ----------
+    await dashboardTab(facilitator, 'Actions').click();
+    await addBacklogAction(facilitator, scrumAction);
+    await facilitator.getByLabel(`Assignee for the action: ${scrumAction}`).selectOption({ label: 'Facilitator' });
+    await facilitator.getByRole('button', { name: 'Create in Jira (1)' }).click();
+    const dialog = facilitator.getByRole('dialog', { name: 'Create the actions in Jira' });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByText('Board PROJ Scrum board: each issue goes into the active sprint, else the next one')).toBeVisible();
+    await expect(dialog.getByText('Assignee in Jira')).toBeVisible();
+    await expect(dialog.getByText('Alice Martin', { exact: true })).toBeVisible();
+    await audit(facilitator, testInfo, 'jira-batch-dialog-board', { scope: dialog });
+    await dialog.getByRole('button', { name: 'Create 1 issue' }).click();
+    await expect(dialog.getByText('1 issue created', { exact: true })).toBeVisible({ timeout: 20_000 });
+    await expect(dialog.getByText('Assigned to Alice Martin')).toBeVisible();
+    await expect(dialog.getByText('In the sprint Sprint 12')).toBeVisible();
+    await dialog.getByRole('button', { name: 'Close' }).click();
+    expect(issueOf(scrumAction)).toMatchObject({ projectKey: 'PROJ', assignee: 'alice', sprintId: '41', statusId: '10000' });
+
+    // ---- A Kanban board: the column is the issue's status -----------------
+    await dashboardTab(facilitator, 'Settings').click();
+    await board.fill('8');
+    await board.press('Enter');
+    await expect(board).toHaveAccessibleDescription(/Kanban board OPS Kanban board: each issue goes to the column chosen below\./, { timeout: 10_000 });
+    const column = settingsCard.getByLabel('Column');
+    // The columns Jira maps a status to: "Unmapped" has none.
+    await expect(column.locator('option', { hasText: 'Unmapped' })).toHaveCount(0);
+    await column.selectOption({ label: 'Selected for Development' });
+    await settingsCard.getByRole('button', { name: 'Save the target' }).click();
+    await expect(settingsCard.getByText('Target saved')).toBeVisible({ timeout: 10_000 });
+
+    await dashboardTab(facilitator, 'Actions').click();
+    await addBacklogAction(facilitator, kanbanAction);
+    await facilitator.getByLabel(`Assignee for the action: ${kanbanAction}`).selectOption({ label: 'Facilitator' });
+    await facilitator.getByRole('button', { name: 'Create in Jira (1)' }).click();
+    await expect(dialog.getByText('Board OPS Kanban board: each action’s issue goes to the column Selected for Development')).toBeVisible();
+    await dialog.getByRole('button', { name: 'Create 1 issue' }).click();
+    await expect(dialog.getByText('1 issue created', { exact: true })).toBeVisible({ timeout: 20_000 });
+    await expect(dialog.getByText('In the column Selected for Development')).toBeVisible();
+    await dialog.getByRole('button', { name: 'Close' }).click();
+    expect(issueOf(kanbanAction)).toMatchObject({ assignee: 'alice', sprintId: null, statusId: '10001' });
   });
 });
