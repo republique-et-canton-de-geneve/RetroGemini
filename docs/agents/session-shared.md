@@ -270,9 +270,17 @@ change to it lands in both.**
     exists, from the creation dialogs' "Facilitator" field (drawn only when the
     team has someone to name). Who can be chosen (`facilitatorChoices`): the
     session's people, then the team's members who have not joined, each id
-    once and each name once, never the team's facilitator seat (the dialog's
-    first choice, "The team’s facilitator") nor anyone marked as having left,
-    except the member named, so the choice in force is always an option.
+    once, never the team's facilitator seat (the dialog's first choice, "The
+    team’s facilitator") nor anyone marked as having left, except the member
+    named, so the choice in force is always an option. One name is one person
+    back under another id, the session's entry first (the participant list's
+    rule, `sessionRoster.ts`), except where the name cannot say who is who: two
+    members of the team are never one person, and someone who is not a member
+    never hides a member whose name another member bears too. So every member
+    can be named, and namesakes read with their address
+    (`phases.facilitator.nameWithAddress`), taken from the team's own row and
+    shown only when it is one valid address (`utils/emailAddress.js`), in the
+    dialog's radios and the creation dialogs' field alike.
   - **The band** says who facilitates, at every width, while a member is
     named. Its status region stays mounted, empty and of no height while
     nobody is: a region that arrives with its words is not read by every
@@ -307,11 +315,13 @@ change to it lands in both.**
     password can open it. Choosing someone in the middle of a session needs the
     participants panel, so a screen narrower than lg cannot name a member; the
     band's hand-over and take-back work at every width, and the creation
-    dialogs name one ahead. The rollout window is in *Zero downtime*.
+    dialogs name one ahead. Two namesakes the team holds no address for read
+    alike: each can still be named. The rollout window is in *Zero downtime*.
   - Tests: `sessionFacilitator.test.ts` (the rules),
     `socketSessionAuthorization.test.ts` → *a facilitator for one session* and
     `sessionGuardRestore.test.ts` (the guard), `sessionFacilitatorUi.test.tsx`
-    (the choices, the dialog, the band, the panel's lines, their colours),
+    (the choices and their namesakes, the dialog, the creation dialogs'
+    field, the band, the panel's lines, their colours),
     `sessionFacilitatorScreens.test.tsx` (both screens; the closed-action
     stars and the Close screen's way out as the member named and as the seat),
     `dashboardSessionFacilitator.test.tsx` (the creation dialogs) and

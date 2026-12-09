@@ -8,7 +8,8 @@ import type { FacilitatorChoice } from './sessionFacilitatorChoices';
  * "Who facilitates this session?" (51.0, *Session-shared*): one dialog for the
  * retrospective and the health check, opened from the participants panel and
  * from the band under the header. The team's facilitator is the first choice,
- * "nobody named"; then the people `facilitatorChoices` lists. Confirming
+ * "nobody named"; then the people `facilitatorChoices` lists, a namesake
+ * with their address. Confirming
  * writes the session's `facilitatorId`, which the server lets only the
  * session's facilitator and the team's facilitator change
  * (`utils/sessionFacilitator.js`): the change applies to that session alone,
@@ -110,7 +111,8 @@ const SessionFacilitatorDialog: React.FC<Props> = ({ choices, facilitatorId, vie
               ref={inForce === choice.id ? inForceRef : undefined}
             />
             <span className="min-w-0 truncate">
-              {choice.name}
+              {/* A namesake's address is part of the name: it tells the two apart. */}
+              {choice.address ? t('phases.facilitator.nameWithAddress', { name: choice.name, address: choice.address }) : choice.name}
               {/* One text with the name, so the radio's name reads "Paul (you)". */}
               {choice.isViewer && ` ${t('phases.participants.you')}`}
             </span>

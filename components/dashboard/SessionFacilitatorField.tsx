@@ -9,7 +9,8 @@ import { FIELD, FIELD_LABEL } from './dashboardLook';
  * the new retrospective or health check, the team's facilitator unless the
  * facilitator names a member of the team. The same people as the session's
  * own "Who facilitates this session?" offers (`facilitatorChoices`), before
- * anyone has joined. Drawn only when the team has someone to name.
+ * anyone has joined, a namesake with their address. Drawn only when the team
+ * has someone to name.
  */
 
 interface Props {
@@ -31,7 +32,9 @@ const SessionFacilitatorField: React.FC<Props> = ({ id, members, value, onChange
       <select id={id} value={value} onChange={(e) => onChange(e.target.value)} aria-describedby={`${id}-hint`} className={FIELD}>
         <option value="">{t('phases.facilitator.teamFacilitator')}</option>
         {choices.map((choice) => (
-          <option key={choice.id} value={choice.id}>{choice.name}</option>
+          <option key={choice.id} value={choice.id}>
+            {choice.address ? t('phases.facilitator.nameWithAddress', { name: choice.name, address: choice.address }) : choice.name}
+          </option>
         ))}
       </select>
       <p id={`${id}-hint`} className="text-xs text-slate-600 mt-1.5">{t('dashboard.form.facilitatorHint')}</p>

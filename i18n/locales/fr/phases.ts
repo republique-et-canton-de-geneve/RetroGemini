@@ -298,6 +298,7 @@ const phases: Record<keyof typeof en, string> = {
   'phases.facilitator.dialogBody':
     "Le facilitateur anime cette session, et elle seule : ses phases, son minuteur et ses paramètres. Le changement s'applique tout de suite, pour tout le monde, et personne n'a besoin du mot de passe de l'équipe.",
   'phases.facilitator.teamFacilitator': "Le facilitateur de l'équipe",
+  'phases.facilitator.nameWithAddress': '{name} ({address})',
   'phases.facilitator.noneYet': "Personne d'autre ne peut encore faciliter cette session : invitez-y d'abord des personnes.",
   'phases.facilitator.takeBackHint': 'Vous pourrez le reprendre à tout moment.',
   'phases.facilitator.handOverHint':

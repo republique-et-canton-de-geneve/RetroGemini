@@ -5,6 +5,7 @@ import SessionFacilitatorDialog from '../components/session/SessionFacilitatorDi
 import SessionFacilitatorBand from '../components/session/SessionFacilitatorBand';
 import SessionFacilitation from '../components/session/SessionFacilitation';
 import SessionParticipantsPanel from '../components/session/SessionParticipantsPanel';
+import SessionFacilitatorField from '../components/dashboard/SessionFacilitatorField';
 import { facilitatorChoices, facilitatorNameOf } from '../components/session/sessionFacilitatorChoices';
 import { User } from '../types';
 import { effectivePair, tokenContrast } from './helpers/tailwindTheme';
@@ -63,6 +64,61 @@ describe('facilitatorChoices', () => {
       locale: 'en'
     });
     expect(choices.map((choice) => choice.id)).toEqual(['guest-1']);
+  });
+
+  // Two members may share a name (an invitation never checks it): each can be
+  // named, and their addresses tell them apart.
+  it('offers every member of the team, namesakes too, each told apart by their address', () => {
+    const alex = { ...person('m1', 'Alex Martin'), email: 'alex.martin@example.org' };
+    const namesake = { ...person('m2', 'ALEX MARTIN'), email: 'alex.martin2@example.org' };
+    const choices = facilitatorChoices({
+      participants: [alex],
+      roster: [fran, alex, namesake, pia],
+      leftUserIds: [],
+      facilitatorId: null,
+      viewerId: 'fac',
+      locale: 'en'
+    });
+    expect(choices).toEqual([
+      { id: 'm1', name: 'Alex Martin', isViewer: false, address: 'alex.martin@example.org' },
+      { id: 'm2', name: 'ALEX MARTIN', isViewer: false, address: 'alex.martin2@example.org' },
+      { id: 'par2', name: 'Pia', isViewer: false }
+    ]);
+  });
+
+  // Someone who is not a member, under a name two members bear, may be either
+  // of them: the name cannot say which, so it hides neither.
+  it('never hides a member behind a guest of a name two members bear', () => {
+    const alex = { ...person('m1', 'Alex Martin'), email: 'alex.martin@example.org' };
+    const namesake = { ...person('m2', 'Alex Martin'), email: 'alex.martin2@example.org' };
+    const choices = facilitatorChoices({
+      participants: [person('guest-1', 'alex martin')],
+      roster: [alex, namesake],
+      leftUserIds: [],
+      facilitatorId: null,
+      viewerId: 'fac',
+      locale: 'en'
+    });
+    expect(choices.map((choice) => [choice.id, choice.address])).toEqual([
+      ['guest-1', undefined],
+      ['m1', 'alex.martin@example.org'],
+      ['m2', 'alex.martin2@example.org']
+    ]);
+  });
+
+  it('gives a namesake no address the team’s row does not hold as one valid address', () => {
+    const choices = facilitatorChoices({
+      participants: [{ ...person('m1', 'Alex Martin'), email: 'session.copy@example.org' }],
+      roster: [person('m1', 'Alex Martin'), { ...person('m2', 'Alex Martin'), email: 'alex\u202E@example.org' }],
+      leftUserIds: [],
+      facilitatorId: null,
+      viewerId: 'fac',
+      locale: 'en'
+    });
+    expect(choices.map((choice) => [choice.id, choice.address])).toEqual([
+      ['m1', undefined],
+      ['m2', undefined]
+    ]);
   });
 
   it('names the member a session names, from its people or the team’s, and nobody else', () => {
@@ -125,6 +181,26 @@ describe('SessionFacilitatorDialog', () => {
     expect(onChoose).not.toHaveBeenCalled();
   });
 
+  it('tells namesakes apart by their address, in the name of each radio', () => {
+    const onChoose = vi.fn();
+    render(
+      <SessionFacilitatorDialog
+        choices={[
+          { id: 'm1', name: 'Alex Martin', isViewer: true, address: 'alex.martin@example.org' },
+          { id: 'm2', name: 'Alex Martin', isViewer: false, address: 'alex.martin2@example.org' }
+        ]}
+        facilitatorId={null}
+        viewerIsNamed={false}
+        onChoose={onChoose}
+        onClose={vi.fn()}
+      />
+    );
+    expect(screen.getByRole('radio', { name: 'Alex Martin (alex.martin@example.org) (you)' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('radio', { name: 'Alex Martin (alex.martin2@example.org)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+    expect(onChoose).toHaveBeenCalledWith('m2');
+  });
+
   it('marks the viewer, says when nobody else can take it yet, and waits for the connection', () => {
     const onChoose = vi.fn();
     const { rerender } = render(
@@ -141,6 +217,30 @@ describe('SessionFacilitatorDialog', () => {
     expect(confirm.disabled).toBe(true);
     fireEvent.click(confirm);
     expect(onChoose).not.toHaveBeenCalled();
+  });
+});
+
+describe('SessionFacilitatorField', () => {
+  it('offers both namesakes when a session is created, each with their address', () => {
+    render(
+      <SessionFacilitatorField
+        id="facilitator"
+        members={[
+          fran,
+          { ...person('m1', 'Alex Martin'), email: 'alex.martin@example.org' },
+          { ...person('m2', 'Alex Martin'), email: 'alex.martin2@example.org' }
+        ]}
+        value=""
+        onChange={vi.fn()}
+        viewerId="fac"
+      />
+    );
+    const options = within(screen.getByRole('combobox')).getAllByRole('option').map((option) => option.textContent);
+    expect(options).toEqual([
+      'The team’s facilitator',
+      'Alex Martin (alex.martin@example.org)',
+      'Alex Martin (alex.martin2@example.org)'
+    ]);
   });
 });
 

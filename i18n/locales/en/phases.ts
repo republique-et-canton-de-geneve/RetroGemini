@@ -345,6 +345,7 @@ const phases = {
   'phases.facilitator.dialogBody':
     'The facilitator runs this session, and this session only: its phases, its timer and its settings. The change applies at once, for everyone in it, and nobody needs the team password.',
   'phases.facilitator.teamFacilitator': 'The team’s facilitator',
+  'phases.facilitator.nameWithAddress': '{name} ({address})',
   'phases.facilitator.noneYet': 'Nobody else can facilitate this session yet: invite people to it first.',
   'phases.facilitator.takeBackHint': 'You can take it back at any time.',
   'phases.facilitator.handOverHint':
