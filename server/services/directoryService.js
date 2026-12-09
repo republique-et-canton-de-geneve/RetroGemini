@@ -36,6 +36,14 @@ export class DirectoryUnavailableError extends Error {
 
 const withPath = (base, path) => new URL(`${base.href.replace(/\/+$/, '')}/${path}`);
 
+// An answer the search does not read is given back now: unread, it holds its
+// connection until the collector finds it. Cancelling never throws here, and
+// its promise is settled quietly.
+const discard = (response) => {
+  const cancelled = response?.body?.cancel?.();
+  if (cancelled && typeof cancelled.catch === 'function') cancelled.catch(() => {});
+};
+
 // Microsoft Graph: every word starts the given name, the surname, the display
 // name or the address (`startsWith`, which Graph runs without advanced
 // queries). An OData string doubles its quotes. `accountEnabled` is returned
@@ -175,7 +183,10 @@ export const createDirectoryService = ({ config, fetchImpl = fetch, now = Date.n
     } catch {
       throw new DirectoryUnavailableError('token endpoint unreachable');
     }
-    if (!response.ok) throw new DirectoryUnavailableError(`token endpoint answered ${response.status}`);
+    if (!response.ok) {
+      discard(response);
+      throw new DirectoryUnavailableError(`token endpoint answered ${response.status}`);
+    }
     const body = await response.json().catch(() => null);
     const token = typeof body?.access_token === 'string' ? body.access_token : '';
     if (!token) throw new DirectoryUnavailableError('token endpoint answered no access token');
@@ -214,14 +225,20 @@ export const createDirectoryService = ({ config, fetchImpl = fetch, now = Date.n
    */
   const search = async (terms) => {
     const url = provider.url(config.baseUrl, terms);
-    let response = await ask(url, await accessToken());
+    const token = await accessToken();
+    let response = await ask(url, token);
     // A token the directory no longer takes (revoked, or its clock ahead of
-    // ours): fetched again, once.
+    // ours): fetched again, once. Only that token is forgotten: a search that
+    // set out with it can be refused after another one already took a new one.
     if (response.status === 401 && config.auth.kind === 'client') {
-      cached = null;
+      discard(response);
+      if (cached?.token === token) cached = null;
       response = await ask(url, await accessToken());
     }
-    if (!response.ok) throw new DirectoryUnavailableError(`directory answered ${response.status}`);
+    if (!response.ok) {
+      discard(response);
+      throw new DirectoryUnavailableError(`directory answered ${response.status}`);
+    }
     const body = await response.json().catch(() => {
       throw new DirectoryUnavailableError('directory answered something other than JSON');
     });

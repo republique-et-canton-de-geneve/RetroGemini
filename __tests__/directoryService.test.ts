@@ -143,6 +143,73 @@ describe('Microsoft Graph', () => {
   });
 });
 
+describe('a token the directory refuses, and the answers a search does not read', () => {
+  const people = { value: [{ id: '1', displayName: 'Jean Dupont', mail: 'jean.dupont@example.org' }] };
+  const isToken = (request: Recorded) => request.url.pathname.endsWith('/token');
+
+  // Two searches that set out with the same token are refused one after the
+  // other: the later refusal comes once the first search took a new token,
+  // which it keeps (one request for it, never one per refusal).
+  it('forgets only the token it was refused', async () => {
+    let issued = 0;
+    const held: ((response: Response) => void)[] = [];
+    const { requests, fetchImpl } = fakeFetch((url, init) => {
+      if (url.pathname.endsWith('/token')) {
+        issued += 1;
+        return jsonResponse(200, { access_token: `token-${issued}`, expires_in: 3599 });
+      }
+      if (init.headers.Authorization === 'Bearer token-1') return new Promise<Response>((resolve) => { held.push(resolve); });
+      return jsonResponse(200, people);
+    });
+    const service = serviceFor(GRAPH_ENV, fetchImpl);
+    const first = service.search(['jean']);
+    const second = service.search(['dupont']);
+    await vi.waitFor(() => expect(held).toHaveLength(2));
+
+    held[0](jsonResponse(401, { error: 'invalid_token' }));
+    await expect(first).resolves.toHaveLength(1);
+    held[1](jsonResponse(401, { error: 'invalid_token' }));
+    await expect(second).resolves.toHaveLength(1);
+
+    expect(requests.filter(isToken)).toHaveLength(2);
+    const retries = requests.filter((request) => !isToken(request)).slice(2);
+    expect(retries.map((request) => request.init.headers.Authorization)).toEqual(['Bearer token-2', 'Bearer token-2']);
+  });
+
+  // An answer left unread holds its connection until the collector finds it.
+  it('gives back every answer it does not read: a refusal it retries past, a refused client, a failing directory', async () => {
+    const unread: Response[] = [];
+    const kept = (response: Response) => {
+      unread.push(response);
+      return response;
+    };
+
+    let refused = false;
+    const retried = fakeFetch((url) => {
+      if (url.pathname.endsWith('/token')) return jsonResponse(200, { access_token: 'graph-access-token', expires_in: 3599 });
+      if (!refused) {
+        refused = true;
+        return kept(jsonResponse(401, { error: 'invalid_token' }));
+      }
+      return jsonResponse(200, people);
+    });
+    await expect(serviceFor(GRAPH_ENV, retried.fetchImpl).search(['jean'])).resolves.toHaveLength(1);
+
+    const clientRefused = fakeFetch(() => kept(jsonResponse(401, { error: 'invalid_client' })));
+    await expect(serviceFor(GRAPH_ENV, clientRefused.fetchImpl).search(['jean']))
+      .rejects.toMatchObject({ name: 'DirectoryUnavailableError', reason: 'token endpoint answered 401' });
+
+    const failing = fakeFetch((url) => (url.pathname.endsWith('/token')
+      ? jsonResponse(200, { access_token: 'graph-access-token', expires_in: 3599 })
+      : kept(jsonResponse(503, { error: 'unavailable' }))));
+    await expect(serviceFor(GRAPH_ENV, failing.fetchImpl).search(['jean']))
+      .rejects.toMatchObject({ name: 'DirectoryUnavailableError', reason: 'directory answered 503' });
+
+    expect(unread).toHaveLength(3);
+    expect(unread.map((response) => response.bodyUsed)).toEqual([true, true, true]);
+  });
+});
+
 describe('SCIM 2.0', () => {
   it('filters on the name, the user name and the addresses, with the token the service issued', async () => {
     const { requests, fetchImpl } = fakeFetch(() => jsonResponse(200, {
