@@ -343,7 +343,10 @@ Rules:
   Center's masked `x at y dot z` read back), or, when Jira shows nobody's
   address (Cloud's privacy settings), the single user the search found for
   it; several are `ambiguous`; never matched by a name, which is not an
-  identity; nobody otherwise (`no_account`). The address is looked up at each
+  identity; nobody otherwise (`no_account`). A search that shows an address
+  that is another matched more than the whole address: a user whose address
+  it hides beside it may be anyone, so the address finds nobody
+  (`not_found`). The address is looked up at each
   send, once per address per request (`createAddressLookup`), and never
   stored: `/jira/users` alone writes `team.jiraUsers`.
   `POST /api/team/:teamId/jira/assignees` `{ memberIds, scope? }` checks up to
@@ -353,7 +356,11 @@ Rules:
   `{ assignees: { [memberId]: check } }`, `no-store`: `assignable` or
   `not_assignable` with Jira's `displayName` and `match` (`link`, or `email`
   with the address), `not_found` and `ambiguous` with the address,
-  `no_account`, `unchecked`. Whether one can be assigned is Jira's own answer,
+  `no_account`, `unchecked`. The check reads the roster and the stored Jira
+  users from the team's summary (`withArchivedMembers`, `withJiraUsers`), never
+  the record and its history — the one click checks before each creation —
+  and reads the record only on a row PostgreSQL's jsonb refuses (*Data
+  persistence*). Whether one can be assigned is Jira's own answer,
   `user/assignable/search` with `project=` or `issueKey=`
   (`jiraClient.isAssignable`: Cloud by `accountId`, Data Center by the login
   among at most 1,000 users its `username` search finds). The members are

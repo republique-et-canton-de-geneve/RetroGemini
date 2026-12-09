@@ -45,8 +45,10 @@ const shownAddress = (user) => (typeof user?.emailAddress === 'string' && user.e
  * letter case aside, even masked; else, when Jira shows none of the
  * addresses (Cloud's privacy setting), the only user it found for the whole
  * address. Several accounts with the address, or several hidden ones, are
- * ambiguous; none is `not_found` — and so is a search that found only users
- * whose address Jira shows and is another (a name that merely starts so).
+ * ambiguous; none is `not_found` — and so is a search that showed an address
+ * that is another (a name or an address that merely starts so), whatever it
+ * found beside it: the search matched more than the whole address, so a user
+ * whose address it hides may be anyone.
  *
  * @template {{ emailAddress: string | null }} U
  * @param {U[]} users
@@ -58,9 +60,9 @@ export const jiraUserByAddress = (users, email) => {
   const exact = users.filter((user) => shownAddress(user) === wanted);
   if (exact.length === 1) return { status: 'found', user: exact[0] };
   if (exact.length > 1) return { status: 'ambiguous', count: exact.length };
-  const hidden = users.filter((user) => shownAddress(user) === null);
-  if (hidden.length === 1) return { status: 'found', user: hidden[0] };
-  if (hidden.length > 1) return { status: 'ambiguous', count: hidden.length };
+  if (users.some((user) => shownAddress(user) !== null)) return { status: 'not_found' };
+  if (users.length === 1) return { status: 'found', user: users[0] };
+  if (users.length > 1) return { status: 'ambiguous', count: users.length };
   return { status: 'not_found' };
 };
 

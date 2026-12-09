@@ -538,6 +538,17 @@ describe('the Jira account a member’s address names', () => {
     expect(jiraUserByAddress([], 'alice@example.org')).toEqual({ status: 'not_found' });
   });
 
+  // A search that shows one address that is another matched more than the
+  // whole address (a name or an address that merely starts so): the account
+  // whose address Jira hides beside it may be anyone, never a match.
+  it('is none when Jira hides one account’s address but shows another that is not it', () => {
+    const shownOther = found('alice.uk', 'alice@example.org.uk');
+    const hidden = found('alan', null);
+    expect(jiraUserByAddress([shownOther, hidden], 'alice@example.org')).toEqual({ status: 'not_found' });
+    expect(jiraUserByAddress([hidden, shownOther], 'alice@example.org')).toEqual({ status: 'not_found' });
+    expect(jiraUserByAddress([shownOther, hidden, found('alan.b', null)], 'alice@example.org')).toEqual({ status: 'not_found' });
+  });
+
   it('is ambiguous between two accounts with the address, or two that hide theirs: never a guess', () => {
     expect(jiraUserByAddress([found('alice', 'alice@example.org'), found('alice.admin', 'ALICE@example.org')], 'alice@example.org'))
       .toEqual({ status: 'ambiguous', count: 2 });
@@ -588,6 +599,44 @@ describe('POST /jira/assignees', () => {
     expect(checks.every((call) => call.path.includes('project=PROJ'))).toBe(true);
     // Checking changes nothing on the record.
     expect((await record()).jiraUsers).toEqual({ m1: ALICE });
+  });
+
+  // The one click checks before each creation: the check reads the roster and
+  // the stored Jira users from the team's summary, never the record, which
+  // holds the team's whole history.
+  it('reads the roster from the team’s summary, never its whole record', async () => {
+    await editRecord(withAssignees);
+    await connect(server, TARGET);
+    const loads = vi.spyOn(store, 'loadTeam');
+    try {
+      const answer = await pod.post('/assignees', { memberIds: ['m1', 'm5'] });
+      expect(answer.body.assignees.m1).toMatchObject({ status: 'assignable', match: 'link' });
+      expect(answer.body.assignees.m5).toMatchObject({ status: 'assignable', match: 'email', email: 'alicia@example.org' });
+      expect(loads).not.toHaveBeenCalled();
+    } finally {
+      loads.mockRestore();
+    }
+  });
+
+  // PostgreSQL's jsonb refuses some text Node reads (a lone surrogate, a NUL):
+  // such a row fails the summary's projection, and the check reads the record.
+  it('reads the whole record when the team’s summary cannot be projected', async () => {
+    await editRecord(withAssignees);
+    await connect(server, TARGET);
+    const project = store.loadTeamSummary.bind(store);
+    const summaries = vi.spyOn(store, 'loadTeamSummary').mockImplementation(async (teamId, options) => {
+      if (options?.withJiraUsers) throw Object.assign(new Error('unsupported Unicode escape sequence'), { code: '22P05' });
+      return project(teamId, options);
+    });
+    const loads = vi.spyOn(store, 'loadTeam');
+    try {
+      const answer = await pod.post('/assignees', { memberIds: ['m1'] });
+      expect(answer.body.assignees.m1).toMatchObject({ status: 'assignable', match: 'link' });
+      expect(loads).toHaveBeenCalledTimes(1);
+    } finally {
+      summaries.mockRestore();
+      loads.mockRestore();
+    }
   });
 
   it('says who cannot be assigned issues where they go: the target’s project, or the parent issue named for this send', async () => {

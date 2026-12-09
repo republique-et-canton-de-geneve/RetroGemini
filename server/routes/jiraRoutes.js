@@ -34,6 +34,7 @@ import {
   jiraLinkOfFoundUser,
   parseAssigneeScope
 } from '../services/jiraAssignees.js';
+import { isJsonbRefusal } from '../services/jsonbRefusal.js';
 import { NO_OP_LIVE_SESSION_PATCH } from '../services/liveSessionRename.js';
 import { NO_OP_SECURITY_EVENTS, SECURITY_ACTIONS } from '../services/securityEvents.js';
 
@@ -648,6 +649,21 @@ const registerJiraTeamRoutes = ({
     }
   });
 
+  // What the check reads of the team: the roster, archived members included,
+  // and the Jira users stored for them, from the team's summary — the one
+  // click checks before each creation, and the record holds the whole
+  // history. A row PostgreSQL's jsonb refuses (text Node reads) fails the
+  // summary's projection: then the record, as before the summary was used
+  // here (*Data persistence*).
+  const loadAssigneeRoster = async (teamId) => {
+    try {
+      return await dataStore.loadTeamSummary(teamId, { withArchivedMembers: true, withJiraUsers: true });
+    } catch (err) {
+      if (!isJsonbRefusal(err)) throw err;
+      return dataStore.loadTeam(teamId);
+    }
+  };
+
   // The check runs on the batch's clock and within its follow-up budget: it
   // is the same kind of question, asked before the issues instead of after.
   const checkNow = jiraIssuesOptions.now ?? now;
@@ -686,7 +702,7 @@ const registerJiraTeamRoutes = ({
         checkScope = assigneeScopeOf(target.target);
         if (!checkScope) return res.status(400).json({ error: 'jira_target_missing' });
       }
-      const team = await dataStore.loadTeam(teamId);
+      const team = await loadAssigneeRoster(teamId);
       if (!team) return res.status(404).json({ error: 'team_not_found' });
 
       const startedAt = checkNow().getTime();
