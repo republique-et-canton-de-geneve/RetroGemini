@@ -271,13 +271,16 @@ change to it lands in both.**
     team has someone to name). Who can be chosen (`facilitatorChoices`): the
     session's people, then the team's members who have not joined, each id
     once, never the team's facilitator seat (the dialog's first choice, "The
-    team’s facilitator") nor anyone marked as having left, except the member
-    named, so the choice in force is always an option. One name is one person
-    back under another id, the session's entry first (the participant list's
-    rule, `sessionRoster.ts`), except where the name cannot say who is who: two
-    members of the team are never one person, and someone who is not a member
-    never hides a member whose name another member bears too. So every member
-    can be named, and namesakes read with their address
+    team’s facilitator") nor anyone marked as having left, who claims no name
+    either; the one the session names is always an option, so the choice in
+    force is one of them. One name is one person back under another id
+    (another device, a fresh link, a member removed and invited again): the
+    team's member who bears it, whose id the participant list gives that
+    person's row once they join (`sessionRoster.ts`), else the first one
+    listed. Where the name cannot say who is who, it hides nobody: two members
+    of the team are never one person, and someone who is not a member stays
+    beside the members whose name two of them bear. So every member can be
+    named, and namesakes read with their address
     (`phases.facilitator.nameWithAddress`), taken from the team's own row and
     shown only when it is one valid address (`utils/emailAddress.js`), in the
     dialog's radios and the creation dialogs' field alike.
@@ -325,9 +328,9 @@ change to it lands in both.**
   - Tests: `sessionFacilitator.test.ts` (the rules),
     `socketSessionAuthorization.test.ts` → *a facilitator for one session* and
     `sessionGuardRestore.test.ts` (the guard), `sessionFacilitatorUi.test.tsx`
-    (the choices and their namesakes, the dialog and a change made while it
-    is open, the creation dialogs' field, the band, the panel's lines, their
-    colours),
+    (the choices, their namesakes and another id of a member's name, left or
+    stale, the choice in force, the dialog and a change made while it is open,
+    the creation dialogs' field, the band, the panel's lines, their colours),
     `sessionFacilitatorScreens.test.tsx` (both screens; the closed-action
     stars and the Close screen's way out as the member named and as the seat),
     `dashboardSessionFacilitator.test.tsx` (the creation dialogs) and

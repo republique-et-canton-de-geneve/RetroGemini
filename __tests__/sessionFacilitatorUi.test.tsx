@@ -7,6 +7,7 @@ import SessionFacilitation from '../components/session/SessionFacilitation';
 import SessionParticipantsPanel from '../components/session/SessionParticipantsPanel';
 import SessionFacilitatorField from '../components/dashboard/SessionFacilitatorField';
 import { facilitatorChoices, facilitatorNameOf } from '../components/session/sessionFacilitatorChoices';
+import { mergeRosterIntoParticipants } from '../components/session/sessionRoster';
 import { User } from '../types';
 import { effectivePair, tokenContrast } from './helpers/tailwindTheme';
 
@@ -54,7 +55,7 @@ describe('facilitatorChoices', () => {
     expect(choices.map((choice) => choice.id)).toEqual(['par4', 'par2']);
   });
 
-  it('lists a name once, the session’s entry first', () => {
+  it('lists a name once, as the member who bears it', () => {
     const choices = facilitatorChoices({
       participants: [person('guest-1', 'paul ')],
       roster: [paul],
@@ -63,7 +64,31 @@ describe('facilitatorChoices', () => {
       viewerId: 'fac',
       locale: 'en'
     });
-    expect(choices.map((choice) => choice.id)).toEqual(['guest-1']);
+    expect(choices.map((choice) => choice.id)).toEqual(['par1']);
+  });
+
+  // Paul once took part under another id (another device, a member removed
+  // and invited again): that entry stays in the session's list for good.
+  const stale = person('stale0001', 'Paul');
+  const idsOf = (participants: User[], leftUserIds: string[], facilitatorId: string | null = null) =>
+    facilitatorChoices({ participants, roster: [fran, paul, pia], leftUserIds, facilitatorId, viewerId: 'fac', locale: 'en' })
+      .map((choice) => choice.id);
+
+  it('offers a member whom an entry of their name that has left would hide', () => {
+    expect(idsOf([stale], ['stale0001'])).toEqual(['par1', 'par2']);
+    expect(idsOf([stale, paul], ['stale0001'])).toEqual(['par1', 'par2']);
+  });
+
+  it('offers the member, not another id of their name, as the participant list keeps them once they join', () => {
+    expect(idsOf([stale], [])).toEqual(['par1', 'par2']);
+    // When Paul joins, the participant list gives the old entry his member id.
+    expect(mergeRosterIntoParticipants([stale], [{ id: 'par1', name: 'Paul' }], [fran, paul, pia])?.map((row) => row.id))
+      .toEqual(['par1']);
+  });
+
+  it('keeps the choice in force among the options, whoever bears its name', () => {
+    expect(idsOf([stale], [], 'par1')).toContain('par1');
+    expect(idsOf([stale], [], 'stale0001')).toEqual(expect.arrayContaining(['stale0001', 'par1']));
   });
 
   // Two members may share a name (an invitation never checks it): each can be

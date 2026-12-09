@@ -37,15 +37,17 @@ const isPerson = (entry: unknown): entry is User =>
 /**
  * The people the dialog lists, by name: the session's people, then the
  * team's members who have not joined it yet, each id once. One name is one
- * person back under another id (a fresh invitation link, another device), the
- * session's entry first, as the screens' own participant list reads it
- * (sessionRoster.ts), with two exceptions where the name cannot say who is who:
- * two members of the team are never one person (every member can be named,
- * each told apart by their address), and someone who is not a member never
- * hides a member whose name another member of the team bears too. The team's
+ * person back under another id (another device, a fresh link, a member removed
+ * and invited again): the team's member who bears it, whose id the
+ * participant list gives that person's row once they join (sessionRoster.ts),
+ * else the first one listed. Where the name cannot say who is who, it hides
+ * nobody: two members of the team are never one person (every member can be
+ * named, each told apart by their address), and someone who is not a member
+ * stays beside the members whose name two of them bear. The team's
  * facilitator is never a row — that seat is the dialog's first choice,
- * "nobody named" — nor is anyone marked as having left, except the member the
- * session names, so the choice in force is always one of the options.
+ * "nobody named" — nor is anyone marked as having left, who claims no name
+ * either. The one the session names is always a row, so the choice in force
+ * is always one of the options.
  */
 export const facilitatorChoices = ({
   participants,
@@ -63,29 +65,34 @@ export const facilitatorChoices = ({
   locale: string;
 }): FacilitatorChoice[] => {
   const left = new Set(leftUserIds ?? []);
-  // The team's own row of each member, and how many members bear each name.
+  // The team's own row of each member, and how many members who can be named
+  // (the seat cannot) bear each name.
   const members = new Map<string, User>();
   const membersNamed = new Map<string, number>();
   for (const entry of roster ?? []) {
     if (!isPerson(entry) || members.has(entry.id)) continue;
     members.set(entry.id, entry);
+    if (entry.role === 'facilitator') continue;
     const key = nameKey(entry.name);
     membersNamed.set(key, (membersNamed.get(key) ?? 0) + 1);
   }
   const ids = new Set<string>();
-  // Whether a member, and whether anyone else, is already listed under a name.
-  const names = new Map<string, { member: boolean; other: boolean }>();
+  // The names someone who is not a member already stands for.
+  const othersNamed = new Set<string>();
   const choices: FacilitatorChoice[] = [];
   for (const entry of [...(participants ?? []), ...(roster ?? [])]) {
     if (!isPerson(entry) || entry.role === 'facilitator' || ids.has(entry.id)) continue;
-    const key = nameKey(entry.name);
-    const member = members.has(entry.id);
-    const listed = names.get(key);
-    const shared = (membersNamed.get(key) ?? 0) > 1;
-    if (listed && (member ? listed.other && !shared : listed.other || !shared)) continue;
     ids.add(entry.id);
-    names.set(key, { member: !!listed?.member || member, other: !!listed?.other || !member });
-    if (left.has(entry.id) && entry.id !== facilitatorId) continue;
+    const inForce = entry.id === facilitatorId;
+    if (left.has(entry.id) && !inForce) continue;
+    if (!members.has(entry.id)) {
+      // Not a member: the one member who bears the name is that person, and
+      // the first one listed under a name stands for the others.
+      const key = nameKey(entry.name);
+      const taken = membersNamed.get(key) === 1 || othersNamed.has(key);
+      othersNamed.add(key);
+      if (taken && !inForce) continue;
+    }
     choices.push({ id: entry.id, name: entry.name, isViewer: entry.id === viewerId });
   }
   const offered = new Map<string, number>();
