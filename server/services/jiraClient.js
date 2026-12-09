@@ -336,6 +336,25 @@ export const cannotHoldSubtasks = (parent) =>
   parent?.subtask === true || (Number.isSafeInteger(parent?.hierarchyLevel) && parent.hierarchyLevel > 0);
 
 /**
+ * The sprint a Scrum board takes new issues into, from its `boardSprints`:
+ * its active sprint, else the next one to start, or `null`. Jira also lists,
+ * on a board, the sprints of other boards that hold issues the board shows (a
+ * project several teams share), each with the board it was created on: the
+ * board's own sprints come first, and another board's only when it has none
+ * (a board that shows the sprints another one plans), as when Jira says no
+ * sprint's board.
+ *
+ * @param {Array<{ id: string, name: string, state: 'active' | 'future', originBoardId?: string }>} sprints
+ * @param {string} boardId
+ * @returns {{ id: string, name: string, state: 'active' | 'future' } | null}
+ */
+export const currentSprintOf = (sprints, boardId) => {
+  const own = sprints.filter((sprint) => sprint.originBoardId === boardId);
+  const open = own.length > 0 ? own : sprints;
+  return open.find((sprint) => sprint.state === 'active') ?? open.find((sprint) => sprint.state === 'future') ?? null;
+};
+
+/**
  * @param {object} options
  * @param {string} options.baseUrl The configured Jira, as `parseJiraBaseUrl` accepts it.
  * @param {boolean} [options.allowSelfSignedCerts=false]
@@ -574,10 +593,13 @@ export const createJiraClient = ({
    * The sprints an issue can be put in: the board's active sprints, then its
    * future ones, in Jira's order (by state, then by their place in the
    * backlog, so the first future sprint is the next one to start). One page:
-   * the first of each state is all a caller needs.
+   * the first of each state is all a caller needs. Each keeps the board it
+   * was created on (`originBoardId`) when Jira says it: Jira also lists
+   * another board's sprint that holds issues this board shows
+   * (`currentSprintOf` puts the board's own first).
    *
    * @param {string} boardId
-   * @returns {Promise<Array<{ id: string, name: string, state: 'active' | 'future' }>>}
+   * @returns {Promise<Array<{ id: string, name: string, state: 'active' | 'future', originBoardId?: string }>>}
    */
   const boardSprints = async (boardId) => {
     if (!isJiraNumericId(boardId)) throw new TypeError('jiraClient.boardSprints: not a board id');
@@ -587,7 +609,8 @@ export const createJiraClient = ({
     for (const entry of data.values) {
       const id = isObject(entry) ? numericId(entry.id) : null;
       if (!id || (entry.state !== 'active' && entry.state !== 'future')) continue;
-      sprints.push({ id, name: boundedText(entry.name) ?? id, state: entry.state });
+      const originBoardId = numericId(entry.originBoardId);
+      sprints.push({ id, name: boundedText(entry.name) ?? id, state: entry.state, ...(originBoardId ? { originBoardId } : {}) });
     }
     return sprints;
   };

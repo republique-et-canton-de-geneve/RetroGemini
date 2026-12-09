@@ -54,7 +54,13 @@ export interface JiraMockIssueType {
 }
 export interface JiraMockProject { id: string; key: string; name: string; issueTypes: JiraMockIssueType[] }
 
-export interface JiraMockSprint { id: string; name: string; state: 'active' | 'future' | 'closed' }
+export interface JiraMockSprint {
+  id: string;
+  name: string;
+  state: 'active' | 'future' | 'closed';
+  /** The board the sprint was created on, when not the board that lists it (Jira lists another board's sprint that holds issues of this one). */
+  originBoardId?: string;
+}
 export interface JiraMockColumn { name: string; statusIds: string[] }
 export interface JiraMockBoard {
   id: string;
@@ -491,7 +497,7 @@ export const startJiraMock = async ({
     self: `${baseUrl}/rest/agile/1.0/sprint/${sprint.id}`,
     state: sprint.state,
     name: sprint.name,
-    originBoardId: Number(board.id)
+    originBoardId: Number(sprint.originBoardId ?? board.id)
   });
   const userJson = (user: JiraMockUser) => (deployment === 'Cloud'
     ? { self: `${baseUrl}/rest/api/2/user?accountId=${user.accountId}`, accountId: user.accountId, accountType: 'atlassian', emailAddress: user.emailAddress, displayName: user.displayName, active: user.active !== false }

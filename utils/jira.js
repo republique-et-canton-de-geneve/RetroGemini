@@ -38,7 +38,7 @@
  * a query would end up in the middle of every request.
  */
 
-import { isValidRaterId } from './actionImpact.js';
+import { isValidRaterId } from './memberId.js';
 
 /**
  * A Jira issue key: a project key, a hyphen, and an issue number that does not

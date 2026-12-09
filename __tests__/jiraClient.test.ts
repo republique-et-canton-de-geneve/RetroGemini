@@ -4,6 +4,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import {
   createJiraClient,
+  currentSprintOf,
   isJiraCredential,
   JiraError,
   JIRA_RESPONSE_MAX_BYTES
@@ -759,6 +760,36 @@ describe('the transport', () => {
   });
 });
 
+describe('currentSprintOf: the sprint a Scrum board takes new issues into', () => {
+  const own = (id: string, state: 'active' | 'future') => ({ id, name: `Ours ${id}`, state, originBoardId: '7' });
+  const theirs = (id: string, state: 'active' | 'future') => ({ id, name: `Theirs ${id}`, state, originBoardId: '9' });
+
+  it('takes the board’s active sprint, else its next one', () => {
+    expect(currentSprintOf([own('1', 'future'), own('2', 'active')], '7')?.id).toBe('2');
+    expect(currentSprintOf([own('1', 'future'), own('3', 'future')], '7')?.id).toBe('1');
+  });
+
+  it('takes the board’s own sprints before another board’s, even an active one', () => {
+    // Jira lists, on a board, another board's sprint that holds issues the
+    // board's filter shows: a project several teams share.
+    expect(currentSprintOf([theirs('5', 'active'), own('1', 'active')], '7')?.id).toBe('1');
+    expect(currentSprintOf([theirs('5', 'active'), own('1', 'future')], '7')?.id).toBe('1');
+  });
+
+  it('takes another board’s sprint only when the board has none of its own', () => {
+    expect(currentSprintOf([theirs('6', 'future'), theirs('5', 'active')], '7')?.id).toBe('5');
+  });
+
+  it('keeps Jira’s order when Jira says no sprint’s board', () => {
+    const silent = [{ id: '1', name: 'A', state: 'future' as const }, { id: '2', name: 'B', state: 'active' as const }];
+    expect(currentSprintOf(silent, '7')?.id).toBe('2');
+  });
+
+  it('answers null when the board has no open sprint', () => {
+    expect(currentSprintOf([], '7')).toBeNull();
+  });
+});
+
 describe('the board: board, boardColumns, boardSprints', () => {
   it('reads a board’s name and kind, as Jira says it', async () => {
     expect(await dataCenter().board('7')).toEqual({ id: '7', name: 'PROJ Scrum board', type: 'scrum' });
@@ -795,10 +826,26 @@ describe('the board: board, boardColumns, boardSprints', () => {
 
   it('lists the active sprints, then the future ones, and never a closed one', async () => {
     expect(await dataCenter().boardSprints('7')).toEqual([
-      { id: '41', name: 'Sprint 12', state: 'active' },
-      { id: '42', name: 'Sprint 13', state: 'future' }
+      { id: '41', name: 'Sprint 12', state: 'active', originBoardId: '7' },
+      { id: '42', name: 'Sprint 13', state: 'future', originBoardId: '7' }
     ]);
     expect(pathsOf(server)).toEqual(['/jira/rest/agile/1.0/board/7/sprint?state=active,future&maxResults=50']);
+  });
+
+  it('keeps the board a sprint was created on, and invents none Jira does not send', async () => {
+    const transport = fakeTransport([{
+      status: 200,
+      body: JSON.stringify({ values: [
+        { id: 1, name: 'Theirs', state: 'active', originBoardId: 9 },
+        { id: 2, name: 'Unknown', state: 'active', originBoardId: 'nine' },
+        { id: 3, name: 'Silent', state: 'future' }
+      ] })
+    }]);
+    expect(await fakeClient(transport).boardSprints('7')).toEqual([
+      { id: '1', name: 'Theirs', state: 'active', originBoardId: '9' },
+      { id: '2', name: 'Unknown', state: 'active' },
+      { id: '3', name: 'Silent', state: 'future' }
+    ]);
   });
 
   it('skips a sprint whose state it does not know, even if Jira sends one', async () => {

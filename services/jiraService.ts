@@ -625,14 +625,6 @@ export const jiraService = {
     statusOrThrow(await postAcrossRollout(teamRoute(teamId, 'target'), { target })),
 
   /**
-   * The issue types a project offers, or the sub-task types of a parent
-   * issue's project, read from Jira with the team's token. For a project, a
-   * pod of this release answers every type, sub-task types included, and says
-   * so (`subtasksIncluded`); a pod of an older release answers the standard
-   * types only, so the screens filter by mode and treat a missing flag as "no
-   * sub-task list yet".
-   */
-  /**
    * A board, read from Jira with the team's token, as the target form offers
    * it: a Scrum board with the sprint an issue would go into now, or a Kanban
    * board with its columns. Rejects with the route's code (a board the token
@@ -673,6 +665,14 @@ export const jiraService = {
     return users;
   },
 
+  /**
+   * The issue types a project offers, or the sub-task types of a parent
+   * issue's project, read from Jira with the team's token. For a project, a
+   * pod of this release answers every type, sub-task types included, and says
+   * so (`subtasksIncluded`); a pod of an older release answers the standard
+   * types only, so the screens filter by mode and treat a missing flag as "no
+   * sub-task list yet".
+   */
   getIssueTypes: async (
     teamId: string,
     source: { projectKey: string } | { parentKey: string }

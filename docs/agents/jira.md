@@ -308,7 +308,11 @@ Rules:
   stored, in a write of its own, the batch assigns it to the Jira user of its
   action's assignee (`jiraUserOf`, read under the row lock with the content)
   and places it on the board: on Scrum, into the board's active sprint, else
-  its next one, read once per request — a sub-task is never moved, it follows
+  its next one, read once per request (`currentSprintOf`, which the form's
+  `/jira/board` names too: Jira also lists on a board another board's sprint
+  that holds issues the board shows, a project several teams share, so the
+  sprints created on the board itself, by `originBoardId`, come first, and
+  another board's only when it has none) — a sub-task is never moved, it follows
   its parent, so in the sub-task modes a Scrum board takes only the session
   parents this request created, at its end, in one call; on Kanban, through a
   transition to the first of the column's statuses its workflow reaches, and

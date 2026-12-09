@@ -262,6 +262,16 @@ describe('POST /jira/board', () => {
     expect((await pod.post('/board', { boardId: '7' })).body.board.sprint).toBeNull();
   });
 
+  it('names the board’s own sprint before another team’s that Jira lists on it', async () => {
+    await connect(server);
+    const theirs = { id: '50', name: 'Other team sprint', state: 'active' as const, originBoardId: '9' };
+    server.setSprints('7', [theirs, { id: '42', name: 'Sprint 13', state: 'future' }]);
+    expect((await pod.post('/board', { boardId: '7' })).body.board.sprint).toEqual({ name: 'Sprint 13', state: 'future' });
+
+    server.setSprints('7', [theirs]);
+    expect((await pod.post('/board', { boardId: '7' })).body.board.sprint).toEqual({ name: 'Other team sprint', state: 'active' });
+  });
+
   it('reads a Kanban board’s columns, each with its statuses, without asking for sprints', async () => {
     await connect(cloud);
     const answer = await pod.post('/board', { boardId: '8' });
@@ -424,7 +434,7 @@ describe('the choice and the bound of the Jira users', () => {
 
   it('chooses the exact login or email, else the only user found', () => {
     expect(chosenJiraUser([found('alice'), found('alicia')], 'Alice')).toEqual(found('alice'));
-    expect(chosenJiraUser([found('alice', 'a@x.org'), found('alicia')], 'A@X.org')).toEqual(found('alice', 'a@x.org'));
+    expect(chosenJiraUser([found('alice', 'alice@example.org'), found('alicia')], 'Alice@Example.org')).toEqual(found('alice', 'alice@example.org'));
     expect(chosenJiraUser([found('alicia')], 'ali')).toEqual(found('alicia'));
     expect(chosenJiraUser([found('alice'), found('alicia')], 'ali')).toBeNull();
     expect(chosenJiraUser([], 'ali')).toBeNull();
@@ -523,6 +533,17 @@ describe('POST /jira/issues: a Scrum board', () => {
   it('puts it in the next sprint when none is active', async () => {
     await connect(server, { ...TARGET, board: SCRUM });
     server.setSprints('7', [{ id: '42', name: 'Sprint 13', state: 'future' }, { id: '43', name: 'Sprint 14', state: 'future' }]);
+    const answer = await create({ actionIds: ['a3'] });
+    expect(answer.body.results[0].placement).toEqual({ status: 'placed', sprint: { name: 'Sprint 13', state: 'future' } });
+    expect(issue(server, 'PROJ-1').sprintId).toBe('42');
+  });
+
+  it('puts it in the board’s own sprint, not in another team’s active sprint that Jira lists on the board', async () => {
+    await connect(server, { ...TARGET, board: SCRUM });
+    server.setSprints('7', [
+      { id: '50', name: 'Other team sprint', state: 'active', originBoardId: '9' },
+      { id: '42', name: 'Sprint 13', state: 'future' }
+    ]);
     const answer = await create({ actionIds: ['a3'] });
     expect(answer.body.results[0].placement).toEqual({ status: 'placed', sprint: { name: 'Sprint 13', state: 'future' } });
     expect(issue(server, 'PROJ-1').sprintId).toBe('42');

@@ -308,7 +308,6 @@ const phases = {
   'phases.participants.collapse': 'Collapse panel',
   'phases.participants.online': 'Online',
   'phases.participants.you': '(you)',
-  // The pencil on the viewer's own row, which opens their picker on the name field (48.0).
   'phases.participants.leftTitle':
     'Marked by the facilitator as having left the session — not counted in vote totals',
   'phases.participants.left': 'Left the session',

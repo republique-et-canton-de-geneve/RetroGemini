@@ -19,6 +19,7 @@ import { INVALID_EMAIL_ERROR, parseEmailInput } from '../../utils/emailAddress.j
 import {
   cannotHoldSubtasks,
   createJiraClient,
+  currentSprintOf,
   isJiraCredential,
   JiraError,
   logUnreachable,
@@ -561,7 +562,7 @@ const registerJiraTeamRoutes = ({
           }
         }
         if (type === 'scrum') {
-          const sprint = sprints.find((entry) => entry.state === 'active') ?? sprints.find((entry) => entry.state === 'future') ?? null;
+          const sprint = currentSprintOf(sprints, board.id);
           return res.json({ board: { id: board.id, name: board.name, type, sprint: sprint && { name: sprint.name, state: sprint.state } } });
         }
         const columns = await access.client.boardColumns(boardId);

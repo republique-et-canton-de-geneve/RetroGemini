@@ -49,3 +49,5 @@
 ├── CHANGELOG.fr.md     # The same release notes in French
 └── ACCESSIBILITY.md    # Public accessibility statement (standard, method, gaps)
 ```
+
+- The modules of `utils/` import one another without a cycle (`__tests__/utilsImportCycles.test.ts`). The server and the Vite bundle load a cycle's modules in different orders, so the first top-level use of an import would throw in one runtime only. A rule two of them need goes in a module that imports nothing, as `utils/memberId.js` holds the member-id check for `jira.js` and `actionImpact.js`.

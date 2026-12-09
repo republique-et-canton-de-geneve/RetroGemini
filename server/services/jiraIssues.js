@@ -161,7 +161,7 @@ import {
   JIRA_CLAIM_TTL_MS
 } from '../../utils/jira.js';
 import { issueFields, issueSource, jiraParentScope, parentIssueFields } from '../../utils/jiraIssueContent.js';
-import { cannotHoldSubtasks, JiraError, logUnreachable } from './jiraClient.js';
+import { cannotHoldSubtasks, currentSprintOf, JiraError, logUnreachable } from './jiraClient.js';
 import { NO_OP_LIVE_SESSION_PATCH } from './liveSessionRename.js';
 
 /** The session lists that can show an action, all of them stamped by the patch. */
@@ -873,13 +873,14 @@ export const createJiraIssues = ({
       }
     };
 
-    // The sprint a Scrum board takes issues into: its active sprint, else the
-    // next one to start. Read once per request, its failure included.
+    // The sprint a Scrum board takes issues into (`currentSprintOf`: the
+    // board's own active sprint, else its next one). Read once per request,
+    // its failure included.
     let sprintRead = null;
     const sprintOfBoard = () => {
       if (!sprintRead) {
         sprintRead = client.boardSprints(board.id).then(
-          (sprints) => ({ sprint: sprints.find((sprint) => sprint.state === 'active') ?? sprints.find((sprint) => sprint.state === 'future') ?? null }),
+          (sprints) => ({ sprint: currentSprintOf(sprints, board.id) }),
           (err) => {
             if (!(err instanceof JiraError)) throw err;
             logUnreachable('reading the sprints of the board', teamId, err);
