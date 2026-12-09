@@ -56,7 +56,12 @@ Rules that look like details and are not:
   identities on the client. Every field that holds a member id follows the
   member, an action's `authorId` included (49.0): it offers its author the
   rewording and the way back to the original wording, so a stale one would
-  offer them on someone else's action.
+  offer them on someone else's action. So does a session's `facilitatorId`
+  (51.0), which grants rights in it: a role left to an id the session's own
+  team no longer lists, and that in the merged team is the other team's
+  member, is cleared (`null`, the team's facilitator runs the session) rather
+  than handed to that member, as the per-member maps drop such an entry
+  (`__tests__/teamMerge.test.ts`).
 - **The admin confirms the plan shown, not a later one.** The preview returns
   `fingerprints` of both teams as planned (roster included). The merge requires
   them (`400 missing_fingerprints`) and refuses with
