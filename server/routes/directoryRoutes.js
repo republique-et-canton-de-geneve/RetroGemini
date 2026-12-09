@@ -29,7 +29,7 @@ export const registerDirectoryRoutes = ({
   teamService,
   // Whether single sign-on is on, and who it signed in on a request (null for nobody).
   ssoEnabled = false,
-  signedInIdentity = () => null,
+  signedInIdentity = (_req) => null,
   credentialLimiterMax = 20,
   searchLimiterMax = 120
 }) => {
