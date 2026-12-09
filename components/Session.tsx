@@ -101,6 +101,7 @@ import ClosePhase from './session/ClosePhase';
 import IcebreakerPhase from './session/IcebreakerPhase';
 import WelcomePhase from './session/WelcomePhase';
 import DiscussPhase from './session/DiscussPhase';
+import { discussTopics } from './session/discussTopics';
 import TicketCommentsModal from './session/TicketCommentsModal';
 import { hasOpenModalDialog } from './common/modalDialogStack';
 import AiGroupSuggestionsModal, { AiSuggestedGroup } from './session/AiGroupSuggestionsModal';
@@ -2183,23 +2184,15 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
       // browsing back through the phases afterwards does not reopen it.
       s.status = effectiveSessionStatus(s);
 
-      // Auto-expand the first topic when entering the Discuss phase. Not on
-      // the way back from an open board while the topic the discussion was on
-      // is still one: turning the retro back must not move it. The board may
-      // have grouped or deleted it, and a focus on nothing expands nothing.
-      const items: {id: string, votes: number}[] = [];
-      s.tickets.filter(t => !t.groupId).forEach(t => {
-        items.push({ id: t.id, votes: t.votes.length });
-      });
-      s.groups.forEach(g => {
-        items.push({ id: g.id, votes: g.votes.length });
-      });
-      const keepsFocus = fromBoard && items.some(item => item.id === s.discussionFocusId);
-      if (p === 'DISCUSS' && !keepsFocus) {
-        items.sort((a, b) => b.votes - a.votes);
-        if (items.length > 0) {
-          s.discussionFocusId = items[0].id;
-        }
+      // Auto-expand the first topic (topic 1, `discussTopics`) when entering
+      // the Discuss phase. Not on the way back from an open board while the
+      // topic the discussion was on is still one: turning the retro back must
+      // not move it. The board may have grouped or deleted it, and a focus on
+      // nothing expands nothing.
+      const topics = discussTopics(s);
+      const keepsFocus = fromBoard && topics.some(topic => topic.id === s.discussionFocusId);
+      if (p === 'DISCUSS' && !keepsFocus && topics.length > 0) {
+        s.discussionFocusId = topics[0].id;
       }
   });
 
@@ -3009,18 +3002,6 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
               topicVotes.push(currentUser.id);
           }
       });
-  };
-
-  const getSortedTicketsForDiscuss = () => {
-      const items: {id: string, text: string, votes: number, uniqueVotes: number, type: 'group'|'ticket', ref: any}[] = [];
-      session.tickets.filter(t => !t.groupId).forEach(t => {
-          items.push({ id: t.id, text: t.text, votes: t.votes.length, uniqueVotes: new Set(t.votes).size, type: 'ticket', ref: t });
-      });
-      session.groups.forEach(g => {
-          const count = g.votes.length;
-          items.push({ id: g.id, text: g.title, votes: count, uniqueVotes: new Set(g.votes).size, type: 'group', ref: g });
-      });
-      return items.sort((a,b) => b.votes - a.votes);
   };
 
   // --- COMMENT HANDLERS ---
@@ -4905,7 +4886,7 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
                   currentUser={currentUser}
                   participantsCount={activeParticipants.length}
                   isFacilitator={isFacilitator}
-                  sortedItems={getSortedTicketsForDiscuss()}
+                  sortedItems={discussTopics(session)}
                   activeDiscussTicket={activeDiscussTicket}
                   setActiveDiscussTicket={setActiveDiscussTicket}
                   updateSession={updateSession}
@@ -4985,7 +4966,6 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
             getMemberDisplay={getMemberDisplay}
             isLive={isLive}
             rosterReceived={rosterReceived}
-            onRenameSelf={onRename ? ownAvatar.openNamePicker : undefined}
           />
         </div>
         {/* Ticket Comments Modal */}
@@ -5024,7 +5004,6 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
             onPick={ownAvatar.pick}
             disabled={!isLive || !!deniedReason}
             onRename={onRename}
-            focusName={ownAvatar.pickerFocusesName}
         />
     </div>
     </ActionCheckContext.Provider>

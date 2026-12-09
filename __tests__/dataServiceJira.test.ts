@@ -455,6 +455,39 @@ describe('dataService for the Jira batch', () => {
     });
   });
 
+  // The answer of `/jira/users` is the whole map the route stored: it
+  // replaces the cached one, and queues nothing, since only the route writes it.
+  describe('applyJiraUsers', () => {
+    const ALICE = { name: 'alice', displayName: 'Alice Martin' };
+    const BOB = { accountId: '5b10ac8d82e05b22cc7d4ef5', displayName: 'Bob Keller' };
+
+    it('replaces the cached map with a new one, and queues no persist', async () => {
+      const team = await restore(baseTeam({ jiraUsers: { m9: ALICE } }));
+      const before = dataService.getTeam(team.id)!.jiraUsers;
+
+      dataService.applyJiraUsers(team.id, { m1: ALICE, m2: BOB });
+      await dataService.whenPersisted();
+      await settle();
+
+      expect(dataService.getTeam(team.id)!.jiraUsers).toEqual({ m1: ALICE, m2: BOB });
+      expect(dataService.getTeam(team.id)!.jiraUsers).not.toBe(before);
+      expect(persists).toEqual([]);
+    });
+
+    it('removes the map with its last entry, drops what is not a Jira user, and ignores another team', async () => {
+      const team = await restore(baseTeam({ jiraUsers: { m1: ALICE } }));
+
+      dataService.applyJiraUsers('team-2', { m2: BOB });
+      expect(dataService.getTeam(team.id)!.jiraUsers).toEqual({ m1: ALICE });
+
+      dataService.applyJiraUsers(team.id, { m1: { displayName: 'No login' } as never, m2: BOB });
+      expect(dataService.getTeam(team.id)!.jiraUsers).toEqual({ m2: BOB });
+
+      dataService.applyJiraUsers(team.id, {});
+      expect(dataService.getTeam(team.id)!).not.toHaveProperty('jiraUsers');
+    });
+  });
+
   // A whole-action edit (a text or an assignee, from the Dashboard or a Review
   // step) is built from whatever copy the screen holds, a live session's
   // included. Only the Jira route writes a link, so the edit keeps the cached

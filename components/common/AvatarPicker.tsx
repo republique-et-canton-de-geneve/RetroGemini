@@ -54,8 +54,6 @@ export interface AvatarPickerProps {
    * and the name beside the big avatar is a field (`OwnNameForm`).
    */
   onRename?: (name: string) => Promise<string | void>;
-  /** Start on the name field: the dialog was opened to change the name. */
-  focusName?: boolean;
 }
 
 /** One choice: a picture id, or null for initials. */
@@ -89,7 +87,6 @@ const AvatarPicker: React.FC<AvatarPickerProps> = ({
   onPick,
   disabled = false,
   onRename,
-  focusName = false,
 }) => {
   const { t } = useTranslation();
   const baseId = useId();
@@ -291,7 +288,7 @@ const AvatarPicker: React.FC<AvatarPickerProps> = ({
         </span>
         <div className="flex flex-col gap-0.5 min-w-0 flex-1">
           {onRename
-            ? <OwnNameForm name={name} onRename={onRename} disabled={disabled} focusOnOpen={focusName} />
+            ? <OwnNameForm name={name} onRename={onRename} disabled={disabled} />
             : <span className="font-semibold text-slate-900 truncate">{name}</span>}
           <span className="text-sm font-semibold text-indigo-700">{pictureName}</span>
           <span className="text-xs text-slate-600">{t('avatars.picker.hint')}</span>

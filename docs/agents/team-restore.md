@@ -53,7 +53,15 @@ and `server/services/teamRestore.js` (pure) decides the record it writes.
   lookup first (`destinationOf`), and a key this Jira also holds is accepted
   silently. Before sending, check the parent issues the batch dialog and the
   Review step list; to re-point a session, name a parent and tick the replace
-  box (`replaceParents`), or change the target in *Settings → Jira*.
+  box (`replaceParents`), or change the target in *Settings → Jira*. *Since
+  50.0 it also keeps its board and each member's Jira user* (the target's
+  `board` and the team's `jiraUsers`, by the same branch): its next issues go
+  into the sprint of the board with that id, or on Kanban through a transition
+  to the status ids its column holds, and are assigned to those logins or
+  account ids in **this** Jira, which is right only when both deployments use
+  the same Jira. An id this Jira lacks fails that step, said beside each key
+  (the issue is still created); one it also holds is used as it is. Check both
+  in *Settings → Jira* before sending.
 
 - **The work comes back; how people get in does not.** The restored record is
   the backup's, less what `KEPT_FROM_CURRENT` keeps: its retrospectives,
@@ -61,8 +69,9 @@ and `server/services/teamRestore.js` (pure) decides the record it writes.
   impact-rating settings (the switch and the date its notice was dismissed)
   come back. While the team exists, its **name, password, invite epoch,
   recovery address, feedbacks, merge provenance, last connection, Jira target,
-  each member's avatar (`memberAvatars`) and the server-only `jiraClaims` and
-  `jiraParentClaims`** stay as they are now (`KEPT_FROM_CURRENT`; one the
+  each member's avatar (`memberAvatars`), each member's Jira user
+  (`jiraUsers`, 50.0, which goes with the token and the target) and the
+  server-only `jiraClaims` and `jiraParentClaims`** stay as they are now (`KEPT_FROM_CURRENT`; one the
   current record lacks is dropped, never revived from the archive): rolling a
   password back locks out everyone who knows the current one, rolling the
   invite epoch back revives revoked invite links, and an avatar is each

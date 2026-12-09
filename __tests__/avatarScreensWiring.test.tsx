@@ -470,32 +470,22 @@ describe.each<Kind>(['retro', 'health check'])('avatars on the %s screen', (kind
       expect(within(dialog).getByRole('tab', { name: /animals/i })).toBeTruthy();
     });
 
-    it("opens the picker on the name field from the pencil of the viewer's own row", async () => {
+    // 50.0: the pencil of the viewer's own row read as the viewer typing. The
+    // header's avatar is the one way in to the name, and the row holds nothing.
+    it("puts no pencil on the viewer's own row: the header's avatar is the way in", async () => {
       renderScreen(kind, team(CHOICES), sessionOf(kind), fran, { onRename: rename() });
-      const pencil = screen.getByRole('button', { name: 'Change my name' });
-      expect(screen.getAllByTestId('participant-row').find((row) => row.contains(pencil))?.textContent).toContain('Fran');
-      fireEvent.click(pencil);
-      const dialog = await screen.findByRole('dialog', { name: 'My name and avatar' });
-      expect(within(dialog).getByRole('textbox', { name: 'My name' })).toHaveFocus();
-    });
-
-    // Value: protects=opening from the header avatar after the pencil leaves the name field unfocused; fails_when=openPicker stops clearing the focus-the-name flag openNamePicker set; why_new=the tests above open from one opener each, never both in turn; seam=none; no_claim=real browser focus (jsdom; ModalDialog real)
-    it('opens from the header avatar unfocused after the pencil opened it on the name', async () => {
-      renderScreen(kind, team(CHOICES), sessionOf(kind), fran, { onRename: rename() });
-      fireEvent.click(screen.getByRole('button', { name: 'Change my name' }));
-      const first = await screen.findByRole('dialog', { name: 'My name and avatar' });
-      expect(within(first).getByRole('textbox', { name: 'My name' })).toHaveFocus();
-      fireEvent.click(within(first).getByRole('button', { name: 'Done' }));
-      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'My name and avatar' })).toBeNull());
+      expect(screen.queryByRole('button', { name: 'Change my name' })).toBeNull();
+      const ownRow = screen.getAllByTestId('participant-row').find((row) => row.textContent?.includes('Fran'));
+      expect(ownRow).toBeTruthy();
+      expect(within(ownRow as HTMLElement).queryAllByRole('button')).toHaveLength(0);
 
       fireEvent.click(screen.getByRole('button', { name: 'Fran, change my name or avatar' }));
-      const second = await screen.findByRole('dialog', { name: 'My name and avatar' });
-      expect(within(second).getByRole('textbox', { name: 'My name' })).not.toHaveFocus();
+      const dialog = await screen.findByRole('dialog', { name: 'My name and avatar' });
+      expect(within(dialog).getByRole('textbox', { name: 'My name' })).toHaveValue('Fran');
     });
 
-    it('offers neither the field nor the pencil where the screen stores no name', () => {
+    it('offers no name field where the screen stores no name', () => {
       renderScreen(kind, team(CHOICES), sessionOf(kind), fran);
-      expect(screen.queryByRole('button', { name: 'Change my name' })).toBeNull();
       fireEvent.click(screen.getByRole('button', { name: 'Fran, choose my avatar' }));
       expect(screen.getByRole('dialog', { name: 'Choose my avatar' })).toBeTruthy();
       expect(screen.queryByRole('textbox', { name: 'My name' })).toBeNull();
@@ -512,7 +502,7 @@ describe.each<Kind>(['retro', 'health check'])('avatars on the %s screen', (kind
       expect(joinsBefore).toBeGreaterThan(0);
       expect(vi.mocked(syncService.joinSession).mock.calls.every(([, , name]) => name === 'Fran')).toBe(true);
 
-      fireEvent.click(screen.getByRole('button', { name: 'Change my name' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Fran, change my name or avatar' }));
       const dialog = await screen.findByRole('dialog', { name: 'My name and avatar' });
       fireEvent.change(within(dialog).getByRole('textbox', { name: 'My name' }), { target: { value: '  Frances ' } });
       await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'Save' })); });

@@ -5,6 +5,7 @@ import { jiraService } from '../../services/jiraService';
 import { useTranslation } from '../../i18n/I18nContext';
 import { noticeFromError, noticeText, type Notice } from '../../i18n/notice';
 import { labelsFromText, type JiraTargetDraft } from './jiraTargetDraft';
+import JiraBoardField from './JiraBoardField';
 
 interface Props {
   teamId: string;
@@ -109,6 +110,8 @@ const chooseTypes = (draft: JiraTargetDraft, loaded: { types: JiraIssueType[]; s
  *    to the issue-type list before it goes away with the read it starts.
  *  - Labels are typed separated by spaces or commas, and checked with the
  *    shared rule when the field is left.
+ *  - The team's board, optional, comes last (`JiraBoardField`): where each
+ *    issue goes once created, read from Jira by its id.
  */
 const MODE_LABELS = {
   project: 'jira.target.modeProject',
@@ -389,6 +392,8 @@ const JiraTargetFields: React.FC<Props> = ({ teamId, value, onChange, idPrefix }
         <p id={ids.labelsHint} className="text-xs text-slate-600">{t('jira.target.labelsHint')}</p>
         {labelsError && <p id={ids.labelsError} className="text-xs text-rose-700">{noticeText(labelsError, t)}</p>}
       </div>
+
+      <JiraBoardField teamId={teamId} value={value} onChange={onChange} idPrefix={`${idPrefix}-board`} inputClass={inputClass} />
     </div>
   );
 };

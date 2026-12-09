@@ -128,6 +128,7 @@ const phases: Record<keyof typeof en, string> = {
   'phases.discuss.uniqueVoters_one': '{count} votant',
   'phases.discuss.uniqueVoters_other': '{count} votants',
   'phases.discuss.group': 'Groupe',
+  'phases.discuss.topicNumber': 'Sujet {number}',
   'phases.discuss.groupCards': 'Cartes de ce groupe',
   'phases.discuss.moveOnTitle':
     '{voted}/{total} ont voté pour passer à la suite — votez pour passer cette discussion',
@@ -266,7 +267,6 @@ const phases: Record<keyof typeof en, string> = {
   'phases.participants.collapse': 'Réduire le panneau',
   'phases.participants.online': 'En ligne',
   'phases.participants.you': '(vous)',
-  'phases.participants.renameSelf': 'Modifier mon nom',
   'phases.participants.leftTitle':
     "Le facilitateur a indiqué que cette personne a quitté la session — elle n'est pas comptée dans les totaux de votes",
   'phases.participants.left': 'A quitté la session',

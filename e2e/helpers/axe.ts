@@ -83,6 +83,11 @@ export const BASELINE: Record<string, number> = {
   // the dialog with its parent field and its parent issues.
   'jira-settings-card-session-parent': 0,
   'jira-batch-dialog-session-parent': 0,
+  // The team's board and its members' Jira users (50.0): the card with a
+  // Scrum board read and a member's Jira user found, and the dialog with the
+  // board's line and each issue's assignee. Joined at zero.
+  'jira-settings-card-board-users': 0,
+  'jira-batch-dialog-board': 0,
   // e2e/admin-team-restore.spec.ts
   'admin-backup-import-card': 0,
   'admin-team-restore-dialog': 0,

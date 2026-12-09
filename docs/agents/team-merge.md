@@ -100,6 +100,11 @@ Rules that look like details and are not:
   the source no longer holds is dropped, and the dashboard's (`backlog`) is the
   primary's, else the secondary's. Carried as an unknown key, the primary's
   would name ids no session has and the secondary's would read as a conflict.
+  Each member's Jira user (`jiraUsers`, 50.0) is keyed by member id and
+  re-keyed by the avatars' rule (`mergedJiraUsers`, the same
+  `mergedMemberMap` as `mergedMemberAvatars`): the main team's entry wins for a
+  member the merge unified, and an off-roster entry never lands on another
+  member's id.
   The token is a row of its own (`team-secret:{teamId}`) and is not copied:
   the merged team enters one. **An
   action that is not in Jira yet keeps its id in the merged team**, so until the

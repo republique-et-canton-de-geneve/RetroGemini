@@ -1,10 +1,10 @@
 import { appFetch, appUrl } from './publicPath';
 
-import { Team, TeamSummary, User, RetroSession, ActionItem, ActionImpactVote, Column, Template, HealthCheckSession, HealthCheckTemplate, TeamFeedback, FeedbackComment, JiraLink, JiraParentLink, MemberAvatarChoice } from '../types';
+import { Team, TeamSummary, User, RetroSession, ActionItem, ActionImpactVote, Column, Template, HealthCheckSession, HealthCheckTemplate, TeamFeedback, FeedbackComment, JiraLink, JiraParentLink, JiraUserLink, MemberAvatarChoice } from '../types';
 import { randomId } from '../utils/randomId';
 import { BOARD_START_SETTINGS, CARD_AND_VOTE_START_SETTINGS, OPEN_BOARD_PHASE } from '../utils/openBoard';
 import { PARTICIPANT_PALETTE } from '../utils/participantColors';
-import { isJiraIssueKey, isJiraIssueTypeId, isJiraLinked, isJiraParentScope, isJiraUncertain } from '../utils/jira.js';
+import { isJiraIssueKey, isJiraIssueTypeId, isJiraLinked, isJiraParentScope, isJiraUncertain, jiraUserEntries } from '../utils/jira.js';
 import { isAvatarId, mergeMemberAvatars } from '../utils/avatars.js';
 import { cleanMemberName, isNameTime } from '../utils/memberName.js';
 import {
@@ -1764,6 +1764,22 @@ export const dataService = {
       changed = true;
     }
     if (changed) team.jiraParents = next;
+  },
+
+  /**
+   * Put the Jira users a `/jira/users` answer holds on the cached team: whom
+   * each member's issues are assigned to (types.ts, `Team.jiraUsers`). The
+   * answer is the whole map as the route stored it, so it replaces the cached
+   * one, as a new object; an empty map removes it, as the route does.
+   *
+   * Local cache only: the server already wrote it, and is the only writer.
+   */
+  applyJiraUsers: (teamId: string, users: Record<string, JiraUserLink>): void => {
+    const team = getAuthenticatedTeam();
+    if (!team || team.id !== teamId || !users || typeof users !== 'object') return;
+    const entries = jiraUserEntries({ jiraUsers: users }) as [string, JiraUserLink][];
+    if (entries.length === 0) delete team.jiraUsers;
+    else team.jiraUsers = Object.fromEntries(entries);
   },
 
   /**

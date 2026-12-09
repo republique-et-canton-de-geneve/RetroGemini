@@ -72,6 +72,10 @@ const errors = {
   'errors.jiraForbidden': 'Jira refused: the account of the team’s token is not allowed to do this.',
   'errors.jiraNotFound': 'Jira found no such project or issue, or the account of the team’s token cannot see it.',
   'errors.jiraParentInvalid': 'This issue cannot hold sub-tasks: choose an issue that is neither a sub-task nor an epic.',
+  'errors.jiraBoardNotFound': 'Jira found no board with this id, or the account of the team’s token cannot see it.',
+  'errors.jiraUserNotFound': 'Jira found no active user for this login. Check the spelling, or enter their email.',
+  'errors.jiraUserAmbiguous': 'Several Jira users match. Enter their exact login or their email.',
+  'errors.invalidJiraBoard': 'Read the board first: leave the board field once its number is typed, then choose a column on a Kanban board.',
   'errors.jiraParentRefused':
     'Jira refused to create a parent issue, so the other actions were not sent: check the type of the parent issue and the labels in Settings → Jira.',
   'errors.jiraRateLimited': 'Jira asks to wait before more requests. Try again in a moment.',

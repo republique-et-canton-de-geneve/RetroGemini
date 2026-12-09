@@ -1887,7 +1887,6 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
           isLive={isLive}
           rosterReceived={rosterReceived}
           motionScope={session.phase}
-          onRenameSelf={onRename ? ownAvatar.openNamePicker : undefined}
         />
       </div>
       <AvatarPicker
@@ -1900,7 +1899,6 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
         onPick={ownAvatar.pick}
         disabled={!isLive || !!deniedReason}
         onRename={onRename}
-        focusName={ownAvatar.pickerFocusesName}
       />
     </div>
     </ActionCheckContext.Provider>

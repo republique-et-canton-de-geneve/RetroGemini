@@ -59,6 +59,10 @@ const errors: Record<keyof typeof en, string> = {
   'errors.jiraForbidden': 'Jira a refusé\u00a0: le compte du jeton de l’équipe n’a pas le droit de faire cela.',
   'errors.jiraNotFound': 'Jira ne trouve pas ce projet ou ce ticket, ou le compte du jeton de l’équipe ne peut pas le voir.',
   'errors.jiraParentInvalid': 'Ce ticket ne peut pas recevoir de sous-tâches\u00a0: choisissez un ticket qui n’est ni une sous-tâche ni un epic.',
+  'errors.jiraBoardNotFound': 'Jira ne trouve aucun tableau avec cet identifiant, ou le compte du jeton de l’équipe ne peut pas le voir.',
+  'errors.jiraUserNotFound': 'Jira ne trouve aucun utilisateur actif pour cet identifiant. Vérifiez l’orthographe ou saisissez son e-mail.',
+  'errors.jiraUserAmbiguous': 'Plusieurs utilisateurs Jira correspondent. Saisissez son identifiant exact ou son e-mail.',
+  'errors.invalidJiraBoard': 'Lisez d’abord le tableau : quittez le champ du tableau une fois son numéro saisi, puis choisissez une colonne pour un tableau Kanban.',
   'errors.jiraParentRefused':
     'Jira a refusé de créer un ticket parent, les autres actions n’ont donc pas été envoyées\u00a0: vérifiez le type du ticket parent et les étiquettes dans Paramètres → Jira.',
   'errors.jiraRateLimited': 'Jira demande d’attendre avant d’autres requêtes. Réessayez dans un instant.',

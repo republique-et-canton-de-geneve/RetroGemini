@@ -63,7 +63,9 @@ import { isTeamShape } from './archiveShape.js';
  * same for the parent issues of `sessionParent` mode. (`jiraParents` is not
  * kept whole: it is carried, `carryJiraParents`.) `memberAvatars` holds each
  * person's own choice of avatar, dated by the server: rolled back, an older
- * avatar would come back on everyone's screen.
+ * avatar would come back on everyone's screen. `jiraUsers` (whom each
+ * member's issues are assigned to in Jira) goes with the team's Jira token and
+ * target, which a restore never touches either.
  */
 const KEPT_FROM_CURRENT = Object.freeze([
   'name',
@@ -76,7 +78,8 @@ const KEPT_FROM_CURRENT = Object.freeze([
   'jiraTarget',
   'jiraClaims',
   'jiraParentClaims',
-  'memberAvatars'
+  'memberAvatars',
+  'jiraUsers'
 ]);
 
 /** The two lists whose entries are also `session:{id}` rows. */

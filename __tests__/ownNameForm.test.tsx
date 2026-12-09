@@ -191,38 +191,13 @@ describe('the own name field of the avatar picker', () => {
     expect(screen.getByText(en['avatars.picker.unavailableWithName'])).toBeTruthy();
   });
 
-  // Opened from the pencil of the person's own row, the dialog starts on the
-  // field; from the avatar, where ModalDialog puts it.
-  it('takes the focus on opening only when asked to', () => {
-    const { unmount } = renderPicker({ focusName: true });
-    expect(field()).toHaveFocus();
-    unmount();
+  // The dialog opens from the person's avatar, where ModalDialog puts the
+  // focus: nothing opens it on the field (the pencil of the person's own row,
+  // which did, went in 50.0).
+  it('leaves the focus where the dialog puts it, off the field', async () => {
     renderPicker();
-    expect(field()).not.toHaveFocus();
-  });
-
-  // React's strict double run (the development build, which the e2e suite
-  // serves) unmounts the dialog's effects once: ModalDialog's cleanup gives
-  // the focus back to the opener, after React's `autoFocus` had moved it to
-  // the field, and the dialog then focused its first control, the close button.
-  it('keeps the focus on the field under React\'s strict double run, opened from a button', async () => {
-    const Opener = () => {
-      const [open, setOpen] = React.useState(false);
-      return (
-        <>
-          <button type="button" onClick={() => setOpen(true)}>Change my name</button>
-          <AvatarPicker open={open} onClose={() => setOpen(false)} colorClasses={avatarColorClasses('bg-rose-500')} initials="LM"
-            name="Léa Martin" currentAvatarId={null} onPick={vi.fn(async () => {})} onRename={vi.fn(async (value: string) => value)} focusName />
-        </>
-      );
-    };
-    render(<React.StrictMode><LanguageProvider initialLanguage="en"><Opener /></LanguageProvider></React.StrictMode>);
-    const opener = screen.getByRole('button', { name: 'Change my name' });
-    opener.focus();
-    fireEvent.click(opener);
-    // ModalDialog moves the focus in on the next animation frame.
     await act(async () => { await new Promise((resolve) => { requestAnimationFrame(() => resolve(undefined)); }); });
-    expect(field()).toHaveFocus();
+    expect(field()).not.toHaveFocus();
   });
 
   it('keeps every word on screen at 4.5:1 or more, the error and the confirmation included', async () => {

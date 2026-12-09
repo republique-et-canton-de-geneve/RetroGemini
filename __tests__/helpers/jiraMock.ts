@@ -3,9 +3,9 @@ import type { IncomingHttpHeaders, Server } from 'node:http';
 import type { AddressInfo, Socket } from 'node:net';
 
 /**
- * A Jira for tests: the five REST endpoints the integration calls, answered the
- * way Jira Data Center 10 and Jira Cloud answer them (REST API v2), served by a
- * plain Express app on a local port.
+ * A Jira for tests: the REST endpoints the integration calls, answered the way
+ * Jira Data Center 10 and Jira Cloud answer them (REST API v2 and the Agile
+ * REST API 1.0), served by a plain Express app on a local port.
  *
  * It exists so the client, the routes and the e2e suite are tested against
  * Jira's *behaviour* rather than against a stub of our own expectations:
@@ -27,13 +27,23 @@ import type { AddressInfo, Socket } from 'node:net';
  *    create #1 of its send, its first sub-task create #2);
  *  - an issue type may carry Jira Cloud's `hierarchyLevel` (an epic is 1),
  *    passed on in the type list and in an issue read, as Cloud does. The
- *    default projects carry none, as Data Center sends none.
+ *    default projects carry none, as Data Center sends none;
+ *  - boards behave as Jira's do: a Scrum board lists its active and future
+ *    sprints (by state, then in backlog order) and refuses to put a sub-task
+ *    in one; a Kanban board answers "does not support sprints"; every issue
+ *    starts in "To Do" and moves through a workflow's transitions, one of
+ *    which can be made unreachable or made to require a field;
+ *  - users are found the way each deployment finds them (Data Center by
+ *    login, name or email; Cloud by name or email, by account id) and an
+ *    issue is assigned by `name` on Data Center, by `accountId` on Cloud.
  *
  * Nothing here imports vitest, so the e2e suite can start it too.
  */
 
 export type JiraMockDeployment = 'Server' | 'Cloud';
-export type JiraMockEndpoint = 'serverInfo' | 'myself' | 'issueTypes' | 'issue' | 'create';
+export type JiraMockEndpoint =
+  | 'serverInfo' | 'myself' | 'issueTypes' | 'issue' | 'create'
+  | 'board' | 'sprintMove' | 'transition' | 'assign' | 'userSearch';
 
 export interface JiraMockIssueType {
   id: string;
@@ -43,6 +53,42 @@ export interface JiraMockIssueType {
   hierarchyLevel?: number;
 }
 export interface JiraMockProject { id: string; key: string; name: string; issueTypes: JiraMockIssueType[] }
+
+export interface JiraMockSprint {
+  id: string;
+  name: string;
+  state: 'active' | 'future' | 'closed';
+  /** The board the sprint was created on, when not the board that lists it (Jira lists another board's sprint that holds issues of this one). */
+  originBoardId?: string;
+}
+export interface JiraMockColumn { name: string; statusIds: string[] }
+export interface JiraMockBoard {
+  id: string;
+  name: string;
+  /** Jira's own word: `simple` is a team-managed project's board. */
+  type: 'scrum' | 'kanban' | 'simple';
+  /** Absent: the board does not support sprints (a Kanban board, a team-managed one without them). */
+  sprints?: JiraMockSprint[];
+  columns: JiraMockColumn[];
+}
+
+export interface JiraMockUser {
+  /** Data Center's login. */
+  name: string;
+  /** Cloud's id. */
+  accountId: string;
+  displayName: string;
+  emailAddress: string;
+  active?: boolean;
+}
+
+/** The workflow every issue follows: it starts in the first status, and a transition leads to each other one. */
+export const JIRA_MOCK_STATUSES = [
+  { id: '10000', name: 'To Do', transitionId: '11' },
+  { id: '10001', name: 'Selected for Development', transitionId: '21' },
+  { id: '3', name: 'In Progress', transitionId: '31' },
+  { id: '10002', name: 'Done', transitionId: '41' }
+] as const;
 
 export interface JiraMockAuth {
   /** The personal access token accepted as `Authorization: Bearer <token>` (Data Center). */
@@ -64,6 +110,12 @@ export interface JiraMockIssue {
   parentKey: string | null;
   /** The `fields` object exactly as it was sent. */
   fields: Record<string, unknown>;
+  /** Its workflow status (`JIRA_MOCK_STATUSES`). */
+  statusId: string;
+  /** The sprint it was put in, if any. */
+  sprintId: string | null;
+  /** Whom it is assigned to: a login on Data Center, an account id on Cloud. */
+  assignee: string | null;
 }
 
 export interface JiraMockRequest {
@@ -110,6 +162,12 @@ export interface JiraMockBehaviour {
   refuseLabels: boolean;
   /** Largest page the issue-type list answers, whatever `maxResults` asks. */
   issueTypesPageSize: number;
+  /** No transition of the workflow leads to these statuses. */
+  unreachableStatuses: string[];
+  /** Every transition asks for a field the caller does not send, as a screen requiring a resolution does. */
+  refuseTransitions: boolean;
+  /** These users (logins or account ids) cannot be assigned issues. */
+  unassignableUsers: string[];
 }
 
 export interface JiraMockOptions {
@@ -119,6 +177,8 @@ export interface JiraMockOptions {
   deployment?: JiraMockDeployment;
   auth?: JiraMockAuth;
   projects?: JiraMockProject[];
+  boards?: JiraMockBoard[];
+  users?: JiraMockUser[];
   version?: string;
 }
 
@@ -137,6 +197,8 @@ export interface JiraMock {
   addIssue(issue: { projectKey: string; issueTypeId: string; summary?: string; parentKey?: string; key?: string }): string;
   setBehaviour(partial: Partial<JiraMockBehaviour>): void;
   setAuth(auth: JiraMockAuth): void;
+  /** Replaces a board's sprints (a sprint started, closed or planned since). */
+  setSprints(boardId: string, sprints: JiraMockSprint[]): void;
   /** Forgets issues, requests and counters, and restores the default behaviour and auth. */
   reset(): void;
   close(): Promise<void>;
@@ -174,6 +236,47 @@ export const defaultJiraMockProjects = (): JiraMockProject[] => [
   }
 ];
 
+/**
+ * A Scrum board on PROJ with an active and a future sprint, and a Kanban
+ * board on OPS whose columns map the workflow's statuses.
+ */
+export const defaultJiraMockBoards = (): JiraMockBoard[] => [
+  {
+    id: '7',
+    name: 'PROJ Scrum board',
+    type: 'scrum',
+    sprints: [
+      { id: '40', name: 'Sprint 11', state: 'closed' },
+      { id: '41', name: 'Sprint 12', state: 'active' },
+      { id: '42', name: 'Sprint 13', state: 'future' }
+    ],
+    columns: [
+      { name: 'To Do', statusIds: ['10000'] },
+      { name: 'In Progress', statusIds: ['3'] },
+      { name: 'Done', statusIds: ['10002'] }
+    ]
+  },
+  {
+    id: '8',
+    name: 'OPS Kanban board',
+    type: 'kanban',
+    columns: [
+      { name: 'Backlog', statusIds: ['10000'] },
+      { name: 'Selected for Development', statusIds: ['10001'] },
+      { name: 'In Progress', statusIds: ['3'] },
+      { name: 'Unmapped', statusIds: [] },
+      { name: 'Done', statusIds: ['10002'] }
+    ]
+  }
+];
+
+export const defaultJiraMockUsers = (): JiraMockUser[] => [
+  { name: 'alice', accountId: '5b10ac8d82e05b22cc7d0a11', displayName: 'Alice Martin', emailAddress: 'alice@example.org' },
+  { name: 'alicia', accountId: '5b10ac8d82e05b22cc7d0a12', displayName: 'Alicia Keller', emailAddress: 'alicia@example.org' },
+  { name: 'bob', accountId: '5b10ac8d82e05b22cc7d0b0b', displayName: 'Bob Brown', emailAddress: 'bob@example.org' },
+  { name: 'carol', accountId: '5b10ac8d82e05b22cc7d0c0c', displayName: 'Carol Gone', emailAddress: 'carol@example.org', active: false }
+];
+
 const defaultBehaviour = (): JiraMockBehaviour => ({
   delayMs: 0,
   hang: false,
@@ -188,7 +291,10 @@ const defaultBehaviour = (): JiraMockBehaviour => ({
   dropAfterNthCreate: null,
   redirectServerInfo: null,
   refuseLabels: false,
-  issueTypesPageSize: 3
+  issueTypesPageSize: 3,
+  unreachableStatuses: [],
+  refuseTransitions: false,
+  unassignableUsers: []
 });
 
 const defaultAuth = (deployment: JiraMockDeployment): JiraMockAuth => (deployment === 'Cloud'
@@ -211,8 +317,12 @@ export const startJiraMock = async ({
   deployment = 'Server',
   auth,
   projects = defaultJiraMockProjects(),
+  boards = defaultJiraMockBoards(),
+  users = defaultJiraMockUsers(),
   version
 }: JiraMockOptions = {}): Promise<JiraMock> => {
+  const initialBoards = JSON.parse(JSON.stringify(boards)) as JiraMockBoard[];
+  let liveBoards = JSON.parse(JSON.stringify(initialBoards)) as JiraMockBoard[];
   const mountPath = contextPath.replace(/\/+$/, '');
   let behaviour = defaultBehaviour();
   let acceptedAuth: JiraMockAuth = auth ?? defaultAuth(deployment);
@@ -356,11 +466,42 @@ export const startJiraMock = async ({
       description: typeof fields.description === 'string' ? fields.description : null,
       labels: Array.isArray(fields.labels) ? [...(fields.labels as string[])] : [],
       parentKey,
-      fields: JSON.parse(JSON.stringify(fields))
+      fields: JSON.parse(JSON.stringify(fields)),
+      statusId: JIRA_MOCK_STATUSES[0].id,
+      sprintId: null,
+      assignee: null
     };
     issues.push(issue);
     return issue;
   };
+
+  const statusJson = (statusId: string) => {
+    const status = JIRA_MOCK_STATUSES.find((candidate) => candidate.id === statusId) ?? JIRA_MOCK_STATUSES[0];
+    return { self: `${baseUrl}/rest/api/2/status/${status.id}`, id: status.id, name: status.name };
+  };
+  // The transitions an issue's workflow offers from where it is: one to each
+  // other status, unless the knob made it unreachable.
+  const transitionsOf = (issue: JiraMockIssue) => JIRA_MOCK_STATUSES
+    .filter((status) => status.id !== issue.statusId && !behaviour.unreachableStatuses.includes(status.id))
+    .map((status) => ({ id: status.transitionId, name: `Move to ${status.name}`, to: statusJson(status.id) }));
+
+  const findBoard = (id: string) => liveBoards.find((board) => board.id === id);
+  const boardJson = (board: JiraMockBoard) => ({
+    id: Number(board.id),
+    self: `${baseUrl}/rest/agile/1.0/board/${board.id}`,
+    name: board.name,
+    type: board.type
+  });
+  const sprintJson = (board: JiraMockBoard, sprint: JiraMockSprint) => ({
+    id: Number(sprint.id),
+    self: `${baseUrl}/rest/agile/1.0/sprint/${sprint.id}`,
+    state: sprint.state,
+    name: sprint.name,
+    originBoardId: Number(sprint.originBoardId ?? board.id)
+  });
+  const userJson = (user: JiraMockUser) => (deployment === 'Cloud'
+    ? { self: `${baseUrl}/rest/api/2/user?accountId=${user.accountId}`, accountId: user.accountId, accountType: 'atlassian', emailAddress: user.emailAddress, displayName: user.displayName, active: user.active !== false }
+    : { self: `${baseUrl}/rest/api/2/user?username=${user.name}`, key: `JIRAUSER-${user.name}`, name: user.name, emailAddress: user.emailAddress, displayName: user.displayName, active: user.active !== false });
 
   const router = express.Router();
 
@@ -440,19 +581,164 @@ export const startJiraMock = async ({
       summary: issue.summary,
       description: issue.description,
       labels: issue.labels,
+      status: statusJson(issue.statusId),
       ...(issue.parentKey ? { parent: { key: issue.parentKey } } : {})
     };
     const wanted = typeof req.query.fields === 'string' ? req.query.fields.split(',').map((name) => name.trim()) : null;
     const fields = wanted
       ? Object.fromEntries(Object.entries(allFields).filter(([name]) => wanted.includes(name)))
       : allFields;
+    const expand = typeof req.query.expand === 'string' ? req.query.expand.split(',') : [];
     answer(res, 'issue', 200, {
       expand: 'renderedFields,names,schema,operations,editmeta,changelog,versionedRepresentations',
       id: issue.id,
       self: `${baseUrl}/rest/api/2/issue/${issue.id}`,
       key: issue.key,
-      fields
+      fields,
+      ...(expand.includes('transitions') ? { transitions: transitionsOf(issue) } : {})
     });
+  });
+
+  router.post('/rest/api/2/issue/:key/transitions', (req, res) => {
+    if (intercepted('transition', res) || refusedCredential(req, res, 'transition', false)) return;
+    const issue = findIssue(req.params.key);
+    if (!issue) {
+      answer(res, 'transition', 404, errorBody(['Issue Does Not Exist']));
+      return;
+    }
+    const id = isObject(req.body) && isObject(req.body.transition) ? req.body.transition.id : undefined;
+    const transition = transitionsOf(issue).find((candidate) => candidate.id === id);
+    if (!transition) {
+      answer(res, 'transition', 400, errorBody([`Transition id '${String(id)}' is not valid for this issue.`]));
+      return;
+    }
+    if (behaviour.refuseTransitions) {
+      answer(res, 'transition', 400, errorBody([], { resolution: 'Resolution is required.' }));
+      return;
+    }
+    issue.statusId = transition.to.id;
+    res.status(204).end();
+  });
+
+  router.put('/rest/api/2/issue/:key/assignee', (req, res) => {
+    if (intercepted('assign', res) || refusedCredential(req, res, 'assign', false)) return;
+    const issue = findIssue(req.params.key);
+    if (!issue) {
+      answer(res, 'assign', 404, errorBody(['Issue Does Not Exist']));
+      return;
+    }
+    const body = isObject(req.body) ? req.body : {};
+    const ref = deployment === 'Cloud' ? body.accountId : body.name;
+    const user = users.find((candidate) => (deployment === 'Cloud' ? candidate.accountId : candidate.name) === ref);
+    if (typeof ref !== 'string' || !user || user.active === false) {
+      answer(res, 'assign', 400, errorBody([], { assignee: `User '${String(ref)}' does not exist.` }));
+      return;
+    }
+    if (behaviour.unassignableUsers.includes(ref)) {
+      answer(res, 'assign', 400, errorBody([], { assignee: `User '${ref}' cannot be assigned issues.` }));
+      return;
+    }
+    issue.assignee = ref;
+    res.status(204).end();
+  });
+
+  router.get('/rest/api/2/user/search', (req, res) => {
+    if (intercepted('userSearch', res) || refusedCredential(req, res, 'userSearch', false)) return;
+    // Data Center searches with `username`, Cloud with `query`: the other one
+    // is refused, as each refuses a search without its own parameter.
+    const param = deployment === 'Cloud' ? 'query' : 'username';
+    const typed = typeof req.query[param] === 'string' ? (req.query[param] as string).toLowerCase() : '';
+    if (typed === '') {
+      answer(res, 'userSearch', 400, errorBody([`The ${param} query parameter was not provided`]));
+      return;
+    }
+    const max = Math.max(1, Math.min(Number.parseInt(String(req.query.maxResults ?? '50'), 10) || 50, 1000));
+    const found = users
+      .filter((user) => [deployment === 'Cloud' ? '' : user.name, user.displayName, user.emailAddress]
+        .some((value) => value.toLowerCase().includes(typed)))
+      .slice(0, max)
+      .map(userJson);
+    answer(res, 'userSearch', 200, found);
+  });
+
+  router.get('/rest/agile/1.0/board/:boardId', (req, res) => {
+    if (intercepted('board', res) || refusedCredential(req, res, 'board', false)) return;
+    const board = findBoard(req.params.boardId);
+    if (!board) {
+      answer(res, 'board', 404, errorBody(['Board does not exist or you do not have permission to see it.']));
+      return;
+    }
+    answer(res, 'board', 200, boardJson(board));
+  });
+
+  router.get('/rest/agile/1.0/board/:boardId/configuration', (req, res) => {
+    if (intercepted('board', res) || refusedCredential(req, res, 'board', false)) return;
+    const board = findBoard(req.params.boardId);
+    if (!board) {
+      answer(res, 'board', 404, errorBody(['Board does not exist or you do not have permission to see it.']));
+      return;
+    }
+    answer(res, 'board', 200, {
+      ...boardJson(board),
+      columnConfig: {
+        columns: board.columns.map((column) => ({
+          name: column.name,
+          statuses: column.statusIds.map((id) => ({ id, self: `${baseUrl}/rest/api/2/status/${id}` }))
+        })),
+        constraintType: 'none'
+      },
+      ranking: { rankCustomFieldId: 10019 }
+    });
+  });
+
+  router.get('/rest/agile/1.0/board/:boardId/sprint', (req, res) => {
+    if (intercepted('board', res) || refusedCredential(req, res, 'board', false)) return;
+    const board = findBoard(req.params.boardId);
+    if (!board) {
+      answer(res, 'board', 404, errorBody(['Board does not exist or you do not have permission to see it.']));
+      return;
+    }
+    if (!board.sprints) {
+      answer(res, 'board', 400, errorBody(['The board does not support sprints']));
+      return;
+    }
+    const states = typeof req.query.state === 'string' ? req.query.state.split(',') : ['closed', 'active', 'future'];
+    const order = ['closed', 'active', 'future'];
+    // By state, then in the board's (backlog) order, as Jira lists them.
+    const values = order.flatMap((state) => board.sprints!.filter((sprint) => sprint.state === state && states.includes(state)))
+      .map((sprint) => sprintJson(board, sprint));
+    answer(res, 'board', 200, { maxResults: 50, startAt: 0, isLast: true, values });
+  });
+
+  router.post('/rest/agile/1.0/sprint/:sprintId/issue', (req, res) => {
+    if (intercepted('sprintMove', res) || refusedCredential(req, res, 'sprintMove', false)) return;
+    const sprint = liveBoards.flatMap((board) => board.sprints ?? []).find((candidate) => candidate.id === req.params.sprintId);
+    if (!sprint) {
+      answer(res, 'sprintMove', 404, errorBody([`Sprint with id ${req.params.sprintId} does not exist`]));
+      return;
+    }
+    if (sprint.state === 'closed') {
+      answer(res, 'sprintMove', 400, errorBody([`Cannot move issues to a closed sprint: ${sprint.name}`]));
+      return;
+    }
+    const keys = isObject(req.body) && Array.isArray(req.body.issues) ? req.body.issues : null;
+    if (!keys || keys.length === 0 || keys.length > 50) {
+      answer(res, 'sprintMove', 400, errorBody(['Between 1 and 50 issues must be given.']));
+      return;
+    }
+    const moved = keys.map((key) => findIssue(key));
+    const missing = keys.find((_key, index) => !moved[index]);
+    if (missing !== undefined) {
+      answer(res, 'sprintMove', 400, errorBody([`Issue ${String(missing)} does not exist.`]));
+      return;
+    }
+    const subtask = moved.find((issue) => issue?.subtask);
+    if (subtask) {
+      answer(res, 'sprintMove', 400, errorBody([`Issue ${subtask.key} is a sub-task: it is in the sprint of its parent.`]));
+      return;
+    }
+    for (const issue of moved) (issue as JiraMockIssue).sprintId = sprint.id;
+    res.status(204).end();
   });
 
   router.post('/rest/api/2/issue', (req, res) => {
@@ -629,6 +915,11 @@ export const startJiraMock = async ({
     setAuth: (next) => {
       acceptedAuth = next;
     },
+    setSprints: (boardId, sprints) => {
+      const board = findBoard(boardId);
+      if (!board) throw new Error(`jiraMock.setSprints: unknown board ${boardId}`);
+      board.sprints = JSON.parse(JSON.stringify(sprints));
+    },
     reset: () => {
       clearTimers();
       // A hanging or trickling answer from the previous test must not reach the next one.
@@ -640,6 +931,7 @@ export const startJiraMock = async ({
       createAttempts = 0;
       nextIssueId = 10200;
       issueNumbers = new Map();
+      liveBoards = JSON.parse(JSON.stringify(initialBoards));
     },
     close: async () => {
       clearTimers();

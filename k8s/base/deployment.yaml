@@ -38,7 +38,7 @@ spec:
           # at X.0 from the lag of a later Y bump on main. No overlay retags it:
           # the only image an overlay changes is PostgreSQL's
           # (k8s/overlays/openshift).
-          image: jpfroud/retrogemini:49.0
+          image: jpfroud/retrogemini:50.0
           imagePullPolicy: Always
           ports:
             - containerPort: 8080

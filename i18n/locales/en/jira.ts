@@ -86,6 +86,12 @@ const jira = {
   'jira.batch.target.sessionParent': 'As sub-tasks of one issue per retrospective or health check, in the project {project}',
   'jira.batch.target.parentIssueType': 'Parent issue type: {type}',
   'jira.batch.target.subtaskType': 'Sub-task type: {type}',
+  // The team's board, under the target: where each issue goes once created.
+  'jira.batch.target.boardScrum': 'Board {board}: each issue goes into the active sprint, else the next one',
+  'jira.batch.target.boardScrumSessionParent':
+    'Board {board}: each parent issue created goes into the active sprint, else the next one, its sub-tasks with it',
+  'jira.batch.target.boardScrumParent': 'Board {board}: the sub-tasks go wherever their parent issue is',
+  'jira.batch.target.boardKanban': 'Board {board}: each action’s issue goes to the column {column}',
   // "Create anyway" on one action that may already be in Jira.
   'jira.batch.forceWarning': 'This action may already be in Jira. Create another issue only if Jira has none for it.',
   // The parent issue named for this send, in both sub-task modes.
@@ -122,6 +128,9 @@ const jira = {
   'jira.batch.previewHeading': 'What will be sent to Jira',
   'jira.batch.previewSummary': 'Summary',
   'jira.batch.previewDescription': 'Description',
+  // Whom the issue is assigned to in Jira: the action's assignee's Jira user.
+  'jira.batch.previewAssignee': 'Assignee in Jira',
+  'jira.batch.previewAssigneeNone': 'Nobody: {name} has no Jira user in Settings → Jira',
   'jira.batch.confirm_one': 'Create {count} issue',
   'jira.batch.confirm_other': 'Create {count} issues',
   'jira.batch.progress': 'Creating: {done} of {total} sent…',
@@ -143,6 +152,10 @@ const jira = {
   'jira.batch.result.notSent_other': '{count} not sent',
   'jira.batch.result.unknown_one': '{count} outcome unknown: check Jira before retrying',
   'jira.batch.result.unknown_other': '{count} outcomes unknown: check Jira before retrying',
+  'jira.batch.result.notAssigned_one': '{count} issue not assigned in Jira',
+  'jira.batch.result.notAssigned_other': '{count} issues not assigned in Jira',
+  'jira.batch.result.notPlaced_one': '{count} issue not placed on the board',
+  'jira.batch.result.notPlaced_other': '{count} issues not placed on the board',
   'jira.batch.result.parentUncertain_one': '{count} not sent: its parent issue may already be in Jira',
   'jira.batch.result.parentUncertain_other': '{count} not sent: their parent issue may already be in Jira',
   'jira.batch.result.parentRefused_one': '{count} not sent: Jira refused its parent issue',
@@ -168,6 +181,22 @@ const jira = {
   'jira.batch.rateLimited_other': 'Jira asks to wait {count} seconds before creating more issues.',
   'jira.batch.rateLimitedNoDelay': 'Jira asks to wait before creating more issues.',
   'jira.batch.close': 'Close',
+
+  // What followed a creation: its assignee and its place on the team's board.
+  // Said beside the issue's key, in the dialog and by one action's control.
+  'jira.followUp.assigned': 'Assigned to {name}',
+  'jira.followUp.notAssignedRefused': 'Not assigned: Jira refused it:',
+  'jira.followUp.notAssignedRefusedNoMessage': 'Not assigned: Jira refused it.',
+  'jira.followUp.notAssignedFailed': 'Not assigned: Jira did not answer. Check the issue in Jira.',
+  'jira.followUp.notAssignedNotAttempted': 'Not assigned: there was no time left. Assign it in Jira.',
+  'jira.followUp.placedSprint': 'In the sprint {sprint}',
+  'jira.followUp.placedColumn': 'In the column {column}',
+  'jira.followUp.noSprint': 'In the backlog: the board has no active or planned sprint.',
+  'jira.followUp.noTransition': 'Not moved to the column: its workflow does not lead there.',
+  'jira.followUp.notPlacedRefused': 'Not placed on the board: Jira refused it:',
+  'jira.followUp.notPlacedRefusedNoMessage': 'Not placed on the board: Jira refused it.',
+  'jira.followUp.notPlacedFailed': 'Not placed on the board: Jira did not answer. Check the issue in Jira.',
+  'jira.followUp.notPlacedNotAttempted': 'Not placed on the board: there was no time left. Place it in Jira.',
   'jira.batch.cancel': 'Cancel',
 
   // The Jira card of the Dashboard settings
@@ -246,6 +275,52 @@ const jira = {
   'jira.target.clear': 'Clear the target',
   'jira.target.cleared': 'Target cleared',
   'jira.target.none': 'No target chosen yet.',
+
+  // The team's board, in the target form: where each issue goes once created.
+  'jira.target.board.label': 'Board (optional)',
+  'jira.target.board.placeholder': '42',
+  'jira.target.board.hint':
+    'The number at the end of the board’s address in Jira (rapidView=42, or /boards/42). Each issue created is placed on it: in the current sprint of a Scrum board, in the column you choose on a Kanban board. Leave empty to leave the issues where Jira puts them.',
+  'jira.target.board.invalid': 'Enter the board’s number, such as 42.',
+  'jira.target.board.reading': 'Reading the board…',
+  'jira.target.board.read': 'Read the board',
+  'jira.target.board.scrumActive': 'Scrum board {name}: each issue goes into the active sprint, {sprint}.',
+  'jira.target.board.scrumFuture': 'Scrum board {name}: no sprint is active, so each issue goes into the next one, {sprint}.',
+  'jira.target.board.scrumNone':
+    'Scrum board {name}: it has no active or planned sprint, so the issues stay in the backlog until one is planned.',
+  'jira.target.board.scrumStored': 'Scrum board {name}: each issue goes into the active sprint, else the next one.',
+  'jira.target.board.kanban': 'Kanban board {name}: each issue goes to the column chosen below.',
+  'jira.target.board.subtasksScrum':
+    'A sub-task goes wherever its parent issue is: the issue created for each retrospective or health check goes into the sprint, its sub-tasks with it.',
+  'jira.target.board.subtasksScrumParent':
+    'A sub-task goes wherever its parent issue is: on a Scrum board, RetroGemini moves nothing in this mode.',
+  'jira.target.board.column': 'Column',
+  'jira.target.board.chooseColumn': 'Choose a column',
+  'jira.target.board.columnHint': 'RetroGemini moves each issue there through its workflow, right after creating it.',
+  'jira.target.board.columnGone': 'Kanban board {name}: the column {column} is no longer on it. Choose the column each issue goes to.',
+  'jira.target.board.noColumns': 'No column of this board has a status, so no issue can be moved there.',
+
+  // Whom each member's issues are assigned to, in the settings card. Each
+  // button's accessible name starts with its visible text and names the member.
+  'jira.users.title': 'Assignees in Jira',
+  'jira.users.description':
+    'An action’s issue is assigned in Jira to its assignee once you enter that member’s Jira user here. Jira finds the user with the team’s token, from a login, an email or a name.',
+  'jira.users.none': 'No Jira user',
+  'jira.users.linkedLogin': '{user} ({login})',
+  'jira.users.inputLabel': 'Jira user of {name}',
+  'jira.users.placeholder': 'Login or email',
+  'jira.users.save': 'Save',
+  'jira.users.saveLabel': 'Save, Jira user of {name}',
+  'jira.users.change': 'Change',
+  'jira.users.changeLabel': 'Change, Jira user of {name}',
+  'jira.users.remove': 'Remove',
+  'jira.users.removeLabel': 'Remove, Jira user of {name}',
+  'jira.users.cancel': 'Cancel',
+  'jira.users.cancelLabel': 'Cancel, Jira user of {name}',
+  'jira.users.finding': 'Looking for the user in Jira…',
+  'jira.users.loginRequired': 'Enter a login, an email or a name first.',
+  'jira.users.saved': 'The issues of {member} are now assigned to {user} in Jira.',
+  'jira.users.removed': 'The issues of {member} are no longer assigned in Jira.',
 };
 
 export default jira;

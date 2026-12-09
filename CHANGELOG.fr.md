@@ -4,6 +4,11 @@ French translation of `CHANGELOG.md`, shown in the "What's New" list to readers
 whose interface is in French. `CHANGELOG.md` is the source; this file only
 translates the releases it already lists.
 
+## [50.0] - 2026-12-09
+
+### Added
+- Désignez chaque sujet de la phase Discussion d'une rétrospective par le numéro désormais affiché à côté de son titre ; modifiez votre nom ou votre avatar depuis votre avatar en haut à droite, le crayon du panneau des participants, qui donnait l'impression que la personne écrivait, ayant disparu ; et en tant que facilitateur, indiquez dans la carte Jira de l'onglet Paramètres le tableau Jira de votre équipe et l'utilisateur Jira de chaque membre, pour que chaque ticket créé à partir d'une action aille directement dans le sprint actif d'un tableau Scrum, sinon dans le suivant, ou dans la colonne que vous choisissez sur un tableau Kanban, attribué au responsable de l'action
+
 ## [49.0] - 2026-12-08
 
 ### Changed

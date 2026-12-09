@@ -39,8 +39,6 @@ interface Props {
   isLive?: boolean;
   /** The server's first roster since the session was last live has been applied (SessionParticipantsPanel). */
   rosterReceived?: boolean;
-  /** Opens the picker on the viewer's name field, from their own row (SessionParticipantsPanel). Omit where no name is stored. */
-  onRenameSelf?: () => void;
 }
 
 const ParticipantsPanel: React.FC<Props> = ({
@@ -57,8 +55,7 @@ const ParticipantsPanel: React.FC<Props> = ({
   onToggleLeft,
   getMemberDisplay,
   isLive,
-  rosterReceived,
-  onRenameSelf
+  rosterReceived
 }) => {
   const { t, tp } = useTranslation();
 
@@ -91,7 +88,6 @@ const ParticipantsPanel: React.FC<Props> = ({
         onToggleCollapse={onToggleCollapse}
         onInvite={onInvite}
         getMemberDisplay={getMemberDisplay}
-        onRenameSelf={onRenameSelf}
       />
     );
   }
@@ -216,7 +212,6 @@ const ParticipantsPanel: React.FC<Props> = ({
       onInvite={onInvite}
       onToggleLeft={onToggleLeft}
       getMemberDisplay={getMemberDisplay}
-      onRenameSelf={onRenameSelf}
     />
   );
 };

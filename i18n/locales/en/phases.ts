@@ -153,6 +153,7 @@ const phases = {
   'phases.discuss.uniqueVoters_one': '{count} voter',
   'phases.discuss.uniqueVoters_other': '{count} voters',
   'phases.discuss.group': 'Group',
+  'phases.discuss.topicNumber': 'Topic {number}',
   'phases.discuss.groupCards': 'Cards in this group',
   'phases.discuss.moveOnTitle': '{voted}/{total} voted to move on — vote to skip this discussion',
   'phases.discuss.moveOn': 'Move On',
@@ -307,8 +308,6 @@ const phases = {
   'phases.participants.collapse': 'Collapse panel',
   'phases.participants.online': 'Online',
   'phases.participants.you': '(you)',
-  // The pencil on the viewer's own row, which opens their picker on the name field (48.0).
-  'phases.participants.renameSelf': 'Change my name',
   'phases.participants.leftTitle':
     'Marked by the facilitator as having left the session — not counted in vote totals',
   'phases.participants.left': 'Left the session',

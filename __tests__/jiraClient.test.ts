@@ -4,6 +4,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import {
   createJiraClient,
+  currentSprintOf,
   isJiraCredential,
   JiraError,
   JIRA_RESPONSE_MAX_BYTES
@@ -756,5 +757,255 @@ describe('the transport', () => {
   it('lets an error that is not a transport failure through as it is', async () => {
     const request = vi.fn(async () => { throw new RangeError('caller bug'); });
     await expect(createJiraClient({ baseUrl: 'https://jira.example.org', request }).serverInfo()).rejects.toThrow(RangeError);
+  });
+});
+
+describe('currentSprintOf: the sprint a Scrum board takes new issues into', () => {
+  const own = (id: string, state: 'active' | 'future') => ({ id, name: `Ours ${id}`, state, originBoardId: '7' });
+  const theirs = (id: string, state: 'active' | 'future') => ({ id, name: `Theirs ${id}`, state, originBoardId: '9' });
+
+  it('takes the board’s active sprint, else its next one', () => {
+    expect(currentSprintOf([own('1', 'future'), own('2', 'active')], '7')?.id).toBe('2');
+    expect(currentSprintOf([own('1', 'future'), own('3', 'future')], '7')?.id).toBe('1');
+  });
+
+  it('takes the board’s own sprints before another board’s, even an active one', () => {
+    // Jira lists, on a board, another board's sprint that holds issues the
+    // board's filter shows: a project several teams share.
+    expect(currentSprintOf([theirs('5', 'active'), own('1', 'active')], '7')?.id).toBe('1');
+    expect(currentSprintOf([theirs('5', 'active'), own('1', 'future')], '7')?.id).toBe('1');
+  });
+
+  it('takes another board’s sprint only when the board has none of its own', () => {
+    expect(currentSprintOf([theirs('6', 'future'), theirs('5', 'active')], '7')?.id).toBe('5');
+  });
+
+  it('keeps Jira’s order when Jira says no sprint’s board', () => {
+    const silent = [{ id: '1', name: 'A', state: 'future' as const }, { id: '2', name: 'B', state: 'active' as const }];
+    expect(currentSprintOf(silent, '7')?.id).toBe('2');
+  });
+
+  it('answers null when the board has no open sprint', () => {
+    expect(currentSprintOf([], '7')).toBeNull();
+  });
+});
+
+describe('the board: board, boardColumns, boardSprints', () => {
+  it('reads a board’s name and kind, as Jira says it', async () => {
+    expect(await dataCenter().board('7')).toEqual({ id: '7', name: 'PROJ Scrum board', type: 'scrum' });
+    expect(await jiraCloud().board('8')).toEqual({ id: '8', name: 'OPS Kanban board', type: 'kanban' });
+    expect(pathsOf(server)).toEqual(['/jira/rest/agile/1.0/board/7']);
+  });
+
+  it('answers a board the account cannot see as jira_not_found', async () => {
+    expect((await jiraError(dataCenter().board('99'))).code).toBe('jira_not_found');
+  });
+
+  it('refuses a board id that is not one, before any request', async () => {
+    for (const id of ['7/../../api/2/issue', 'PROJ', '']) {
+      await expect(dataCenter().board(id)).rejects.toThrow(TypeError);
+      await expect(dataCenter().boardColumns(id)).rejects.toThrow(TypeError);
+      await expect(dataCenter().boardSprints(id)).rejects.toThrow(TypeError);
+    }
+    expect(server.requests()).toEqual([]);
+  });
+
+  it('reads the columns left to right with their statuses, and leaves out a column no status maps to', async () => {
+    expect(await dataCenter().boardColumns('8')).toEqual([
+      { name: 'Backlog', statusIds: ['10000'] },
+      { name: 'Selected for Development', statusIds: ['10001'] },
+      { name: 'In Progress', statusIds: ['3'] },
+      { name: 'Done', statusIds: ['10002'] }
+    ]);
+  });
+
+  it('answers a configuration without columns as jira_unavailable', async () => {
+    const transport = fakeTransport([{ status: 200, body: JSON.stringify({ id: 8, name: 'Board' }) }]);
+    expect((await jiraError(fakeClient(transport).boardColumns('8'))).code).toBe('jira_unavailable');
+  });
+
+  it('lists the active sprints, then the future ones, and never a closed one', async () => {
+    expect(await dataCenter().boardSprints('7')).toEqual([
+      { id: '41', name: 'Sprint 12', state: 'active', originBoardId: '7' },
+      { id: '42', name: 'Sprint 13', state: 'future', originBoardId: '7' }
+    ]);
+    expect(pathsOf(server)).toEqual(['/jira/rest/agile/1.0/board/7/sprint?state=active,future&maxResults=50']);
+  });
+
+  it('keeps the board a sprint was created on, and invents none Jira does not send', async () => {
+    const transport = fakeTransport([{
+      status: 200,
+      body: JSON.stringify({ values: [
+        { id: 1, name: 'Theirs', state: 'active', originBoardId: 9 },
+        { id: 2, name: 'Unknown', state: 'active', originBoardId: 'nine' },
+        { id: 3, name: 'Silent', state: 'future' }
+      ] })
+    }]);
+    expect(await fakeClient(transport).boardSprints('7')).toEqual([
+      { id: '1', name: 'Theirs', state: 'active', originBoardId: '9' },
+      { id: '2', name: 'Unknown', state: 'active' },
+      { id: '3', name: 'Silent', state: 'future' }
+    ]);
+  });
+
+  it('skips a sprint whose state it does not know, even if Jira sends one', async () => {
+    const transport = fakeTransport([{
+      status: 200,
+      body: JSON.stringify({ values: [{ id: 1, name: 'Old', state: 'closed' }, { id: 'x', state: 'active' }, { id: 2, name: 'Next', state: 'future' }] })
+    }]);
+    expect(await fakeClient(transport).boardSprints('7')).toEqual([{ id: '2', name: 'Next', state: 'future' }]);
+  });
+
+  it('passes on a board that refuses sprints as jira_refused, with Jira’s words', async () => {
+    const err = await jiraError(dataCenter().boardSprints('8'));
+    expect(err.code).toBe('jira_refused');
+    expect(err.jiraMessages).toEqual(['The board does not support sprints']);
+  });
+});
+
+describe('moveToSprint', () => {
+  it('puts issues in a sprint in one call', async () => {
+    const first = server.addIssue({ projectKey: 'PROJ', issueTypeId: '10001' });
+    const second = server.addIssue({ projectKey: 'PROJ', issueTypeId: '10001' });
+    await dataCenter().moveToSprint('41', [first, second]);
+
+    expect(server.issues().map((issue) => issue.sprintId)).toEqual(['41', '41']);
+    expect(server.requests()[0]).toMatchObject({ method: 'POST', path: '/jira/rest/agile/1.0/sprint/41/issue', body: { issues: [first, second] } });
+  });
+
+  it('is refused a sub-task, which goes wherever its parent is', async () => {
+    const parent = server.addIssue({ projectKey: 'PROJ', issueTypeId: '10001' });
+    const subtask = server.addIssue({ projectKey: 'PROJ', issueTypeId: '10005', parentKey: parent });
+    const err = await jiraError(dataCenter().moveToSprint('41', [subtask]));
+    expect(err.code).toBe('jira_refused');
+    expect(server.issues().every((issue) => issue.sprintId === null)).toBe(true);
+  });
+
+  it('refuses a bad sprint id or key list, before any request', async () => {
+    const key = server.addIssue({ projectKey: 'PROJ', issueTypeId: '10001' });
+    server.reset();
+    await expect(dataCenter().moveToSprint('41/x', [key])).rejects.toThrow(TypeError);
+    await expect(dataCenter().moveToSprint('41', [])).rejects.toThrow(TypeError);
+    await expect(dataCenter().moveToSprint('41', ['not a key'])).rejects.toThrow(TypeError);
+    await expect(dataCenter().moveToSprint('41', Array.from({ length: 51 }, (_, index) => `PROJ-${index + 1}`))).rejects.toThrow(TypeError);
+    expect(server.requests()).toEqual([]);
+  });
+});
+
+describe('issueTransitions and transitionIssue', () => {
+  it('reads an issue’s status and the statuses its transitions lead to', async () => {
+    const key = server.addIssue({ projectKey: 'PROJ', issueTypeId: '10001' });
+    expect(await dataCenter().issueTransitions(key)).toEqual({
+      statusId: '10000',
+      transitions: [
+        { id: '21', toStatusId: '10001' },
+        { id: '31', toStatusId: '3' },
+        { id: '41', toStatusId: '10002' }
+      ]
+    });
+    expect(server.requests()[0].path).toBe(`/jira/rest/api/2/issue/${key}?fields=status&expand=transitions`);
+  });
+
+  it('moves an issue through a transition', async () => {
+    const key = server.addIssue({ projectKey: 'PROJ', issueTypeId: '10001' });
+    await dataCenter().transitionIssue(key, '21');
+    expect(server.issues()[0].statusId).toBe('10001');
+    expect(server.requests()[0]).toMatchObject({ method: 'POST', path: `/jira/rest/api/2/issue/${key}/transitions`, body: { transition: { id: '21' } } });
+  });
+
+  it('passes on a transition whose screen asks for a field as jira_refused, with Jira’s words', async () => {
+    const key = server.addIssue({ projectKey: 'PROJ', issueTypeId: '10001' });
+    server.setBehaviour({ refuseTransitions: true });
+    const err = await jiraError(dataCenter().transitionIssue(key, '41'));
+    expect(err.code).toBe('jira_refused');
+    expect(err.jiraMessages).toEqual(['Resolution is required.']);
+    expect(err.jiraFields).toEqual(['resolution']);
+  });
+
+  it('answers an issue read without a status as jira_unavailable', async () => {
+    const transport = fakeTransport([{ status: 200, body: JSON.stringify({ key: 'PROJ-1', fields: {}, transitions: [] }) }]);
+    expect((await jiraError(fakeClient(transport).issueTransitions('PROJ-1'))).code).toBe('jira_unavailable');
+  });
+
+  it('refuses a bad key or transition id, before any request', async () => {
+    await expect(dataCenter().issueTransitions('PROJ-1/x')).rejects.toThrow(TypeError);
+    await expect(dataCenter().transitionIssue('PROJ-1', 'Done')).rejects.toThrow(TypeError);
+    await expect(dataCenter().transitionIssue('../PROJ-1', '21')).rejects.toThrow(TypeError);
+    expect(server.requests()).toEqual([]);
+  });
+});
+
+describe('assignIssue', () => {
+  it('assigns by login on Data Center and by account id on Cloud', async () => {
+    const onServer = server.addIssue({ projectKey: 'PROJ', issueTypeId: '10001' });
+    await dataCenter().assignIssue(onServer, { name: 'alice', displayName: 'Alice Martin' });
+    expect(server.issues()[0].assignee).toBe('alice');
+    expect(server.requests()[0]).toMatchObject({ method: 'PUT', path: `/jira/rest/api/2/issue/${onServer}/assignee`, body: { name: 'alice' } });
+
+    const onCloud = cloud.addIssue({ projectKey: 'PROJ', issueTypeId: '10001' });
+    await jiraCloud().assignIssue(onCloud, { accountId: '5b10ac8d82e05b22cc7d0a11', displayName: 'Alice Martin' });
+    expect(cloud.issues()[0].assignee).toBe('5b10ac8d82e05b22cc7d0a11');
+    expect(cloud.requests()[0].body).toEqual({ accountId: '5b10ac8d82e05b22cc7d0a11' });
+  });
+
+  it('passes on a user Jira will not assign as jira_refused, with Jira’s words', async () => {
+    const key = server.addIssue({ projectKey: 'PROJ', issueTypeId: '10001' });
+    server.setBehaviour({ unassignableUsers: ['bob'] });
+    const err = await jiraError(dataCenter().assignIssue(key, { name: 'bob', displayName: 'Bob Brown' }));
+    expect(err.code).toBe('jira_refused');
+    expect(err.jiraMessages).toEqual(["User 'bob' cannot be assigned issues."]);
+    expect(err.jiraFields).toEqual(['assignee']);
+  });
+
+  it('refuses a key or a user it cannot send, before any request', async () => {
+    await expect(dataCenter().assignIssue('PROJ-1/x', { name: 'alice' })).rejects.toThrow(TypeError);
+    await expect(dataCenter().assignIssue('PROJ-1', {})).rejects.toThrow(TypeError);
+    await expect(dataCenter().assignIssue('PROJ-1', { name: 'alice\nX: 1' })).rejects.toThrow(TypeError);
+    expect(server.requests()).toEqual([]);
+  });
+});
+
+describe('findUsers', () => {
+  it('searches Data Center by login, name or email, and answers logins', async () => {
+    expect(await dataCenter().findUsers('ali')).toEqual([
+      { name: 'alice', accountId: null, displayName: 'Alice Martin', emailAddress: 'alice@example.org' },
+      { name: 'alicia', accountId: null, displayName: 'Alicia Keller', emailAddress: 'alicia@example.org' }
+    ]);
+    expect(server.requests()[0].path).toBe('/jira/rest/api/2/user/search?username=ali&maxResults=10');
+  });
+
+  it('searches Cloud by name or email, and answers account ids', async () => {
+    expect(await jiraCloud().findUsers('bob@example.org')).toEqual([
+      { name: null, accountId: '5b10ac8d82e05b22cc7d0b0b', displayName: 'Bob Brown', emailAddress: 'bob@example.org' }
+    ]);
+    expect(cloud.requests()[0].path).toBe('/jira/rest/api/2/user/search?query=bob%40example.org&maxResults=10');
+  });
+
+  it('leaves out an inactive user and an app’s account', async () => {
+    expect(await dataCenter().findUsers('carol')).toEqual([]);
+    const transport = fakeTransport([{
+      status: 200,
+      body: JSON.stringify([
+        { accountId: 'app-1', accountType: 'app', displayName: 'Automation', active: true },
+        { accountId: 'abc-1', accountType: 'atlassian', displayName: 'Ann', active: true }
+      ])
+    }]);
+    const client = createJiraClient({ baseUrl: 'https://jira.example.org', credential: { token: 't', email: 'bot@example.org' }, request: transport.request });
+    expect(await client.findUsers('a')).toEqual([{ name: null, accountId: 'abc-1', displayName: 'Ann', emailAddress: null }]);
+  });
+
+  it('sends what was typed only inside the query, encoded', async () => {
+    await dataCenter().findUsers('a&b=c/../d');
+    expect(server.requests()[0].path).toBe('/jira/rest/api/2/user/search?username=a%26b%3Dc%2F..%2Fd&maxResults=10');
+  });
+
+  it('refuses a blank login or one with a control character, before any request', async () => {
+    for (const login of ['', '  ', 'alice\r\n']) await expect(dataCenter().findUsers(login)).rejects.toThrow(TypeError);
+    expect(server.requests()).toEqual([]);
+  });
+
+  it('answers a search that is not a list as jira_unavailable', async () => {
+    const transport = fakeTransport([{ status: 200, body: JSON.stringify({ values: [] }) }]);
+    expect((await jiraError(fakeClient(transport).findUsers('alice'))).code).toBe('jira_unavailable');
   });
 });

@@ -209,7 +209,12 @@ Residuals, stated rather than discovered:
   a parent issue, the same credential can also create one parent issue per
   session (and one for the team dashboard), send a batch under a parent of its
   choosing anywhere the account reaches, and re-point a session's later
-  actions to it. Use a technical account restricted to the team's projects.
+  actions to it. Since 50.0 it can also set the team's board, which reads a
+  board's name, sprints and columns, and each member's Jira user, which
+  searches Jira's users by login, name or email (only the login or account id
+  and the display name of the match are stored, never an email), so that
+  issues are assigned to any user the account may assign. Use a technical
+  account restricted to the team's projects.
 - **Changing the team password revokes every session token**, the Jira routes
   included (see *Session Tokens*). A batch chunk already past authentication
   finishes; its next chunk is refused.

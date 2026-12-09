@@ -16,7 +16,10 @@ stores **one** token and a target in *Settings → Jira*
 `project` (issues in a project), `parent` (sub-tasks of one issue) and
 `sessionParent` (sub-tasks of one parent issue per retrospective or health
 check, created in a project the first time one of its actions is sent; the
-dashboard's actions share one parent for the whole team). The
+dashboard's actions share one parent for the whole team). A target may also
+name the team's board (50.0): each issue created goes into the sprint of a
+Scrum board or to a column of a Kanban board; and each member may have a Jira
+user, to whom their actions' issues are assigned. The
 browser never talks to Jira — the CSP's `connect-src 'self'` forbids it, and
 Data Center sends no CORS headers — so every call goes through
 `server/routes/jiraRoutes.js` → `server/services/jiraClient.js` →
@@ -158,7 +161,8 @@ Rules:
   before anything is created (`jira_parent_invalid`, `cannotHoldSubtasks`).
 - **A request is short.** At most `JIRA_MAX_ACTIONS_PER_REQUEST` (10) ids; no new
   creation after 10 s (the first always starts, or a slow Jira would answer
-  every request with nothing done and the client would loop); 15 s idle and
+  every request with nothing done and the client would loop); no follow-up
+  call (an assignment, a placement: see below) after 12 s; 15 s idle and
   15 s wall-clock per Jira call (`outboundHttp`'s `deadlineMs`, not a socket
   idle timeout); nothing new once the caller has gone (`client_gone`) or the pod
   is draining (`server_restarting`, `isShuttingDown`). What was not attempted is
@@ -264,6 +268,69 @@ Rules:
   click sends the target its status shows [R2], as the dialog does: a screen
   whose status went stale while someone saved another target creates where it
   said it would, never a session parent with no chance to name it.
+- **The board is Jira's to describe, and read before it is stored.** A target
+  may carry `board` (`normalizeJiraBoard`): `{ id, type: 'scrum' }`, or
+  `{ id, type: 'kanban', column: { name, statusIds } }`, each with the board's
+  name to show it. The form reads it through `/jira/board` when its id field
+  is left, and on opening for a stored board (`JiraBoardField`): Jira says
+  whether it is Scrum or Kanban (a team-managed board, Jira's `simple`, is
+  Scrum when Jira answers its sprints and Kanban when it refuses them), the
+  sprint an issue would go into now, or the columns with the statuses each
+  maps — a column that maps none is never offered, since nothing can be moved
+  there. The draft keeps the board with the id it was read for: another id
+  forgets it at once, and `targetFromDraft` refuses an id typed and not read,
+  or a Kanban board without its column (`invalid_jira_board`, the form's own
+  code), so a Save straight after typing never stores another board's kind or
+  column. A stored column is matched by its name when the board is read again
+  and takes the statuses Jira maps to it now; one the board no longer has is
+  said on the field, and another is asked for before the target can be saved.
+  The dialog names the stored board under the target, and keeps it in a
+  one-time target (a change for this creation, or a parent named for one
+  send): on Kanban the sub-tasks still go to its column.
+- **Each member's Jira user is found in Jira, then stored on the team record.**
+  `team.jiraUsers[memberId]` is `{ name, displayName }` (Data Center's login)
+  or `{ accountId, displayName }` (Cloud), never an email (`jiraUserLinkOf`).
+  Only `/jira/users` writes it: it searches Jira with the team's token for what
+  the facilitator typed — a login, an email or a name — and keeps the user
+  whose login or email it is, else the only one found (`chosenJiraUser`); none
+  answers `jira_user_not_found`, several `jira_user_ambiguous`, and a blank
+  login removes the entry without calling Jira. `/update` ignores the field;
+  the map is bounded (`JIRA_USERS_MAX`: ids on neither roster list go first,
+  then the oldest), stays in client answers, is kept from the current record
+  by a single-team restore and re-keyed by a merge like `memberAvatars` (see
+  *Merging teams*, *Restoring one team*). Settings → Jira lists the members
+  to the facilitator once the token works (`JiraMemberUsers`, each button
+  named after its member); the dialog's preview names each issue's assignee
+  in Jira, or the member who has no Jira user — only for a team that links
+  somebody, so a team that does not assign in Jira is not told so on every
+  issue (`jiraAssigneePreview`).
+- **What follows a creation never costs the issue.** Once an issue's key is
+  stored, in a write of its own, the batch assigns it to the Jira user of its
+  action's assignee (`jiraUserOf`, read under the row lock with the content)
+  and places it on the board: on Scrum, into the board's active sprint, else
+  its next one, read once per request (`currentSprintOf`, which the form's
+  `/jira/board` names too: Jira also lists on a board another board's sprint
+  that holds issues the board shows, a project several teams share, so the
+  sprints created on the board itself, by `originBoardId`, come first, and
+  another board's only when it has none) — a sub-task is never moved, it follows
+  its parent, so in the sub-task modes a Scrum board takes only the session
+  parents this request created, at its end, in one call; on Kanban, through a
+  transition to the first of the column's statuses its workflow reaches, and
+  none when the issue already is in one. What Jira answers is reported on the
+  result (`assignment`, `placement`, and `placement` on a created parent),
+  never as a refusal of the action or a stop: `refused` with Jira's words,
+  `failed`, `not_attempted`, `no_sprint`, `no_transition`. A follow-up call
+  starts only while the caller is there, the pod is not draining, the request
+  has not stopped on a Jira in trouble (`token_refused`, `jira_rate_limited`,
+  `jira_unreachable`, `jira_unavailable`: `JIRA_TROUBLE_STOPS`) and the request
+  is younger than `finishBudgetMs` (12 s): with one call of at most 15 s after
+  it, the request still answers inside a Route's 30 s. Nothing retries a
+  follow-up: the screens say what was done and what is left to do in Jira,
+  beside each key (`JiraFollowUpNotes`, in the dialog's results, the parents'
+  results and the action's control), and the dialog's status counts the
+  issues not assigned and not placed (`followUpProblems`). The client reads
+  each `assignment` and `placement` as data (`jiraService`): what it cannot
+  say, a later release's words included, is dropped, never said wrong.
 - **The discovery note shows once per browser and person, and only where Jira
   exists.** `JiraDiscoveryNote` remembers who dismissed it in `localStorage`
   (`retro-jira-note-seen`, a list of user ids, every access in try/catch) and
@@ -345,7 +412,12 @@ Residuals, stated on purpose:
   issue key exists, an issue's project and a project's issue types — metadata
   of anything the account can see, never issue content. It can also create one parent issue per session or for the dashboard, send
   under a parent of its choosing anywhere the account reaches, and re-point a
-  session's later actions (`adoptParent` with `replaceParents`).
+  session's later actions (`adoptParent` with `replaceParents`). Since 50.0 it
+  can also set the team's board and each member's Jira user — and so read a
+  board's name, sprints and columns through `/jira/board`, and search Jira's
+  users through `/jira/users` (a match's display name and login or account id
+  are stored; no email is kept or answered), and have the issues assigned to
+  any user the account can assign.
   `SECURITY.md` says so; a technical account limited to the team's projects is
   the mitigation.
 - **A Jira request already past authentication finishes when the team's
@@ -405,6 +477,26 @@ Residuals, stated on purpose:
   creates the session's parent with no dialog (or reads a `parent_*` status as
   "may already be in Jira"). Nothing is created twice, and a screen of this
   release cannot do it: its one-click sends the target it shows [R2].
+- **A follow-up not done stays undone.** `not_attempted` and `failed` are said
+  once, in the results, and recorded nowhere: a slow Jira, or a batch near the
+  12 s budget, leaves issues unassigned or outside the sprint or the column,
+  for the facilitator to finish in Jira. A placement whose answer was lost
+  (`failed`) may have happened.
+- **A board changed in Jira after it was saved** — a column renamed or
+  re-mapped, a sprint-less board — is used as it was saved until the form
+  reads it again (opening Settings → Jira does) and the target is saved: until
+  then Jira's refusal, or `no_transition`, says so on each issue.
+- **Some issues are never placed:** a parent issue the team named, and on a
+  Kanban board every parent issue (only the actions' issues move to the
+  column). A member whose Jira user cannot be assigned issues is said so on
+  each issue (`refused`, with Jira's words), never in Settings.
+- **Pods from before 50.0** drop `board` from a target they save or receive,
+  assign and place nothing and say nothing about it (their answers carry no
+  `assignment` or `placement`, which the screens then leave unsaid); their
+  `/update` accepts `jiraUsers` (no client sends it); their merge keeps the
+  primary's map as it is and drops the sources', and their single-team restore
+  puts the archive's map back. Save the target again once the rollout is done
+  if it was saved during it.
 - **Empty parent issues can stay in Jira**, always logged with their key: a
   fresh parent whose first sub-task Jira refuses (a type that cannot hold
   sub-tasks, on a Jira that gives no hierarchy level), one whose key could not
@@ -452,10 +544,23 @@ and the rows' dialog), `i18nJira.test.tsx`,
 `jiraBatchSessionConvergence.test.ts`, `jiraErrorCodes.test.ts` (every code
 the routes answer reads as a sentence in both languages), `shutdown.test.ts`
 (the forced exit outlasts one Jira call and ends inside the grace period),
-and `e2e/jira.spec.ts` — the whole flow with two browsers, one parent issue
-per retrospective reused for its later actions, the dashboard's own parent and
-a parent named for one send, a ~300-character card reaching Jira whole, the
-Dashboard's reason note measured under its button at 1280 and 320px, and the
-axe audit of the seven Jira screens. A local PostgreSQL run of several of the suites that
+the board and the members' Jira users (50.0) in `jiraBoardRules.test.ts`
+(`normalizeJiraBoard`, `jiraUserLinkOf`, the target with a board),
+`jiraClient.test.ts` (the Agile and user calls, Data Center and Cloud),
+`jiraBoardAndUsers.test.ts` (`/jira/board`, `/jira/users`, and the batch's
+follow-ups against the mock: assignment, Scrum and Kanban placement, the
+sub-task rule, the trouble stops and the 12 s bound),
+`jiraTeamRecordGuards.test.ts`, `teamMerge.test.ts` and `teamRestore.test.ts`
+(`jiraUsers` on every write path), `jiraTargetDraft.test.ts`,
+`jiraBoardField.test.tsx`, `jiraMemberUsers.test.tsx`,
+`jiraFollowUps.test.tsx` (each line, its words and contrast),
+`jiraBatchDialogBoard.test.tsx`, `jiraServiceBoardAndUsers.test.ts` and
+`dataServiceJira.test.ts`; and `e2e/jira.spec.ts` — the whole flow with two
+browsers, one parent issue per retrospective reused for its later actions, the
+dashboard's own parent and a parent named for one send, a ~300-character card
+reaching Jira whole, the Dashboard's reason note measured under its button at
+1280 and 320px, an issue placed in a Scrum sprint then in a Kanban column and
+assigned to its action's assignee, and the axe audit of the nine Jira
+screens. A local PostgreSQL run of several of the suites that
 read `TEST_DATABASE_URL` shares global rows between files: run it with
 `--no-file-parallelism`.

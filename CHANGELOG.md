@@ -5,6 +5,11 @@ All notable changes to RetroGemini will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 Version follows `X.Y` format where X increments for new features and Y for bug fixes.
 
+## [50.0] - 2026-12-09
+
+### Added
+- Refer to each topic of a retrospective's Discuss phase by the number now shown beside its title; change your name or your avatar from your avatar at the top right, now that the pencil of the participants panel, which made people look as if they were typing, is gone; and as a facilitator, set your team's Jira board and each member's Jira user on the Jira card of the Settings tab, so that every issue created from an action goes straight into the active sprint of a Scrum board, else the next one, or into the column you choose on a Kanban board, assigned to the action's assignee
+
 ## [49.0] - 2026-12-08
 
 ### Changed

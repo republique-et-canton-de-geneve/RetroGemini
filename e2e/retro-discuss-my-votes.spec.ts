@@ -2,12 +2,14 @@ import { test, expect, Page, BrowserContext } from '@playwright/test';
 import { dismissAnnouncementsIfPresent } from './helpers/announcements';
 
 /**
- * E2E coverage for the "your votes" badge of the Discuss phase.
+ * E2E coverage for the "your votes" badge and the topic numbers of the
+ * Discuss phase.
  *
  * The unit suite drives `DiscussPhase` with a hand-built topic list, so it
- * cannot see the seam this spec guards: that the votes really cast in the Vote
- * phase reach the Discuss cards, and that each participant is shown *their
- * own* vote counts rather than their teammate's.
+ * cannot see the seams this spec guards: that the votes really cast in the
+ * Vote phase reach the Discuss cards, that each participant is shown *their
+ * own* vote counts rather than their teammate's, and that two clients, each
+ * numbering the topics from its own copy of the session, agree on the numbers.
  */
 
 const TEAM_NAME = `E2E-MyVotes-${Date.now()}`;
@@ -30,7 +32,7 @@ const addVotes = async (page: Page, text: string, times: number) => {
   }
 };
 
-test.describe('Discuss phase - your own vote count per topic', () => {
+test.describe('Discuss phase - topic numbers and your own vote count per topic', () => {
   let facilitatorContext: BrowserContext;
   let participantContext: BrowserContext;
   let facilitator: Page;
@@ -138,8 +140,26 @@ test.describe('Discuss phase - your own vote count per topic', () => {
     await expect(participantBadges.first()).toContainText('Your 2 votes');
     await expect(participantBadges.last()).toContainText('Your 3 votes');
 
-    // ---- The badge stays readable on a phone ----
+    // ---- Both screens number the topics alike, most voted first ----
+    // Each client numbers the topics from its own copy of the session
+    // (`discussTopics`), so the room can say "topic 2" and mean one card.
+    const numbering = [
+      ['Automate the deploy pipeline', '1'], // 4 votes
+      ['Manual release steps every Friday', '2'], // 3 votes
+      ['Keep the Wednesday demo', '3'] // 1 vote
+    ] as const;
+    for (const page of [facilitator, participant]) {
+      await expect(page.getByTestId('topic-number')).toHaveCount(3, { timeout: 15_000 });
+      for (const [text, number] of numbering) {
+        const card = page.locator('[data-topic-id]', { hasText: text });
+        await expect(card.getByTestId('topic-number')).toHaveAttribute('data-topic-number', number);
+        await expect(card.getByTestId('topic-number')).toHaveAttribute('title', `Topic ${number}`);
+      }
+    }
+
+    // ---- The badges stay readable on a phone ----
     await participant.setViewportSize({ width: 390, height: 844 });
     await expect(participantBadges.first()).toBeVisible();
+    await expect(participant.getByTestId('topic-number').first()).toBeVisible();
   });
 });

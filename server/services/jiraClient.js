@@ -2,15 +2,19 @@
  * Jira client — the only code that talks to Jira.
  *
  * Every call goes to the Jira the super admin configured: the URL is the base
- * URL plus one of five fixed REST paths (`jiraApiUrl`, which keeps a context
- * path such as `/jira`), and a project key or an issue key is validated before
- * it becomes part of a path. A client of this module therefore cannot make the
- * server call any other address, whatever a request body holds.
+ * URL plus one of a fixed set of REST paths (`jiraApiUrl`, which keeps a
+ * context path such as `/jira`), and a project key, an issue key or a numeric
+ * id (a board, a sprint, a transition) is validated before it becomes part of
+ * a path; a user's login only ever travels encoded in a query. A client of
+ * this module therefore cannot make the server call any other address,
+ * whatever a request body holds.
  *
- * It speaks REST API v2, which Data Center and Cloud both serve. The two differ
- * in how a team authenticates, and the credential says which applies: an email
- * beside the token means Cloud's Basic `email:api-token`, a token alone means a
- * Data Center personal access token sent as `Bearer`.
+ * It speaks REST API v2, which Data Center and Cloud both serve, and the Agile
+ * REST API 1.0 for boards and sprints. The two differ in how a team
+ * authenticates, and the credential says which applies: an email beside the
+ * token means Cloud's Basic `email:api-token`, a token alone means a Data
+ * Center personal access token sent as `Bearer`. It also says how a user is
+ * named: by `accountId` on Cloud, by `name` (the login) on Data Center.
  *
  * ## Errors
  *
@@ -42,8 +46,11 @@
 import {
   isJiraIssueKey,
   isJiraIssueTypeId,
+  isJiraNumericId,
   isJiraProjectKey,
+  JIRA_BOARD_COLUMN_MAX_STATUSES,
   jiraApiUrl,
+  jiraUserLinkOf,
   parseJiraBaseUrl
 } from '../../utils/jira.js';
 import { OutboundHttpError, request as outboundRequest } from './outboundHttp.js';
@@ -61,6 +68,15 @@ export const JIRA_RESPONSE_MAX_BYTES = 1024 * 1024;
 // project, and stops a server that never says it is done.
 const ISSUE_TYPE_PAGE_SIZE = 100;
 const ISSUE_TYPE_MAX_PAGES = 10;
+
+// A board's columns and sprints, a user search, an issue's transitions: one
+// page of each is read, bounded far beyond any real board.
+const BOARD_MAX_COLUMNS = 50;
+const SPRINT_PAGE_SIZE = 50;
+const USER_SEARCH_MAX_RESULTS = 10;
+const TRANSITIONS_MAX = 100;
+// The Agile API moves at most fifty issues to a sprint in one call.
+export const JIRA_SPRINT_MOVE_MAX_ISSUES = 50;
 
 // Jira's refusal is shown to the facilitator as written, within these bounds.
 const JIRA_MESSAGES_MAX = 20;
@@ -320,6 +336,25 @@ export const cannotHoldSubtasks = (parent) =>
   parent?.subtask === true || (Number.isSafeInteger(parent?.hierarchyLevel) && parent.hierarchyLevel > 0);
 
 /**
+ * The sprint a Scrum board takes new issues into, from its `boardSprints`:
+ * its active sprint, else the next one to start, or `null`. Jira also lists,
+ * on a board, the sprints of other boards that hold issues the board shows (a
+ * project several teams share), each with the board it was created on: the
+ * board's own sprints come first, and another board's only when it has none
+ * (a board that shows the sprints another one plans), as when Jira says no
+ * sprint's board.
+ *
+ * @param {Array<{ id: string, name: string, state: 'active' | 'future', originBoardId?: string }>} sprints
+ * @param {string} boardId
+ * @returns {{ id: string, name: string, state: 'active' | 'future' } | null}
+ */
+export const currentSprintOf = (sprints, boardId) => {
+  const own = sprints.filter((sprint) => sprint.originBoardId === boardId);
+  const open = own.length > 0 ? own : sprints;
+  return open.find((sprint) => sprint.state === 'active') ?? open.find((sprint) => sprint.state === 'future') ?? null;
+};
+
+/**
  * @param {object} options
  * @param {string} options.baseUrl The configured Jira, as `parseJiraBaseUrl` accepts it.
  * @param {boolean} [options.allowSelfSignedCerts=false]
@@ -346,6 +381,8 @@ export const createJiraClient = ({
   };
   const authorization = authorizationFor(credential);
   if (authorization) headers.Authorization = authorization;
+  // Cloud names a user by account id, Data Center by login (see above).
+  const cloud = typeof credential?.email === 'string';
 
   /**
    * Sends one call; resolves with a 2xx answer, throws a JiraError for anything else.
@@ -381,6 +418,14 @@ export const createJiraClient = ({
     const data = parseJson(answer.body);
     if (!isObject(data)) throw unreadable(answer.status);
     return { data, status: answer.status };
+  };
+
+  // A list answered bare (Cloud's user search) rather than in an object.
+  const getJsonArray = async (path) => {
+    const answer = await send('GET', path);
+    const data = parseJson(answer.body);
+    if (!Array.isArray(data)) throw unreadable(answer.status);
+    return data;
   };
 
   /**
@@ -504,5 +549,182 @@ export const createJiraClient = ({
     return { key: data.key, id: numericId(data.id) };
   };
 
-  return { serverInfo, myself, issueTypes, parentIssue, createIssue };
+  /**
+   * A board of the Agile API: its name and kind. Jira's `type` is `scrum`,
+   * `kanban`, or `simple` (a team-managed project's board), passed on as Jira
+   * says it: what it means for placing an issue is the caller's to decide.
+   *
+   * @param {string} boardId
+   * @returns {Promise<{ id: string, name: string, type: string }>}
+   */
+  const board = async (boardId) => {
+    if (!isJiraNumericId(boardId)) throw new TypeError('jiraClient.board: not a board id');
+    const { data, status } = await getJson(`/rest/agile/1.0/board/${boardId}`);
+    const id = numericId(data.id);
+    const type = boundedText(data.type);
+    if (!id || !type) throw unreadable(status);
+    return { id, name: boundedText(data.name) ?? id, type };
+  };
+
+  /**
+   * A board's columns, left to right, each with the statuses Jira maps to it.
+   * A column no status maps to is left out: no issue can be moved there.
+   *
+   * @param {string} boardId
+   * @returns {Promise<Array<{ name: string, statusIds: string[] }>>}
+   */
+  const boardColumns = async (boardId) => {
+    if (!isJiraNumericId(boardId)) throw new TypeError('jiraClient.boardColumns: not a board id');
+    const { data, status } = await getJson(`/rest/agile/1.0/board/${boardId}/configuration`);
+    const columns = isObject(data.columnConfig) && Array.isArray(data.columnConfig.columns) ? data.columnConfig.columns : null;
+    if (!columns) throw unreadable(status);
+    const read = [];
+    for (const column of columns.slice(0, BOARD_MAX_COLUMNS)) {
+      const name = isObject(column) ? boundedText(column.name) : null;
+      const statuses = isObject(column) && Array.isArray(column.statuses) ? column.statuses : [];
+      const statusIds = [...new Set(statuses.map((entry) => (isObject(entry) ? numericId(entry.id) : null)).filter(Boolean))]
+        .slice(0, JIRA_BOARD_COLUMN_MAX_STATUSES);
+      if (name && statusIds.length > 0) read.push({ name, statusIds });
+    }
+    return read;
+  };
+
+  /**
+   * The sprints an issue can be put in: the board's active sprints, then its
+   * future ones, in Jira's order (by state, then by their place in the
+   * backlog, so the first future sprint is the next one to start). One page:
+   * the first of each state is all a caller needs. Each keeps the board it
+   * was created on (`originBoardId`) when Jira says it: Jira also lists
+   * another board's sprint that holds issues this board shows
+   * (`currentSprintOf` puts the board's own first).
+   *
+   * @param {string} boardId
+   * @returns {Promise<Array<{ id: string, name: string, state: 'active' | 'future', originBoardId?: string }>>}
+   */
+  const boardSprints = async (boardId) => {
+    if (!isJiraNumericId(boardId)) throw new TypeError('jiraClient.boardSprints: not a board id');
+    const { data, status } = await getJson(`/rest/agile/1.0/board/${boardId}/sprint?state=active,future&maxResults=${SPRINT_PAGE_SIZE}`);
+    if (!Array.isArray(data.values)) throw unreadable(status);
+    const sprints = [];
+    for (const entry of data.values) {
+      const id = isObject(entry) ? numericId(entry.id) : null;
+      if (!id || (entry.state !== 'active' && entry.state !== 'future')) continue;
+      const originBoardId = numericId(entry.originBoardId);
+      sprints.push({ id, name: boundedText(entry.name) ?? id, state: entry.state, ...(originBoardId ? { originBoardId } : {}) });
+    }
+    return sprints;
+  };
+
+  /**
+   * Puts issues in a sprint (the Agile API's move, which ranks them last).
+   * Jira refuses a sub-task: it goes wherever its parent is.
+   *
+   * @param {string} sprintId
+   * @param {string[]} keys At most `JIRA_SPRINT_MOVE_MAX_ISSUES`.
+   */
+  const moveToSprint = async (sprintId, keys) => {
+    if (!isJiraNumericId(sprintId)) throw new TypeError('jiraClient.moveToSprint: not a sprint id');
+    if (!Array.isArray(keys) || keys.length < 1 || keys.length > JIRA_SPRINT_MOVE_MAX_ISSUES || !keys.every(isJiraIssueKey)) {
+      throw new TypeError('jiraClient.moveToSprint: one to fifty issue keys');
+    }
+    await send('POST', `/rest/agile/1.0/sprint/${sprintId}/issue`, { issues: [...keys] });
+  };
+
+  /**
+   * An issue's status and the transitions its workflow offers from there,
+   * each with the status it leads to: what moving it to a board column needs.
+   *
+   * @param {string} key
+   * @returns {Promise<{ statusId: string, transitions: Array<{ id: string, toStatusId: string }> }>}
+   */
+  const issueTransitions = async (key) => {
+    if (!isJiraIssueKey(key)) throw new TypeError('jiraClient.issueTransitions: not an issue key');
+    const { data, status } = await getJson(`/rest/api/2/issue/${key}?fields=status&expand=transitions`);
+    const statusId = isObject(data.fields) && isObject(data.fields.status) ? numericId(data.fields.status.id) : null;
+    if (!statusId || !Array.isArray(data.transitions)) throw unreadable(status);
+    const transitions = [];
+    for (const entry of data.transitions.slice(0, TRANSITIONS_MAX)) {
+      const id = isObject(entry) ? numericId(entry.id) : null;
+      const toStatusId = isObject(entry) && isObject(entry.to) ? numericId(entry.to.id) : null;
+      if (id && toStatusId) transitions.push({ id, toStatusId });
+    }
+    return { statusId, transitions };
+  };
+
+  /**
+   * Moves an issue through one transition of its workflow. Jira refuses one
+   * whose screen asks for a field (a resolution, a comment) that is not sent.
+   *
+   * @param {string} key
+   * @param {string} transitionId
+   */
+  const transitionIssue = async (key, transitionId) => {
+    if (!isJiraIssueKey(key)) throw new TypeError('jiraClient.transitionIssue: not an issue key');
+    if (!isJiraNumericId(transitionId)) throw new TypeError('jiraClient.transitionIssue: not a transition id');
+    await send('POST', `/rest/api/2/issue/${key}/transitions`, { transition: { id: transitionId } });
+  };
+
+  /**
+   * Assigns an issue to a user (`jiraUserLinkOf`): by account id on Cloud, by
+   * login on Data Center, whichever the link holds. Jira refuses a user who
+   * cannot be assigned issues in the project, and an account that may not
+   * assign them.
+   *
+   * @param {string} key
+   * @param {{ name?: string, accountId?: string, displayName?: string }} user
+   */
+  const assignIssue = async (key, user) => {
+    if (!isJiraIssueKey(key)) throw new TypeError('jiraClient.assignIssue: not an issue key');
+    const link = jiraUserLinkOf({ displayName: 'user', ...user });
+    if (!link) throw new TypeError('jiraClient.assignIssue: not a Jira user');
+    await send('PUT', `/rest/api/2/issue/${key}/assignee`, 'accountId' in link ? { accountId: link.accountId } : { name: link.name });
+  };
+
+  /**
+   * The active users a login could name: on Cloud the user search (an email
+   * or a name: Cloud has no login), on Data Center its user search, which
+   * matches the login, the name and the email. `emailAddress` is kept for
+   * the caller to tell an exact match, when Jira shows it; it is never stored.
+   *
+   * @param {string} login
+   * @returns {Promise<Array<{ name: string | null, accountId: string | null, displayName: string, emailAddress: string | null }>>}
+   */
+  const findUsers = async (login) => {
+    if (typeof login !== 'string' || login.trim() === '' || hasControlCharacter(login)) {
+      throw new TypeError('jiraClient.findUsers: not a login');
+    }
+    const query = encodeURIComponent(login.trim());
+    const entries = cloud
+      ? await getJsonArray(`/rest/api/2/user/search?query=${query}&maxResults=${USER_SEARCH_MAX_RESULTS}`)
+      : await getJsonArray(`/rest/api/2/user/search?username=${query}&maxResults=${USER_SEARCH_MAX_RESULTS}`);
+    const users = [];
+    for (const entry of entries.slice(0, USER_SEARCH_MAX_RESULTS)) {
+      if (!isObject(entry) || entry.active === false) continue;
+      // An app's account (Cloud) is not a person a team member could be.
+      if (typeof entry.accountType === 'string' && entry.accountType !== 'atlassian') continue;
+      const displayName = boundedText(entry.displayName);
+      const name = cloud ? null : boundedText(entry.name);
+      const accountId = cloud ? boundedText(entry.accountId) : null;
+      if (!displayName || !jiraUserLinkOf({ displayName, ...(accountId ? { accountId } : { name }) })) continue;
+      users.push({ name, accountId, displayName, emailAddress: boundedText(entry.emailAddress) });
+    }
+    return users;
+  };
+
+  return {
+    serverInfo,
+    myself,
+    issueTypes,
+    parentIssue,
+    createIssue,
+    board,
+    boardColumns,
+    boardSprints,
+    moveToSprint,
+    issueTransitions,
+    transitionIssue,
+    assignIssue,
+    findUsers,
+    cloud
+  };
 };

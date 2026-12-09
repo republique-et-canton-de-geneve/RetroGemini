@@ -301,6 +301,36 @@ describe('JiraActionControl', () => {
       expect(elsewhere).toHaveFocus();
     });
 
+    it('says beside the new link whom the issue was assigned to and where it went on the board', async () => {
+      installJiraFetch({
+        '/jira/issues': () => issuesAnswer([{
+          actionId: 'a1',
+          status: 'created',
+          key: 'TEAM-12',
+          assignment: { status: 'assigned', displayName: 'Alice Martin' },
+          placement: { status: 'not_placed', reason: 'no_transition' }
+        }])
+      });
+      renderControl({ action: action({ assigneeId: 'm1' }) });
+      fireEvent.click(createButton());
+      await screen.findByRole('link', { name: /^TEAM-12/ });
+      const region = screen.getByRole('status');
+      // Shown, not only announced: the link says the creation, the notes the rest.
+      expect(region).not.toHaveClass('sr-only');
+      expect(within(region).getByText('Assigned to Alice Martin')).toBeInTheDocument();
+      expect(within(region).getByText('Not moved to the column: its workflow does not lead there.')).toBeInTheDocument();
+    });
+
+    it('keeps the region hidden after a creation nothing followed', async () => {
+      installJiraFetch({
+        '/jira/issues': () => issuesAnswer([{ actionId: 'a1', status: 'created', key: 'TEAM-12' }])
+      });
+      renderControl();
+      fireEvent.click(createButton());
+      await screen.findByRole('link', { name: /^TEAM-12/ });
+      expect(screen.getByRole('status')).toHaveClass('sr-only');
+    });
+
     it('shows the key of an action another window had already linked', async () => {
       installJiraFetch({
         '/jira/issues': () => issuesAnswer([{ actionId: 'a1', status: 'already_linked', key: 'TEAM-4' }])
