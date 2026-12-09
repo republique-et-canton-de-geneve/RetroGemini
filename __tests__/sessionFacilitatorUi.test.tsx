@@ -131,6 +131,20 @@ describe('facilitatorChoices', () => {
     ]);
   });
 
+  // Value: protects=the team's facilitator seat never counts as a member bearing a name, so a guest of that name stays hidden behind the one member;
+  // fails_when=the seat is counted among the members of a name; why_new=no test gives the seat a member's name; seam=none; no_claim=none beyond protects
+  it('hides a guest behind the one member of their name, even when the seat bears it too', () => {
+    const choices = facilitatorChoices({
+      participants: [person('guest-1', 'Paul')],
+      roster: [person('fac', 'Paul', 'facilitator'), paul],
+      leftUserIds: [],
+      facilitatorId: null,
+      viewerId: 'fac',
+      locale: 'en'
+    });
+    expect(choices.map((choice) => choice.id)).toEqual(['par1']);
+  });
+
   it('gives a namesake no address the team’s row does not hold as one valid address', () => {
     const choices = facilitatorChoices({
       participants: [{ ...person('m1', 'Alex Martin'), email: 'session.copy@example.org' }],
