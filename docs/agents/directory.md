@@ -131,6 +131,14 @@ request and its mapping), with its variables on every deployment surface:
   never waited on. An answer the search does not read (a refusal it retries
   past, a refused client, a failing directory) is cancelled at once, so its
   connection does not wait for the collector.
+- **No redirect, no endless answer.** Neither request follows a redirect
+  (`redirect: 'manual'`): a 307 or a 308 would send the token request's body,
+  the client's secret in it for Graph, wherever the answer points, and what
+  another address answers is not the directory's. A redirect fails like any
+  answer that is not 2xx. An answer is read up to 1 MiB
+  (`DIRECTORY_RESPONSE_MAX_BYTES`), far more than a token or ten people take;
+  past it the rest is cancelled and the directory is unavailable. It is the
+  rule `server/services/outboundHttp.js` keeps for the server's other calls.
 - **The dialog.** It searches 300 ms after the last keystroke, cancels the
   search a newer one replaces, and says in its status line, read by screen
   readers, what is happening: too short, searching, the count found, nobody,
@@ -190,7 +198,7 @@ The token cache is per pod; a new pod takes its own token on its first search.
 | Test | Holds |
 |---|---|
 | `__tests__/directoryConfig.test.ts` | Off unless asked for; off with a reason for every unusable value, never its value; the scope default; the plain-HTTP warning |
-| `__tests__/directoryService.test.ts` | The words; each name by the member-name rule (an override dropped, a name too long or empty given way to the address); Graph's filter and its token body against a fake fetch, a disabled account, and the token cache on a fake clock; SCIM's filter, address and `active`; Keycloak against the fake provider (namesakes, a disabled account, no address, a token revoked early, a wrong secret); a later refusal of the old token keeps the new one; every answer not read is cancelled; every failure is `DirectoryUnavailableError`; the startup lines never hold a secret |
+| `__tests__/directoryService.test.ts` | The words; each name by the member-name rule (an override dropped, a name too long or empty given way to the address); Graph's filter and its token body against a fake fetch, a disabled account, and the token cache on a fake clock; SCIM's filter, address and `active`; Keycloak against the fake provider (namesakes, a disabled account, no address, a token revoked early, a wrong secret); a later refusal of the old token keeps the new one; every answer not read is cancelled; a redirect is never followed, on either request (two local servers, two origins); an answer past its limit is refused and the rest cancelled, one of exactly its limit read; every failure is `DirectoryUnavailableError`; the startup lines never hold a secret |
 | `__tests__/directoryRoutes.test.ts` | On a real store with the team routes: who may search (a person single sign-on signed in, whichever way the team session was opened; nobody else, not even with the team password or a team created moments ago), refused credentials, too short, unavailable without the query in the logs, off, the search budget, the startup line without single sign-on |
 | `__tests__/oidcSignOn.test.ts` | The routes as `server.js` wires them, with the real sign-in cookie: refused before the sign-in, searched after it, refused again after the sign-out; never shown with single sign-on off |
 | `__tests__/directorySearchClient.test.ts` | The browser's calls: a failure is "no directory", the error codes, an abort is not an error, malformed people dropped |

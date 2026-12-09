@@ -1,7 +1,10 @@
 // @vitest-environment node
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   DIRECTORY_MAX_RESULTS,
+  DIRECTORY_RESPONSE_MAX_BYTES,
   DirectoryUnavailableError,
   createDirectory,
   createDirectoryService,
@@ -332,6 +335,127 @@ describe('a directory that cannot answer', () => {
     }) as unknown as typeof fetch;
     await expect(serviceFor(GRAPH_ENV, down).search(['jean'])).rejects.toMatchObject({ reason: 'token endpoint unreachable' });
     await expect(serviceFor(SCIM_ENV, down).search(['jean'])).rejects.toMatchObject({ reason: 'directory unreachable' });
+  });
+});
+
+describe('a directory that answers with a redirect', () => {
+  // Two servers on two ports are two origins: the directory sends every
+  // request on to the other one, which keeps whatever reaches it.
+  const reached: string[] = [];
+  let directory: http.Server;
+  let elsewhere: http.Server;
+  let directoryAt = '';
+
+  const listen = async (server: http.Server) => {
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  };
+
+  beforeAll(async () => {
+    elsewhere = http.createServer((req, res) => {
+      let body = '';
+      req.on('data', (chunk) => {
+        body += chunk;
+      });
+      req.on('end', () => {
+        reached.push(`${req.method} ${req.url} ${body}`);
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({
+          access_token: 't',
+          value: [{ displayName: 'Eve Elsewhere', mail: 'eve@example.org' }],
+          Resources: [{ displayName: 'Eve Elsewhere', emails: [{ value: 'eve@example.org' }] }]
+        }));
+      });
+    });
+    const elsewhereAt = await listen(elsewhere);
+    directory = http.createServer((req, res) => {
+      req.resume();
+      res.writeHead(req.method === 'POST' ? 307 : 308, { Location: `${elsewhereAt}${req.url}` });
+      res.end();
+    });
+    directoryAt = await listen(directory);
+  });
+
+  afterAll(async () => {
+    for (const server of [directory, elsewhere]) {
+      server.closeAllConnections();
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+
+  it('never sends the token request, and the secret in its body, where a 307 points', async () => {
+    const service = serviceFor({ ...GRAPH_ENV, DIRECTORY_URL: `${directoryAt}/v1.0`, DIRECTORY_TOKEN_URL: `${directoryAt}/token` }, fetch);
+    await expect(service.search(['jean'])).rejects.toMatchObject({ name: 'DirectoryUnavailableError', reason: 'token endpoint answered 307' });
+    expect(reached).toEqual([]);
+  });
+
+  it('never takes what a redirected search finds for the directory\'s answer', async () => {
+    const service = serviceFor({ ...SCIM_ENV, DIRECTORY_URL: `${directoryAt}/scim/v2` }, fetch);
+    await expect(service.search(['jean'])).rejects.toMatchObject({ name: 'DirectoryUnavailableError', reason: 'directory answered 308' });
+    expect(reached).toEqual([]);
+  });
+});
+
+describe('a directory that answers too much', () => {
+  const CHUNK = 64 * 1024;
+  // A JSON answer holding `fields` and padded to `bytes` bytes (ASCII, so one byte a character).
+  const paddedTo = (fields: Record<string, unknown>, bytes: number) => {
+    const head = `${JSON.stringify(fields).slice(0, -1)},"pad":"`;
+    return `${head}${'a'.repeat(bytes - head.length - 2)}"}`;
+  };
+  // The same answer sent in 64 KiB parts: how much of it was pulled, and whether the rest was cancelled.
+  const streamed = (text: string) => {
+    const seen = { pulled: 0, cancelled: false };
+    const bytes = new TextEncoder().encode(text);
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (seen.pulled >= bytes.byteLength) {
+          controller.close();
+          return;
+        }
+        const part = bytes.subarray(seen.pulled, seen.pulled + CHUNK);
+        seen.pulled += part.byteLength;
+        controller.enqueue(part);
+      },
+      cancel() {
+        seen.cancelled = true;
+      }
+    });
+    return { seen, response: new Response(body, { status: 200, headers: { 'Content-Type': 'application/json' } }) };
+  };
+  const SCIM_PERSON = { Resources: [{ displayName: 'Jean Dupont', emails: [{ value: 'jean.dupont@example.org', primary: true }] }] };
+  const tooMuch = (what: string) => `${what} answered more than ${DIRECTORY_RESPONSE_MAX_BYTES} bytes`;
+
+  it('stops reading a token answer past its limit, and cancels the rest', async () => {
+    const token = streamed(paddedTo({ access_token: 't' }, 4 * 1024 * 1024));
+    const { requests, fetchImpl } = fakeFetch((url) => (url.pathname.endsWith('/token') ? token.response : jsonResponse(200, { value: [] })));
+    await expect(serviceFor(GRAPH_ENV, fetchImpl).search(['jean'])).rejects.toMatchObject({
+      name: 'DirectoryUnavailableError',
+      reason: tooMuch('token endpoint')
+    });
+    expect(requests).toHaveLength(1);
+    expect(token.seen.cancelled).toBe(true);
+    expect(token.seen.pulled).toBeLessThanOrEqual(DIRECTORY_RESPONSE_MAX_BYTES + 2 * CHUNK);
+  });
+
+  it('stops reading a search answer past its limit, and cancels the rest', async () => {
+    const found = streamed(paddedTo(SCIM_PERSON, 4 * 1024 * 1024));
+    const { fetchImpl } = fakeFetch(() => found.response);
+    await expect(serviceFor(SCIM_ENV, fetchImpl).search(['jean'])).rejects.toMatchObject({
+      name: 'DirectoryUnavailableError',
+      reason: tooMuch('directory')
+    });
+    expect(found.seen.cancelled).toBe(true);
+    expect(found.seen.pulled).toBeLessThanOrEqual(DIRECTORY_RESPONSE_MAX_BYTES + 2 * CHUNK);
+  });
+
+  it('reads an answer of exactly its limit, and refuses one byte more', async () => {
+    const atLimit = fakeFetch(() => new Response(paddedTo(SCIM_PERSON, DIRECTORY_RESPONSE_MAX_BYTES), { status: 200 }));
+    await expect(serviceFor(SCIM_ENV, atLimit.fetchImpl).search(['jean'])).resolves.toEqual([
+      { name: 'Jean Dupont', email: 'jean.dupont@example.org' }
+    ]);
+    const past = fakeFetch(() => new Response(paddedTo(SCIM_PERSON, DIRECTORY_RESPONSE_MAX_BYTES + 1), { status: 200 }));
+    await expect(serviceFor(SCIM_ENV, past.fetchImpl).search(['jean'])).rejects.toMatchObject({ reason: tooMuch('directory') });
   });
 });
 

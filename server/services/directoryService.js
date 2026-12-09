@@ -8,7 +8,9 @@
  * answers `DirectoryUnavailableError`, and the dialog keeps its manual entry.
  * What is asked for is the least each directory allows: a name and an
  * address, ten people at most. Nothing is stored, and the query is never
- * logged.
+ * logged. No request follows a redirect, and no answer is read past
+ * `DIRECTORY_RESPONSE_MAX_BYTES`: the rule `outboundHttp.js` keeps for the
+ * server's other calls.
  */
 
 import { parseDirectoryConfig, insecureDirectoryWarning } from './directoryConfig.js';
@@ -19,6 +21,9 @@ import { cleanMemberName } from '../../utils/memberName.js';
 export { directoryQueryLongEnough, directoryTerms } from '../../utils/directoryQuery.js';
 
 export const DIRECTORY_MAX_RESULTS = 10;
+// The most of an answer that is read: ten people, or a token, take a few
+// kilobytes, so anything longer is not an answer to these requests.
+export const DIRECTORY_RESPONSE_MAX_BYTES = 1024 * 1024;
 const REQUEST_TIMEOUT_MS = 5_000;
 // A token is renewed this long before the directory says it expires.
 const TOKEN_EARLY_RENEWAL_MS = 60_000;
@@ -42,6 +47,38 @@ const withPath = (base, path) => new URL(`${base.href.replace(/\/+$/, '')}/${pat
 const discard = (response) => {
   const cancelled = response?.body?.cancel?.();
   if (cancelled && typeof cancelled.catch === 'function') cancelled.catch(() => {});
+};
+
+const TOO_LARGE = Symbol('too large');
+
+// An answer's JSON, read up to DIRECTORY_RESPONSE_MAX_BYTES: past it, the
+// rest is cancelled and `TOO_LARGE` comes back. `undefined` for an answer
+// that is not JSON or could not be read to its end (the time limit ends the
+// read too). Decoded as `response.json()` decodes, a byte-order mark dropped.
+const readJson = async (response) => {
+  const reader = response.body?.getReader();
+  if (!reader) return undefined;
+  const parts = [];
+  let size = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > DIRECTORY_RESPONSE_MAX_BYTES) {
+        reader.cancel().catch(() => {});
+        return TOO_LARGE;
+      }
+      parts.push(value);
+    }
+  } catch {
+    return undefined;
+  }
+  try {
+    return JSON.parse(new TextDecoder().decode(Buffer.concat(parts)));
+  } catch {
+    return undefined;
+  }
 };
 
 // Microsoft Graph: every word starts the given name, the surname, the display
@@ -181,6 +218,10 @@ export const createDirectoryService = ({ config, fetchImpl = fetch, now = Date.n
         method: 'POST',
         headers,
         body: form.toString(),
+        // Never followed: a 307 or a 308 would send this body, the client's
+        // secret in it for Graph, wherever the answer points. A redirect is
+        // an answer that is not 2xx, and fails like one.
+        redirect: 'manual',
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
       });
     } catch {
@@ -190,7 +231,10 @@ export const createDirectoryService = ({ config, fetchImpl = fetch, now = Date.n
       discard(response);
       throw new DirectoryUnavailableError(`token endpoint answered ${response.status}`);
     }
-    const body = await response.json().catch(() => null);
+    const body = await readJson(response);
+    if (body === TOO_LARGE) {
+      throw new DirectoryUnavailableError(`token endpoint answered more than ${DIRECTORY_RESPONSE_MAX_BYTES} bytes`);
+    }
     const token = typeof body?.access_token === 'string' ? body.access_token : '';
     if (!token) throw new DirectoryUnavailableError('token endpoint answered no access token');
     const lifetime = Number(body.expires_in) > 0 ? Number(body.expires_in) * 1000 : DEFAULT_TOKEN_LIFETIME_MS;
@@ -215,6 +259,8 @@ export const createDirectoryService = ({ config, fetchImpl = fetch, now = Date.n
     try {
       return await fetchImpl(url, {
         headers: { Authorization: `Bearer ${token}`, Accept: provider.accept },
+        // Never followed either: what another address answers is not the directory's.
+        redirect: 'manual',
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
       });
     } catch {
@@ -242,9 +288,11 @@ export const createDirectoryService = ({ config, fetchImpl = fetch, now = Date.n
       discard(response);
       throw new DirectoryUnavailableError(`directory answered ${response.status}`);
     }
-    const body = await response.json().catch(() => {
-      throw new DirectoryUnavailableError('directory answered something other than JSON');
-    });
+    const body = await readJson(response);
+    if (body === TOO_LARGE) {
+      throw new DirectoryUnavailableError(`directory answered more than ${DIRECTORY_RESPONSE_MAX_BYTES} bytes`);
+    }
+    if (body === undefined) throw new DirectoryUnavailableError('directory answered something other than JSON');
     return cleanPeople(provider.people(body));
   };
 
