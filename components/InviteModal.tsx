@@ -1,11 +1,13 @@
 import { appFetch, appUrl } from '../services/publicPath';
-import React, { useMemo, useState, useEffect } from 'react';
+import React, { useId, useMemo, useState, useEffect } from 'react';
 import QRCode from 'qrcode';
 import { Team, RetroSession, HealthCheckSession } from '../types';
 import { dataService } from '../services/dataService';
 import { parseInviteEmails } from '../utils/parseInviteEmails';
 import { parseEmailInput } from '../utils/emailAddress.js';
 import ModalDialog from './common/ModalDialog';
+import DirectorySearch from './invite/DirectorySearch';
+import { directoryAvailable, type DirectoryPerson } from '../services/directorySearch';
 import { useTranslation } from '../i18n/I18nContext';
 import { noticeText, type Notice } from '../i18n/notice';
 import type { MessageKey, PluralTranslator, Translator } from '../i18n/translate';
@@ -81,6 +83,21 @@ const InviteModal: React.FC<Props> = ({ team, activeSession, activeHealthCheck, 
     setSelectedMemberIds(membersWithEmail.map(m => m.id));
   }, [membersWithEmail]);
 
+  // The company directory (docs/agents/directory.md): offered when one is
+  // configured and this session may search it; the typed addresses stay.
+  const manualFieldId = useId();
+  const [directoryOn, setDirectoryOn] = useState(false);
+  const [directoryPicks, setDirectoryPicks] = useState<DirectoryPerson[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    directoryAvailable(team.id).then((available) => {
+      if (!cancelled) setDirectoryOn(available);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [team.id]);
+
   // The invite link is generated asynchronously (stage 7e): the client asks
   // the server for a team-scoped invite credential instead of embedding the
   // plaintext password in the link.
@@ -144,8 +161,27 @@ const InviteModal: React.FC<Props> = ({ team, activeSession, activeHealthCheck, 
       .map(m => m.email!)
       .filter(Boolean);
 
-    return Array.from(new Set([...preselected, ...manualInvites.map(entry => entry.email)]));
-  }, [membersWithEmail, selectedMemberIds, manualInvites]);
+    return Array.from(new Set([
+      ...preselected,
+      ...manualInvites.map(entry => entry.email),
+      ...directoryPicks.map(person => person.email)
+    ]));
+  }, [membersWithEmail, selectedMemberIds, manualInvites, directoryPicks]);
+
+  const sameAddress = (a: string | undefined, b: string) => !!a && a.toLowerCase() === b.toLowerCase();
+  const isInvited = (email: string) => emailsToInvite.some(invited => sameAddress(invited, email));
+  // A person found in the directory who is already a team member with that
+  // address is that member's toggle above; anyone else joins the chosen list.
+  const toggleDirectoryPerson = (person: DirectoryPerson) => {
+    const member = membersWithEmail.find(m => sameAddress(m.email, person.email));
+    if (member) {
+      setSelectedMemberIds(prev => prev.includes(member.id) ? prev.filter(id => id !== member.id) : [...prev, member.id]);
+      return;
+    }
+    setDirectoryPicks(prev => prev.some(picked => sameAddress(picked.email, person.email))
+      ? prev.filter(picked => !sameAddress(picked.email, person.email))
+      : [...prev, person]);
+  };
 
   const handleEmailInvite = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -169,7 +205,8 @@ const InviteModal: React.FC<Props> = ({ team, activeSession, activeHealthCheck, 
       }
       try {
         const memberName = membersWithEmail.find(m => m.email === email)?.name
-          || manualInviteLookup.get(email.toLowerCase());
+          || manualInviteLookup.get(email.toLowerCase())
+          || directoryPicks.find(person => sameAddress(person.email, email))?.name;
         const { user, inviteLink } = await dataService.createMemberInvite(
           team.id,
           email,
@@ -205,6 +242,7 @@ const InviteModal: React.FC<Props> = ({ team, activeSession, activeHealthCheck, 
       setStatus('sent');
       setStatusLine({ kind: 'ready', count: successes.length });
       setEmailsInput('');
+      setDirectoryPicks([]);
       // Even when the email itself could not be sent, the invite exists and
       // its link can be shared, so the person is genuinely expected to join.
       if (invitedMembers.length) {
@@ -280,7 +318,36 @@ const InviteModal: React.FC<Props> = ({ team, activeSession, activeHealthCheck, 
         </div>
       )}
 
+      {directoryOn && (
+        <DirectorySearch teamId={team.id} isChosen={isInvited} onToggle={toggleDirectoryPerson} />
+      )}
+
+      {directoryPicks.length > 0 && (
+        <div>
+          <p id={`${manualFieldId}-chosen`} className="text-xs font-semibold text-slate-600 mb-1.5">{t('invite.directory.chosen')}</p>
+          <ul aria-labelledby={`${manualFieldId}-chosen`} className="flex flex-wrap gap-2">
+            {directoryPicks.map(person => (
+              <li key={person.email} title={person.email} className="flex items-center gap-1 rounded-full bg-indigo-50 py-0.5 pl-2.5 pr-0.5 text-xs font-medium text-indigo-800">
+                <span>{person.name}</span>
+                <button
+                  type="button"
+                  onClick={() => toggleDirectoryPerson(person)}
+                  aria-label={t('invite.directory.remove', { name: person.name, email: person.email })}
+                  className="flex h-6 w-6 items-center justify-center rounded-full text-indigo-700 hover:bg-indigo-100 hover:text-indigo-900 transition"
+                >
+                  <span className="material-symbols-outlined text-sm! leading-none" aria-hidden="true">close</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {directoryOn && (
+        <label htmlFor={manualFieldId} className="block text-xs font-semibold text-slate-600">{t('invite.email.manualLabel')}</label>
+      )}
       <textarea
+        id={manualFieldId}
         className="w-full border border-slate-400 rounded-lg p-3 text-sm bg-white text-slate-900 placeholder:text-slate-500 h-28 outline-hidden focus:border-indigo-600 focus:ring-4 focus:ring-indigo-600/15"
         placeholder={t('invite.email.placeholder')}
         value={emailsInput}

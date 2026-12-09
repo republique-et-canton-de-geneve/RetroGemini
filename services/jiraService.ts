@@ -1,5 +1,6 @@
 import { appFetch } from './publicPath';
 import type {
+  JiraAssigneeCheck,
   JiraAssignment,
   JiraBoardLookup,
   JiraIssueResult,
@@ -261,6 +262,8 @@ const nameOf = (value: unknown): string | null =>
   typeof value === 'string' && value.trim() !== '' && value.length <= 255 ? value : null;
 
 const FOLLOW_UP_FAILURES = new Set(['refused', 'failed', 'not_attempted']);
+// An assignee looked for by address (51.0): nobody, or several, have it.
+const ASSIGNMENT_FAILURES = new Set([...FOLLOW_UP_FAILURES, 'no_jira_user', 'ambiguous_jira_user']);
 const PLACEMENT_FAILURES = new Set([...FOLLOW_UP_FAILURES, 'no_sprint', 'no_transition']);
 const SPRINT_STATES = new Set(['active', 'future']);
 
@@ -279,9 +282,13 @@ const assignmentOf = (value: unknown): JiraAssignment | null => {
     const displayName = nameOf(value.displayName);
     return displayName ? { status: 'assigned', displayName } : null;
   }
-  if (value.status !== 'not_assigned' || !FOLLOW_UP_FAILURES.has(value.reason as string)) return null;
+  if (value.status !== 'not_assigned' || !ASSIGNMENT_FAILURES.has(value.reason as string)) return null;
   const jiraMessages = stringsOf(value.jiraMessages);
-  return { status: 'not_assigned', reason: value.reason as 'refused' | 'failed' | 'not_attempted', ...(jiraMessages ? { jiraMessages } : {}) };
+  return {
+    status: 'not_assigned',
+    reason: value.reason as Extract<JiraAssignment, { status: 'not_assigned' }>['reason'],
+    ...(jiraMessages ? { jiraMessages } : {})
+  };
 };
 
 const placementOf = (value: unknown): JiraPlacement | null => {
@@ -296,6 +303,39 @@ const placementOf = (value: unknown): JiraPlacement | null => {
   const jiraMessages = stringsOf(value.jiraMessages);
   return { status: 'not_placed', reason: value.reason as Extract<JiraPlacement, { status: 'not_placed' }>['reason'], ...(jiraMessages ? { jiraMessages } : {}) };
 };
+
+const UNCHECKED: JiraAssigneeCheck = { status: 'unchecked' };
+const addressOf = (value: unknown): string | null =>
+  typeof value === 'string' && value.trim() !== '' && value.length <= 254 ? value : null;
+
+// One assignee check as this client may show it; anything else, a later
+// release's words included, is `unchecked`: never said wrong.
+const assigneeCheckOf = (value: unknown): JiraAssigneeCheck => {
+  if (!isObject(value)) return UNCHECKED;
+  const email = addressOf(value.email);
+  switch (value.status) {
+    case 'assignable':
+    case 'not_assignable': {
+      const displayName = nameOf(value.displayName);
+      const match = value.match === 'link' || value.match === 'email' ? value.match : null;
+      if (!displayName || !match) return UNCHECKED;
+      return { status: value.status, displayName, match, ...(match === 'email' && email ? { email } : {}) };
+    }
+    case 'not_found':
+      return email ? { status: 'not_found', email } : UNCHECKED;
+    case 'ambiguous': {
+      const count = typeof value.count === 'number' && Number.isInteger(value.count) && value.count > 1 ? value.count : 2;
+      return email ? { status: 'ambiguous', email, count } : UNCHECKED;
+    }
+    case 'no_account':
+      return { status: 'no_account' };
+    default:
+      return UNCHECKED;
+  }
+};
+
+/** Where an issue would be created, as the assignee check takes it. */
+export type JiraAssigneeScope = { projectKey: string } | { issueKey: string };
 
 // One result of an answer, its assignment and placement checked.
 const resultOf = (entry: JiraIssueResult): JiraIssueResult => {
@@ -684,6 +724,29 @@ export const jiraService = {
       projectKey: String(data.projectKey ?? ''),
       subtasksIncluded: data.subtasksIncluded === true
     };
+  },
+
+  /**
+   * Whom the issues of these members' actions would be assigned to in Jira,
+   * checked before they are created (`/jira/assignees`, *Assignees*), where
+   * `scope` says: the project, or the parent issue a sub-task goes under;
+   * the stored target's when none is given. Every member asked about has a
+   * check; one this client cannot read is `unchecked`. Rejects with the
+   * route's code, or `unknown_error` (a pod of an earlier release among
+   * them). Asked once, never again across the rollout: a dialog waits for it.
+   */
+  checkAssignees: async (
+    teamId: string,
+    memberIds: string[],
+    scope: JiraAssigneeScope | null
+  ): Promise<Record<string, JiraAssigneeCheck>> => {
+    const ids = [...new Set(memberIds)];
+    const data = dataOrThrow(await post(teamRoute(teamId, 'assignees'), { memberIds: ids, ...(scope ? { scope } : {}) }));
+    const answered = isObject(data.assignees) ? data.assignees : {};
+    return Object.fromEntries(ids.map(id => [
+      id,
+      assigneeCheckOf(Object.prototype.hasOwnProperty.call(answered, id) ? answered[id] : null)
+    ]));
   },
 
   createIssues

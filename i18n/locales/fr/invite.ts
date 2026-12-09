@@ -32,6 +32,19 @@ const invite: Record<keyof typeof en, string> = {
   'invite.email.sendFailed': 'Échec de l’envoi de l’e-mail',
   'invite.email.generateFailed': 'Impossible de générer l’invitation',
   'invite.email.linksReady': 'Liens d’invitation prêts',
+  'invite.email.manualLabel': 'Ou saisissez des adresses e-mail',
+
+  // L’annuaire de l’organisation
+  'invite.directory.label': 'Rechercher dans l’annuaire',
+  'invite.directory.placeholder': 'Prénom ou nom',
+  'invite.directory.tooShort': 'Saisissez au moins deux lettres.',
+  'invite.directory.searching': 'Recherche dans l’annuaire…',
+  'invite.directory.found_one': '{count} personne trouvée. Choisissez qui inviter.',
+  'invite.directory.found_other': '{count} personnes trouvées. Choisissez qui inviter.',
+  'invite.directory.none': 'Personne ne correspond à «\u00a0{query}\u00a0». Vous pouvez saisir son adresse ci-dessous.',
+  'invite.directory.unavailable': 'L’annuaire ne peut pas être consulté pour le moment. Vous pouvez saisir l’adresse ci-dessous.',
+  'invite.directory.chosen': 'Depuis l’annuaire',
+  'invite.directory.remove': 'Retirer {name} ({email})',
 
   // Link / QR tab
   'invite.link.heading': 'Partager par lien ou code QR',

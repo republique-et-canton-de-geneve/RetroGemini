@@ -67,9 +67,10 @@ Optional and off unless `OIDC_ENABLED=true` (`docs/agents/sso.md`).
 - **Personal data**: each person who linked a team has one row, `oidc-identity:{id}`, holding the provider's issuer and subject, the name and email it gave at the last sign-in, and the links. It is created at the first link and removed with the last, is never on a team record or in a backup archive, and has no other retention rule, like the rest of the product. A changed `OIDC_ISSUER_URL` leaves the rows of the old issuer in place, out of their people's reach: an operator deletes them (`docs/agents/sso.md`)
 - **Residuals, stated on purpose:**
   - **Disabling a person at the provider** stops their next sign-in; their identity cookie lives at most twelve hours and a team session it opened its usual seven days. Changing the team password cuts both
-  - **Which member a participant is** is as soft as on the join screen: anyone holding an invitation link may choose any member who is not the facilitator, and a sign-in then remembers that choice
+  - **Which member a participant is** is as soft as on the join screen: anyone holding an invitation link may choose any member who is not the facilitator, and a sign-in then remembers that choice. Since 51.0 that includes the member a session names as its facilitator, who drives that session (*Session-shared*): the team's facilitator can take the role back from the band under the session's header at any time
   - **Over plain HTTP** the cookies cannot be `Secure` or `__Host-` prefixed: a planted copy is caught only when it duplicates the real one. Use HTTPS
-  - **Signing out of RetroGemini leaves the provider's session alone** unless `OIDC_PROVIDER_LOGOUT=true`; on a shared computer the next sign-in may then be silent. Logout does end RetroGemini's own sign-in, so the person's teams are not one click away. Its route counts a request only once it is JSON, which no other site can send, and on a budget of its own; a sign-out that still fails is tried once more, then said on the login screen, and that page links no team to the sign-in left behind
+  - **Leaving a team keeps the sign-in**: on a shared computer, the person leaves with "Sign out of your account", which ends RetroGemini's own sign-in, so their teams are not one click away. It leaves the provider's session alone unless `OIDC_PROVIDER_LOGOUT=true`; the next sign-in there may then be silent. Its route counts a request only once it is JSON, which no other site can send, and on a budget of its own; a sign-out that still fails is tried once more, then said on the login screen, and that page links no team to the sign-in left behind
+  - **The automatic sign-in** (`OIDC_AUTO_LOGIN=true`, off by default) only sends the browser to the provider's ordinary sign-in; it opens no team by itself. It goes once per tab, never after a voluntary sign-out in that browser until the person signs in again, and never again after a return that did not sign in, so a provider that fails cannot loop. On shared computers, set `OIDC_PROVIDER_LOGOUT=true` with it
 
 ### AI Endpoints
 
@@ -213,8 +214,15 @@ Residuals, stated rather than discovered:
   board's name, sprints and columns, and each member's Jira user, which
   searches Jira's users by login, name or email (only the login or account id
   and the display name of the match are stored, never an email), so that
-  issues are assigned to any user the account may assign. Use a technical
-  account restricted to the team's projects.
+  issues are assigned to any user the account may assign. Since 51.0 a member
+  without a stored Jira user is matched by the address on their roster row:
+  the server searches Jira's users for that address when it checks the
+  assignees before a creation and when it assigns, and answers only the
+  match's display name, never an address Jira holds — so a team credential
+  can learn whether an address on its roster has a Jira account, and whether
+  that account may be assigned issues in a project or under an issue. Nothing
+  of it is stored or logged. Use a technical account restricted to the team's
+  projects.
 - **Changing the team password revokes every session token**, the Jira routes
   included (see *Session Tokens*). A batch chunk already past authentication
   finishes; its next chunk is refused.
@@ -227,8 +235,10 @@ Residuals, stated rather than discovered:
   requester's name. An issue's readers in Jira may be wider than the team.
   A session's parent issue carries the session's name and date (or the team's
   name, for the dashboard's parent) and the requester's name.
-  The batch dialog previews exactly what is sent. Record Jira as a recipient in
-  the deployment's data-processing documentation.
+  The batch dialog previews exactly what is sent. Since 51.0 a member's email
+  address on the roster is also sent to Jira, as a user search, when their
+  action's issue is assigned by it. Record Jira as a recipient in the
+  deployment's data-processing documentation.
 - **"Allow self-signed certificates" turns certificate checking off** for every
   team's token on its way to Jira. Mount the issuing CA with
   `NODE_EXTRA_CA_CERTS` instead and leave the switch off.

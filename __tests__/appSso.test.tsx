@@ -17,7 +17,11 @@ type FetchInit = NonNullable<Parameters<typeof fetch>[1]>;
  *    member otherwise — and a team opened by single sign-on is not linked again;
  *  - a linked team opens from the login screen as a password login (the
  *    facilitator) or an invitation (a member) would;
- *  - the header's Logout ends the single sign-on too;
+ *  - the header's Logout leaves the team and keeps the single sign-on; its
+ *    "Sign out of your account" ends it;
+ *  - the home page signs in on its own with OIDC_AUTO_LOGIN, and never
+ *    loops: not after a failed sign-in, a sign-out, nor in front of a team a
+ *    reload restores or an invitation;
  *  - an invitation remembered across a sign-in opens on the way back.
  *
  * `dataService` is mocked, as in the other App suites; the network the SSO
@@ -41,7 +45,9 @@ vi.mock('../services/dataService', () => ({
     ensureSessionPlaceholder: vi.fn(),
     ensureHealthCheckPlaceholder: vi.fn(),
     openTeamWithSessionToken: vi.fn((team: Team) => team),
-    whenPersisted: vi.fn(() => Promise.resolve())
+    whenPersisted: vi.fn(() => Promise.resolve()),
+    // A reset link being checked: it never answers in these tests.
+    verifyResetToken: vi.fn(() => new Promise(() => {}))
   }
 }));
 
@@ -230,8 +236,40 @@ describe('opening a linked team from the login screen', () => {
   });
 });
 
-describe('signing out', () => {
-  it('ends the single sign-on with the header\'s Logout', async () => {
+describe('leaving the team and signing out of the account', () => {
+  const ACCOUNT = 'Sign out of your account';
+
+  // 51.0, the owner's request: leaving a team keeps the single sign-on, so
+  // the login screen lists the person's teams, each one click away.
+  it('keeps the single sign-on when the header\'s Logout leaves the team', async () => {
+    const sessionToken = tokenWith({ via: 'team-password' });
+    vi.mocked(dataService.getSessionToken).mockReturnValue(sessionToken);
+    saveSession(facilitator, sessionToken);
+    render(<App />);
+    await screen.findByText('Dashboard of Rocket Squad');
+    await waitFor(() => expect(posted('/api/auth/oidc/link')).toHaveLength(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Logout Team' }));
+    expect(await screen.findByRole('heading', { name: 'Signed in as Ada' })).toBeInTheDocument();
+    expect(posted('/api/auth/oidc/logout')).toEqual([]);
+    expect(dataService.logout).toHaveBeenCalled();
+    expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
+  });
+
+  it('offers the account\'s own door only while someone is signed in', async () => {
+    routes['/api/auth/oidc/session'] = () => json(200, { ...SIGNED_IN, user: null });
+    const sessionToken = tokenWith({ via: 'team-password' });
+    vi.mocked(dataService.getSessionToken).mockReturnValue(sessionToken);
+    saveSession(facilitator, sessionToken);
+    render(<App />);
+    await screen.findByText('Dashboard of Rocket Squad');
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/auth/oidc/session', expect.anything()));
+    // gstack-timing-ok: one macrotask turn, for the read's answer to reach the snapshot
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+    expect(screen.queryByRole('button', { name: ACCOUNT })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Logout Team' })).toBeInTheDocument();
+  });
+
+  it('ends the single sign-on and the team with "Sign out of your account"', async () => {
     const sessionToken = tokenWith({ via: 'team-password' });
     vi.mocked(dataService.getSessionToken).mockReturnValue(sessionToken);
     saveSession(facilitator, sessionToken);
@@ -239,24 +277,12 @@ describe('signing out', () => {
     await screen.findByText('Dashboard of Rocket Squad');
     await waitFor(() => expect(posted('/api/auth/oidc/link')).toHaveLength(1));
     routes['/api/auth/oidc/session'] = () => json(200, { ...SIGNED_IN, user: null });
-    fireEvent.click(screen.getByRole('button', { name: 'Logout Team' }));
+    fireEvent.click(await screen.findByRole('button', { name: ACCOUNT }));
     await waitFor(() => expect(posted('/api/auth/oidc/logout')).toEqual([{}]));
     expect(await screen.findByRole('link', { name: 'Sign in with Keycloak' })).toBeInTheDocument();
-  });
-
-  // A tab can say nobody is signed in while the browser holds a sign-in: one
-  // made in another tab after this one loaded, or a read that failed as it
-  // loaded. On a shared computer its Logout must end that sign-in all the same.
-  it('ends it even when this tab never saw the sign-in', async () => {
-    routes['/api/auth/oidc/session'] = () => json(429, { error: 'too_many_requests' });
-    const sessionToken = tokenWith({ via: 'team-password' });
-    vi.mocked(dataService.getSessionToken).mockReturnValue(sessionToken);
-    saveSession(facilitator, sessionToken);
-    render(<App />);
-    await screen.findByText('Dashboard of Rocket Squad');
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/auth/oidc/session', expect.anything()));
-    fireEvent.click(screen.getByRole('button', { name: 'Logout Team' }));
-    await waitFor(() => expect(posted('/api/auth/oidc/logout')).toEqual([{}]));
+    expect(dataService.logout).toHaveBeenCalled();
+    // The automatic sign-in never undoes a sign-out the person asked for.
+    expect(localStorage.getItem('retro-sso-auto-off')).toBe('1');
   });
 
   // The writes queued before the sign-out go out before the page leaves for
@@ -273,7 +299,7 @@ describe('signing out', () => {
     await screen.findByText('Dashboard of Rocket Squad');
     let written: () => void = () => {};
     vi.mocked(dataService.whenPersisted).mockReturnValueOnce(new Promise<void>((resolve) => { written = resolve; }));
-    fireEvent.click(screen.getByRole('button', { name: 'Logout Team' }));
+    fireEvent.click(await screen.findByRole('button', { name: ACCOUNT }));
     await waitFor(() => expect(posted('/api/auth/oidc/logout')).toEqual([{}]));
     // gstack-timing-ok: one macrotask turn, for the sign-out's answer to be read
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
@@ -282,10 +308,10 @@ describe('signing out', () => {
     await waitFor(() => expect(assign).toHaveBeenCalledWith('https://sso.example.org/logout'));
   });
 
-  // The header's Logout is the last thing someone does at a shared computer.
-  // A sign-out that fails there (a pod restarting, a dropped connection) is
-  // tried once more; failing again, the login screen says so beside the
-  // sign-in that is still there.
+  // Signing out of the account is the last thing someone does at a shared
+  // computer. A sign-out that fails there (a pod restarting, a dropped
+  // connection) is tried once more; failing again, the login screen says so
+  // beside the sign-in that is still there.
   it('tries a failed sign-out once more, then says it did not happen', async () => {
     routes['/api/auth/oidc/logout'] = () => json(503, { error: 'unavailable' });
     const sessionToken = tokenWith({ via: 'team-password' });
@@ -293,7 +319,7 @@ describe('signing out', () => {
     saveSession(facilitator, sessionToken);
     render(<App />);
     await screen.findByText('Dashboard of Rocket Squad');
-    fireEvent.click(screen.getByRole('button', { name: 'Logout Team' }));
+    fireEvent.click(await screen.findByRole('button', { name: ACCOUNT }));
     expect(await screen.findByRole('alert')).toHaveTextContent('You could not be signed out. Please try again.');
     expect(posted('/api/auth/oidc/logout')).toEqual([{}, {}]);
   });
@@ -310,7 +336,7 @@ describe('signing out', () => {
     const first = render(<App />);
     await screen.findByText('Dashboard of Rocket Squad');
     await waitFor(() => expect(posted('/api/auth/oidc/link')).toHaveLength(1));
-    fireEvent.click(screen.getByRole('button', { name: 'Logout Team' }));
+    fireEvent.click(await screen.findByRole('button', { name: ACCOUNT }));
     await screen.findByRole('alert');
     first.unmount();
 
@@ -326,14 +352,15 @@ describe('signing out', () => {
 
   it('leaves the login screen as it was when single sign-on is off', async () => {
     routes['/api/auth/oidc/session'] = () => json(200, { enabled: false });
-    routes['/api/auth/oidc/logout'] = () => json(404, { error: 'sso_disabled' });
     const sessionToken = tokenWith({ via: 'team-password' });
     vi.mocked(dataService.getSessionToken).mockReturnValue(sessionToken);
     saveSession(facilitator, sessionToken);
     render(<App />);
     await screen.findByText('Dashboard of Rocket Squad');
+    expect(screen.queryByRole('button', { name: ACCOUNT })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Logout Team' }));
-    await waitFor(() => expect(posted('/api/auth/oidc/logout')).toEqual([{}]));
+    expect(await screen.findByRole('heading', { name: 'Your Teams' })).toBeInTheDocument();
+    expect(posted('/api/auth/oidc/logout')).toEqual([]);
     expect(screen.queryByRole('link', { name: /^Sign in with/ })).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
   });
@@ -374,5 +401,154 @@ describe('an invitation remembered across a sign-in', () => {
     render(<App />);
     const region = await screen.findByRole('region', { name: 'Single sign-on' });
     expect(within(region).getByRole('alert')).toHaveTextContent('The sign-in service cannot be reached right now.');
+  });
+});
+
+// 51.0: a linked team opens without its password from every list of the login
+// screen — all teams, the search's matches, the favourites — not only from the
+// panel's own list; a link that no longer opens it leaves the password form.
+describe('a linked team in the team list', () => {
+  const summary = { id: 'team-1', name: 'Rocket Squad', memberCount: 2, lastConnectionDate: '2026-12-01T10:00:00.000Z' };
+  const other = { id: 'team-2', name: 'Other Team', memberCount: 3 };
+
+  beforeEach(() => {
+    vi.mocked(dataService.listTeams).mockResolvedValue([summary, other]);
+    routes['/api/auth/oidc/session'] = () => json(200, { ...SIGNED_IN, teams: [{ teamId: 'team-1', teamName: 'Rocket Squad', role: 'facilitator', status: 'ok' }] });
+    routes['/api/auth/oidc/enter'] = () => json(200, { team, sessionToken: tokenWith({ via: 'sso' }), role: 'facilitator', memberId: null });
+  });
+
+  // The panel's own row is named "<team> facilitator"; the list's row holds
+  // the team's initials and says it opens with the account.
+  const listRow = (name: RegExp) => waitFor(() => {
+    const row = screen.getAllByRole('button', { name }).find((button) => /Opens with your account/.test(button.textContent ?? ''));
+    if (!row) throw new Error('no row of the team list opens with the account');
+    return row;
+  });
+
+  it('opens from the list of all teams without the password', async () => {
+    render(<App />);
+    fireEvent.click(await listRow(/Rocket Squad/));
+    expect(await screen.findByText('Dashboard of Rocket Squad')).toBeInTheDocument();
+    expect(posted('/api/auth/oidc/enter')).toEqual([{ teamId: 'team-1' }]);
+  });
+
+  it('opens from the favourites without the password', async () => {
+    localStorage.setItem('retro-favorite-teams', JSON.stringify(['team-1']));
+    render(<App />);
+    expect(await screen.findByText('Favorites')).toBeInTheDocument();
+    fireEvent.click(await listRow(/Rocket Squad/));
+    expect(await screen.findByText('Dashboard of Rocket Squad')).toBeInTheDocument();
+  });
+
+  it('asks for the password of a team the account does not open', async () => {
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: /Other Team/ }));
+    expect(await screen.findByLabelText('Password')).toBeInTheDocument();
+    expect(posted('/api/auth/oidc/enter')).toEqual([]);
+  });
+
+  it('lands on the password form, saying why, when the link no longer opens the team', async () => {
+    routes['/api/auth/oidc/enter'] = () => json(409, { error: 'sso_link_revoked' });
+    render(<App />);
+    fireEvent.click(await listRow(/Rocket Squad/));
+    expect(await screen.findByLabelText('Password')).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('The team password has changed.');
+  });
+});
+
+// 51.0, OIDC_AUTO_LOGIN: the home page leaves for the provider on its own,
+// and nothing it does can bring the browser round again.
+describe('the automatic sign-in', () => {
+  let assign: ReturnType<typeof vi.fn>;
+  const AUTO = { ...SIGNED_IN, autoLogin: true, user: null };
+
+  // The address the browser arrives at, then a location whose navigation the
+  // test can see (a copy: jsdom's own cannot be spied on).
+  const arrive = (url = '/') => {
+    window.history.replaceState({}, '', url);
+    vi.stubGlobal('location', { ...window.location, assign });
+  };
+
+  beforeEach(() => {
+    assign = vi.fn();
+    routes['/api/auth/oidc/session'] = () => json(200, AUTO);
+  });
+
+  // Each case lets the page settle: the restore, the read of the sign-in.
+  const settled = async () => {
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/auth/oidc/session', expect.anything()));
+    // gstack-timing-ok: two macrotask turns, for the read and the restore to reach the screen
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+  };
+
+  it('sends a visitor nobody signed in yet from the home page to the provider', async () => {
+    arrive();
+    render(<App />);
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('/api/auth/oidc/login'));
+    expect(assign).toHaveBeenCalledTimes(1);
+    expect(await screen.findByRole('status')).toHaveTextContent('Signing you in with Keycloak…');
+  });
+
+  it('stays when the operator did not ask for it', async () => {
+    routes['/api/auth/oidc/session'] = () => json(200, { ...AUTO, autoLogin: false });
+    arrive();
+    render(<App />);
+    await settled();
+    expect(assign).not.toHaveBeenCalled();
+    expect(screen.getByRole('link', { name: 'Sign in with Keycloak' })).toBeInTheDocument();
+  });
+
+  it('opens the team a reload restores instead', async () => {
+    const sessionToken = tokenWith({ via: 'team-password' });
+    vi.mocked(dataService.getSessionToken).mockReturnValue(sessionToken);
+    saveSession(facilitator, sessionToken);
+    arrive();
+    render(<App />);
+    expect(await screen.findByText('Dashboard of Rocket Squad')).toBeInTheDocument();
+    await settled();
+    expect(assign).not.toHaveBeenCalled();
+  });
+
+  it('never goes round again after a sign-in that came back without one: the password stays', async () => {
+    arrive('/?sso=error&reason=denied');
+    render(<App />);
+    await settled();
+    expect(assign).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert')).toHaveTextContent('The sign-in was cancelled.');
+    expect(screen.getByRole('heading', { name: 'Your Teams' })).toBeInTheDocument();
+  });
+
+  it('never signs in behind the back of someone who signed out of their account', async () => {
+    localStorage.setItem('retro-sso-auto-off', '1');
+    arrive();
+    render(<App />);
+    await settled();
+    expect(assign).not.toHaveBeenCalled();
+    expect(screen.getByRole('link', { name: 'Sign in with Keycloak' })).toBeInTheDocument();
+  });
+
+  it('leaves an invitation\'s join screen alone', async () => {
+    const invite = { id: team.id, name: team.name, inviteCredential: 'cred' };
+    arrive(`/?join=${encodeURIComponent(btoa(JSON.stringify(invite)))}`);
+    vi.mocked(dataService.importTeam).mockReturnValue(new Promise(() => {}));
+    render(<App />);
+    await settled();
+    expect(assign).not.toHaveBeenCalled();
+  });
+
+  it('opens the home page without it for /?sso=off', async () => {
+    arrive('/?sso=off');
+    render(<App />);
+    await settled();
+    expect(assign).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem('retro-sso-auto-paused')).toBe('1');
+  });
+
+  it('stays on a password-reset link', async () => {
+    arrive(`/?reset=${'a'.repeat(64)}`);
+    render(<App />);
+    await settled();
+    expect(assign).not.toHaveBeenCalled();
   });
 });

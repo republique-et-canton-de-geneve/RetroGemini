@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  allowAutomaticSignInAgain,
+  automaticSignInAllowed,
   forgetInviteForSso,
   getSsoState,
   leaveForEndSession,
@@ -11,7 +13,9 @@ import {
   signOutSso,
   ssoLanding,
   SsoRequestError,
-  enterSsoTeam
+  enterSsoTeam,
+  signInAutomatically,
+  type SsoState
 } from '../services/ssoService';
 
 /**
@@ -29,6 +33,7 @@ let fetchMock: ReturnType<typeof vi.fn>;
 beforeEach(() => {
   resetSsoForTests();
   sessionStorage.clear();
+  localStorage.clear();
   window.history.replaceState({}, '', '/');
   fetchMock = vi.fn();
   vi.stubGlobal('fetch', fetchMock);
@@ -56,6 +61,7 @@ describe('refreshSso', () => {
       loaded: true,
       enabled: true,
       providerName: 'Keycloak',
+      autoLogin: false,
       user: { name: 'Ada', email: null },
       teams: [{ teamId: 't1', teamName: 'One', role: 'facilitator', status: 'ok' }],
       signOutFailed: false
@@ -76,7 +82,7 @@ describe('refreshSso', () => {
     fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
     expect((await refreshSso()).enabled).toBe(true);
     fetchMock.mockResolvedValueOnce(json(200, { enabled: false }));
-    expect(await refreshSso()).toEqual({ loaded: true, enabled: false, providerName: 'SSO', user: null, teams: [], signOutFailed: false });
+    expect(await refreshSso()).toEqual({ loaded: true, enabled: false, providerName: 'SSO', autoLogin: false, user: null, teams: [], signOutFailed: false });
   });
 });
 
@@ -277,5 +283,81 @@ describe('ssoLanding', () => {
     window.history.replaceState({}, '', '/?join=abc');
     expect(ssoLanding()).toBeNull();
     expect(window.location.search).toBe('?join=abc');
+  });
+});
+
+// The automatic sign-in (51.0, OIDC_AUTO_LOGIN): the home page leaves for the
+// provider on its own only while nothing says it must not, and nothing it does
+// can bring the browser back to it in a loop.
+describe('the automatic sign-in', () => {
+  const ready: SsoState = { loaded: true, enabled: true, providerName: 'Test SSO', autoLogin: true, user: null, teams: [], signOutFailed: false };
+
+  it('is allowed only when the server asks for it and nobody is signed in', () => {
+    expect(automaticSignInAllowed(ready)).toBe(true);
+    expect(automaticSignInAllowed({ ...ready, loaded: false })).toBe(false);
+    expect(automaticSignInAllowed({ ...ready, enabled: false })).toBe(false);
+    expect(automaticSignInAllowed({ ...ready, autoLogin: false })).toBe(false);
+    expect(automaticSignInAllowed({ ...ready, user: { name: 'Ada', email: null } })).toBe(false);
+    expect(automaticSignInAllowed({ ...ready, signOutFailed: true })).toBe(false);
+  });
+
+  it('reads the server\'s flag only when it is true', async () => {
+    fetchMock.mockResolvedValueOnce(json(200, { enabled: true, providerName: 'SSO', autoLogin: 'yes', user: null, teams: [] }));
+    expect((await refreshSso()).autoLogin).toBe(false);
+    fetchMock.mockResolvedValueOnce(json(200, { enabled: true, providerName: 'SSO', autoLogin: true, user: null, teams: [] }));
+    expect((await refreshSso()).autoLogin).toBe(true);
+  });
+
+  it('leaves for the provider once per tab: a tab that tried never tries again on its own', () => {
+    const assign = vi.fn();
+    vi.stubGlobal('location', { ...window.location, assign, pathname: '/', search: '', hash: '' });
+    signInAutomatically();
+    expect(assign).toHaveBeenCalledWith('/api/auth/oidc/login');
+    // The Back button from the provider's form, or any return: still braked.
+    expect(automaticSignInAllowed(ready)).toBe(false);
+    expect(sessionStorage.getItem('retro-sso-auto-paused')).toBe('1');
+  });
+
+  it('stops after a return that is not a sign-in, and starts again after one that is', () => {
+    window.history.replaceState({}, '', '/?sso=error&reason=denied');
+    expect(ssoLanding()).toMatchObject({ kind: 'error', reason: 'denied' });
+    expect(automaticSignInAllowed(ready)).toBe(false);
+
+    resetSsoForTests();
+    window.history.replaceState({}, '', '/?sso=signed-in');
+    expect(ssoLanding()).toMatchObject({ kind: 'signed-in' });
+    expect(sessionStorage.getItem('retro-sso-auto-paused')).toBeNull();
+    expect(automaticSignInAllowed(ready)).toBe(true);
+  });
+
+  it('never signs in again behind the back of someone who signed out, until they ask for a sign-in', async () => {
+    fetchMock.mockResolvedValueOnce(json(200, { signedOut: true, endSessionUrl: null }));
+    await signOutSso();
+    expect(automaticSignInAllowed(ready)).toBe(false);
+    // Another tab, or the next page load, reads the same brake.
+    resetSsoForTests();
+    expect(localStorage.getItem('retro-sso-auto-off')).toBe('1');
+    expect(automaticSignInAllowed(ready)).toBe(false);
+    // "Sign in with …" lifts it.
+    allowAutomaticSignInAgain();
+    expect(automaticSignInAllowed(ready)).toBe(true);
+  });
+
+  it('opens the home page without it once for /?sso=off, and says no return', () => {
+    window.history.replaceState({}, '', '/?sso=off');
+    expect(ssoLanding()).toBeNull();
+    expect(window.location.search).toBe('');
+    expect(automaticSignInAllowed(ready)).toBe(false);
+  });
+
+  it('holds back when the browser keeps no site data, rather than sign someone in against a wish it lost', () => {
+    const getItem = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('blocked');
+    });
+    try {
+      expect(automaticSignInAllowed(ready)).toBe(false);
+    } finally {
+      getItem.mockRestore();
+    }
   });
 });

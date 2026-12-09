@@ -87,8 +87,11 @@ const parseProviderName = (raw) => {
  * asked for, `{ enabled: false, problem }` when it was and cannot run (the
  * server logs the problem, never a secret), and otherwise
  * `{ enabled: true, issuer, clientId, clientSecret, tokenAuthMethod, scopes,
- * redirectUri, providerName, providerLogout }` — `issuer` and `redirectUri`
- * as `URL`s, `redirectUri` null when it is derived from each request.
+ * redirectUri, providerName, providerLogout, autoLogin }` — `issuer` and
+ * `redirectUri` as `URL`s, `redirectUri` null when it is derived from each
+ * request. `autoLogin` (`OIDC_AUTO_LOGIN`, off unless `true`) asks the login
+ * screen to send a visitor who is not signed in to the provider at once; the
+ * browser decides when it must not (`services/ssoService.ts`).
  *
  * @param {Record<string, string | undefined>} [env]
  */
@@ -142,6 +145,7 @@ export const parseOidcConfig = (env = process.env) => {
     scopes: parseScopes(env.OIDC_SCOPES),
     redirectUri,
     providerName: parseProviderName(env.OIDC_PROVIDER_NAME),
-    providerLogout: isTrue(env.OIDC_PROVIDER_LOGOUT)
+    providerLogout: isTrue(env.OIDC_PROVIDER_LOGOUT),
+    autoLogin: isTrue(env.OIDC_AUTO_LOGIN)
   };
 };

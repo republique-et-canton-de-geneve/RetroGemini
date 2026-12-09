@@ -6,6 +6,17 @@
  * (`/realms/<realm>/protocol/openid-connect/...`), so the issuer has a path,
  * as most real ones do.
  *
+ * It is also Keycloak's directory (`docs/agents/directory.md`): a client
+ * credentials grant at the token endpoint gives a service account's token,
+ * which the admin REST API's user search (`/admin/realms/<realm>/users`)
+ * takes, as a confidential client with the `view-users` role would.
+ *
+ * Like a real provider, it can remember who signed in: a person who ticks the
+ * form's "Stay signed in" gets the provider's own session cookie, and the next
+ * authorization request from that browser comes straight back without the
+ * form, until the provider's logout ends it. Unticked, nothing is remembered,
+ * so every sign-in shows the form.
+ *
  * Plain Node, no dependency: ID tokens are signed with RS256 by `node:crypto`.
  * The unit suites import it; `e2e-prod/fake-oidc-provider.mjs` runs it for the
  * Playwright suite (`playwright.sso.config.ts`).
@@ -24,6 +35,19 @@ export const FAKE_OIDC_USERS = Object.freeze({
   // A person whose ID token carries no profile: UserInfo completes it.
   carol: Object.freeze({ sub: '3d2b8e4a-8f55-4d5a-9c73-carol0000003', name: 'Carol Nguyen', email: 'carol@example.org', preferred_username: 'carol', profileInUserInfoOnly: true })
 });
+
+// The people the directory lists: everyone who can sign in, and the few a
+// directory search must handle (a namesake, a disabled account, someone with
+// no address).
+export const FAKE_DIRECTORY_USERS = Object.freeze([
+  ...Object.values(FAKE_OIDC_USERS).map((user) => {
+    const [firstName, ...rest] = user.name.split(' ');
+    return Object.freeze({ id: user.sub, username: user.preferred_username, firstName, lastName: rest.join(' '), email: user.email, enabled: true });
+  }),
+  Object.freeze({ id: '4e3c9f5b-9a66-4e6b-8d84-alain0000004', username: 'alain', firstName: 'Alain', lastName: 'Martin', email: 'alain.martin@example.org', enabled: true }),
+  Object.freeze({ id: '5f4daa6c-ab77-4f7c-9e95-dora00000005', username: 'dora', firstName: 'Dora', lastName: 'Keller', email: 'dora.keller@example.org', enabled: false }),
+  Object.freeze({ id: '6a5ebb7d-bc88-4a8d-8fa6-erin00000006', username: 'erin', firstName: 'Erin', lastName: 'Keller', enabled: true })
+]);
 
 const base64url = (value) => Buffer.from(typeof value === 'string' ? value : JSON.stringify(value)).toString('base64url');
 
@@ -45,9 +69,20 @@ const sendJson = (res, status, body, headers = {}) => {
   res.end(JSON.stringify(body));
 };
 
-const redirect = (res, location) => {
-  res.writeHead(302, { Location: location, 'Cache-Control': 'no-store' });
+const redirect = (res, location, headers = {}) => {
+  res.writeHead(302, { Location: location, 'Cache-Control': 'no-store', ...headers });
   res.end();
+};
+
+// The provider's own session cookie: the username a browser stays signed in as.
+const SESSION_COOKIE = 'fake-oidc-session';
+
+const readCookie = (req, name) => {
+  for (const part of String(req.headers.cookie || '').split(';')) {
+    const [key, ...value] = part.trim().split('=');
+    if (key === name) return decodeURIComponent(value.join('='));
+  }
+  return null;
 };
 
 /**
@@ -75,7 +110,9 @@ export const startFakeOidcProvider = async ({
 
   const codes = new Map();
   const accessTokens = new Map();
-  const calls = { authorize: [], token: [], userinfo: 0, logout: [] };
+  const calls = { authorize: [], token: [], userinfo: 0, logout: [], directory: [] };
+  // Tokens of the client's service account (client credentials grant).
+  const serviceTokens = new Set();
   let nextUser = autoLogin;
   let idTokenOverride = null;
   let tokenFailure = null;
@@ -104,6 +141,11 @@ export const startFakeOidcProvider = async ({
     return url.href;
   };
 
+  // Scoped to the provider's own paths: the browser sends it to nothing else.
+  const sessionCookie = (username) => username
+    ? `${SESSION_COOKIE}=${encodeURIComponent(username)}; Path=${realmPath}; HttpOnly; SameSite=Lax`
+    : `${SESSION_COOKIE}=; Path=${realmPath}; HttpOnly; SameSite=Lax; Max-Age=0`;
+
   const loginForm = (params, error = '') => `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>Fake OpenID provider</title></head>
 <body>
@@ -114,6 +156,8 @@ export const startFakeOidcProvider = async ({
       ${Object.entries(params).map(([name, value]) => `<input type="hidden" name="${escapeHtml(name)}" value="${escapeHtml(value)}">`).join('\n      ')}
       <label for="username">Username</label>
       <input id="username" name="username" autocomplete="off">
+      <input type="checkbox" id="remember" name="remember" value="1">
+      <label for="remember">Stay signed in at the test provider</label>
       <button type="submit" name="action" value="login">Sign in</button>
       <button type="submit" name="action" value="cancel">Cancel</button>
     </form>
@@ -135,12 +179,15 @@ export const startFakeOidcProvider = async ({
     let params = Object.fromEntries(url.searchParams);
     let action = null;
     let username = null;
+    let remember = false;
     if (req.method === 'POST') {
       const form = new URLSearchParams(await readBody(req));
       action = form.get('action');
       username = (form.get('username') || '').trim().toLowerCase();
+      remember = form.get('remember') === '1';
       form.delete('action');
       form.delete('username');
+      form.delete('remember');
       params = Object.fromEntries(form);
     }
     calls.authorize.push({ ...params });
@@ -154,7 +201,12 @@ export const startFakeOidcProvider = async ({
       redirect(res, callbackWith(params.redirect_uri, { error: 'access_denied', error_description: 'The user cancelled', state: params.state, iss: issuer() }));
       return;
     }
-    const chosen = req.method === 'POST' ? username : nextUser;
+    // A browser the provider remembers comes straight back, as from a real
+    // provider's session; one it does not gets the form.
+    const remembered = readCookie(req, SESSION_COOKIE);
+    const chosen = req.method === 'POST'
+      ? username
+      : nextUser ?? (remembered && FAKE_OIDC_USERS[remembered] ? remembered : null);
     if (!chosen) {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
       res.end(loginForm(params));
@@ -166,7 +218,11 @@ export const startFakeOidcProvider = async ({
       return;
     }
     const code = issueCode(params, chosen);
-    redirect(res, callbackWith(params.redirect_uri, { code, state: params.state, iss: issuer() }));
+    redirect(
+      res,
+      callbackWith(params.redirect_uri, { code, state: params.state, iss: issuer() }),
+      remember ? { 'Set-Cookie': sessionCookie(chosen) } : {}
+    );
   };
 
   const authenticatedClient = (req, form) => {
@@ -191,6 +247,12 @@ export const startFakeOidcProvider = async ({
     }
     if (!authenticatedClient(req, form)) {
       sendJson(res, 401, { error: 'invalid_client' });
+      return;
+    }
+    if (form.get('grant_type') === 'client_credentials') {
+      const accessToken = randomBytes(24).toString('base64url');
+      serviceTokens.add(accessToken);
+      sendJson(res, 200, { access_token: accessToken, token_type: 'Bearer', expires_in: 300, scope: form.get('scope') || 'profile email' });
       return;
     }
     if (form.get('grant_type') !== 'authorization_code') {
@@ -234,14 +296,37 @@ export const startFakeOidcProvider = async ({
     sendJson(res, 200, { sub: user.sub, name: user.name, email: user.email, email_verified: true, preferred_username: user.preferred_username });
   };
 
+  // Keycloak's admin user search: every word of `search` starts the username,
+  // the first or last name or the address, ignoring case.
+  const handleDirectoryUsers = (req, res, url) => {
+    calls.directory.push(Object.fromEntries(url.searchParams));
+    const bearer = /^Bearer (.+)$/i.exec(req.headers.authorization || '');
+    if (!bearer || !serviceTokens.has(bearer[1])) {
+      res.writeHead(401, { 'WWW-Authenticate': 'Bearer error="invalid_token"' });
+      res.end();
+      return;
+    }
+    const terms = (url.searchParams.get('search') || '').toLowerCase().split(/\s+/).filter(Boolean);
+    const max = Number(url.searchParams.get('max')) || 100;
+    const onlyEnabled = url.searchParams.get('enabled') === 'true';
+    const values = (user) => [user.username, user.firstName, user.lastName, user.email].filter(Boolean).map((value) => value.toLowerCase());
+    const found = FAKE_DIRECTORY_USERS
+      .filter((user) => (!onlyEnabled || user.enabled) && terms.every((term) => values(user).some((value) => value.startsWith(term))))
+      .slice(0, max)
+      .map(({ id, username, firstName, lastName, email, enabled }) => ({ id, username, firstName, lastName, ...(email ? { email } : {}), enabled }));
+    sendJson(res, 200, found);
+  };
+
+  // Ends the provider's own session too, as a real provider's logout does.
   const handleLogout = (res, url) => {
     const params = Object.fromEntries(url.searchParams);
     calls.logout.push(params);
+    const ended = { 'Set-Cookie': sessionCookie(null) };
     if (params.post_logout_redirect_uri) {
-      redirect(res, params.post_logout_redirect_uri);
+      redirect(res, params.post_logout_redirect_uri, ended);
       return;
     }
-    res.writeHead(200, { 'Content-Type': 'text/plain' });
+    res.writeHead(200, { 'Content-Type': 'text/plain', ...ended });
     res.end('Signed out');
   };
 
@@ -275,6 +360,8 @@ export const startFakeOidcProvider = async ({
         handleUserInfo(req, res);
       } else if (route === `${realmPath}/protocol/openid-connect/logout`) {
         handleLogout(res, url);
+      } else if (route === `/admin/realms/${realm}/users` && req.method === 'GET') {
+        handleDirectoryUsers(req, res, url);
       } else {
         res.writeHead(404, { 'Content-Type': 'text/plain' });
         res.end('Not Found');
@@ -299,6 +386,11 @@ export const startFakeOidcProvider = async ({
     overrideIdToken: (rewrite) => { idTokenOverride = rewrite; },
     /** Makes the token endpoint answer this error from now on; null stops. */
     failTokenEndpoint: (failure) => { tokenFailure = failure; },
+    /** The directory forgets every service account token it gave, as after a restart or a revocation. */
+    revokeServiceTokens: () => { serviceTokens.clear(); },
+    /** Keycloak's admin API for this realm: the base `DIRECTORY_URL` names. */
+    directoryUrl: `${origin}/admin/realms/${realm}`,
+    tokenEndpoint: `${origin}${realmPath}/protocol/openid-connect/token`,
     close: () => new Promise((resolve) => server.close(() => resolve()))
   };
 };

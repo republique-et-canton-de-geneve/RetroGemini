@@ -27,6 +27,20 @@ state travels in a cookie every pod can open (sealed with a key derived from
 team session token's `via` claim is additive, so a pod of the previous release
 accepts the new tokens.
 
+Who facilitates one session (51.0, *Session-shared*, `session-shared.md`) adds
+one session field, `facilitatorId`, which a pod of the previous release does
+not know. During the rollout, a write that pod serves is guarded as before 51.0:
+it reads roles from the roster alone, so it puts back the facilitator-only
+changes of the member a session names (their phase change is undone, visibly,
+until their socket lands on a new pod), and it does not protect
+`facilitatorId`, so a participant's write it serves can change who
+facilitates. Both end with the last old pod: hand sessions over once the
+rollout is done. A client of the previous release ignores the field and keeps
+it in its writes (it changes a copy of the session it holds), so it is never
+dropped; the member named sees the participant screen on it until they
+reload, and the team's facilitator still sees the controls, whose changes the
+server puts back.
+
 ### Architecture for High Availability
 - **Multi-pod support**: Use Redis or PostgreSQL Socket.IO adapter for cross-pod communication
 - **Session persistence**: All session state is saved to database on every update

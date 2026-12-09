@@ -240,6 +240,71 @@ change to it lands in both.**
   create (`submitTeamFeedback`'s `getSessionToken`) and the feedback board's
   reads and writes (`TeamFeedback` → `postToFeedbackRoute`), once, never in a
   loop.
+- **One facilitator per session** (51.0) — `utils/sessionFacilitator.js` (the
+  rules, which the server's guard and both screens read),
+  `components/session/SessionFacilitation.tsx` (the band
+  `SessionFacilitatorBand.tsx` and the dialog `SessionFacilitatorDialog.tsx`),
+  `components/session/sessionFacilitatorChoices.ts` (who can be chosen) and
+  `components/dashboard/SessionFacilitatorField.tsx` (the creation dialogs).
+  A retrospective or a health check may name a member as its facilitator in
+  `facilitatorId`; absent or null, the team's facilitator facilitates it (the
+  roster row whose role is `facilitator`: the seat the team password and a
+  single sign-on facilitator link open), as every session did before. The
+  field is data: every reader goes through `sessionFacilitatorIdOf`, and a
+  value that is not a member id names nobody.
+  - **What each person is to the session** (`sessionRoleOf`): the member named
+    facilitates it — both screens decide every facilitator-only control with
+    `isSessionFacilitator`, read from the session on every render, so the
+    role changes hands mid-session at once; the team's facilitator, while
+    another member is named, is `team-facilitator`, who may change who
+    facilitates and nothing else (take the role back, or name someone else);
+    everyone else is a participant. The choice is that session's alone: the
+    team's other sessions and the roster keep theirs, and the member named
+    needs no team password — they act with the access they joined with, with
+    or without single sign-on.
+  - **Who chooses, and where**: the session's facilitator and the team's
+    facilitator (`mayChooseSessionFacilitator`), from the participants panel's
+    "Choose the facilitator…" (the panel is drawn from lg), from the band under
+    the header — "Hand over…" for the member named, "Take back facilitation"
+    for the team's facilitator, which writes at once — and before the session
+    exists, from the creation dialogs' "Facilitator" field (drawn only when the
+    team has someone to name). Who can be chosen (`facilitatorChoices`): the
+    session's people, then the team's members who have not joined, each id
+    once and each name once, never the team's facilitator seat (the dialog's
+    first choice, "The team’s facilitator") nor anyone marked as having left,
+    except the member named, so the choice in force is always an option.
+  - **The band** says who facilitates, at every width, while a member is
+    named. Its status region stays mounted, empty and of no height while
+    nobody is: a region that arrives with its words is not read by every
+    screen reader, and a change of hands must be.
+  - **The panel's role lines follow the session**: the member named reads
+    "facilitator" and the seat "team facilitator" (its first letter
+    capitalised by CSS, never each word). Not in an anonymous session, whose
+    rows are pseudonyms: marking one would name it, so the lines stay as
+    written and the band names who facilitates.
+  - **The rounds' counters still leave out the seat, and count the member
+    named** (`impactRaters`, the proposal votes): the seat is a driving
+    identity connected on top of the people (`closedActionsForRating.ts`),
+    while the member named is one of those people, who votes and rates.
+  - **The server** protects `facilitatorId` like `phase` and decides the role
+    on every write from the stored session (*Real-time Events*); a value of
+    another shape is put back whoever writes it. The REST persist of the team
+    record has its revision guard only, as for every other field (D1/D2).
+  - **Stated residuals.** A person's identity in a session is what their client
+    says (decision D2, `HARDENING_STATUS.md`): whoever joins with the member's
+    id facilitates — the trust the seat already has, since anyone with the team
+    password can open it. Choosing someone in the middle of a session needs the
+    participants panel, so a screen narrower than lg cannot name a member; the
+    band's hand-over and take-back work at every width, and the creation
+    dialogs name one ahead. The rollout window is in *Zero downtime*.
+  - Tests: `sessionFacilitator.test.ts` (the rules),
+    `socketSessionAuthorization.test.ts` → *a facilitator for one session* and
+    `sessionGuardRestore.test.ts` (the guard), `sessionFacilitatorUi.test.tsx`
+    (the choices, the dialog, the band, the panel's lines, their colours),
+    `sessionFacilitatorScreens.test.tsx` (both screens),
+    `dashboardSessionFacilitator.test.tsx` (the creation dialogs) and
+    `e2e/session-facilitator.spec.ts` (two browsers: the hand-over, the member
+    named moving the phase, the take-back; axe on both new states).
 - **One timer** — `utils/sessionTimer.ts` (the rules, pure and
   coverage-gated), `components/session/useSessionTimer.ts` (the countdown, the
   expiry write, the alarm, the editor) and `components/session/SessionTimer.tsx`

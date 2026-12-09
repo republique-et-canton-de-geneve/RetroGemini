@@ -4,6 +4,11 @@ French translation of `CHANGELOG.md`, shown in the "What's New" list to readers
 whose interface is in French. `CHANGELOG.md` is the source; this file only
 translates the releases it already lists.
 
+## [51.0] - 2026-12-09
+
+### Added
+- Connectez-vous automatiquement avec le compte de votre organisation lorsque votre administrateur active cette option, ouvrez sans mot de passe les équipes liées à votre compte depuis toutes les listes, favoris compris, et quittez une équipe en restant connecté, ou déconnectez-vous de votre compte avec son propre bouton ; invitez des personnes à une session en les trouvant par leur prénom ou leur nom dans l'annuaire de votre entreprise, lorsque votre administrateur en connecte un ; faites attribuer chaque ticket Jira au responsable de son action, par son adresse e-mail quand aucun utilisateur Jira ne lui est associé, et voyez avant de le créer quand Jira ne peut pas l'attribuer, et pourquoi ; et choisissez qui facilite chaque rétrospective ou bilan de santé, au démarrage ou en cours de session, puis transmettez ce rôle ou reprenez-le aussitôt, sans partager le mot de passe de l'équipe
+
 ## [50.0] - 2026-12-09
 
 ### Added

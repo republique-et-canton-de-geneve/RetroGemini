@@ -14,9 +14,12 @@
 // equally strict — after restoration `findProtectedFieldViolations` finds
 // nothing, which `__tests__/sessionGuardRestore.test.ts` pins for every entry.
 
+import { isFacilitatorIdValue } from '../../utils/sessionFacilitator.js';
+
 // Top-level session fields only the facilitator may change. Covers both retro
 // and health check sessions; fields absent from a session type simply never
-// differ.
+// differ. "The facilitator" is the session's (51.0, utils/sessionFacilitator.js):
+// the member it names, else the team's facilitator.
 const PROTECTED_SESSION_FIELDS = [
   'phase',
   // The guided phase an open board resumes at when the facilitator turns it
@@ -46,7 +49,12 @@ const PROTECTED_SESSION_FIELDS = [
   // and silently drop actions from every future round. Unlike
   // `openActionsSnapshot` no client heals this one (see mergeRemoteSession),
   // which is what makes protecting it safe as well as correct.
-  'closedActionsSnapshot'
+  'closedActionsSnapshot',
+  // Who facilitates this session (51.0, utils/sessionFacilitator.js). Its
+  // facilitator hands it on; the team's facilitator may also take it back,
+  // the one field the guard leaves them while another member facilitates
+  // (`keep` below, socketHandlers.js).
+  'facilitatorId'
 ];
 
 // settings.* keys reserved to the facilitator. Retrospectives and health checks
@@ -176,7 +184,10 @@ const restoreKey = (target, source, key) => {
 // that cannot be restored field by field (`leftUsers` that is not an array,
 // `settings` that is not a plain object). Pure: neither input is mutated, and
 // when nothing differs the incoming blob is returned as is.
-const restoreProtectedFields = (incoming, authoritative) => {
+//
+// `keep` names top-level fields left as sent: the team's facilitator's choice
+// of who facilitates a session another member facilitates (51.0).
+const restoreProtectedFields = (incoming, authoritative, { keep = [] } = {}) => {
   if (!isPlainObject(incoming)) return { reject: 'malformed' };
   if (incoming.leftUsers != null && !Array.isArray(incoming.leftUsers)) return { reject: 'malformed' };
   if (incoming.settings != null && !isPlainObject(incoming.settings)) return { reject: 'malformed' };
@@ -186,6 +197,7 @@ const restoreProtectedFields = (incoming, authoritative) => {
   const blob = { ...incoming };
 
   for (const field of PROTECTED_SESSION_FIELDS) {
+    if (keep.includes(field)) continue;
     if (!valuesEqual(incoming[field], auth[field])) {
       restoreKey(blob, auth, field);
       restored.push(field);
@@ -222,6 +234,22 @@ const restoreProtectedFields = (incoming, authoritative) => {
   return { blob: restored.length > 0 ? blob : incoming, restored };
 };
 
+// A `facilitatorId` that names no member is put back to the stored one (or
+// removed, when there is none), whoever sends it, the facilitator included:
+// a session is facilitated by a member or by the team's facilitator, never by
+// another value (51.0, utils/sessionFacilitator.js). Returns `{ blob,
+// restored }` like `restoreProtectedFields`, the incoming blob as is when its
+// value is one a session may store.
+const keepValidFacilitatorId = (incoming, authoritative) => {
+  if (!isPlainObject(incoming) || isFacilitatorIdValue(incoming.facilitatorId)) return { blob: incoming, restored: [] };
+  const blob = { ...incoming };
+  // The stored value only when it is one itself: a value of another shape
+  // already stored is dropped too, never written back.
+  const stored = isPlainObject(authoritative) && isFacilitatorIdValue(authoritative.facilitatorId) ? authoritative : {};
+  restoreKey(blob, stored, 'facilitatorId');
+  return { blob, restored: ['facilitatorId'] };
+};
+
 // Whether two session blobs hold the same content, ignoring the revision stamp
 // and the save time the server adds. Used to tell a write that carried nothing
 // but facilitator-only changes (restored away: there is nothing left to save)
@@ -235,6 +263,7 @@ const isSameSessionState = (a, b) => {
 
 export {
   findProtectedFieldViolations,
+  keepValidFacilitatorId,
   restoreProtectedFields,
   isSameSessionState,
   valuesEqual,

@@ -31,6 +31,20 @@ const invite = {
   'invite.email.sendFailed': 'Failed to send email',
   'invite.email.generateFailed': 'Unable to generate invite',
   'invite.email.linksReady': 'Invite links ready',
+  // Under the directory search, when there is one: the typed addresses.
+  'invite.email.manualLabel': 'Or type email addresses',
+
+  // The company directory (docs/agents/directory.md)
+  'invite.directory.label': 'Search the directory',
+  'invite.directory.placeholder': 'First or last name',
+  'invite.directory.tooShort': 'Type at least two letters.',
+  'invite.directory.searching': 'Searching the directory…',
+  'invite.directory.found_one': '{count} person found. Choose who to invite.',
+  'invite.directory.found_other': '{count} people found. Choose who to invite.',
+  'invite.directory.none': 'Nobody found for “{query}”. You can type their address below.',
+  'invite.directory.unavailable': 'The directory cannot be searched right now. You can type the address below.',
+  'invite.directory.chosen': 'From the directory',
+  'invite.directory.remove': 'Remove {name} ({email})',
 
   // Link / QR tab
   'invite.link.heading': 'Share via link or QR code',

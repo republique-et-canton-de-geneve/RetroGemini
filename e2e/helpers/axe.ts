@@ -88,6 +88,9 @@ export const BASELINE: Record<string, number> = {
   // board's line and each issue's assignee. Joined at zero.
   'jira-settings-card-board-users': 0,
   'jira-batch-dialog-board': 0,
+  // 51.0 (*Assignees*): the dialog the one click opens for an issue Jira
+  // cannot assign to its action's assignee, the count tied to Create.
+  'jira-batch-dialog-assignees': 0,
   // e2e/admin-team-restore.spec.ts
   'admin-backup-import-card': 0,
   'admin-team-restore-dialog': 0,
@@ -121,12 +124,23 @@ export const BASELINE: Record<string, number> = {
   'avatar-hint': 0,
   'avatar-hint-dashboard': 0,
   // e2e-prod/sso.spec.ts: the login screen with single sign-on on (47.0), the
-  // whole page, signed out (the way in) and signed in (who, and a linked team).
+  // whole page, signed out (the way in) and signed in (who, and a linked team);
+  // a linked team starred in the team list, and the screen an automatic
+  // sign-in cancelled at the provider comes back to (51.0).
   'sso-login-signed-out': 0,
   'sso-login-signed-in': 0,
+  'sso-login-linked-favorite': 0,
+  'sso-auto-login-cancelled': 0,
+  // 51.0: the invitation dialog with the company directory (docs/agents/directory.md).
+  'invite-directory': 0,
   // e2e/action-check.spec.ts: a participant's Discuss screen with the AI check
   // of an action (49.0), its reason open and the author's rewordings open.
   'discuss-action-check': 0,
+  // e2e/session-facilitator.spec.ts (51.0): a participant's retrospective
+  // while they facilitate it, whole (the band under the header), and the
+  // dialog they hand it over with, scoped.
+  'retro-facilitated-by-participant': 0,
+  'session-facilitator-dialog': 0,
 };
 
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];

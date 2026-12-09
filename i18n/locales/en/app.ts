@@ -4,6 +4,9 @@ const app = {
   'app.whatsNew': "What's New",
   'app.user': 'User',
   'app.logoutTeam': 'Logout Team',
+  // Shown beside it while someone is signed in with single sign-on: leaving
+  // the team keeps that sign-in, this ends it.
+  'app.signOutAccount': 'Sign out of your account',
   // Decision D3b: the team's password was changed elsewhere, above the
   // Dashboard (DashboardRevokedBanner).
   'app.sessionRevoked.banner':

@@ -38,6 +38,8 @@ import { registerSuperAdminRoutes } from './server/routes/superAdminRoutes.js';
 import { registerTeamRoutes } from './server/routes/teamRoutes.js';
 import { createSingleSignOn } from './server/services/oidcService.js';
 import { registerOidcRoutes } from './server/routes/oidcRoutes.js';
+import { createDirectory } from './server/services/directoryService.js';
+import { registerDirectoryRoutes } from './server/routes/directoryRoutes.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -280,6 +282,17 @@ registerOidcRoutes({
   teamService,
   dataStore,
   securityEvents
+});
+
+// Optional company directory, searched from the invitation dialog
+// (docs/agents/directory.md). Off unless DIRECTORY_PROVIDER is set; one
+// startup line says whether it is on, and why not when it was asked for and
+// cannot run. Off, its routes answer that it is off.
+registerDirectoryRoutes({
+  app,
+  directory: createDirectory({ env: process.env }),
+  teamService,
+  tokenService
 });
 
 registerSocketHandlers({ io, dataStore, sessionCache, tokenService, sessionRevocation, proposalReviews });

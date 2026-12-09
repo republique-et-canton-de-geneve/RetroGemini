@@ -1426,7 +1426,9 @@ export const dataService = {
     templateCols: Column[],
     // `openBoard`: every card activity on one screen, no phases (utils/openBoard.ts).
     // `nameIncrements`: which numbers of the name go up next time (utils/sessionName.ts).
-    options?: { isAnonymous?: boolean; templateLanguage?: Language; openBoard?: boolean; nameIncrements?: boolean[] }
+    // `facilitatorId`: the member who facilitates it, in place of the team's
+    // facilitator (51.0, utils/sessionFacilitator.js).
+    options?: { isAnonymous?: boolean; templateLanguage?: Language; openBoard?: boolean; nameIncrements?: boolean[]; facilitatorId?: string }
   ): RetroSession => {
     const team = getAuthenticatedTeam();
     if (!team || team.id !== teamId) throw new Error('Team not found');
@@ -1455,6 +1457,7 @@ export const dataService = {
       columns: templateCols,
       templateLanguage,
       ...(options?.nameIncrements ? { nameIncrements: [...options.nameIncrements] } : {}),
+      ...(isValidRaterId(options?.facilitatorId) ? { facilitatorId: options?.facilitatorId } : {}),
       settings: {
         isAnonymous: options?.isAnonymous ?? false,
         // The cards hidden while they are written, five votes each. A board
@@ -2366,7 +2369,8 @@ export const dataService = {
     teamId: string,
     name: string,
     templateId: string,
-    options?: { isAnonymous?: boolean }
+    // `facilitatorId`: as for a retrospective.
+    options?: { isAnonymous?: boolean; facilitatorId?: string }
   ): HealthCheckSession => {
     const team = getAuthenticatedTeam();
     if (!team || team.id !== teamId) throw new Error('Team not found');
@@ -2390,6 +2394,7 @@ export const dataService = {
       templateName: template.name,
       dimensions: JSON.parse(JSON.stringify(template.dimensions)), // Deep copy
       participants: [],
+      ...(isValidRaterId(options?.facilitatorId) ? { facilitatorId: options?.facilitatorId } : {}),
       settings: {
         isAnonymous: options?.isAnonymous ?? false,
         revealRoti: false,

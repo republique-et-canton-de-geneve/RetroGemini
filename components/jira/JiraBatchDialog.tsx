@@ -24,12 +24,13 @@ import { jiraInFlight } from './jiraInFlight';
 import { isJiraStatusStaleCode, type JiraActionKind } from './jiraAvailability';
 import {
   descriptionAsJiraShowsIt,
-  jiraAssigneePreview,
   jiraIssuePreview,
   jiraParentPreviews,
   type PreviewSession,
   type PreviewTeam
 } from './jiraIssuePreview';
+import { assigneeIdsOf, assigneeLine, assigneeProblemCount, assigneeScopeOf, rosterNamesOf } from './jiraAssignees';
+import { useJiraAssigneeChecks, type JiraAssigneeSeed } from './useJiraAssigneeChecks';
 import { jiraScopeLabel } from './jiraParentLabels';
 import { draftFromTarget, targetFromDraft } from './jiraTargetDraft';
 import { groupJiraResults, type JiraBatchGroups } from './jiraBatchResults';
@@ -50,6 +51,11 @@ interface Props {
    * `force`.
    */
   force?: boolean;
+  /**
+   * The assignee check already answered for these actions where they go (the
+   * one-click control asked before opening the dialog), so it is not asked again.
+   */
+  initialAssignees?: JiraAssigneeSeed | null;
   onClose: () => void;
   /** After the batch, with the route's code when it refused a request outright. */
   onDone?: (outcome: CreateIssuesOutcome, refusal?: string | null) => void;
@@ -90,6 +96,15 @@ const withFullStop = (line: string) => (/[.!?…]$/u.test(line) ? line : `${line
  *    before it does: the card quoted in full and a group's cards included,
  *    in anonymous sessions too (maintainer decision D2), with its line breaks
  *    and the list's bullets as Jira shows them (`descriptionAsJiraShowsIt`).
+ *  - It says, on each issue, whom it will be assigned to in Jira, checked
+ *    with Jira where the issues go (*Assignees*, `/jira/assignees`): the
+ *    Jira user stored for the action's assignee, or the account with their
+ *    address, or why nobody — no account, several, or one Jira does not let
+ *    be assigned issues there. A count of the issues created without an
+ *    assignee is shown above them, said by the status region, and describes
+ *    the Create button; Create
+ *    waits for the check of what the dialog shows, and when that check finds
+ *    one, stops there: the next click creates.
  *  - While it sends it cannot be dismissed (no Escape, no backdrop, Cancel
  *    unavailable): closing would not stop the request, and the results would
  *    have nowhere to go. Its actions are held in `jiraInFlight`, so their own
@@ -115,6 +130,7 @@ const JiraBatchDialog: React.FC<Props> = ({
   session,
   requestedBy,
   force = false,
+  initialAssignees = null,
   onClose,
   onDone,
   onStatusStale
@@ -126,6 +142,7 @@ const JiraBatchDialog: React.FC<Props> = ({
     target: `${baseId}-target`,
     fields: `${baseId}-fields`,
     preview: `${baseId}-preview`,
+    assignees: `${baseId}-assignees`,
     results: `${baseId}-results`
   };
   const [parentField, setParentField] = useState<JiraParentFieldValue>(EMPTY_JIRA_PARENT_FIELD);
@@ -203,7 +220,7 @@ const JiraBatchDialog: React.FC<Props> = ({
       summary: fields.summary,
       description: descriptionAsJiraShowsIt(fields.description),
       language: fields.language,
-      assignee: jiraAssigneePreview(team, action)
+      assigneeId: action.assigneeId
     };
   }), [actions, team, session, kind, sessionId, requestedBy, language]);
 
@@ -221,6 +238,22 @@ const JiraBatchDialog: React.FC<Props> = ({
   const subtaskMode = shownMode === 'parent' || shownMode === 'sessionParent';
   const typedParent = subtaskMode ? parentField.key.trim() : '';
   const explicitKey = isJiraIssueKey(typedParent) ? typedParent : null;
+
+  // *Assignees*: each assignee checked in Jira where the issues go, before
+  // anything is sent.
+  const rosterNames = useMemo(() => rosterNamesOf(team), [team]);
+  const assigneeIds = useMemo(() => assigneeIdsOf(actions, rosterNames), [actions, rosterNames]);
+  const assigneeScope = useMemo(() => assigneeScopeOf(shownTarget, explicitKey), [shownTarget, explicitKey]);
+  const assignees = useJiraAssigneeChecks({ teamId, memberIds: assigneeIds, scope: assigneeScope, seed: initialAssignees });
+  const assigneeLineOf = (assigneeId: string | null | undefined) => {
+    const memberName = assigneeId ? rosterNames.get(assigneeId) : undefined;
+    if (!assigneeId || memberName === undefined) return null;
+    const check = assignees.checking ? undefined : assignees.checks?.[assigneeId] ?? { status: 'unchecked' as const };
+    return assigneeLine({ check, memberName, scope: assigneeScope });
+  };
+  const assigneeProblems = assignees.checking ? 0 : assigneeProblemCount(actions, assignees.checks);
+  // A Create click that waits for the check of what the dialog shows.
+  const [awaitingCheck, setAwaitingCheck] = useState(false);
 
   // Built as the server decides which parent issue each action goes under.
   const parentPreviews = useMemo(() => jiraParentPreviews({
@@ -377,6 +410,22 @@ const JiraBatchDialog: React.FC<Props> = ({
     setPhase('done');
   };
 
+  // Create waits for the check of what the dialog shows: no issue leaves
+  // before its assignee line was on screen. A check that finds an issue
+  // without an assignee stops here, the count said; the next click creates.
+  const confirm = async () => {
+    if (phase !== 'confirm' || awaitingCheck) return;
+    if (assignees.checking) {
+      setAwaitingCheck(true);
+      const answer = await assignees.settle();
+      if (!mounted.current) return;
+      setAwaitingCheck(false);
+      // No answer: what the dialog shows changed meanwhile, and is checked anew.
+      if (!answer || assigneeProblemCount(actions, answer.checks) > 0) return;
+    }
+    await send();
+  };
+
   const busy = phase === 'sending';
   const storedTarget = status.target;
   const storedTypeName = storedType && storedType.target === storedTargetJson ? storedType.name : null;
@@ -525,6 +574,14 @@ const JiraBatchDialog: React.FC<Props> = ({
 
             <section className="flex flex-col gap-2">
               <h3 id={ids.preview} className="text-sm font-semibold text-slate-700">{t('jira.batch.previewHeading')}</h3>
+              {/* It describes the Create button; the count is said by the
+                  dialog's status region when the check answers. */}
+              {assigneeProblems > 0 && (
+                <div id={ids.assignees} className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                  <p className="font-semibold">{tp('jira.batch.assignee.problems', assigneeProblems)}</p>
+                  <p>{t('jira.batch.assignee.fix')}</p>
+                </div>
+              )}
               <ul aria-labelledby={ids.preview} className="flex flex-col gap-2">
                 {previews.map(preview => (
                   <li key={preview.actionId} className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm">
@@ -535,16 +592,18 @@ const JiraBatchDialog: React.FC<Props> = ({
                       {/* Its line breaks kept: a group's cards are a list,
                           one per line, as Jira shows them. */}
                       <dd lang={preview.language} className="whitespace-pre-wrap wrap-break-word text-slate-700">{preview.description}</dd>
-                      {preview.assignee && (
-                        <>
-                          <dt className="text-xs font-semibold text-slate-600">{t('jira.batch.previewAssignee')}</dt>
-                          <dd className="text-slate-700">
-                            {'user' in preview.assignee
-                              ? preview.assignee.user.displayName
-                              : t('jira.batch.previewAssigneeNone', { name: preview.assignee.memberName })}
-                          </dd>
-                        </>
-                      )}
+                      {(() => {
+                        const line = assigneeLineOf(preview.assigneeId);
+                        if (!line) return null;
+                        return (
+                          <>
+                            <dt className="text-xs font-semibold text-slate-600">{t('jira.batch.previewAssignee')}</dt>
+                            <dd className={line.problem ? 'font-medium text-amber-900' : 'text-slate-700'}>
+                              {'name' in line ? line.name : noticeText(line.notice, t)}
+                            </dd>
+                          </>
+                        );
+                      })()}
                     </dl>
                   </li>
                 ))}
@@ -637,9 +696,17 @@ const JiraBatchDialog: React.FC<Props> = ({
           </section>
         )}
 
-        {/* One region for both: the progress, shown and said while it sends;
-            the counts, said at the end beside the list that shows them. */}
-        <div role="status" className={busy ? 'text-sm text-slate-700' : 'sr-only'}>{busy ? progress : summary}</div>
+        {/* One region for all: before it sends, the assignee check (the
+            issues it leaves without an assignee, or a Create click waiting
+            for it); the progress, shown and said while it sends; the counts,
+            said at the end beside the list that shows them. */}
+        <div role="status" className={busy ? 'text-sm text-slate-700' : 'sr-only'}>
+          {busy
+            ? progress
+            : awaitingCheck
+              ? t('jira.batch.assignee.checkingAll')
+              : phase === 'confirm' && assigneeProblems > 0 ? tp('jira.batch.assignee.problems', assigneeProblems) : summary}
+        </div>
 
         <div className="flex flex-wrap justify-end gap-3">
           {phase === 'done' ? (
@@ -663,11 +730,16 @@ const JiraBatchDialog: React.FC<Props> = ({
               </button>
               <button
                 type="button"
-                onClick={() => { void send(); }}
-                aria-disabled={busy ? true : undefined}
+                onClick={() => { void confirm(); }}
+                aria-disabled={busy || awaitingCheck ? true : undefined}
+                aria-describedby={assigneeProblems > 0 ? ids.assignees : undefined}
                 className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 btn-brand-glow aria-disabled:cursor-wait aria-disabled:opacity-70"
               >
-                {busy ? t('jira.creating') : force ? t('jira.action.createAnyway') : tp('jira.batch.confirm', issueCount)}
+                {busy
+                  ? t('jira.creating')
+                  : awaitingCheck
+                    ? t('jira.batch.assignee.checkingAll')
+                    : force ? t('jira.action.createAnyway') : tp('jira.batch.confirm', issueCount)}
               </button>
             </>
           )}

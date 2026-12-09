@@ -1133,7 +1133,7 @@ describe('ParticipantsPanel - who is typing, above the list', () => {
     renderTyping({}, {}, { participants: [facilitator, alice, protoRole, objectRole] });
 
     expect(within(rowOf('Xena')).getByText('__proto__')).toBeTruthy();
-    expect(rowOf('Yann').querySelector('.capitalize')?.textContent).toBe('');
+    expect(rowOf('Yann').querySelector('[data-role-line]')?.textContent).toBe('');
     expect(within(rowOf('Fran')).getByText('facilitator')).toBeTruthy();
     expect(within(rowOf('Alice')).getByText('participant')).toBeTruthy();
   });

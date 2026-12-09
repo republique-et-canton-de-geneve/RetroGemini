@@ -69,6 +69,7 @@ kubectl apply -f k8s/secrets-templates/postgresql-secret.yaml -n retrogemini
 kubectl apply -f k8s/secrets-templates/smtp-secret.yaml -n retrogemini  # optional
 kubectl apply -f k8s/secrets-templates/wifi-secret.yaml -n retrogemini  # optional
 kubectl apply -f k8s/secrets-templates/oidc-secret.yaml -n retrogemini  # optional
+kubectl apply -f k8s/secrets-templates/directory-secret.yaml -n retrogemini  # optional
 
 # 4. Public URL (only once; needed for password-reset email - see below)
 kubectl create configmap retrogemini-config -n retrogemini \
@@ -102,6 +103,7 @@ oc apply -f k8s/secrets-templates/postgresql-secret.yaml
 oc apply -f k8s/secrets-templates/smtp-secret.yaml  # optional
 oc apply -f k8s/secrets-templates/wifi-secret.yaml  # optional
 oc apply -f k8s/secrets-templates/oidc-secret.yaml  # optional
+oc apply -f k8s/secrets-templates/directory-secret.yaml  # optional
 
 # 4. Deploy application (the OVERLAY, never `base` — see Troubleshooting)
 oc apply -k k8s/overlays/openshift
@@ -168,7 +170,8 @@ k8s/
     ├── postgresql-secret.yaml   # Required - has working defaults
     ├── smtp-secret.yaml         # Optional - email features
     ├── wifi-secret.yaml         # Optional - Wi-Fi QR code in invite modal
-    └── oidc-secret.yaml         # Optional - single sign-on (OpenID Connect)
+    ├── oidc-secret.yaml         # Optional - single sign-on (OpenID Connect)
+    └── directory-secret.yaml    # Optional - company directory in the invite dialog
 ```
 
 ### Why are secrets separate?
@@ -382,7 +385,8 @@ stringData:
   OIDC_SCOPES: ""                                              # openid profile email by default
   OIDC_REDIRECT_URI: ""                                        # empty: derived from each request
   OIDC_PROVIDER_NAME: "Keycloak"                               # the button says "Sign in with Keycloak"
-  OIDC_PROVIDER_LOGOUT: "false"                                # "true": Logout also ends the provider's session
+  OIDC_PROVIDER_LOGOUT: "false"                                # "true": signing out of the account also ends the provider's session
+  OIDC_AUTO_LOGIN: "false"                                     # "true": the home page goes straight to the provider
 ```
 
 ```bash
@@ -411,6 +415,37 @@ Four things to check, each a silent failure otherwise:
 - **HTTPS end to end**: over HTTPS the cookies are `__Host-` prefixed and
   `Secure`; over plain HTTP they cannot be, and a planted copy is only caught
   when it duplicates the real one.
+
+### Company directory (optional)
+
+File: `k8s/secrets-templates/directory-secret.yaml`
+
+Lets the invitation dialog find a colleague in the organization's directory by
+first or last name. Off unless `DIRECTORY_PROVIDER` is set; every key is
+optional in `k8s/base/deployment.yaml`. The server searches as itself, so the
+client below needs read access to the directory's users (the rights each
+directory needs are in [`docs/agents/directory.md`](../docs/agents/directory.md)).
+
+```yaml
+stringData:
+  DIRECTORY_PROVIDER: "keycloak"                                # graph, keycloak or scim
+  DIRECTORY_URL: "https://sso.example.org/admin/realms/example"
+  DIRECTORY_TOKEN_URL: "https://sso.example.org/realms/example/protocol/openid-connect/token"
+  DIRECTORY_CLIENT_ID: "retrogemini"                            # "Service accounts" on, role view-users
+  DIRECTORY_CLIENT_SECRET: "<the client secret>"
+  DIRECTORY_SCOPE: ""                                           # graph: https://graph.microsoft.com/.default by default
+  DIRECTORY_TOKEN: ""                                           # instead of the client: a bearer token (SCIM)
+```
+
+```bash
+oc apply -f k8s/secrets-templates/directory-secret.yaml        # or kubectl apply -n retrogemini -f ...
+oc rollout restart deployment/retrogemini
+oc logs deployment/retrogemini | grep '\[Directory\]'
+```
+
+The pods must reach the directory and its token endpoint: an egress rule if
+the namespace restricts egress, `NODE_USE_ENV_PROXY=1` behind a proxy, and an
+internal CA in `NODE_EXTRA_CA_CERTS`.
 
 ---
 

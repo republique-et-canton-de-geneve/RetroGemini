@@ -34,7 +34,8 @@ describe('parseOidcConfig', () => {
       scopes: 'openid profile email',
       redirectUri: null,
       providerName: 'SSO',
-      providerLogout: false
+      providerLogout: false,
+      autoLogin: false
     });
     expect(config.enabled && config.issuer.href).toBe('https://sso.example.org/realms/example');
   });
@@ -50,7 +51,8 @@ describe('parseOidcConfig', () => {
       OIDC_SCOPES: 'profile, email groups',
       OIDC_REDIRECT_URI: 'https://retro.example.org/team/api/auth/oidc/callback',
       OIDC_PROVIDER_NAME: '  Keycloak   Example  ',
-      OIDC_PROVIDER_LOGOUT: 'true'
+      OIDC_PROVIDER_LOGOUT: 'true',
+      OIDC_AUTO_LOGIN: 'true'
     })).toMatchObject({
       enabled: true,
       tokenAuthMethod: 'client_secret_post',
@@ -58,8 +60,19 @@ describe('parseOidcConfig', () => {
       scopes: 'openid profile email groups',
       redirectUri: new URL('https://retro.example.org/team/api/auth/oidc/callback'),
       providerName: 'Keycloak Example',
-      providerLogout: true
+      providerLogout: true,
+      autoLogin: true
     });
+  });
+
+  // The automatic sign-in (51.0) sends the home page to the provider: only on
+  // the operator's explicit `true`, never with single sign-on off.
+  it('signs in automatically only when OIDC_AUTO_LOGIN is true', () => {
+    for (const value of [undefined, '', 'false', '1', 'yes', 'on']) {
+      expect(parseOidcConfig({ ...BASE, OIDC_AUTO_LOGIN: value })).toMatchObject({ enabled: true, autoLogin: false });
+    }
+    expect(parseOidcConfig({ ...BASE, OIDC_AUTO_LOGIN: ' True ' })).toMatchObject({ enabled: true, autoLogin: true });
+    expect(parseOidcConfig({ ...BASE, OIDC_ENABLED: 'false', OIDC_AUTO_LOGIN: 'true' })).toEqual({ enabled: false, problem: null });
   });
 
   it('caps the provider name the button shows', () => {

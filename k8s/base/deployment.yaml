@@ -38,7 +38,7 @@ spec:
           # at X.0 from the lag of a later Y bump on main. No overlay retags it:
           # the only image an overlay changes is PostgreSQL's
           # (k8s/overlays/openshift).
-          image: jpfroud/retrogemini:50.0
+          image: jpfroud/retrogemini:51.0
           imagePullPolicy: Always
           ports:
             - containerPort: 8080
@@ -188,6 +188,58 @@ spec:
                 secretKeyRef:
                   name: retrogemini-oidc
                   key: OIDC_PROVIDER_LOGOUT
+                  optional: true
+            - name: OIDC_AUTO_LOGIN
+              valueFrom:
+                secretKeyRef:
+                  name: retrogemini-oidc
+                  key: OIDC_AUTO_LOGIN
+                  optional: true
+            # Company directory the invitation dialog searches (optional - off
+            # unless the retrogemini-directory Secret sets DIRECTORY_PROVIDER).
+            # Every key is optional, so a project without that Secret starts as
+            # before.
+            - name: DIRECTORY_PROVIDER
+              valueFrom:
+                secretKeyRef:
+                  name: retrogemini-directory
+                  key: DIRECTORY_PROVIDER
+                  optional: true
+            - name: DIRECTORY_URL
+              valueFrom:
+                secretKeyRef:
+                  name: retrogemini-directory
+                  key: DIRECTORY_URL
+                  optional: true
+            - name: DIRECTORY_TOKEN_URL
+              valueFrom:
+                secretKeyRef:
+                  name: retrogemini-directory
+                  key: DIRECTORY_TOKEN_URL
+                  optional: true
+            - name: DIRECTORY_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: retrogemini-directory
+                  key: DIRECTORY_CLIENT_ID
+                  optional: true
+            - name: DIRECTORY_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: retrogemini-directory
+                  key: DIRECTORY_CLIENT_SECRET
+                  optional: true
+            - name: DIRECTORY_SCOPE
+              valueFrom:
+                secretKeyRef:
+                  name: retrogemini-directory
+                  key: DIRECTORY_SCOPE
+                  optional: true
+            - name: DIRECTORY_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: retrogemini-directory
+                  key: DIRECTORY_TOKEN
                   optional: true
             # Backup configuration (plain values - safe to re-apply)
             - name: BACKUP_ENABLED

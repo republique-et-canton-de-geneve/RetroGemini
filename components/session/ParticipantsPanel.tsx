@@ -31,6 +31,10 @@ interface Props {
   activityUsers: Record<string, ParticipantActivity>;
   onToggleCollapse: () => void;
   onInvite: () => void;
+  /** The member the retro names as its facilitator, or null (SessionParticipantsPanel). */
+  facilitatorId?: string | null;
+  /** Opens "Who facilitates this session?"; omit for a viewer who may not choose. */
+  onChooseFacilitator?: () => void;
   /** Facilitator marks a participant as having left the retro (or as returned) */
   onToggleLeft?: (userId: string) => void;
   // `avatarId`: the picture to draw (`sessionAvatarOf`), absent or null for initials.
@@ -52,6 +56,8 @@ const ParticipantsPanel: React.FC<Props> = ({
   activityUsers,
   onToggleCollapse,
   onInvite,
+  facilitatorId = null,
+  onChooseFacilitator,
   onToggleLeft,
   getMemberDisplay,
   isLive,
@@ -85,8 +91,10 @@ const ParticipantsPanel: React.FC<Props> = ({
         rosterReceived={rosterReceived}
         motionScope={session.phase}
         footer={t('phases.participants.footerConnected')}
+        facilitatorId={facilitatorId}
         onToggleCollapse={onToggleCollapse}
         onInvite={onInvite}
+        onChooseFacilitator={onChooseFacilitator}
         getMemberDisplay={getMemberDisplay}
       />
     );
@@ -208,8 +216,10 @@ const ParticipantsPanel: React.FC<Props> = ({
       isLive={isLive}
       rosterReceived={rosterReceived}
       motionScope={session.phase}
+      facilitatorId={facilitatorId}
       onToggleCollapse={onToggleCollapse}
       onInvite={onInvite}
+      onChooseFacilitator={onChooseFacilitator}
       onToggleLeft={onToggleLeft}
       getMemberDisplay={getMemberDisplay}
     />

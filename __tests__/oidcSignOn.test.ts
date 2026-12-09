@@ -342,6 +342,7 @@ describe('single sign-on on', () => {
     expect(await session(app, alice)).toEqual({
       enabled: true,
       providerName: 'Test SSO',
+      autoLogin: false,
       user: { name: 'Alice Martin', email: 'alice@example.org' },
       teams: []
     });
@@ -901,6 +902,31 @@ describe('the cookies', () => {
       expect(callback.location).toBe('/retrogemini/?sso=error&reason=expired');
     } finally {
       await proxied.close();
+    }
+  });
+});
+
+// The automatic sign-in (51.0): the server only says it is asked for; the
+// login screen decides when to leave for the provider (services/ssoService.ts).
+describe('the automatic sign-in (OIDC_AUTO_LOGIN)', () => {
+  it('is said to the browser, signed out and signed in alike', async () => {
+    const app = await startApp({ name: 'auto-login', env: providerEnv({ OIDC_AUTO_LOGIN: 'true' }) });
+    try {
+      const browser = createBrowser();
+      expect(await session(app, browser)).toEqual({ enabled: true, providerName: 'Test SSO', autoLogin: true, user: null, teams: [] });
+      await signIn(app, browser, 'alice');
+      expect(await session(app, browser)).toMatchObject({ enabled: true, autoLogin: true, user: { name: 'Alice Martin' } });
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('is never said when single sign-on is off', async () => {
+    const app = await startApp({ name: 'auto-login-off', env: { OIDC_AUTO_LOGIN: 'true' } });
+    try {
+      expect(await session(app, createBrowser())).toEqual({ enabled: false });
+    } finally {
+      await app.close();
     }
   });
 });

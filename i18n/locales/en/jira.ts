@@ -130,7 +130,20 @@ const jira = {
   'jira.batch.previewDescription': 'Description',
   // Whom the issue is assigned to in Jira: the action's assignee's Jira user.
   'jira.batch.previewAssignee': 'Assignee in Jira',
-  'jira.batch.previewAssigneeNone': 'Nobody: {name} has no Jira user in Settings → Jira',
+  'jira.batch.previewAssigneeNone': 'Nobody: {name} has no Jira user in Settings → Jira, and no email address to find one',
+  // Checked in Jira before anything is created (51.0): the assignee's Jira
+  // user stored in Settings → Jira, else the account with their address.
+  'jira.batch.assignee.checking': 'Checking in Jira…',
+  'jira.batch.assignee.byAddress': '{user}, found in Jira by the address {email}',
+  'jira.batch.assignee.notAssignable': 'Nobody: Jira does not let {user} be assigned issues in {project}',
+  'jira.batch.assignee.notFound': 'Nobody: no Jira account has the address of {name} ({email})',
+  'jira.batch.assignee.ambiguous': 'Nobody: several Jira accounts have the address of {name} ({email})',
+  'jira.batch.assignee.unchecked': '{name}: not checked, Jira did not answer. The issue is assigned once created if Jira accepts it.',
+  'jira.batch.assignee.waitingTarget': '{name}: checked in Jira once the target is complete',
+  'jira.batch.assignee.problems_one': '{count} issue will be created without an assignee in Jira: its line “Assignee in Jira” says why.',
+  'jira.batch.assignee.problems_other': '{count} issues will be created without an assignee in Jira: their line “Assignee in Jira” says why.',
+  'jira.batch.assignee.fix': 'To assign them, choose each member’s Jira user in Settings → Jira, or assign the issues in Jira once created.',
+  'jira.batch.assignee.checkingAll': 'Checking the assignees in Jira…',
   'jira.batch.confirm_one': 'Create {count} issue',
   'jira.batch.confirm_other': 'Create {count} issues',
   'jira.batch.progress': 'Creating: {done} of {total} sent…',
@@ -189,6 +202,8 @@ const jira = {
   'jira.followUp.notAssignedRefusedNoMessage': 'Not assigned: Jira refused it.',
   'jira.followUp.notAssignedFailed': 'Not assigned: Jira did not answer. Check the issue in Jira.',
   'jira.followUp.notAssignedNotAttempted': 'Not assigned: there was no time left. Assign it in Jira.',
+  'jira.followUp.notAssignedNoUser': 'Not assigned: no Jira account has its assignee’s email address.',
+  'jira.followUp.notAssignedAmbiguous': 'Not assigned: several Jira accounts have its assignee’s email address. Choose their Jira user in Settings → Jira.',
   'jira.followUp.placedSprint': 'In the sprint {sprint}',
   'jira.followUp.placedColumn': 'In the column {column}',
   'jira.followUp.noSprint': 'In the backlog: the board has no active or planned sprint.',
@@ -304,7 +319,7 @@ const jira = {
   // button's accessible name starts with its visible text and names the member.
   'jira.users.title': 'Assignees in Jira',
   'jira.users.description':
-    'An action’s issue is assigned in Jira to its assignee once you enter that member’s Jira user here. Jira finds the user with the team’s token, from a login, an email or a name.',
+    'An action’s issue is assigned in Jira to its assignee: to the Jira user entered here for that member, or else to the Jira account with the member’s email address. Jira finds the user with the team’s token, from a login, an email or a name.',
   'jira.users.none': 'No Jira user',
   'jira.users.linkedLogin': '{user} ({login})',
   'jira.users.inputLabel': 'Jira user of {name}',
@@ -320,7 +335,8 @@ const jira = {
   'jira.users.finding': 'Looking for the user in Jira…',
   'jira.users.loginRequired': 'Enter a login, an email or a name first.',
   'jira.users.saved': 'The issues of {member} are now assigned to {user} in Jira.',
-  'jira.users.removed': 'The issues of {member} are no longer assigned in Jira.',
+  // 51.0: an issue still goes to the account with the member's address.
+  'jira.users.removed': '{member} has no Jira user anymore: their issues go to the Jira account with their email address, if there is one.',
 };
 
 export default jira;

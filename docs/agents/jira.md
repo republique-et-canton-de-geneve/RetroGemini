@@ -19,7 +19,9 @@ check, created in a project the first time one of its actions is sent; the
 dashboard's actions share one parent for the whole team). A target may also
 name the team's board (50.0): each issue created goes into the sprint of a
 Scrum board or to a column of a Kanban board; and each member may have a Jira
-user, to whom their actions' issues are assigned. The
+user, to whom their actions' issues are assigned. Since 51.0 a member without
+one is matched by their email address, and each assignee is checked in Jira
+before anything is created (*Assignees*, below). The
 browser never talks to Jira — the CSP's `connect-src 'self'` forbids it, and
 Data Center sends no CORS headers — so every call goes through
 `server/routes/jiraRoutes.js` → `server/services/jiraClient.js` →
@@ -300,14 +302,13 @@ Rules:
   by a single-team restore and re-keyed by a merge like `memberAvatars` (see
   *Merging teams*, *Restoring one team*). Settings → Jira lists the members
   to the facilitator once the token works (`JiraMemberUsers`, each button
-  named after its member); the dialog's preview names each issue's assignee
-  in Jira, or the member who has no Jira user — only for a team that links
-  somebody, so a team that does not assign in Jira is not told so on every
-  issue (`jiraAssigneePreview`).
+  named after its member); the dialog says on each issue whom Jira will
+  assign it to, as Jira answered a check of it (*Assignees*, below).
 - **What follows a creation never costs the issue.** Once an issue's key is
-  stored, in a write of its own, the batch assigns it to the Jira user of its
-  action's assignee (`jiraUserOf`, read under the row lock with the content)
-  and places it on the board: on Scrum, into the board's active sprint, else
+  stored, in a write of its own, the batch assigns it to its action's
+  assignee in Jira (*Assignees*: the Jira user stored for them, read under the
+  row lock with the content, else the account with their address, looked up
+  then) and places it on the board: on Scrum, into the board's active sprint, else
   its next one, read once per request (`currentSprintOf`, which the form's
   `/jira/board` names too: Jira also lists on a board another board's sprint
   that holds issues the board shows, a project several teams share, so the
@@ -319,7 +320,9 @@ Rules:
   none when the issue already is in one. What Jira answers is reported on the
   result (`assignment`, `placement`, and `placement` on a created parent),
   never as a refusal of the action or a stop: `refused` with Jira's words,
-  `failed`, `not_attempted`, `no_sprint`, `no_transition`. A follow-up call
+  `failed`, `not_attempted`, `no_sprint`, `no_transition`, and since 51.0
+  `no_jira_user` and `ambiguous_jira_user` (no account has the assignee's
+  address, or several do). A follow-up call
   starts only while the caller is there, the pod is not draining, the request
   has not stopped on a Jira in trouble (`token_refused`, `jira_rate_limited`,
   `jira_unreachable`, `jira_unavailable`: `JIRA_TROUBLE_STOPS`) and the request
@@ -331,6 +334,50 @@ Rules:
   issues not assigned and not placed (`followUpProblems`). The client reads
   each `assignment` and `placement` as data (`jiraService`): what it cannot
   say, a later release's words included, is dropped, never said wrong.
+- **Assignees: one way to decide whom an issue goes to, said before it is
+  created (51.0).** `server/services/jiraAssignees.js` decides it for the
+  batch and for the check alike (`assigneeSourceOf`): the Jira user stored for
+  the action's assignee (`link`); else the address on their roster row
+  (members, then archived members; `parseEmailInput`), matched in Jira's user
+  search by the address itself (`jiraUserByAddress`: case aside, and Data
+  Center's masked `x at y dot z` read back), or, when Jira shows nobody's
+  address (Cloud's privacy settings), the single user the search found for
+  it; several are `ambiguous`; never matched by a name, which is not an
+  identity; nobody otherwise (`no_account`). The address is looked up at each
+  send, once per address per request (`createAddressLookup`), and never
+  stored: `/jira/users` alone writes `team.jiraUsers`.
+  `POST /api/team/:teamId/jira/assignees` `{ memberIds, scope? }` checks up to
+  50 distinct members (`JIRA_ASSIGNEE_CHECK_MAX_MEMBERS`) where the issues go
+  — `scope` is `{ projectKey }` or `{ issueKey }`, else the stored target's
+  (the parent issue in `parent` mode, the project otherwise) — and answers
+  `{ assignees: { [memberId]: check } }`, `no-store`: `assignable` or
+  `not_assignable` with Jira's `displayName` and `match` (`link`, or `email`
+  with the address), `not_found` and `ambiguous` with the address,
+  `no_account`, `unchecked`. Whether one can be assigned is Jira's own answer,
+  `user/assignable/search` with `project=` or `issueKey=`
+  (`jiraClient.isAssignable`: Cloud by `accountId`, Data Center by the login
+  among at most 1,000 users its `username` search finds). The members are
+  checked one after another within 12 s (`ASSIGNEE_CHECK_BUDGET_MS`); past it,
+  and on any Jira error but a refused token, a member is `unchecked`. A
+  refused token answers `jira_auth_failed` and is marked, as on every route.
+  The dialog asks on opening (`useJiraAssigneeChecks`), and again 400 ms after
+  a change of where the issues go (a parent named for one send, a target
+  changed for this creation); each issue's line under "Assignee in Jira" says
+  the Jira user's name, "…, found in Jira by the address …", or why nobody,
+  in words — "Checking in Jira…" until the answer, "checked once the target
+  is complete" while one is being typed, "not checked, Jira did not answer"
+  for `unchecked` and for a check that failed (the creation goes on). The
+  issues left without an assignee (`not_found`, `ambiguous`, `not_assignable`,
+  `no_account`) are counted in a box above the list that describes Create
+  (`aria-describedby`), and said by the dialog's one status region. Create
+  waits for the check of what the dialog shows (`settle()`, which drops an
+  answer for a parent changed meanwhile): a click that had to wait stops on
+  what it finds, now on screen, and the next click creates; a click after the
+  answer creates at once, the count having been there. The one-click control
+  of project mode asks first, for its action's assignee: an issue Jira would
+  leave without one opens the batch dialog with that action instead, seeded
+  with the answer (`initialAssignees`), so nothing is asked twice; a check
+  that cannot answer creates as before.
 - **The discovery note shows once per browser and person, and only where Jira
   exists.** `JiraDiscoveryNote` remembers who dismissed it in `localStorage`
   (`retro-jira-note-seen`, a list of user ids, every access in try/catch) and
@@ -417,7 +464,10 @@ Residuals, stated on purpose:
   board's name, sprints and columns through `/jira/board`, and search Jira's
   users through `/jira/users` (a match's display name and login or account id
   are stored; no email is kept or answered), and have the issues assigned to
-  any user the account can assign.
+  any user the account can assign. Since 51.0 it can ask, through
+  `/jira/assignees`, whether the address a member has on the roster names a
+  Jira account (its display name, never the address Jira holds) and whether
+  that account can be assigned issues in a project or under an issue.
   `SECURITY.md` says so; a technical account limited to the team's projects is
   the mitigation.
 - **A Jira request already past authentication finishes when the team's
@@ -489,7 +539,21 @@ Residuals, stated on purpose:
 - **Some issues are never placed:** a parent issue the team named, and on a
   Kanban board every parent issue (only the actions' issues move to the
   column). A member whose Jira user cannot be assigned issues is said so on
-  each issue (`refused`, with Jira's words), never in Settings.
+  the issue's line before it is created (51.0) and on each issue after it
+  (`refused`, with Jira's words), never in Settings.
+- **The assignee check is advice, not a lock** (51.0). Between it and the
+  send the roster, a stored Jira user or Jira itself can change: the batch
+  decides again when it assigns, and its result says what came of it. A check
+  past its 12 s budget leaves the members it did not reach unchecked.
+- **An address is the roster's** (51.0): an invitation by email sets it, the
+  Members tab changes it, and a sign-in with single sign-on does not write it.
+  A member without one is assigned only through a stored Jira user; two
+  members with the same address go to the same account; on a Jira that shows
+  no address, an address is matched only when its search finds one user.
+- **Pods from before 51.0** assign stored Jira users only, never by address,
+  and answer `/jira/assignees` with the HTML 404 of a missing route, which a
+  dialog reads as every assignee unchecked, and the one click as a check that
+  cannot answer: both create as before.
 - **Pods from before 50.0** drop `board` from a target they save or receive,
   assign and place nothing and say nothing about it (their answers carry no
   `assignment` or `placement`, which the screens then leave unsaid); their
@@ -555,12 +619,19 @@ sub-task rule, the trouble stops and the 12 s bound),
 `jiraBoardField.test.tsx`, `jiraMemberUsers.test.tsx`,
 `jiraFollowUps.test.tsx` (each line, its words and contrast),
 `jiraBatchDialogBoard.test.tsx`, `jiraServiceBoardAndUsers.test.ts` and
-`dataServiceJira.test.ts`; and `e2e/jira.spec.ts` — the whole flow with two
+`dataServiceJira.test.ts`; the assignees (51.0) in `jiraBoardAndUsers.test.ts`
+(`jiraUserByAddress`, `/jira/assignees` against the mock's
+`user/assignable/search`, and the batch assigning by address),
+`jiraErrorCodes.test.ts`, `jiraServiceBoardAndUsers.test.ts` (the check read as
+data) and `jiraBatchDialogAssignees.test.tsx` (each line, the count tied to
+Create, the click that waits and stops, a parent named for one send, the
+one-click that opens the dialog); and `e2e/jira.spec.ts` — the whole flow with two
 browsers, one parent issue per retrospective reused for its later actions, the
 dashboard's own parent and a parent named for one send, a ~300-character card
 reaching Jira whole, the Dashboard's reason note measured under its button at
 1280 and 320px, an issue placed in a Scrum sprint then in a Kanban column and
-assigned to its action's assignee, and the axe audit of the nine Jira
+assigned to its action's assignee, the one click that opens the dialog for an
+assignee Jira has nobody for (51.0), and the axe audit of the ten Jira
 screens. A local PostgreSQL run of several of the suites that
 read `TEST_DATABASE_URL` shares global rows between files: run it with
 `--no-file-parallelism`.

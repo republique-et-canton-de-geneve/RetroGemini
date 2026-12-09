@@ -38,6 +38,8 @@ const dashboard: Record<keyof typeof en, string> = {
   'dashboard.form.toggleAnonymous': 'Activer ou désactiver le mode anonyme',
   'dashboard.form.templateName': 'Nom du modèle',
   'dashboard.form.saveTemplate': 'Enregistrer le modèle',
+  'dashboard.form.facilitator': 'Facilitateur',
+  'dashboard.form.facilitatorHint': "Anime cette session : ses phases, son minuteur et ses paramètres. Ce rôle peut être transmis ou repris pendant la session.",
 
   // Start New Retrospective dialog
   'dashboard.newRetro.title': 'Démarrer une nouvelle rétrospective',

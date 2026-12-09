@@ -1,0 +1,274 @@
+// @vitest-environment node
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import {
+  DIRECTORY_MAX_RESULTS,
+  DirectoryUnavailableError,
+  createDirectory,
+  createDirectoryService,
+  directoryQueryLongEnough,
+  directoryTerms
+} from '../server/services/directoryService.js';
+import { parseDirectoryConfig } from '../server/services/directoryConfig.js';
+import { startFakeOidcProvider } from './helpers/fakeOidcProvider.mjs';
+
+/**
+ * The company directory's search (`docs/agents/directory.md`): what each
+ * directory is asked, how the server gets and keeps its own token, what comes
+ * back to the dialog, and how every failure ends.
+ *
+ * Microsoft Graph and SCIM are played by a fake `fetch` that records each
+ * request; Keycloak by the suite's own provider, which checks the client and
+ * the token as a real one does.
+ */
+
+type Json = Record<string, any>;
+type Recorded = { url: URL; init: Json };
+
+const jsonResponse = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+
+/** A fetch that answers from `route`, and keeps every request it was sent. */
+const fakeFetch = (route: (url: URL, init: Json) => Response | Promise<Response>) => {
+  const requests: Recorded[] = [];
+  const fetchImpl = vi.fn(async (input: URL | string, init: Json = {}) => {
+    const url = new URL(String(input));
+    requests.push({ url, init });
+    return route(url, init);
+  });
+  return { requests, fetchImpl: fetchImpl as unknown as typeof fetch };
+};
+
+const serviceFor = (env: Record<string, string>, fetchImpl: typeof fetch, now?: () => number) => {
+  const config = parseDirectoryConfig(env);
+  if (!config.enabled) throw new Error(`directory off: ${JSON.stringify(config)}`);
+  return createDirectoryService({ config, fetchImpl, ...(now ? { now } : {}) });
+};
+
+const GRAPH_ENV = {
+  DIRECTORY_PROVIDER: 'graph',
+  DIRECTORY_URL: 'https://graph.microsoft.com/v1.0',
+  DIRECTORY_TOKEN_URL: 'https://login.microsoftonline.com/tenant-id/oauth2/v2.0/token',
+  DIRECTORY_CLIENT_ID: 'graph-client',
+  DIRECTORY_CLIENT_SECRET: 'graph-client-secret'
+};
+
+const SCIM_ENV = {
+  DIRECTORY_PROVIDER: 'scim',
+  DIRECTORY_URL: 'https://idm.example.org/scim/v2/',
+  DIRECTORY_TOKEN: 'scim-bearer-token'
+};
+
+describe('the words of a query', () => {
+  it('keeps four words at most, each holding only what a name or an address holds', () => {
+    expect(directoryTerms('  Jean   Dupont ')).toEqual(['Jean', 'Dupont']);
+    expect(directoryTerms('O\'Brien Jean-Pierre d’Alembert')).toEqual(['O\'Brien', 'Jean-Pierre', 'd’Alembert']);
+    expect(directoryTerms('a b c d e f')).toEqual(['a', 'b', 'c', 'd']);
+    // Nothing a directory's own syntax reads survives.
+    expect(directoryTerms('"x") or (1 eq 1 *admin* \\')).toEqual(['x', 'or', '1', 'eq']);
+    expect(directoryTerms('jean.dupont@example.org')).toEqual(['jean.dupont@example.org']);
+    expect(directoryTerms(42)).toEqual([]);
+    expect(directoryTerms('x'.repeat(200))[0]).toHaveLength(64);
+  });
+
+  it('needs two letters or digits before anything is sent', () => {
+    expect(directoryQueryLongEnough(directoryTerms('j'))).toBe(false);
+    expect(directoryQueryLongEnough(directoryTerms('- . *'))).toBe(false);
+    expect(directoryQueryLongEnough(directoryTerms('jo'))).toBe(true);
+    expect(directoryQueryLongEnough(directoryTerms('é l'))).toBe(true);
+  });
+});
+
+describe('Microsoft Graph', () => {
+  const route = (url: URL) => (url.pathname.endsWith('/token')
+    ? jsonResponse(200, { access_token: 'graph-access-token', expires_in: 3599, token_type: 'Bearer' })
+    : jsonResponse(200, {
+      value: [
+        { id: '1', displayName: 'Dupont, Jean', givenName: 'Jean', surname: 'Dupont', mail: 'Jean.Dupont@Example.org' },
+        { id: '2', displayName: '', givenName: 'Jeanne', surname: 'Dupuis', mail: 'jeanne.dupuis@example.org' },
+        // No mailbox, no invitation by mail.
+        { id: '3', displayName: 'Jean Room', mail: null },
+        // The same person twice (a namesake's alias): once.
+        { id: '4', displayName: 'Jean Dupont', mail: 'jean.dupont@example.org' },
+        { id: '5', displayName: 'Broken', mail: 'not an address' },
+        // A disabled account cannot sign in to read the invitation.
+        { id: '6', displayName: 'Jean Gone', mail: 'jean.gone@example.org', accountEnabled: false }
+      ]
+    }));
+
+  it('asks, as the application, for whoever every word starts a name or the address of', async () => {
+    const { requests, fetchImpl } = fakeFetch(route);
+    const people = await serviceFor(GRAPH_ENV, fetchImpl).search(directoryTerms('jean d\'up'));
+
+    const [tokenRequest, searchRequest] = requests;
+    // The client credentials grant, as Microsoft documents it: the secret in the body.
+    expect(tokenRequest.url.href).toBe(GRAPH_ENV.DIRECTORY_TOKEN_URL);
+    expect(tokenRequest.init.method).toBe('POST');
+    expect(tokenRequest.init.headers.Authorization).toBeUndefined();
+    expect(Object.fromEntries(new URLSearchParams(tokenRequest.init.body))).toEqual({
+      grant_type: 'client_credentials',
+      scope: 'https://graph.microsoft.com/.default',
+      client_id: 'graph-client',
+      client_secret: 'graph-client-secret'
+    });
+
+    expect(searchRequest.url.origin + searchRequest.url.pathname).toBe('https://graph.microsoft.com/v1.0/users');
+    expect(searchRequest.init.headers.Authorization).toBe('Bearer graph-access-token');
+    expect(searchRequest.url.searchParams.get('$filter')).toBe(
+      '(startswith(givenName,\'jean\') or startswith(surname,\'jean\') or startswith(displayName,\'jean\') or startswith(mail,\'jean\'))'
+      + ' and (startswith(givenName,\'d\'\'up\') or startswith(surname,\'d\'\'up\') or startswith(displayName,\'d\'\'up\') or startswith(mail,\'d\'\'up\'))'
+    );
+    // `accountEnabled` comes only when asked for.
+    expect(searchRequest.url.searchParams.get('$select')).toBe('id,displayName,givenName,surname,mail,accountEnabled');
+    expect(searchRequest.url.searchParams.get('$top')).toBe(String(DIRECTORY_MAX_RESULTS));
+
+    // Each address as the shared rule cleans it (utils/emailAddress.js), once.
+    expect(people).toEqual([
+      { name: 'Dupont, Jean', email: 'jean.dupont@example.org' },
+      { name: 'Jeanne Dupuis', email: 'jeanne.dupuis@example.org' }
+    ]);
+  });
+
+  it('keeps its token until it nears its end, and shares one request for it', async () => {
+    let clock = 1_000_000;
+    const { requests, fetchImpl } = fakeFetch(route);
+    const service = serviceFor(GRAPH_ENV, fetchImpl, () => clock);
+    await Promise.all([service.search(['jean']), service.search(['paul'])]);
+    await service.search(['anne']);
+    const tokenRequests = () => requests.filter((request) => request.url.pathname.endsWith('/token')).length;
+    expect(tokenRequests()).toBe(1);
+    // A minute before its hour ends, the next search gets another.
+    clock += 3599_000 - 60_000;
+    await service.search(['anne']);
+    expect(tokenRequests()).toBe(2);
+  });
+});
+
+describe('SCIM 2.0', () => {
+  it('filters on the name, the user name and the addresses, with the token the service issued', async () => {
+    const { requests, fetchImpl } = fakeFetch(() => jsonResponse(200, {
+      totalResults: 3,
+      Resources: [
+        {
+          userName: 'jdupont',
+          name: { givenName: 'Jean', familyName: 'Dupont' },
+          emails: [{ value: 'jean.private@example.net', type: 'home' }, { value: 'jean.dupont@example.org', type: 'work', primary: true }]
+        },
+        { userName: 'left', displayName: 'Jean Left', active: false, emails: [{ value: 'left@example.org' }] },
+        { userName: 'jw', name: { formatted: 'Jean Weber' }, emails: [{ value: 'jean.weber@example.org', type: 'work' }] }
+      ]
+    }));
+    const people = await serviceFor(SCIM_ENV, fetchImpl).search(['jean', 'd"x']);
+
+    expect(requests).toHaveLength(1);
+    const [{ url, init }] = requests;
+    expect(url.origin + url.pathname).toBe('https://idm.example.org/scim/v2/Users');
+    expect(init.headers.Authorization).toBe('Bearer scim-bearer-token');
+    expect(init.headers.Accept).toBe('application/scim+json, application/json');
+    const each = (term: string) => ['name.givenName', 'name.familyName', 'displayName', 'userName', 'emails.value']
+      .map((attribute) => `${attribute} sw ${JSON.stringify(term)}`).join(' or ');
+    expect(url.searchParams.get('filter')).toBe(`(${each('jean')}) and (${each('d"x')})`);
+    expect(url.searchParams.get('count')).toBe('10');
+    expect(url.searchParams.get('attributes')).toBe('userName,name,displayName,emails,active');
+
+    expect(people).toEqual([
+      { name: 'Jean Dupont', email: 'jean.dupont@example.org' },
+      { name: 'Jean Weber', email: 'jean.weber@example.org' }
+    ]);
+  });
+});
+
+describe('Keycloak, against the suite\'s provider', () => {
+  let provider: Awaited<ReturnType<typeof startFakeOidcProvider>>;
+  let env: Record<string, string>;
+
+  beforeAll(async () => {
+    provider = await startFakeOidcProvider({ clientId: 'retrogemini', clientSecret: 'kc-secret' });
+    env = {
+      DIRECTORY_PROVIDER: 'keycloak',
+      DIRECTORY_URL: provider.directoryUrl,
+      DIRECTORY_TOKEN_URL: provider.tokenEndpoint,
+      DIRECTORY_CLIENT_ID: 'retrogemini',
+      DIRECTORY_CLIENT_SECRET: 'kc-secret'
+    };
+  });
+
+  afterAll(async () => {
+    await provider.close();
+  });
+
+  it('searches its users as the client\'s service account, leaving out the disabled and the unreachable', async () => {
+    const service = serviceFor(env, fetch);
+    expect(await service.search(['martin'])).toEqual([
+      { name: 'Alice Martin', email: 'alice@example.org' },
+      { name: 'Alain Martin', email: 'alain.martin@example.org' }
+    ]);
+    expect(await service.search(['al', 'mar'])).toHaveLength(2);
+    // Dora's account is disabled; Erin has no address.
+    expect(await service.search(['keller'])).toEqual([{ name: 'Bob Keller', email: 'bob@example.org' }]);
+    expect(provider.calls.directory.at(-1)).toEqual({ search: 'keller', max: '10', briefRepresentation: 'true', enabled: 'true' });
+  });
+
+  it('gets a new token once when the directory no longer takes the one it holds', async () => {
+    const service = serviceFor(env, fetch);
+    await service.search(['bob']);
+    provider.revokeServiceTokens();
+    expect(await service.search(['bob'])).toEqual([{ name: 'Bob Keller', email: 'bob@example.org' }]);
+  });
+
+  it('says the directory cannot be searched when its client is refused', async () => {
+    const service = serviceFor({ ...env, DIRECTORY_CLIENT_SECRET: 'wrong' }, fetch);
+    await expect(service.search(['bob'])).rejects.toMatchObject({ name: 'DirectoryUnavailableError', reason: 'token endpoint answered 401' });
+  });
+});
+
+describe('a directory that cannot answer', () => {
+  it.each([
+    ['a token endpoint that fails', (url: URL) => (url.pathname.endsWith('/token') ? jsonResponse(500, {}) : jsonResponse(200, { value: [] })), 'token endpoint answered 500'],
+    ['a token endpoint without a token', (url: URL) => (url.pathname.endsWith('/token') ? jsonResponse(200, { token_type: 'Bearer' }) : jsonResponse(200, { value: [] })), 'token endpoint answered no access token'],
+    ['a directory that refuses', (url: URL) => (url.pathname.endsWith('/token') ? jsonResponse(200, { access_token: 't' }) : jsonResponse(403, { error: 'Authorization_RequestDenied' })), 'directory answered 403'],
+    ['a directory that answers a page', (url: URL) => (url.pathname.endsWith('/token') ? jsonResponse(200, { access_token: 't' }) : new Response('<html>', { status: 200 })), 'directory answered something other than JSON']
+  ])('ends %s with DirectoryUnavailableError', async (_label, route, reason) => {
+    const { fetchImpl } = fakeFetch(route);
+    const error = await serviceFor(GRAPH_ENV, fetchImpl).search(['jean']).catch((err) => err);
+    expect(error).toBeInstanceOf(DirectoryUnavailableError);
+    expect(error.reason).toBe(reason);
+  });
+
+  it('ends a network failure the same way, on either request', async () => {
+    const down = vi.fn(async () => {
+      throw new TypeError('fetch failed');
+    }) as unknown as typeof fetch;
+    await expect(serviceFor(GRAPH_ENV, down).search(['jean'])).rejects.toMatchObject({ reason: 'token endpoint unreachable' });
+    await expect(serviceFor(SCIM_ENV, down).search(['jean'])).rejects.toMatchObject({ reason: 'directory unreachable' });
+  });
+});
+
+describe('the directory as server.js wires it', () => {
+  const quiet = () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() });
+
+  it('is off without a word when nothing asks for it', () => {
+    const log = quiet();
+    expect(createDirectory({ env: {}, log })).toEqual({ enabled: false, provider: null, search: null });
+    expect(log.info).not.toHaveBeenCalled();
+    expect(log.error).not.toHaveBeenCalled();
+  });
+
+  it('says why it stays off when it was asked for wrongly', () => {
+    const log = quiet();
+    expect(createDirectory({ env: { DIRECTORY_PROVIDER: 'keycloak' }, log }).enabled).toBe(false);
+    expect(log.error).toHaveBeenCalledWith('[Directory] DIRECTORY_PROVIDER is set, but DIRECTORY_URL is missing: directory search stays off');
+  });
+
+  it('says it is on, and how it signs in, never with its secret', () => {
+    const log = quiet();
+    const directory = createDirectory({ env: GRAPH_ENV, log });
+    expect(directory).toMatchObject({ enabled: true, provider: 'graph' });
+    expect(log.info).toHaveBeenCalledWith('[Directory] Directory search is on: graph at https://graph.microsoft.com/v1.0, as client graph-client at https://login.microsoftonline.com/tenant-id/oauth2/v2.0/token');
+    const tokenLog = quiet();
+    createDirectory({ env: SCIM_ENV, log: tokenLog });
+    expect(tokenLog.info).toHaveBeenCalledWith('[Directory] Directory search is on: scim at https://idm.example.org/scim/v2/, as a bearer token');
+    const everything = JSON.stringify([log.info.mock.calls, tokenLog.info.mock.calls]);
+    expect(everything).not.toContain('graph-client-secret');
+    expect(everything).not.toContain('scim-bearer-token');
+  });
+});

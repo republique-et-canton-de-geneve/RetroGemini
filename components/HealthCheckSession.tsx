@@ -56,6 +56,8 @@ import ActionCheckSwitch from './session/ActionCheckSwitch';
 import { useAiEnabled } from './session/useAiEnabled';
 import { applyRewording, newSessionAction, restoreOriginalText } from './session/actionRewording';
 import { ActionCheckContext, type ActionCheckEnvironment } from './session/actionCheckContext';
+import SessionFacilitation from './session/SessionFacilitation';
+import { isSessionFacilitator, mayChooseSessionFacilitator, sessionFacilitatorIdOf } from '../utils/sessionFacilitator.js';
 
 interface Props {
   team: Team;
@@ -229,7 +231,12 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
   // Nothing unconfirmed may expire while sync is stalled — see Session.tsx.
   useHoldOwnStateWhileStalled(sessionId, pendingCreationsRef, ownChangesRef);
 
-  const isFacilitator = currentUser.role === 'facilitator';
+  // Who drives this health check: the member it names as its facilitator,
+  // else the team's facilitator (51.0, utils/sessionFacilitator.js), as in a
+  // retro.
+  const isFacilitator = isSessionFacilitator(session, currentUser);
+  const mayChooseFacilitator = mayChooseSessionFacilitator(session, currentUser);
+  const [choosingFacilitator, setChoosingFacilitator] = useState(false);
   // Whether the deployment's AI is on: the facilitator's switch of the
   // automatic check of actions shows only then (49.0), as in a retro.
   const aiEnabled = useAiEnabled();
@@ -1842,6 +1849,16 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
         onReturnToLogin={onSessionExpired ?? onExit}
       />
       <SyncStalledBanner />
+      <SessionFacilitation
+        session={session}
+        participants={participants}
+        roster={team.members}
+        currentUser={currentUser}
+        isLive={isLive}
+        chooserOpen={choosingFacilitator}
+        onChooserOpenChange={setChoosingFacilitator}
+        onChoose={(facilitatorId) => updateSession((s) => { s.facilitatorId = facilitatorId; })}
+      />
       <AvatarDiscoveryHint
         user={currentUser}
         hint={avatarHint}
@@ -1882,6 +1899,8 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
           footer={participantsFooter}
           onToggleCollapse={() => setParticipantsPanelCollapsed(collapsed => !collapsed)}
           onInvite={() => setShowInvite(true)}
+          facilitatorId={sessionFacilitatorIdOf(session)}
+          onChooseFacilitator={mayChooseFacilitator ? () => setChoosingFacilitator(true) : undefined}
           onToggleLeft={handleToggleParticipantLeft}
           getMemberDisplay={getMemberDisplay}
           isLive={isLive}

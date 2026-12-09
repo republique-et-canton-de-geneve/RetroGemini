@@ -20,7 +20,10 @@ describe('the line of an assignment', () => {
     [{ status: 'not_assigned', reason: 'refused', jiraMessages: ['No.'] }, 'jira.followUp.notAssignedRefused', true],
     [{ status: 'not_assigned', reason: 'refused', jiraMessages: [' '] }, 'jira.followUp.notAssignedRefusedNoMessage', true],
     [{ status: 'not_assigned', reason: 'failed' }, 'jira.followUp.notAssignedFailed', true],
-    [{ status: 'not_assigned', reason: 'not_attempted' }, 'jira.followUp.notAssignedNotAttempted', true]
+    [{ status: 'not_assigned', reason: 'not_attempted' }, 'jira.followUp.notAssignedNotAttempted', true],
+    // An assignee looked for by their address (51.0).
+    [{ status: 'not_assigned', reason: 'no_jira_user' }, 'jira.followUp.notAssignedNoUser', true],
+    [{ status: 'not_assigned', reason: 'ambiguous_jira_user' }, 'jira.followUp.notAssignedAmbiguous', true]
   ] as [JiraAssignment, string, boolean][])('%j says %s', (assignment, key, problem) => {
     const line = assignmentLine(assignment);
     expect(line?.notice).toMatchObject({ key });

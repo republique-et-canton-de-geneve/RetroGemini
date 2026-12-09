@@ -1,4 +1,5 @@
-import { findProtectedFieldViolations, restoreProtectedFields, isSameSessionState } from './sessionGuard.js';
+import { findProtectedFieldViolations, keepValidFacilitatorId, restoreProtectedFields, isSameSessionState } from './sessionGuard.js';
+import { sessionRoleOf } from '../../utils/sessionFacilitator.js';
 import { needsMemberRows, vouchParticipantNames } from './participantNameGuard.js';
 import { NO_OP_PROPOSAL_REVIEWS, keepStoredChecks } from './proposalReviews.js';
 import { runWithContext, setContextValue } from './logContext.js';
@@ -454,10 +455,13 @@ const registerSocketHandlers = ({
   const findRosterMember = (team, userId) =>
     (Array.isArray(team?.members) ? team.members.find((m) => m?.id === userId) : undefined);
 
-  // Resolve the sender's role from the team roster (the database record, not
+  // Resolve the sender's role on the team roster (the database record, not
   // anything the client claims about itself; see loadRosterTeam). Cached on the
   // socket once known; reset on every join-session. A user the roster does not
-  // name is a 'participant' — the restrictive default.
+  // name is a 'participant' — the restrictive default. What the sender may do
+  // in a session also depends on the member that session names as its
+  // facilitator (51.0, `sessionRoleOf`), which can change on every write: that
+  // is decided per write, from the authoritative state, never cached.
   //
   // A failed lookup is 'unknown', not 'participant', and is not cached, so the
   // next write tries again. The two must stay apart because the guard treats
@@ -466,13 +470,13 @@ const registerSocketHandlers = ({
   // facilitator splits one gesture in two — a phase change's timer reset saved
   // without the phase — so an unknown sender's write is refused whole instead
   // (see the update-session guard).
-  const resolveSenderRole = async (socket, teamId) => {
-    if (socket.data.sessionRole) return socket.data.sessionRole;
+  const resolveSenderTeamRole = async (socket, teamId) => {
+    if (socket.data.teamRole) return socket.data.teamRole;
     try {
       const team = await loadRosterTeam(teamId);
       const member = findRosterMember(team, socket.userId);
       const role = member?.role === 'facilitator' ? 'facilitator' : 'participant';
-      socket.data.sessionRole = role;
+      socket.data.teamRole = role;
       return role;
     } catch (err) {
       console.warn('[Server] Failed to resolve sender role from the team record; refusing its facilitator-only changes whole', err);
@@ -602,7 +606,7 @@ const registerSocketHandlers = ({
     const joinId = socket.data.joinId ?? undefined;
     socket.data.authClaims = null;
     socket.data.authTeamId = undefined;
-    socket.data.sessionRole = undefined;
+    socket.data.teamRole = undefined;
     socket.data.authUnverified = false;
     await leaveCurrentSession(socket);
     socket.emit('join-denied', { sessionId, reason: 'unauthenticated', cause, ...(joinId ? { joinId } : {}) });
@@ -752,7 +756,7 @@ const registerSocketHandlers = ({
         if (socket.sessionId) {
           socket.data.authClaims = null;
           socket.data.authTeamId = undefined;
-          socket.data.sessionRole = undefined;
+          socket.data.teamRole = undefined;
           await leaveCurrentSession(socket);
         }
         denyJoin('unauthenticated', cause);
@@ -822,8 +826,8 @@ const registerSocketHandlers = ({
       socket.data.authClaims = { teamId: claims.teamId, sessionEpoch: claims.sessionEpoch ?? null, createdAt: claims.createdAt };
       socket.data.joinId = joinId;
       socket.data.authUnverified = authUnverified;
-      // Role is per session and per claimed user; re-resolve after every join.
-      socket.data.sessionRole = undefined;
+      // Role is per team and per claimed user; re-resolve after every join.
+      socket.data.teamRole = undefined;
       authDecided();
 
       rosterBroadcaster.schedule(sessionId);
@@ -854,7 +858,7 @@ const registerSocketHandlers = ({
       // summary read throws, see loadRosterTeam): a reconnect wave is one join
       // per participant, and loading the record parsed the team's whole
       // history once per joiner. A failed read leaves the role unset rather
-      // than guessing it: resolveSenderRole tries again on the first write that
+      // than guessing it: resolveSenderTeamRole tries again on the first write that
       // needs it, and answers 'unknown' — never 'participant' — if that read
       // fails too.
       try {
@@ -862,7 +866,7 @@ const registerSocketHandlers = ({
           const team = await loadRosterTeam(sessionData.teamId);
           if (team) {
             const member = findRosterMember(team, userId);
-            socket.data.sessionRole = member?.role === 'facilitator' ? 'facilitator' : 'participant';
+            socket.data.teamRole = member?.role === 'facilitator' ? 'facilitator' : 'participant';
             if (
               member &&
               member.role !== 'facilitator' &&
@@ -1103,6 +1107,26 @@ const registerSocketHandlers = ({
           return;
         }
 
+        // Who facilitates this session (51.0, utils/sessionFacilitator.js) is
+        // a member id or nobody, whoever writes it, the facilitator included:
+        // a value of any other shape is put back and the rest of the write
+        // kept. A check of the value's shape, not of who changed it, so it
+        // runs whatever the baseline, session creation included.
+        const facilitatorShape = keepValidFacilitatorId(outgoing, authoritative);
+        if (facilitatorShape.restored.length > 0) {
+          outgoing = facilitatorShape.blob;
+          restoredFields = [...facilitatorShape.restored];
+          const nothingElseChanged = !!authoritative && isSameSessionState(outgoing, authoritative);
+          logRefusal(
+            `facilitator-shape:${nothingElseChanged ? 'healed' : 'saved'}`,
+            `[Server] Put back a session facilitator that is not a member id from ${socket.userName} (${socket.userId}) in session ${sessionId}, ${nothingElseChanged ? 'nothing else changed, sender healed' : 'saved the rest of the write'}`
+          );
+          if (nothingElseChanged) {
+            refuseAndHeal(sessionId, 'malformed', authoritative, { fields: restoredFields });
+            return;
+          }
+        }
+
         // The write is only guarded when there is a session to protect; the
         // very first write (session creation, by the facilitator) has no
         // authoritative state yet. Sessions without a teamId have no roster to
@@ -1124,7 +1148,7 @@ const registerSocketHandlers = ({
         // sender's stamp: a client that raises its own `_rev` must not be able
         // to switch the guard off.
         if (authoritative?.teamId && baselineBehindSender) {
-          const unchecked = findProtectedFieldViolations(sessionData, authoritative);
+          const unchecked = findProtectedFieldViolations(outgoing, authoritative);
           if (unchecked.length > 0) {
             logRefusal(
               `unguarded-stale-baseline:${unchecked.join(',')}`,
@@ -1132,10 +1156,16 @@ const registerSocketHandlers = ({
             );
           }
         } else if (authoritative?.teamId) {
-          const violations = findProtectedFieldViolations(sessionData, authoritative);
+          const violations = findProtectedFieldViolations(outgoing, authoritative);
           if (violations.length > 0) {
-            const role = await resolveSenderRole(socket, authoritative.teamId);
-            if (role === 'unknown') {
+            // What the sender is to this session, decided from the stored
+            // state on every write (sessionRoleOf): its facilitator — the
+            // member it names, or the team's facilitator while it names
+            // nobody —, the team's facilitator while it names someone else,
+            // who may only take the role back or hand it on, or a participant.
+            const teamRole = await resolveSenderTeamRole(socket, authoritative.teamId);
+            const role = sessionRoleOf({ session: authoritative, userId: socket.userId, teamRole });
+            if (role !== 'facilitator' && teamRole === 'unknown') {
               // The team record could not be read, so this may be the
               // facilitator. Restoring would save half of their gesture (a
               // phase change's timer reset without the phase) and report
@@ -1152,7 +1182,9 @@ const registerSocketHandlers = ({
               return;
             }
             if (role !== 'facilitator') {
-              const restoration = restoreProtectedFields(sessionData, authoritative);
+              const restoration = restoreProtectedFields(outgoing, authoritative, {
+                keep: role === 'team-facilitator' ? ['facilitatorId'] : []
+              });
               if (restoration.reject) {
                 refuseAndHeal(sessionId, 'malformed', authoritative, { fields: violations });
                 logRefusal(
@@ -1162,31 +1194,36 @@ const registerSocketHandlers = ({
                 return;
               }
 
-              // Restore rather than refuse (incident ISS). Refusing the whole
-              // blob threw away everything the participant wrote alongside a
-              // facilitator-only difference — and that difference is usually
-              // not an attack but a client holding an old copy of a field the
-              // facilitator changed elsewhere (a Dashboard rename). Restoring is
-              // exactly as strict: the guard finds nothing in what is saved.
-              outgoing = restoration.blob;
-              restoredFields = restoration.restored;
-              const nothingElseChanged = isSameSessionState(outgoing, authoritative);
-              const outcome = nothingElseChanged ? 'nothing else changed, sender healed' : 'saved the rest of the write';
-              logRefusal(
-                `restored:${nothingElseChanged ? 'healed' : 'saved'}:${restoredFields.join(',')}`,
-                () =>
-                  `[Server] Restored facilitator-only fields from ${socket.userName} (${socket.userId}, ${role}) in session ${sessionId}, ${outcome}: ${describeRestoredFields(restoredFields, sessionData, authoritative)}`,
-                {
-                  label: `[Server] Restored facilitator-only fields (${restoredFields.join(', ')}) from ${socket.userName} in session ${sessionId}, ${outcome}`
-                }
-              );
+              // The team's facilitator, while the session names someone
+              // else, may still change who facilitates it: that alone is
+              // saved as sent.
+              if (restoration.restored.length > 0) {
+                // Restore rather than refuse (incident ISS). Refusing the whole
+                // blob threw away everything the participant wrote alongside a
+                // facilitator-only difference — and that difference is usually
+                // not an attack but a client holding an old copy of a field the
+                // facilitator changed elsewhere (a Dashboard rename). Restoring is
+                // exactly as strict: the guard finds nothing in what is saved.
+                outgoing = restoration.blob;
+                restoredFields = [...new Set([...restoredFields, ...restoration.restored])];
+                const nothingElseChanged = isSameSessionState(outgoing, authoritative);
+                const outcome = nothingElseChanged ? 'nothing else changed, sender healed' : 'saved the rest of the write';
+                logRefusal(
+                  `restored:${nothingElseChanged ? 'healed' : 'saved'}:${restoredFields.join(',')}`,
+                  () =>
+                    `[Server] Restored facilitator-only fields from ${socket.userName} (${socket.userId}, ${role}) in session ${sessionId}, ${outcome}: ${describeRestoredFields(restoredFields, sessionData, authoritative)}`,
+                  {
+                    label: `[Server] Restored facilitator-only fields (${restoredFields.join(', ')}) from ${socket.userName} in session ${sessionId}, ${outcome}`
+                  }
+                );
 
-              if (nothingElseChanged) {
-                // Nothing of the participant's own is left to save, so there is
-                // no write: no revision bump, no broadcast. The sender is healed
-                // with the state it should have been building on.
-                refuseAndHeal(sessionId, 'protected-fields', authoritative, { fields: restoredFields });
-                return;
+                if (nothingElseChanged) {
+                  // Nothing of the participant's own is left to save, so there is
+                  // no write: no revision bump, no broadcast. The sender is healed
+                  // with the state it should have been building on.
+                  refuseAndHeal(sessionId, 'protected-fields', authoritative, { fields: restoredFields });
+                  return;
+                }
               }
             }
           }

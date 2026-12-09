@@ -86,8 +86,18 @@ interface Props {
   rosterReceived?: boolean;
   /** Changes when a change of the whole panel is not news: the phase. Omit for none. */
   motionScope?: string;
+  /**
+   * The member the session names as its facilitator (51.0, `sessionFacilitatorIdOf`),
+   * or null for the team's facilitator. While it names one, that member's line
+   * reads "facilitator" and the team's facilitator's "team facilitator". Not in
+   * an anonymous session: marking a row there would put a name on its pseudonym
+   * (the band under the header names who facilitates).
+   */
+  facilitatorId?: string | null;
   onToggleCollapse: () => void;
   onInvite: () => void;
+  /** Opens "Who facilitates this session?" Omit for a viewer who may not choose. */
+  onChooseFacilitator?: () => void;
   /** Facilitator marks a participant as having left (or as returned). */
   onToggleLeft?: (userId: string) => void;
   // `avatarId`: the picture to draw (`sessionAvatarOf`), absent or null for initials.
@@ -110,8 +120,15 @@ const typingLineKeys = (kind: ParticipantActivity): { named: MessageKey; count: 
 // Every client writes its own `role` into the session (sessionGuard.js does not
 // protect `participants`), so it is read as data: a '__proto__' role blanked the
 // panel of both session types the way the typing signal did, and an object role
-// did too.
-const roleLabel = (role: unknown, t: Translator): string => {
+// did too. While the session names a member as its facilitator (51.0), the line
+// follows the session: that member facilitates it, and the team's facilitator
+// is the team's.
+const roleLabel = (member: User, sessionFacilitatorId: string | null, t: Translator): string => {
+  const role: unknown = member.role;
+  if (sessionFacilitatorId) {
+    if (member.id === sessionFacilitatorId) return t('phases.participants.roleFacilitator');
+    if (role === 'facilitator') return t('phases.participants.roleTeamFacilitator');
+  }
   if (role === 'facilitator') return t('phases.participants.roleFacilitator');
   if (role === 'participant') return t('phases.participants.roleParticipant');
   return typeof role === 'string' ? role : '';
@@ -258,12 +275,15 @@ const SessionParticipantsPanel: React.FC<Props> = ({
   isLive = true,
   rosterReceived = true,
   motionScope,
+  facilitatorId = null,
   onToggleCollapse,
   onInvite,
+  onChooseFacilitator,
   onToggleLeft,
   getMemberDisplay
 }) => {
   const { t, tp, locale } = useTranslation();
+  const lineFacilitatorId = anonymous ? null : facilitatorId;
 
   // Participants marked by the facilitator as having left mid-session stay
   // visible (grey, at the bottom) but are excluded from every counter.
@@ -462,7 +482,8 @@ const SessionParticipantsPanel: React.FC<Props> = ({
                     ) : typingKind && typistIds.has(member.id) ? (
                       <TypingIndicator activity={typingKind} />
                     ) : (
-                      <div className="text-xs leading-4 text-slate-600 capitalize">{roleLabel(member.role, t)}</div>
+                      // The first letter capitalised, never each word: "team facilitator".
+                      <div data-role-line className="text-xs leading-4 text-slate-600 first-letter:uppercase">{roleLabel(member, lineFacilitatorId, t)}</div>
                     )}
                     {contributionCounts && !hasLeft && (
                       <ContributionDots count={contributionCounts[member.id] || 0} colorClass={participantColorClass(member.color)} />
@@ -536,6 +557,15 @@ const SessionParticipantsPanel: React.FC<Props> = ({
                 className="w-full bg-indigo-600 text-white py-2 rounded-lg font-semibold text-sm hover:bg-indigo-700 btn-brand-glow transition enabled:active:bg-indigo-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
               >
                 {t('phases.participants.invite')}
+              </button>
+            )}
+            {onChooseFacilitator && (
+              <button
+                type="button"
+                onClick={onChooseFacilitator}
+                className="w-full bg-white text-slate-700 border border-slate-300 py-2 rounded-lg font-semibold text-sm hover:bg-slate-50 hover:border-slate-400 transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+              >
+                {t('phases.facilitator.choose')}
               </button>
             )}
           </div>

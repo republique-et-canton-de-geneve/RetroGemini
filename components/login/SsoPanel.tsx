@@ -3,6 +3,7 @@ import { useTranslation } from '../../i18n/I18nContext';
 import type { MessageKey } from '../../i18n/translate';
 import { dataService } from '../../services/dataService';
 import {
+  allowAutomaticSignInAgain,
   enterSsoTeam,
   forgetInviteForSso,
   leaveForEndSession,
@@ -11,12 +12,12 @@ import {
   ssoSignInHref,
   unlinkSsoTeam,
   useSso,
-  SsoRequestError,
   type SsoEntry,
   type SsoErrorReason,
   type SsoTeam
 } from '../../services/ssoService';
 import { DANGER_ICON_BUTTON, PRIMARY_BUTTON, SECONDARY_BUTTON, SECTION_LABEL } from '../dashboard/dashboardLook';
+import { enterErrorKey } from './ssoMessages';
 
 /**
  * Single sign-on on the login screen's team list (`docs/agents/sso.md`).
@@ -48,22 +49,19 @@ const ERROR_KEYS: Record<SsoErrorReason, MessageKey> = {
   disabled: 'login.sso.error.disabled'
 };
 
-/** The message of a refused enter, by the route's code. */
-const enterErrorKey = (err: unknown): MessageKey => {
-  const code = err instanceof SsoRequestError ? err.code : '';
-  if (code === 'sso_link_revoked') return 'login.sso.status.revoked';
-  if (code === 'sso_member_removed') return 'login.sso.status.memberRemoved';
-  return 'login.sso.enterFailed';
-};
-
 interface Props {
   /** A team the signed-in person opened: App shows it as a login would. */
   onEnter: (entry: SsoEntry) => void;
   /** Why the last return from the provider came back without a sign-in. */
   signInError?: SsoErrorReason | null;
+  /**
+   * The login screen is leaving for the provider on its own (`OIDC_AUTO_LOGIN`):
+   * the panel says so in place of its button, as the page goes.
+   */
+  signingInAutomatically?: boolean;
 }
 
-const SsoPanel: React.FC<Props> = ({ onEnter, signInError = null }) => {
+const SsoPanel: React.FC<Props> = ({ onEnter, signInError = null, signingInAutomatically = false }) => {
   const { t } = useTranslation();
   const sso = useSso();
   const [error, setError] = useState<MessageKey | null>(signInError ? ERROR_KEYS[signInError] : null);
@@ -123,10 +121,24 @@ const SsoPanel: React.FC<Props> = ({ onEnter, signInError = null }) => {
         </div>
       )}
 
-      {!sso.user ? (
+      {!sso.user && signingInAutomatically ? (
+        <p role="status" className="flex items-center justify-center gap-2 py-1.5 text-sm font-semibold text-slate-700">
+          <span className="material-symbols-outlined motion-safe:animate-spin" aria-hidden="true">progress_activity</span>
+          {t('login.sso.autoSigningIn', { provider: sso.providerName })}
+        </p>
+      ) : !sso.user ? (
         <>
-          {/* A link, not a button: it is a navigation, to the server and on to the provider. */}
-          <a href={ssoSignInHref()} onClick={forgetInviteForSso} className={`${PRIMARY_BUTTON} w-full px-4 py-2.5`}>
+          {/* A link, not a button: it is a navigation, to the server and on to
+              the provider. Asking for a sign-in lifts a sign-out's brake on
+              the automatic one (`allowAutomaticSignInAgain`). */}
+          <a
+            href={ssoSignInHref()}
+            onClick={() => {
+              allowAutomaticSignInAgain();
+              forgetInviteForSso();
+            }}
+            className={`${PRIMARY_BUTTON} w-full px-4 py-2.5`}
+          >
             <span className="material-symbols-outlined text-xl! leading-none" aria-hidden="true">key</span>
             {t('login.sso.signIn', { provider: sso.providerName })}
           </a>

@@ -165,7 +165,9 @@ describe('JiraMemberUsers', () => {
     const { callsTo } = installJiraFetch({ '/jira/users': () => ok({ jiraUsers: { m2: BOB_CLOUD } }) });
     render(<JiraMemberUsers team={teamWith({ m1: ALICE, m2: BOB_CLOUD })} />);
     fireEvent.click(screen.getByRole('button', { name: 'Remove, Jira user of Ann' }));
-    expect(await screen.findByRole('status')).toHaveTextContent('The issues of Ann are no longer assigned in Jira.');
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Ann has no Jira user anymore: their issues go to the Jira account with their email address, if there is one.'
+    );
     expect(callsTo('/jira/users')[0].body).toMatchObject({ memberId: 'm1', login: null });
     expect(screen.getByRole('textbox', { name: 'Jira user of Ann' })).toHaveFocus();
     expect(within(rowOf('Ben')).getByText('Bob Keller')).toBeInTheDocument();

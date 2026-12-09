@@ -36,6 +36,10 @@ import type { AddressInfo, Socket } from 'node:net';
  *  - users are found the way each deployment finds them (Data Center by
  *    login, name or email; Cloud by name or email, by account id) and an
  *    issue is assigned by `name` on Data Center, by `accountId` on Cloud.
+ *    A user's address can be hidden from the answers (Cloud's privacy
+ *    setting) or masked (Data Center's "alice at example dot org") while the
+ *    search still matches it, and the users who can be assigned issues in a
+ *    project or on an issue are listed as Jira lists them (`assignable`).
  *
  * Nothing here imports vitest, so the e2e suite can start it too.
  */
@@ -43,7 +47,7 @@ import type { AddressInfo, Socket } from 'node:net';
 export type JiraMockDeployment = 'Server' | 'Cloud';
 export type JiraMockEndpoint =
   | 'serverInfo' | 'myself' | 'issueTypes' | 'issue' | 'create'
-  | 'board' | 'sprintMove' | 'transition' | 'assign' | 'userSearch';
+  | 'board' | 'sprintMove' | 'transition' | 'assign' | 'userSearch' | 'assignable';
 
 export interface JiraMockIssueType {
   id: string;
@@ -80,6 +84,12 @@ export interface JiraMockUser {
   displayName: string;
   emailAddress: string;
   active?: boolean;
+  /**
+   * How Jira shows the address in its answers: in full (absent), not at all
+   * (Cloud's privacy setting), or masked (Data Center's "alice at example dot
+   * org"). The search matches the address either way.
+   */
+  emailVisibility?: 'hidden' | 'masked';
 }
 
 /** The workflow every issue follows: it starts in the first status, and a transition leads to each other one. */
@@ -199,6 +209,8 @@ export interface JiraMock {
   setAuth(auth: JiraMockAuth): void;
   /** Replaces a board's sprints (a sprint started, closed or planned since). */
   setSprints(boardId: string, sprints: JiraMockSprint[]): void;
+  /** Replaces the users (a namesake added, an address hidden), until the next reset. */
+  setUsers(users: JiraMockUser[]): void;
   /** Forgets issues, requests and counters, and restores the default behaviour and auth. */
   reset(): void;
   close(): Promise<void>;
@@ -322,6 +334,8 @@ export const startJiraMock = async ({
   version
 }: JiraMockOptions = {}): Promise<JiraMock> => {
   const initialBoards = JSON.parse(JSON.stringify(boards)) as JiraMockBoard[];
+  const initialUsers = JSON.parse(JSON.stringify(users)) as JiraMockUser[];
+  let liveUsers = JSON.parse(JSON.stringify(initialUsers)) as JiraMockUser[];
   let liveBoards = JSON.parse(JSON.stringify(initialBoards)) as JiraMockBoard[];
   const mountPath = contextPath.replace(/\/+$/, '');
   let behaviour = defaultBehaviour();
@@ -499,9 +513,15 @@ export const startJiraMock = async ({
     name: sprint.name,
     originBoardId: Number(sprint.originBoardId ?? board.id)
   });
+  // The address as Jira shows it: hidden, masked, or in full.
+  const shownEmail = (user: JiraMockUser) => {
+    if (user.emailVisibility === 'hidden') return {};
+    if (user.emailVisibility === 'masked') return { emailAddress: user.emailAddress.replace('@', ' at ').replace(/\./g, ' dot ') };
+    return { emailAddress: user.emailAddress };
+  };
   const userJson = (user: JiraMockUser) => (deployment === 'Cloud'
-    ? { self: `${baseUrl}/rest/api/2/user?accountId=${user.accountId}`, accountId: user.accountId, accountType: 'atlassian', emailAddress: user.emailAddress, displayName: user.displayName, active: user.active !== false }
-    : { self: `${baseUrl}/rest/api/2/user?username=${user.name}`, key: `JIRAUSER-${user.name}`, name: user.name, emailAddress: user.emailAddress, displayName: user.displayName, active: user.active !== false });
+    ? { self: `${baseUrl}/rest/api/2/user?accountId=${user.accountId}`, accountId: user.accountId, accountType: 'atlassian', ...shownEmail(user), displayName: user.displayName, active: user.active !== false }
+    : { self: `${baseUrl}/rest/api/2/user?username=${user.name}`, key: `JIRAUSER-${user.name}`, name: user.name, ...shownEmail(user), displayName: user.displayName, active: user.active !== false });
 
   const router = express.Router();
 
@@ -629,7 +649,7 @@ export const startJiraMock = async ({
     }
     const body = isObject(req.body) ? req.body : {};
     const ref = deployment === 'Cloud' ? body.accountId : body.name;
-    const user = users.find((candidate) => (deployment === 'Cloud' ? candidate.accountId : candidate.name) === ref);
+    const user = liveUsers.find((candidate) => (deployment === 'Cloud' ? candidate.accountId : candidate.name) === ref);
     if (typeof ref !== 'string' || !user || user.active === false) {
       answer(res, 'assign', 400, errorBody([], { assignee: `User '${String(ref)}' does not exist.` }));
       return;
@@ -653,12 +673,51 @@ export const startJiraMock = async ({
       return;
     }
     const max = Math.max(1, Math.min(Number.parseInt(String(req.query.maxResults ?? '50'), 10) || 50, 1000));
-    const found = users
+    const found = liveUsers
       .filter((user) => [deployment === 'Cloud' ? '' : user.name, user.displayName, user.emailAddress]
         .some((value) => value.toLowerCase().includes(typed)))
       .slice(0, max)
       .map(userJson);
     answer(res, 'userSearch', 200, found);
+  });
+
+  // The users who can be assigned issues: in a project, for an issue to
+  // create there, or on an issue. Data Center searches them with `username`
+  // (a login, a name or an address; empty lists them all), Cloud by
+  // `accountId`, exactly, or by `query`. An inactive user, and one the
+  // project's permissions leave out (`unassignableUsers`), is never listed.
+  router.get('/rest/api/2/user/assignable/search', (req, res) => {
+    if (intercepted('assignable', res) || refusedCredential(req, res, 'assignable', false)) return;
+    const projectKey = typeof req.query.project === 'string' ? req.query.project : '';
+    const issueKey = typeof req.query.issueKey === 'string' ? req.query.issueKey : '';
+    if (projectKey === '' && issueKey === '') {
+      answer(res, 'assignable', 400, errorBody(['Either the issueKey or the project parameter must be provided.']));
+      return;
+    }
+    if (issueKey !== '' ? !findIssue(issueKey) : !findProject(projectKey)) {
+      answer(res, 'assignable', 404, errorBody([issueKey !== '' ? 'Issue Does Not Exist' : `No project could be found with key '${projectKey}'.`]));
+      return;
+    }
+    const max = Math.max(1, Math.min(Number.parseInt(String(req.query.maxResults ?? '50'), 10) || 50, 1000));
+    const assignable = liveUsers.filter((user) => user.active !== false
+      && !behaviour.unassignableUsers.includes(deployment === 'Cloud' ? user.accountId : user.name));
+    let found: JiraMockUser[];
+    if (deployment === 'Cloud') {
+      const accountId = typeof req.query.accountId === 'string' ? req.query.accountId : '';
+      const query = typeof req.query.query === 'string' ? req.query.query.toLowerCase() : '';
+      if (accountId === '' && query === '') {
+        answer(res, 'assignable', 400, errorBody(['The query parameter or the accountId parameter must be provided.']));
+        return;
+      }
+      found = accountId !== ''
+        ? assignable.filter((user) => user.accountId === accountId)
+        : assignable.filter((user) => [user.displayName, user.emailAddress].some((value) => value.toLowerCase().includes(query)));
+    } else {
+      const typed = typeof req.query.username === 'string' ? req.query.username.toLowerCase() : '';
+      found = assignable.filter((user) => typed === ''
+        || [user.name, user.displayName, user.emailAddress].some((value) => value.toLowerCase().includes(typed)));
+    }
+    answer(res, 'assignable', 200, found.slice(0, max).map(userJson));
   });
 
   router.get('/rest/agile/1.0/board/:boardId', (req, res) => {
@@ -920,6 +979,9 @@ export const startJiraMock = async ({
       if (!board) throw new Error(`jiraMock.setSprints: unknown board ${boardId}`);
       board.sprints = JSON.parse(JSON.stringify(sprints));
     },
+    setUsers: (next) => {
+      liveUsers = JSON.parse(JSON.stringify(next));
+    },
     reset: () => {
       clearTimers();
       // A hanging or trickling answer from the previous test must not reach the next one.
@@ -932,6 +994,7 @@ export const startJiraMock = async ({
       nextIssueId = 10200;
       issueNumbers = new Map();
       liveBoards = JSON.parse(JSON.stringify(initialBoards));
+      liveUsers = JSON.parse(JSON.stringify(initialUsers));
     },
     close: async () => {
       clearTimers();

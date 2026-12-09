@@ -311,9 +311,11 @@ const phases = {
   'phases.participants.leftTitle':
     'Marked by the facilitator as having left the session — not counted in vote totals',
   'phases.participants.left': 'Left the session',
-  // Lower-case on purpose: the panel capitalises the role with CSS.
+  // Lower-case on purpose: the panel capitalises the role's first letter with CSS.
   'phases.participants.roleFacilitator': 'facilitator',
   'phases.participants.roleParticipant': 'participant',
+  // The team's facilitator while the session names another member (51.0).
+  'phases.participants.roleTeamFacilitator': 'team facilitator',
   'phases.participants.markReturned': 'Mark {name} as returned',
   'phases.participants.markLeft': 'Mark {name} as having left the session',
   'phases.participants.ratedAll': 'Rated every action',
@@ -336,6 +338,22 @@ const phases = {
   'phases.participants.footerTickets_other': '{count} tickets added so far',
   'phases.participants.footerFinished': '{done} / {total} finished',
   'phases.participants.invite': 'Invite Team',
+
+  // Who facilitates one session (51.0, components/session/SessionFacilitator*.tsx).
+  'phases.facilitator.choose': 'Choose the facilitator…',
+  'phases.facilitator.dialogTitle': 'Who facilitates this session?',
+  'phases.facilitator.dialogBody':
+    'The facilitator runs this session, and this session only: its phases, its timer and its settings. The change applies at once, for everyone in it, and nobody needs the team password.',
+  'phases.facilitator.teamFacilitator': 'The team’s facilitator',
+  'phases.facilitator.noneYet': 'Nobody else can facilitate this session yet: invite people to it first.',
+  'phases.facilitator.takeBackHint': 'You can take it back at any time.',
+  'phases.facilitator.handOverHint':
+    'You will no longer facilitate this session: only the new facilitator or the team’s facilitator can give the role back to you.',
+  'phases.facilitator.bandYou': 'You facilitate this session.',
+  'phases.facilitator.bandOther': '{name} facilitates this session.',
+  'phases.facilitator.bandOtherUnknown': 'Another member facilitates this session.',
+  'phases.facilitator.handOver': 'Hand over…',
+  'phases.facilitator.takeBack': 'Take back facilitation',
 
   // Comment block of a health check dimension (discuss phase).
   'phases.comments.title': 'Comments',

@@ -5,6 +5,11 @@ All notable changes to RetroGemini will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 Version follows `X.Y` format where X increments for new features and Y for bug fixes.
 
+## [51.0] - 2026-12-09
+
+### Added
+- Sign in automatically with your organization's account when your administrator turns it on, open the teams linked to your account without their password from every list, favorites included, and leave a team while staying signed in, or sign out of your account with its own button; invite people to a session by finding them in your company directory by first or last name, when your administrator connects one; have each Jira issue assigned to its action's assignee, by their email address when no Jira user is set for them, and see before creating it when Jira cannot assign it, and why; and choose who facilitates each retrospective or health check, when you start it or during it, then hand the role over or take it back at once, without sharing the team's password
+
 ## [50.0] - 2026-12-09
 
 ### Added
