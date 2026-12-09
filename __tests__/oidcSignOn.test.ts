@@ -13,6 +13,7 @@ import { createSingleSignOn } from '../server/services/oidcService.js';
 import { SECURITY_ACTIONS } from '../server/services/securityEvents.js';
 import { registerTeamRoutes } from '../server/routes/teamRoutes.js';
 import { registerOidcRoutes } from '../server/routes/oidcRoutes.js';
+import { registerDirectoryRoutes } from '../server/routes/directoryRoutes.js';
 import { SSO_MAX_LINKS, ssoIdentityId, withLink } from '../server/services/ssoLinks.js';
 import { FAKE_OIDC_USERS, startFakeOidcProvider } from './helpers/fakeOidcProvider.mjs';
 
@@ -154,10 +155,20 @@ const startApp = async ({ env = providerEnv(), name = 'app', adjustSso = (sso: S
     escapeHtml: (value: string) => value,
     securityEvents
   });
-  registerOidcRoutes({
+  const oidc = registerOidcRoutes({
     app, sso, tokenService, teamService, dataStore, securityEvents, env,
     ...(flowLimiterMax ? { flowLimiterMax } : {}),
     ...(writeLimiterMax ? { writeLimiterMax } : {})
+  });
+  // The company directory searches only for a person signed in here
+  // (`docs/agents/directory.md`): a stub directory, the real sign-in.
+  const directorySearch = vi.fn(async () => [{ name: 'Bob Keller', email: 'bob@example.org' }]);
+  registerDirectoryRoutes({
+    app,
+    directory: { enabled: true, provider: 'keycloak', search: directorySearch },
+    teamService,
+    ssoEnabled: oidc.enabled,
+    signedInIdentity: oidc.identityOf
   });
 
   const server: Server = await new Promise((resolve) => {
@@ -170,6 +181,7 @@ const startApp = async ({ env = providerEnv(), name = 'app', adjustSso = (sso: S
     tokenService,
     recorded,
     log,
+    directorySearch,
     close: async () => {
       await new Promise((resolve) => server.close(resolve));
       await dataStore.closeDatabase();
@@ -273,6 +285,12 @@ describe('single sign-on off (OIDC_ENABLED unset)', () => {
     const byInvite = await teamLogin(app, { teamName: 'Off Team', inviteCredential: credential });
     expect(byInvite.status).toBe(200);
     expect(app.tokenService.validateSessionToken(byInvite.body.sessionToken)).toMatchObject({ via: 'invite' });
+  });
+
+  it('shows a configured company directory to nobody, since nobody can be signed in', async () => {
+    const { team, sessionToken } = await createTeam(app, 'Off Directory Team');
+    const status = await postJson(createBrowser(), `${app.origin}/api/directory/status`, { teamId: team.id, sessionToken });
+    expect(await status.json()).toEqual({ available: false });
   });
 });
 
@@ -558,6 +576,28 @@ describe('single sign-on on', () => {
     } finally {
       provider.overrideIdToken(null);
     }
+  });
+
+  // A team credential says nothing about who holds it: anyone who reaches the
+  // application creates a team in one request.
+  it('lets only a person it signed in search the company directory, and no longer once they sign out', async () => {
+    const { team, sessionToken } = await createTeam(app, 'Directory Search Team');
+    const browser = createBrowser();
+    const ask = async (path: string) => {
+      const response = await postJson(browser, `${app.origin}/api/directory/${path}`, { teamId: team.id, sessionToken, query: 'keller' });
+      return { status: response.status, body: await response.json() };
+    };
+    app.directorySearch.mockClear();
+    expect(await ask('status')).toEqual({ status: 200, body: { available: false } });
+    expect(await ask('search')).toEqual({ status: 403, body: { error: 'directory_forbidden' } });
+
+    await signIn(app, browser, 'alice');
+    expect(await ask('status')).toEqual({ status: 200, body: { available: true } });
+    expect(await ask('search')).toEqual({ status: 200, body: { people: [{ name: 'Bob Keller', email: 'bob@example.org' }] } });
+
+    await postJson(browser, `${app.origin}/api/auth/oidc/logout`, {});
+    expect(await ask('search')).toEqual({ status: 403, body: { error: 'directory_forbidden' } });
+    expect(app.directorySearch).toHaveBeenCalledTimes(1);
   });
 
   it('signs out of the application, leaving the provider alone unless asked', async () => {

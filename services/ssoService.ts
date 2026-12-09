@@ -85,8 +85,9 @@ const PENDING_INVITE_MAX_AGE_MS = 15 * 60 * 1000;
 // The automatic sign-in's two brakes (`automaticSignInAllowed`). The browser's
 // own: someone who signed out of their account on purpose is never signed in
 // again behind their back, in any tab, until they ask for a sign-in here. The
-// tab's: set before the tab leaves for the provider on its own and on any
-// return that is not a sign-in, so a failed, cancelled or abandoned sign-in
+// tab's: set before the tab leaves for the provider on its own and on every
+// return from it, and lifted only once the server says who is signed in, so a
+// failed, cancelled or abandoned sign-in, or one the server does not accept,
 // leaves the team password on screen rather than going round again.
 const AUTO_SIGN_IN_OPT_OUT_KEY = 'retro-sso-auto-off';
 const AUTO_SIGN_IN_PAUSE_KEY = 'retro-sso-auto-paused';
@@ -164,6 +165,9 @@ const readSession = async (): Promise<SsoState> => {
           signOutFailed: state.signOutFailed
         }
         : { ...OFF, loaded: true });
+      // Someone is signed in: the sign-in this tab went for worked (a later
+      // expiry may sign in on its own again).
+      if (state.enabled && state.user !== null) resumeAutomaticSignIn();
       return state;
     }
   } catch {
@@ -221,11 +225,17 @@ export const optOutOfAutomaticSignIn = (): void => {
   writeFlag(() => localStorage, AUTO_SIGN_IN_OPT_OUT_KEY, true);
 };
 
-/** No automatic sign-in from this tab again: it tried, or a sign-in came back without one. */
+/** No automatic sign-in from this tab until the server says who is signed in: it tried, or the provider sent it back. */
 export const pauseAutomaticSignIn = (): void => {
   pausedInPage = true;
   writeFlag(() => sessionStorage, AUTO_SIGN_IN_PAUSE_KEY, true);
 };
+
+/** The server said who is signed in: this tab's brake comes off (`readSession`). */
+function resumeAutomaticSignIn(): void {
+  pausedInPage = false;
+  writeFlag(() => sessionStorage, AUTO_SIGN_IN_PAUSE_KEY, false);
+}
 
 /**
  * The person asked for a sign-in ("Sign in with …"): a sign-out they made
@@ -425,14 +435,10 @@ export const ssoLanding = (): SsoLanding => {
   params.delete('reason');
   const search = params.toString();
   window.history.replaceState({}, document.title, `${window.location.pathname}${search ? `?${search}` : ''}${window.location.hash}`);
-  // A sign-in lifts the tab's brake (a later expiry may sign in on its own
-  // again); anything else puts it on, so the team password stays on screen.
-  if (kind === 'signed-in') {
-    pausedInPage = false;
-    writeFlag(() => sessionStorage, AUTO_SIGN_IN_PAUSE_KEY, false);
-  } else {
-    pauseAutomaticSignIn();
-  }
+  // Every return puts the tab's brake on, a sign-in's too: it comes off only
+  // once a read of the session finds the person (`readSession`). A return
+  // whose sign-in the server then refuses keeps the team password on screen.
+  pauseAutomaticSignIn();
   if (kind === OPT_OUT_PARAM) {
     landing = null;
     return landing;

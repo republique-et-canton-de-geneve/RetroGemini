@@ -250,7 +250,10 @@ describe('ssoLanding', () => {
     window.history.replaceState({}, '', '/?sso=signed-in&keep=1#here');
     expect(ssoLanding()).toEqual({ kind: 'signed-in', invite: { id: 'team-1', name: 'Team', inviteCredential: 'cred' } });
     expect(`${window.location.pathname}${window.location.search}${window.location.hash}`).toBe('/?keep=1#here');
-    expect(sessionStorage.length).toBe(0);
+    // The invitation is taken back; only the tab's brake is left, until a read
+    // of the session finds the person.
+    expect(sessionStorage.length).toBe(1);
+    expect(sessionStorage.key(0)).toBe('retro-sso-auto-paused');
     // Memoized: a second read, after the address was cleaned, says the same.
     expect(ssoLanding()).toEqual({ kind: 'signed-in', invite: { id: 'team-1', name: 'Team', inviteCredential: 'cred' } });
   });
@@ -318,16 +321,33 @@ describe('the automatic sign-in', () => {
     expect(sessionStorage.getItem('retro-sso-auto-paused')).toBe('1');
   });
 
-  it('stops after a return that is not a sign-in, and starts again after one that is', () => {
+  it('stops after a return that is not a sign-in', () => {
     window.history.replaceState({}, '', '/?sso=error&reason=denied');
     expect(ssoLanding()).toMatchObject({ kind: 'error', reason: 'denied' });
     expect(automaticSignInAllowed(ready)).toBe(false);
+  });
 
-    resetSsoForTests();
+  // A return that says "signed in" is only the address: the sign-in counts
+  // once the server says who it is. Otherwise (a cookie the server refuses, an
+  // identity it no longer accepts) the home page would leave for the provider,
+  // come back "signed in" and find nobody, round and round.
+  it('stays stopped after a sign-in return the server does not confirm', async () => {
     window.history.replaceState({}, '', '/?sso=signed-in');
     expect(ssoLanding()).toMatchObject({ kind: 'signed-in' });
+    fetchMock.mockResolvedValueOnce(json(200, { enabled: true, providerName: 'SSO', autoLogin: true, user: null, teams: [] }));
+    expect(automaticSignInAllowed(await refreshSso())).toBe(false);
+    expect(sessionStorage.getItem('retro-sso-auto-paused')).toBe('1');
+  });
+
+  it('starts again once the server confirms a sign-in, so a later expiry may sign in on its own', async () => {
+    window.history.replaceState({}, '', '/?sso=signed-in');
+    ssoLanding();
+    fetchMock.mockResolvedValueOnce(json(200, { enabled: true, providerName: 'SSO', autoLogin: true, user: { name: 'Ada', email: 'ada@example.org' }, teams: [] }));
+    await refreshSso();
     expect(sessionStorage.getItem('retro-sso-auto-paused')).toBeNull();
-    expect(automaticSignInAllowed(ready)).toBe(true);
+    // The sign-in expired since.
+    fetchMock.mockResolvedValueOnce(json(200, { enabled: true, providerName: 'SSO', autoLogin: true, user: null, teams: [] }));
+    expect(automaticSignInAllowed(await refreshSso())).toBe(true);
   });
 
   it('never signs in again behind the back of someone who signed out, until they ask for a sign-in', async () => {

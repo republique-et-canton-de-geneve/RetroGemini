@@ -16,22 +16,26 @@ import {
  * | `POST /api/directory/search` | `{ people: [{ name, email }] }`, ten at most; `404 directory_not_configured`, `403 directory_forbidden`, `400 query_too_short`, `502 directory_unavailable` |
  *
  * **Who may search.** The directory lists everyone in the organization, so it
- * is shown to the people a team trusts with that: a session opened with the
- * team password (the facilitator's access), or by single sign-on (someone the
- * organization's own provider signed in). A guest who came through an
- * invitation link — possibly from outside the organization — types addresses,
- * as before. What opened the session is the token's `via` claim
- * (`sessionTokens.js`); a token from before that claim searches nothing until
- * the next password login.
+ * is shown only to a person the organization's own provider signed in: the
+ * single sign-on identity cookie, read on every request (`registerOidcRoutes`'
+ * `identityOf`). A team credential is still needed, since the search is made
+ * from a team session, but it proves nothing about who holds it: anyone who
+ * reaches the application creates a team, and its password, in one request.
+ * Without single sign-on, nobody searches, and addresses are typed as before.
  */
 export const registerDirectoryRoutes = ({
   app,
   directory,
   teamService,
-  tokenService,
+  // Whether single sign-on is on, and who it signed in on a request (null for nobody).
+  ssoEnabled = false,
+  signedInIdentity = () => null,
   credentialLimiterMax = 20,
   searchLimiterMax = 120
 }) => {
+  if (directory.enabled && !ssoEnabled) {
+    console.warn('[Directory] Directory search needs single sign-on (OIDC_ENABLED=true): nobody can search the directory until it is on');
+  }
   // Rejected credentials only, as for the other routes a team credential
   // opens (`publicRoutes.js`): a whole office shares one address.
   const credentialLimiter = rateLimit({
@@ -53,22 +57,18 @@ export const registerDirectoryRoutes = ({
     legacyHeaders: false
   });
 
-  /** null when the credential is refused, else whether this session may search. */
-  const mayAccess = async (body) => {
-    const { teamId, password, sessionToken } = body || {};
+  /** null when the team credential is refused, else whether this person may search. */
+  const mayAccess = async (req) => {
+    const { teamId, password, sessionToken } = req.body || {};
     if (typeof teamId !== 'string' || !teamId || (!password && !sessionToken)) return null;
-    const { error, via } = await teamService.authenticateTeam(teamId, password, sessionToken, { needsTeam: false });
+    const { error } = await teamService.authenticateTeam(teamId, password, sessionToken, { needsTeam: false });
     if (error) return null;
-    // The password itself, or the claim of the token that authenticated.
-    const opened = via === 'team-password'
-      ? 'team-password'
-      : (typeof sessionToken === 'string' ? tokenService.validateSessionToken(sessionToken)?.via ?? null : null);
-    return opened === 'team-password' || opened === 'sso';
+    return signedInIdentity(req) !== null;
   };
 
   app.post('/api/directory/status', credentialLimiter, async (req, res) => {
     try {
-      const allowed = await mayAccess(req.body);
+      const allowed = await mayAccess(req);
       if (allowed === null) return res.status(401).json({ error: 'unauthenticated' });
       res.set('Cache-Control', 'no-store');
       return res.json({ available: Boolean(directory.enabled && allowed) });
@@ -81,7 +81,7 @@ export const registerDirectoryRoutes = ({
   app.post('/api/directory/search', searchLimiter, credentialLimiter, async (req, res) => {
     let allowed;
     try {
-      allowed = await mayAccess(req.body);
+      allowed = await mayAccess(req);
     } catch (err) {
       console.error('[Directory] Failed to authenticate a directory search', err);
       return res.status(500).json({ error: 'failed_to_load' });

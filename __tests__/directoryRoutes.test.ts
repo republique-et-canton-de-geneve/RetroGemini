@@ -15,16 +15,21 @@ import { DirectoryUnavailableError } from '../server/services/directoryService.j
 
 /**
  * The company directory's routes (`docs/agents/directory.md`), on the real
- * team routes, token service and SQLite store: who may search (what opened
- * the session, the token's `via`), what a search is refused for, and how a
- * directory that cannot answer ends. The directory itself is a stub here;
- * `directoryService.test.ts` holds what it asks.
+ * team routes, token service and SQLite store: who may search (a person single
+ * sign-on signed in, never a team credential alone), what a search is refused
+ * for, and how a directory that cannot answer ends. The directory and the
+ * sign-in are stubs here: `directoryService.test.ts` holds what the directory
+ * asks, and `oidcSignOn.test.ts` searches with the real sign-in cookie.
  */
 
 const PG_ENV_KEYS = ['DATABASE_URL', 'POSTGRES_HOST', 'POSTGRESQL_SERVICE_HOST', 'POSTGRES_USER', 'POSTGRESQL_USER', 'POSTGRES_PASSWORD', 'POSTGRESQL_PASSWORD', 'POSTGRES_DB', 'POSTGRESQL_DATABASE', 'DATA_STORE_PATH'];
 const SECRET = 'directory-routes-test-secret-0123456789abcdef';
 const TEAM_PASSWORD = 'correct-horse-battery';
 const PEOPLE = [{ name: 'Bob Keller', email: 'bob@example.org' }];
+// The stub sign-in: a request carrying this cookie is someone single sign-on
+// signed in (`registerOidcRoutes`' `identityOf` reads the real one).
+const SIGNED_IN = 'test-sso=ada';
+const signedInIdentity = (req: { headers: { cookie?: string } }) => (req.headers.cookie === SIGNED_IN ? { subject: 'ada' } : null);
 
 type Json = Record<string, any>;
 
@@ -47,7 +52,7 @@ afterAll(() => {
   }
 });
 
-const startApp = async (directory: Json, { searchLimiterMax }: { searchLimiterMax?: number } = {}) => {
+const startApp = async (directory: Json, { searchLimiterMax, ssoEnabled = true }: { searchLimiterMax?: number; ssoEnabled?: boolean } = {}) => {
   process.env.DATA_STORE_PATH = join(dir, `app-${Math.random().toString(36).slice(2)}.sqlite`);
   const dataStore = createDataStore({ rootDir: dir });
   await dataStore.initDatabase();
@@ -65,15 +70,15 @@ const startApp = async (directory: Json, { searchLimiterMax }: { searchLimiterMa
     escapeHtml: (value: string) => value,
     securityEvents: { record: vi.fn(async () => undefined) }
   });
-  registerDirectoryRoutes({ app, directory, teamService, tokenService, ...(searchLimiterMax ? { searchLimiterMax } : {}) });
+  registerDirectoryRoutes({ app, directory, teamService, ssoEnabled, signedInIdentity, ...(searchLimiterMax ? { searchLimiterMax } : {}) });
   const server: Server = await new Promise((resolve) => {
     const listening = app.listen(0, '127.0.0.1', () => resolve(listening));
   });
   const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  const post = async (path: string, body: Json) => {
+  const post = async (path: string, body: Json, { signedIn = false }: { signedIn?: boolean } = {}) => {
     const response = await fetch(`${origin}${path}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...(signedIn ? { cookie: SIGNED_IN } : {}) },
       body: JSON.stringify(body)
     });
     return { status: response.status, body: await response.json(), headers: response.headers };
@@ -128,25 +133,33 @@ describe('a configured directory', () => {
     search.mockImplementation(async () => PEOPLE);
   });
 
-  it('is searched by a session opened with the team password, or by single sign-on', async () => {
-    for (const sessionToken of [team.password, team.sso]) {
-      const status = await app.post('/api/directory/status', { teamId: team.teamId, sessionToken });
+  it('is searched by a person single sign-on signed in, whichever way their team session was opened', async () => {
+    for (const sessionToken of [team.password, team.sso, team.invite, team.legacy]) {
+      const status = await app.post('/api/directory/status', { teamId: team.teamId, sessionToken }, { signedIn: true });
       expect(status).toMatchObject({ status: 200, body: { available: true } });
       expect(status.headers.get('cache-control')).toBe('no-store');
-      const found = await app.post('/api/directory/search', { teamId: team.teamId, sessionToken, query: ' Bob  Kel ' });
+      const found = await app.post('/api/directory/search', { teamId: team.teamId, sessionToken, query: ' Bob  Kel ' }, { signedIn: true });
       expect(found).toMatchObject({ status: 200, body: { people: PEOPLE } });
     }
-    expect(search).toHaveBeenCalledTimes(2);
+    expect(search).toHaveBeenCalledTimes(4);
     expect(search).toHaveBeenLastCalledWith(['Bob', 'Kel']);
     // The password itself, as an older client sends it.
-    const byPassword = await app.post('/api/directory/search', { teamId: team.teamId, password: TEAM_PASSWORD, query: 'bob' });
+    const byPassword = await app.post('/api/directory/search', { teamId: team.teamId, password: TEAM_PASSWORD, query: 'bob' }, { signedIn: true });
     expect(byPassword).toMatchObject({ status: 200, body: { people: PEOPLE } });
   });
 
-  it('is not shown to a guest who came through an invitation link, nor to a token that cannot say how it was opened', async () => {
-    for (const sessionToken of [team.invite, team.legacy]) {
-      expect(await app.post('/api/directory/status', { teamId: team.teamId, sessionToken })).toMatchObject({ status: 200, body: { available: false } });
-      expect(await app.post('/api/directory/search', { teamId: team.teamId, sessionToken, query: 'bob' }))
+  // A team credential says nothing about who holds it: anyone who reaches the
+  // application creates a team, and its password, in one request.
+  it('is not shown to anyone single sign-on did not sign in, whatever team credential they hold', async () => {
+    const fresh = await app.post('/api/team/create', { name: 'Created Moments Ago', password: TEAM_PASSWORD, facilitatorEmail: 'someone@example.net' });
+    expect(fresh.status).toBe(201);
+    for (const body of [
+      ...[team.password, team.sso, team.invite, team.legacy].map((sessionToken) => ({ teamId: team.teamId, sessionToken })),
+      { teamId: team.teamId, password: TEAM_PASSWORD },
+      { teamId: fresh.body.team.id, sessionToken: fresh.body.sessionToken }
+    ]) {
+      expect(await app.post('/api/directory/status', body)).toMatchObject({ status: 200, body: { available: false } });
+      expect(await app.post('/api/directory/search', { ...body, query: 'bob' }))
         .toMatchObject({ status: 403, body: { error: 'directory_forbidden' } });
     }
     expect(search).not.toHaveBeenCalled();
@@ -161,15 +174,18 @@ describe('a configured directory', () => {
       // Another team's token does not open this one.
       { teamId: team.teamId, sessionToken: other.password, query: 'bob' }
     ]) {
-      expect(await app.post('/api/directory/search', body)).toMatchObject({ status: 401, body: { error: 'unauthenticated' } });
-      expect(await app.post('/api/directory/status', body)).toMatchObject({ status: 401, body: { error: 'unauthenticated' } });
+      // Signed in or not: the search is made from a team session.
+      for (const signedIn of [false, true]) {
+        expect(await app.post('/api/directory/search', body, { signedIn })).toMatchObject({ status: 401, body: { error: 'unauthenticated' } });
+        expect(await app.post('/api/directory/status', body, { signedIn })).toMatchObject({ status: 401, body: { error: 'unauthenticated' } });
+      }
     }
     expect(search).not.toHaveBeenCalled();
   });
 
   it('sends nothing for a query too short to mean anyone', async () => {
     for (const query of ['b', '  ', '"*"', 42]) {
-      expect(await app.post('/api/directory/search', { teamId: team.teamId, sessionToken: team.password, query }))
+      expect(await app.post('/api/directory/search', { teamId: team.teamId, sessionToken: team.password, query }, { signedIn: true }))
         .toMatchObject({ status: 400, body: { error: 'query_too_short' } });
     }
     expect(search).not.toHaveBeenCalled();
@@ -180,7 +196,7 @@ describe('a configured directory', () => {
     search.mockImplementation(async () => {
       throw new DirectoryUnavailableError('directory answered 503');
     });
-    const failed = await app.post('/api/directory/search', { teamId: team.teamId, sessionToken: team.password, query: 'Confidential Name' });
+    const failed = await app.post('/api/directory/search', { teamId: team.teamId, sessionToken: team.password, query: 'Confidential Name' }, { signedIn: true });
     expect(failed).toMatchObject({ status: 502, body: { error: 'directory_unavailable' } });
     expect(warn).toHaveBeenCalledWith('[Directory] A search failed: directory answered 503');
     expect(JSON.stringify(warn.mock.calls)).not.toContain('Confidential');
@@ -193,9 +209,9 @@ describe('no directory configured', () => {
     const app = await startApp({ enabled: false, provider: null, search: null });
     try {
       const team = await teamWithSessions(app, 'Plain Team');
-      expect(await app.post('/api/directory/status', { teamId: team.teamId, sessionToken: team.password }))
+      expect(await app.post('/api/directory/status', { teamId: team.teamId, sessionToken: team.password }, { signedIn: true }))
         .toMatchObject({ status: 200, body: { available: false } });
-      expect(await app.post('/api/directory/search', { teamId: team.teamId, sessionToken: team.password, query: 'bob' }))
+      expect(await app.post('/api/directory/search', { teamId: team.teamId, sessionToken: team.password, query: 'bob' }, { signedIn: true }))
         .toMatchObject({ status: 404, body: { error: 'directory_not_configured' } });
       expect(await app.post('/api/directory/search', { teamId: team.teamId, query: 'bob' }))
         .toMatchObject({ status: 401 });
@@ -210,11 +226,27 @@ describe('the search budget', () => {
     const app = await startApp({ enabled: true, provider: 'scim', search: vi.fn(async () => PEOPLE) }, { searchLimiterMax: 2 });
     try {
       const team = await teamWithSessions(app, 'Busy Team');
-      const ask = () => app.post('/api/directory/search', { teamId: team.teamId, sessionToken: team.password, query: 'bob' });
+      const ask = () => app.post('/api/directory/search', { teamId: team.teamId, sessionToken: team.password, query: 'bob' }, { signedIn: true });
       expect((await ask()).status).toBe(200);
       expect((await ask()).status).toBe(200);
       expect(await ask()).toMatchObject({ status: 429, body: { error: 'too_many_requests' } });
     } finally {
+      await app.close();
+    }
+  });
+});
+
+describe('a directory configured without single sign-on', () => {
+  it('says at startup that nobody can search it, and shows it to nobody', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const app = await startApp({ enabled: true, provider: 'graph', search: vi.fn(async () => PEOPLE) }, { ssoEnabled: false });
+    try {
+      expect(warn).toHaveBeenCalledWith('[Directory] Directory search needs single sign-on (OIDC_ENABLED=true): nobody can search the directory until it is on');
+      const team = await teamWithSessions(app, 'No SSO Team');
+      expect(await app.post('/api/directory/status', { teamId: team.teamId, sessionToken: team.password }))
+        .toMatchObject({ status: 200, body: { available: false } });
+    } finally {
+      warn.mockRestore();
       await app.close();
     }
   });

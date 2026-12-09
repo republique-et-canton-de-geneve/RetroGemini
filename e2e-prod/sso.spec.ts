@@ -350,16 +350,19 @@ test('the automatic sign-in comes straight back from a provider that remembers t
 });
 
 // *Company directory* (docs/agents/directory.md): the suite's provider is the
-// first server's directory too. A facilitator who opened the team with its
-// password finds a colleague by name in the retrospective's invitation dialog
-// and invites them; nobody found, the addresses are typed as before. Who may
-// search (not a guest of an invitation link) is the route's, and is tested
-// there (`__tests__/directoryRoutes.test.ts`).
-test('a facilitator finds a colleague in the directory and invites them from the retrospective', async ({ browser }, testInfo) => {
+// first server's directory too. A facilitator signed in with single sign-on
+// finds a colleague by name in the retrospective's invitation dialog and
+// invites them; nobody found, the addresses are typed as before. Who may
+// search (a person single sign-on signed in, never a team password alone) is
+// the route's, and is tested there (`__tests__/directoryRoutes.test.ts`, and
+// `__tests__/oidcSignOn.test.ts` with the real sign-in cookie).
+test('a facilitator signed in finds a colleague in the directory and invites them from the retrospective', async ({ browser }, testInfo) => {
   const team = `SSO Directory ${STAMP}`;
   const page = await newPage(browser);
   const violations = watchForViolations(page);
   await page.goto('/');
+  await signIn(page, 'alice');
+  await expect(page.getByRole('heading', { name: 'Signed in as Alice Martin' })).toBeVisible();
   await page.getByRole('button', { name: '+ New Team' }).click();
   await fillTeamForm(page, team);
   await page.getByRole('button', { name: 'New Retrospective' }).click();

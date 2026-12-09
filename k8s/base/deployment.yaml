@@ -196,7 +196,8 @@ spec:
                   key: OIDC_AUTO_LOGIN
                   optional: true
             # Company directory the invitation dialog searches (optional - off
-            # unless the retrogemini-directory Secret sets DIRECTORY_PROVIDER).
+            # unless the retrogemini-directory Secret sets DIRECTORY_PROVIDER;
+            # searched only by people signed in with single sign-on).
             # Every key is optional, so a project without that Secret starts as
             # before.
             - name: DIRECTORY_PROVIDER

@@ -275,7 +275,7 @@ registerAiRoutes({
 // unless OIDC_ENABLED=true; one startup line says whether it is on, and why
 // not when it was asked for and cannot run. The routes are registered either
 // way: off, they answer that it is off, and nothing else changes.
-registerOidcRoutes({
+const oidc = registerOidcRoutes({
   app,
   sso: createSingleSignOn({ env: process.env, tokenService }),
   tokenService,
@@ -287,12 +287,14 @@ registerOidcRoutes({
 // Optional company directory, searched from the invitation dialog
 // (docs/agents/directory.md). Off unless DIRECTORY_PROVIDER is set; one
 // startup line says whether it is on, and why not when it was asked for and
-// cannot run. Off, its routes answer that it is off.
+// cannot run. Off, its routes answer that it is off. Only a person single
+// sign-on signed in searches it, so without single sign-on nobody does.
 registerDirectoryRoutes({
   app,
   directory: createDirectory({ env: process.env }),
   teamService,
-  tokenService
+  ssoEnabled: oidc.enabled,
+  signedInIdentity: oidc.identityOf
 });
 
 registerSocketHandlers({ io, dataStore, sessionCache, tokenService, sessionRevocation, proposalReviews });

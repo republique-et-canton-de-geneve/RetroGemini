@@ -175,10 +175,13 @@ before.
 (`automaticSignInAllowed`):
 
 - **Once per tab.** The tab notes the trip before it leaves
-  (`sessionStorage`, `retro-sso-auto-paused`). A return that signs in clears
-  the note; any other return (cancelled, refused, failed, a provider down)
-  keeps it, so the login screen says why and stays, with its link and the
-  team passwords. A reload of that tab does not go again.
+  (`sessionStorage`, `retro-sso-auto-paused`), and every return notes it too.
+  Only a read of the session that finds the person clears it (`readSession`),
+  so that a later expiry may go again. Any other return (cancelled, refused,
+  failed, a provider down), or a sign-in the server then does not accept (a
+  cookie it cannot read, an identity it refuses), keeps it, so the login
+  screen says why and stays, with its link and the team passwords. A reload of
+  that tab does not go again.
 - **A voluntary sign-out** (the header's "Sign out of your account" or the
   panel's "Sign out") stops it in that browser (`localStorage`,
   `retro-sso-auto-off`) until the person presses "Sign in with …" again.
@@ -380,7 +383,9 @@ distincte pour se déconnecter du compte").
   the team's own access.
 - **No directory search.** OpenID Connect says who signed in, never who else
   exists: finding a colleague to invite is a separate integration, with its
-  own client and rights (*Company directory*, `directory.md`).
+  own client and rights (*Company directory*, `directory.md`). That search is
+  shown only to a person signed in here: `registerOidcRoutes` returns
+  `identityOf`, which the directory's routes read on every request.
 - **The console does not show the links.** An operator reads them in the
   database: `SELECT key, value FROM kv_store WHERE key LIKE 'oidc-identity:%'`.
 - **Rate limits are per pod**, like every limiter of the application. The GET

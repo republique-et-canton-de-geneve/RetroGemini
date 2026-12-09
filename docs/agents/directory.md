@@ -89,13 +89,16 @@ request and its mapping), with its variables on every deployment surface:
 ## The search
 
 - **Who may search.** The directory lists everyone in the organization, so it
-  is shown to the sessions a team trusts with that: opened with the team
-  password (the facilitator's access) or by single sign-on (a person the
-  organization's provider signed in). A guest who came through an invitation
-  link, who may be from outside the organization, types addresses as before;
-  so does a token from before the `via` claim, until its next password login.
-  The rule is the token's `via` claim (`sessionTokens.js`), checked on every
-  request, never the role in the session.
+  is shown only to a person the organization's provider signed in: the single
+  sign-on identity cookie, read on every request (`identityOf`, which
+  `registerOidcRoutes` returns), never the role in the session nor how the
+  team session was opened. A team credential is still required, since the
+  search is made from a team session, but it says nothing about who holds it:
+  anyone who reaches the application creates a team, and its password, in one
+  request (51.0 review). Everyone else, a facilitator who opened the team with
+  its password included, types addresses as before. **Without single sign-on
+  nobody searches**, and the pod says so at startup:
+  `[Directory] Directory search needs single sign-on (OIDC_ENABLED=true): nobody can search the directory until it is on`.
 - **The browser never reaches the directory.** The server searches and
   answers the dialog, so the CSP is unchanged (*Security headers*) and a phone
   on a network that cannot reach the directory still gets its answer.
@@ -156,9 +159,12 @@ The token cache is per pod; a new pod takes its own token on its first search.
 - **The directory decides who is listed.** Ten results at most, and only what
   the client may read: a person the directory hides from it is not found, and
   is typed.
-- **A guest made the session's facilitator** (*Session-shared*, "One
-  facilitator per session") still types addresses: the rule is how their
-  session was opened, not their role in it.
+- **Single sign-on is required.** A deployment without it never offers the
+  search, however its teams are opened: there, the only proof of membership
+  would be a team password, which anyone who reaches the application can make.
+- **A person signed in searches from any team session**, an invitation link's
+  included: the rule is who they are, not their role in the session nor how
+  it was opened.
 - **No LDAP, Okta or Google adapter** (see above); no directory per team: one
   directory per deployment, as one provider signs people in.
 
@@ -168,8 +174,9 @@ The token cache is per pod; a new pod takes its own token on its first search.
 |---|---|
 | `__tests__/directoryConfig.test.ts` | Off unless asked for; off with a reason for every unusable value, never its value; the scope default; the plain-HTTP warning |
 | `__tests__/directoryService.test.ts` | The words; Graph's filter and its token body against a fake fetch, a disabled account, and the token cache on a fake clock; SCIM's filter, address and `active`; Keycloak against the fake provider (namesakes, a disabled account, no address, a token revoked early, a wrong secret); every failure is `DirectoryUnavailableError`; the startup lines never hold a secret |
-| `__tests__/directoryRoutes.test.ts` | On a real store with the team routes: who may search (password, single sign-on; not an invitation link, not a token without `via`), refused credentials, too short, unavailable without the query in the logs, off, the search budget |
+| `__tests__/directoryRoutes.test.ts` | On a real store with the team routes: who may search (a person single sign-on signed in, whichever way the team session was opened; nobody else, not even with the team password or a team created moments ago), refused credentials, too short, unavailable without the query in the logs, off, the search budget, the startup line without single sign-on |
+| `__tests__/oidcSignOn.test.ts` | The routes as `server.js` wires them, with the real sign-in cookie: refused before the sign-in, searched after it, refused again after the sign-out; never shown with single sign-on off |
 | `__tests__/directorySearchClient.test.ts` | The browser's calls: a failure is "no directory", the error codes, an abort is not an error, malformed people dropped |
 | `__tests__/inviteModalDirectory.test.tsx` | The dialog: no search without a directory, the debounce, the status line, choosing and removing, a member found is the member's toggle, the keyboard path, the invitation sent with the directory's name |
-| `e2e-prod/sso.spec.ts` (`npm run test:e2e:sso`) | The built application with the suite's provider as its directory: a facilitator finds Bob by his last name (and neither a disabled account nor one without an address), chooses him, finds nobody else, and sends; axe at zero on the dialog (`invite-directory`) |
+| `e2e-prod/sso.spec.ts` (`npm run test:e2e:sso`) | The built application with the suite's provider as its directory: a facilitator signed in with single sign-on finds Bob by his last name (and neither a disabled account nor one without an address), chooses him, finds nobody else, and sends; axe at zero on the dialog (`invite-directory`) |
 | `__tests__/deploymentManifestParity.test.ts`, `__tests__/structuredLogging.test.ts` | Every `DIRECTORY_*` variable on every deployment surface; the two secrets redacted by value |

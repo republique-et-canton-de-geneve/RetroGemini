@@ -177,7 +177,7 @@ All configuration is provided through environment variables. See [`.env.example`
 | `OIDC_PROVIDER_NAME` | The login button says "Sign in with …" | `SSO` |
 | `OIDC_PROVIDER_LOGOUT` | `true`: signing out of the account also ends the provider's session (RP-initiated logout) | `false` |
 | `OIDC_AUTO_LOGIN` | `true`: the home page sends whoever is not signed in yet straight to the provider (never from an invitation link, never again after a failed sign-in or a sign-out, so the team password stays available) | `false` |
-| `DIRECTORY_PROVIDER` | `graph` (Microsoft Entra ID), `keycloak` or `scim`: turns on the optional [company directory](#company-directory) in the invitation dialog; unset, it is off | Disabled |
+| `DIRECTORY_PROVIDER` | `graph` (Microsoft Entra ID), `keycloak` or `scim`: turns on the optional [company directory](#company-directory) in the invitation dialog, for people signed in with single sign-on; unset, it is off | Disabled |
 | `DIRECTORY_URL` | The directory's API: `https://graph.microsoft.com/v1.0`, `https://<host>/admin/realms/<realm>`, or a SCIM base address | None |
 | `DIRECTORY_TOKEN_URL` | The OAuth 2.0 token endpoint the server gets its own token from (client credentials grant) | None |
 | `DIRECTORY_CLIENT_ID` | The client the server searches as | None |
@@ -374,8 +374,10 @@ nobody, the dialog says so and the address field is right there.
 
 The server searches as itself, with a client an administrator grants read
 access to the directory's users; the person searching needs no right in the
-directory. The search is shown to sessions opened with the team password or by
-single sign-on, never to a guest who came through an invitation link.
+directory. The search is shown only to people signed in with
+[single sign-on](#single-sign-on-openid-connect): a team password proves
+nothing about who holds it, since anyone who reaches the application can
+create a team. Without single sign-on, nobody searches and addresses are typed.
 
 | Directory | `DIRECTORY_PROVIDER` | API | Rights the client needs |
 | --- | --- | --- | --- |

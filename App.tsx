@@ -514,10 +514,12 @@ const App: React.FC = () => {
   // signed in (docs/agents/sso.md): the team session and the single sign-on
   // both end, and on a shared computer the next person finds none of this
   // person's teams. With OIDC_PROVIDER_LOGOUT the provider's session ends as
-  // well, when the server sees a sign-in. Sent whatever this tab's snapshot
-  // says: a sign-in made in another tab, or a read that failed as the page
-  // loaded, leaves it saying nobody while the browser holds the cookie. Off,
-  // the server answers 404 and nothing changes. A failure (a pod restarting,
+  // well, when the server sees a sign-in. The header offers it only while this
+  // tab sees someone signed in (`ssoSignedIn`). A tab that says nobody while
+  // the browser holds a sign-in (one made in another tab, or a read that
+  // failed as the page loaded) reaches the login screen, which reads the
+  // session again and offers its own sign-out. Single sign-on turned off
+  // since: the server answers 404 and nothing changes. A failure (a pod restarting,
   // a dropped connection) is tried once more: the person is walking away.
   // Failing again, the login screen says so beside the sign-in still there,
   // and this page links nothing to it (`signOutFailed`). The automatic

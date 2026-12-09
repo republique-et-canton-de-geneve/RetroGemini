@@ -156,7 +156,7 @@ See `README.md` for full list. Key ones:
 - `OIDC_REDIRECT_URI` - The callback address, ending with `/api/auth/oidc/callback`; unset (the default), it is derived from each request — its `PROXY_BASE_URL` mount, else its own origin through `TRUST_PROXY` — so the cookies land on the address the provider sends the browser back to. Register one callback per address people use
 - `OIDC_PROVIDER_NAME` - What the login button says, "Sign in with …" (default: `SSO`)
 - `OIDC_PROVIDER_LOGOUT` - `true`: "Sign out of your account" also ends the provider's session (RP-initiated logout) when it publishes an `end_session_endpoint`; register the application's address as a post-logout redirect URI (default: off)
-- `DIRECTORY_PROVIDER` - `graph`, `keycloak` or `scim`: turns on the company directory the invitation dialog searches (default: off) (*Company directory*)
+- `DIRECTORY_PROVIDER` - `graph`, `keycloak` or `scim`: turns on the company directory the invitation dialog searches, for people signed in with single sign-on only (default: off) (*Company directory*)
 - `DIRECTORY_URL` - The directory's API (`https://graph.microsoft.com/v1.0`, `https://<host>/admin/realms/<realm>`, a SCIM base address)
 - `DIRECTORY_TOKEN_URL` - The OAuth 2.0 token endpoint of the server's client credentials grant
 - `DIRECTORY_CLIENT_ID` - The client the server searches as

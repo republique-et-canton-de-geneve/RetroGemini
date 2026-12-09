@@ -515,4 +515,13 @@ export const registerOidcRoutes = ({
     const endSessionUrl = identity ? await service.endSessionUrl({ postLogoutRedirectUri: appBaseOf(callbackUrl).href }) : null;
     return res.json({ signedOut: true, endSessionUrl });
   });
+
+  // For the routes that serve only a person the organization's provider
+  // signed in (the company directory, `docs/agents/directory.md`): who is
+  // signed in on a request, read from the identity cookie, or null. Always
+  // null while single sign-on is off.
+  return {
+    enabled,
+    identityOf: (req) => (enabled ? identityOf(req) : null)
+  };
 };
