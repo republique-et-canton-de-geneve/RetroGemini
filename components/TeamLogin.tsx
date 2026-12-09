@@ -339,6 +339,18 @@ const TeamLogin: React.FC<Props> = ({ onLogin, onJoin, inviteData, onSuperAdminL
     signInAutomatically();
   }, [autoSignIn, onSsoEnter, view, leavingForProvider, sso]);
 
+  // Back from the provider's own form may bring this very page back from the
+  // browser's back/forward cache, with the state it left with: the trip is
+  // over, so the panel shows its link again. The pause the trip noted keeps
+  // the effect above from going round again (`automaticSignInAllowed`).
+  useEffect(() => {
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) setLeavingForProvider(false);
+    };
+    window.addEventListener('pageshow', onPageShow);
+    return () => window.removeEventListener('pageshow', onPageShow);
+  }, []);
+
   // The latest callbacks App handed down. App re-creates them on every render,
   // and the invite import below must call the current one without re-running.
   const onJoinRef = useRef(onJoin);

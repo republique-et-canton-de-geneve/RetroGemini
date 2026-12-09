@@ -490,6 +490,23 @@ describe('the automatic sign-in', () => {
     expect(await screen.findByRole('status')).toHaveTextContent('Signing you in with Keycloak…');
   });
 
+  // Back from the provider's own form: the browser may bring this very page
+  // back from its back/forward cache, with the state it left with.
+  it('shows its link again, without going round again, when Back brings the page back', async () => {
+    arrive();
+    render(<App />);
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('/api/auth/oidc/login'));
+    expect(await screen.findByRole('status')).toHaveTextContent('Signing you in with Keycloak…');
+
+    act(() => {
+      window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+    });
+
+    expect(await screen.findByRole('link', { name: 'Sign in with Keycloak' })).toBeInTheDocument();
+    expect(screen.queryByText('Signing you in with Keycloak…')).not.toBeInTheDocument();
+    expect(assign).toHaveBeenCalledTimes(1);
+  });
+
   it('stays when the operator did not ask for it', async () => {
     routes['/api/auth/oidc/session'] = () => json(200, { ...AUTO, autoLogin: false });
     arrive();
