@@ -45,9 +45,10 @@ const isPerson = (entry: unknown): entry is User =>
  * named, each told apart by their address), and someone who is not a member
  * stays beside the members whose name two of them bear. The team's
  * facilitator is never a row — that seat is the dialog's first choice,
- * "nobody named" — nor is anyone marked as having left, who claims no name
- * either. The one the session names is always a row, so the choice in force
- * is always one of the options.
+ * "nobody named" — nor is anyone marked as having left, and only a row
+ * claims a name: a member marked as having left hides nobody. The one the
+ * session names is always a row, so the choice in force is always one of
+ * the options.
  */
 export const facilitatorChoices = ({
   participants,
@@ -65,16 +66,18 @@ export const facilitatorChoices = ({
   locale: string;
 }): FacilitatorChoice[] => {
   const left = new Set(leftUserIds ?? []);
-  // The team's own row of each member, and how many members who can be named
-  // (the seat cannot) bear each name.
+  // The team's own row of each member, how many members who can be named
+  // (the seat cannot) bear each name, and the names of those who are a row.
   const members = new Map<string, User>();
   const membersNamed = new Map<string, number>();
+  const membersOffered = new Set<string>();
   for (const entry of roster ?? []) {
     if (!isPerson(entry) || members.has(entry.id)) continue;
     members.set(entry.id, entry);
     if (entry.role === 'facilitator') continue;
     const key = nameKey(entry.name);
     membersNamed.set(key, (membersNamed.get(key) ?? 0) + 1);
+    if (!left.has(entry.id) || entry.id === facilitatorId) membersOffered.add(key);
   }
   const ids = new Set<string>();
   // The names someone who is not a member already stands for.
@@ -86,10 +89,11 @@ export const facilitatorChoices = ({
     const inForce = entry.id === facilitatorId;
     if (left.has(entry.id) && !inForce) continue;
     if (!members.has(entry.id)) {
-      // Not a member: the one member who bears the name is that person, and
-      // the first one listed under a name stands for the others.
+      // Not a member: the one member who bears the name is that person, when
+      // they are a row, and the first one listed under a name stands for the
+      // others.
       const key = nameKey(entry.name);
-      const taken = membersNamed.get(key) === 1 || othersNamed.has(key);
+      const taken = (membersNamed.get(key) === 1 && membersOffered.has(key)) || othersNamed.has(key);
       othersNamed.add(key);
       if (taken && !inForce) continue;
     }

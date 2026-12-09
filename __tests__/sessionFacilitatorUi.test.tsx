@@ -7,7 +7,7 @@ import SessionFacilitation from '../components/session/SessionFacilitation';
 import SessionParticipantsPanel from '../components/session/SessionParticipantsPanel';
 import SessionFacilitatorField from '../components/dashboard/SessionFacilitatorField';
 import { facilitatorChoices, facilitatorNameOf } from '../components/session/sessionFacilitatorChoices';
-import { mergeRosterIntoParticipants } from '../components/session/sessionRoster';
+import { memberJoinedChange, mergeRosterIntoParticipants } from '../components/session/sessionRoster';
 import { User } from '../types';
 import { effectivePair, tokenContrast } from './helpers/tailwindTheme';
 
@@ -84,6 +84,19 @@ describe('facilitatorChoices', () => {
     // When Paul joins, the participant list gives the old entry his member id.
     expect(mergeRosterIntoParticipants([stale], [{ id: 'par1', name: 'Paul' }], [fran, paul, pia])?.map((row) => row.id))
       .toEqual(['par1']);
+  });
+
+  // The facilitator marked Paul as having left, and he came back under
+  // another id (a fresh link): his row takes that id, and his member row,
+  // still marked as having left, is no option and claims no name.
+  it('offers someone back under another id when the member of their name is marked as having left', () => {
+    const change = memberJoinedChange({ participants: [fran, paul, pia], leftUsers: ['par1'] }, { id: 'guest-1', name: 'Paul' }, [fran, paul, pia]);
+    const rows = change?.participants ?? [];
+    expect(rows.map((row) => row.id)).toEqual(['fac', 'guest-1', 'par2']);
+    expect(change?.leftUsers).toBeUndefined();
+    expect(idsOf(rows, ['par1'])).toEqual(['guest-1', 'par2']);
+    // The one the session names is an option, and claims its name.
+    expect(idsOf(rows, ['par1'], 'par1')).toEqual(['par1', 'par2']);
   });
 
   it('keeps the choice in force among the options, whoever bears its name', () => {

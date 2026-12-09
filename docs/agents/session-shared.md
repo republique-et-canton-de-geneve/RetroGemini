@@ -271,9 +271,10 @@ change to it lands in both.**
     team has someone to name). Who can be chosen (`facilitatorChoices`): the
     session's people, then the team's members who have not joined, each id
     once, never the team's facilitator seat (the dialog's first choice, "The
-    team’s facilitator") nor anyone marked as having left, who claims no name
-    either; the one the session names is always an option, so the choice in
-    force is one of them. One name is one person back under another id
+    team’s facilitator") nor anyone marked as having left, and only an option
+    claims a name (a member marked as having left hides nobody); the one the
+    session names is always an option, so the choice in force is one of them.
+    One name is one person back under another id
     (another device, a fresh link, a member removed and invited again): the
     team's member who bears it, whose id the participant list gives that
     person's row once they join (`sessionRoster.ts`), else the first one
@@ -312,7 +313,9 @@ change to it lands in both.**
     (`ClosePhase.tsx`, the health check's Close screen).
   - **The server** protects `facilitatorId` like `phase` and decides the role
     on every write from the stored session (*Real-time Events*); a value of
-    another shape is put back whoever writes it. A retrospective's screen stops
+    another shape is put back whoever writes it, and one already stored reads
+    as nobody to the guard, so the next write drops it. A retrospective's
+    screen stops
     re-asserting what it changed as facilitator (the settings, the summary, the
     column order, the closed-action round) once the role has left it (*Real-time
     Events*, "The facilitator-only slices end with the role"). The REST persist of the team

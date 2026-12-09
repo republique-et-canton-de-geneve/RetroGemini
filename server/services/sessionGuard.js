@@ -118,6 +118,16 @@ const valuesEqual = (a, b) => {
   return true;
 };
 
+// The stored state as the guard compares a write with it. A `facilitatorId` of
+// another shape already stored names nobody (utils/sessionFacilitator.js) and
+// is never written back (`keepValidFacilitatorId`), so it reads as absent: the
+// next write drops it, whoever sends it.
+const guardedState = (authoritative) => {
+  if (!authoritative || typeof authoritative !== 'object' || isFacilitatorIdValue(authoritative.facilitatorId)) return authoritative;
+  const { facilitatorId: _malformed, ...state } = authoritative;
+  return state;
+};
+
 // Returns the list of facilitator-only field paths the incoming blob would
 // change relative to the authoritative state (empty array = authorized for
 // anyone). Pure and side-effect free so it can be unit-tested directly.
@@ -125,8 +135,9 @@ const findProtectedFieldViolations = (incoming, authoritative) => {
   const violations = [];
   if (!incoming || !authoritative) return violations;
 
+  const stored = guardedState(authoritative);
   for (const field of PROTECTED_SESSION_FIELDS) {
-    if (!valuesEqual(incoming[field], authoritative[field])) {
+    if (!valuesEqual(incoming[field], stored[field])) {
       violations.push(field);
     }
   }
@@ -192,7 +203,7 @@ const restoreProtectedFields = (incoming, authoritative, { keep = [] } = {}) => 
   if (incoming.leftUsers != null && !Array.isArray(incoming.leftUsers)) return { reject: 'malformed' };
   if (incoming.settings != null && !isPlainObject(incoming.settings)) return { reject: 'malformed' };
 
-  const auth = isPlainObject(authoritative) ? authoritative : {};
+  const auth = isPlainObject(authoritative) ? guardedState(authoritative) : {};
   const restored = [];
   const blob = { ...incoming };
 

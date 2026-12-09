@@ -143,6 +143,22 @@ describe('restoreProtectedFields', () => {
     }
   });
 
+  // A value of another shape already stored (written through a pod older than
+  // 51.0, which does not guard the field, or by an edit of the database) names
+  // nobody. The guard reads it as absent: the next write drops it, a
+  // participant's included, and nothing writes it back.
+  it('never writes back a facilitator of another shape already stored, whoever writes next', () => {
+    const corrupt: Blob = { ...authoritative(), facilitatorId: 'not a member id' };
+    const card = { ...structuredClone(corrupt), tickets: [...(corrupt.tickets as unknown[]), { id: 't1', colId: 'c1', text: 'New', authorId: 'par1', votes: [] }] };
+    const shaped = keepValidFacilitatorId(card, corrupt).blob;
+    expect(findProtectedFieldViolations(shaped, corrupt)).toEqual([]);
+    expect(restoreProtectedFields(shaped, corrupt)).toEqual({ blob: shaped, restored: [] });
+    // A member id a participant plants is removed, not swapped for that value.
+    const takeOver = restoreProtectedFields({ ...structuredClone(corrupt), facilitatorId: 'm-bob' }, corrupt);
+    expect(takeOver.restored).toEqual(['facilitatorId']);
+    expect('facilitatorId' in takeOver.blob).toBe(false);
+  });
+
   it('protects the numbers a retro name moves up', () => {
     expect(PROTECTED_SESSION_FIELDS).toContain('nameIncrements');
   });
