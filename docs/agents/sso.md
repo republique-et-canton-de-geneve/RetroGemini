@@ -99,8 +99,14 @@ What every provider needs, here in Keycloak's words:
 - **Web origins**: none needed; the browser never calls the provider from a script.
 - **Who may sign in** is the provider's decision: restrict the client there
   (Keycloak: a client role checked by the authentication flow, or a
-  dedicated realm). RetroGemini grants nothing to a sign-in on its own: it
-  opens only the teams its person linked with the team's own access.
+  dedicated realm). RetroGemini opens no team to a sign-in on its own: only
+  the teams its person linked with the team's own access. The one thing a
+  sign-in grants by itself is the company directory search (*Company
+  directory*): every account the provider signs in on this client, guests
+  and external accounts included if it admits them, can search the directory
+  from any team session, a team it created itself included. Restrict the
+  client to the people who may see the directory's names and addresses, or
+  leave `DIRECTORY_*` unset.
 
 Elsewhere: Entra ID's issuer is `https://login.microsoftonline.com/<tenant id>/v2.0`,
 with the tenant's id (a GUID), never its domain name, `organizations` or
@@ -384,8 +390,9 @@ distincte pour se déconnecter du compte").
 - **No directory search.** OpenID Connect says who signed in, never who else
   exists: finding a colleague to invite is a separate integration, with its
   own client and rights (*Company directory*, `directory.md`). That search is
-  shown only to a person signed in here: `registerOidcRoutes` returns
-  `identityOf`, which the directory's routes read on every request.
+  shown only to a person signed in here, whoever the provider signs in (see
+  *Who may sign in* above): `registerOidcRoutes` returns `identityOf`, which
+  the directory's routes read on every request.
 - **The console does not show the links.** An operator reads them in the
   database: `SELECT key, value FROM kv_store WHERE key LIKE 'oidc-identity:%'`.
 - **Rate limits are per pod**, like every limiter of the application. The GET

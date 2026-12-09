@@ -169,6 +169,12 @@ The token cache is per pod; a new pod takes its own token on its first search.
 - **A person signed in searches from any team session**, an invitation link's
   included: the rule is who they are, not their role in the session nor how
   it was opened.
+- **Whoever the provider signs in searches.** Every account it signs in on
+  RetroGemini's client, guests and external accounts included if it admits
+  them, may search from a team it created itself: the sign-in is the only
+  proof (decision D1, 51.0). Restrict the client at the provider to the people
+  who may see the directory (*Single sign-on*, "Who may sign in"), or leave
+  `DIRECTORY_*` unset; `SECURITY.md` says the same.
 - **No LDAP, Okta or Google adapter** (see above); no directory per team: one
   directory per deployment, as one provider signs people in.
 
