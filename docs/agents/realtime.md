@@ -188,6 +188,20 @@ board then started (today, voting off and its counts hidden). A number
 typed and left for the phase change's button is not one of them:
 `updateSession` claims it as a write of its own before the phase change runs.
 
+**The facilitator-only slices end with the role (51.0).** The settings, the
+review summary, the column order and the closed-action round are re-asserted
+only while this user still facilitates the session: `mergeRemoteRetroSession`
+drops those claims when the incoming state no longer makes them its
+facilitator — the role handed on, or taken back by the team's facilitator
+(`facilitates` in its context, `isSessionFacilitator`, *Session-shared*). The
+server puts those fields back whenever anyone else writes them, so a claim kept
+past the role re-sent the refused value at every heal for as long as it lived,
+and showed it on this screen over the new facilitator's choice. The role is
+read from the newer of the two states, by `_rev` as the summary's rule: with two
+pods, a broadcast sent before the state on screen can arrive after it, and its
+facilitator is not the session's now (`__tests__/mergeRemoteSession.test.ts` →
+*the facilitator-only slices end with the role*).
+
 `__tests__/twoBrowserSessionConvergence.test.ts` is the guard, and it is a
 *convergence* test on purpose: it drives the real loop (server CAS, broadcast,
 ack, merge, re-send) between two browsers of one participant and fails when the

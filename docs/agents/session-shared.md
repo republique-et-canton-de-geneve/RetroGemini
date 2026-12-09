@@ -288,7 +288,10 @@ change to it lands in both.**
     while the member named is one of those people, who votes and rates.
   - **The server** protects `facilitatorId` like `phase` and decides the role
     on every write from the stored session (*Real-time Events*); a value of
-    another shape is put back whoever writes it. The REST persist of the team
+    another shape is put back whoever writes it. A retrospective's screen stops
+    re-asserting what it changed as facilitator (the settings, the summary, the
+    column order, the closed-action round) once the role has left it (*Real-time
+    Events*, "The facilitator-only slices end with the role"). The REST persist of the team
     record has its revision guard only, as for every other field (D1/D2).
   - **Stated residuals.** A person's identity in a session is what their client
     says (decision D2, `HARDENING_STATUS.md`): whoever joins with the member's

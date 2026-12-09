@@ -12,6 +12,7 @@ import {
 } from '../components/session/mergeRemoteSession';
 import { RetroSession, HealthCheckSession, Ticket, ActionItem } from '../types';
 import { recordBoardTypeChange } from '../utils/openBoard';
+import { isSessionFacilitator } from '../utils/sessionFacilitator.js';
 
 const ME = 'me';
 const OTHER = 'other';
@@ -1752,6 +1753,100 @@ describe('the review summary is claimed by the facilitator who typed it', () => 
     expect(merged.reviewSummary).toBe('Something else');
     expect(divergent).toBe(false);
     expect(ownChanges.size).toBe(0);
+  });
+});
+
+/**
+ * What only a session's facilitator may change (the settings, the review
+ * summary, the column order, the closed-action round) is re-asserted only
+ * while this user still facilitates the session (51.0, *Session-shared*).
+ * Handed on, or taken back by the team's facilitator, the role is gone: the
+ * server puts those fields back whenever this user writes them, so a claim
+ * kept past it re-sent the refused value at every heal for as long as it
+ * lived, and showed it here over the new facilitator's choice.
+ */
+describe('the facilitator-only slices end with the role', () => {
+  const row = (id: string) => ({ id, text: 'Pair on deploys', assigneeId: null, done: true, type: 'new' as const, proposalVotes: {} });
+  const col = (id: string) => ({
+    id, title: id.toUpperCase(), color: 'bg-slate-50', border: 'border-slate-300', icon: 'star', text: 'text-slate-700', ring: 'focus:ring-slate-200'
+  });
+  // This user is a member the session named as its facilitator: the team's
+  // facilitator is someone else.
+  const facilitates = (session: RetroSession) => isSessionFacilitator(session, { id: ME, role: 'participant' });
+  const state = (overrides: Partial<RetroSession> = {}) => makeSession({
+    phase: 'REVIEW',
+    facilitatorId: ME,
+    columns: [col('a'), col('b')],
+    closedActionsSnapshot: [],
+    _rev: 7,
+    ...overrides
+  });
+  // A setting, the summary, the order and the round, all changed here and none confirmed.
+  const unconfirmed = () => {
+    const before = state();
+    const after = state({
+      settings: { ...baseSettings(), isAnonymous: true },
+      reviewSummary: 'We ship',
+      columns: [col('b'), col('a')],
+      closedActionsSnapshot: [row('a1')]
+    });
+    const ledger: OwnChangeLedger = new Map();
+    registerOwnRetroChanges(ledger, before, after, ME, NOW, { isFacilitator: true });
+    expect([...ledger.keys()].sort()).toEqual(['closedActionsSnapshot', 'columnOrder', 'reviewSummary', 'setting:isAnonymous']);
+    return { after, ledger };
+  };
+  const order = (session: RetroSession) => session.columns.map((c) => c.id);
+
+  it('takes the server’s word for all of them once the session names another facilitator', () => {
+    const { after, ledger } = unconfirmed();
+    // Handed on to OTHER in a write that won the race.
+    const handedOn = state({ facilitatorId: OTHER, _rev: 8 });
+
+    const { merged, divergent } = mergeRemoteRetroSession(handedOn, after, ctx({ ownChanges: ledger, facilitates }), noPending());
+
+    expect(merged.settings.isAnonymous).toBe(false);
+    expect(merged.reviewSummary).toBeUndefined();
+    expect(order(merged)).toEqual(['a', 'b']);
+    expect(merged.closedActionsSnapshot).toEqual([]);
+    expect(divergent).toBe(false);
+    expect(ledger.size).toBe(0);
+  });
+
+  it('and once the team’s facilitator takes the role back', () => {
+    const { after, ledger } = unconfirmed();
+    const takenBack = state({ facilitatorId: null, _rev: 8 });
+
+    const { merged, divergent } = mergeRemoteRetroSession(takenBack, after, ctx({ ownChanges: ledger, facilitates }), noPending());
+
+    expect(merged.settings.isAnonymous).toBe(false);
+    expect(divergent).toBe(false);
+    expect(ledger.size).toBe(0);
+  });
+
+  it('keeps re-asserting them while this user still facilitates', () => {
+    const { after, ledger } = unconfirmed();
+    const healed = state({ _rev: 8 });
+
+    const { merged, divergent } = mergeRemoteRetroSession(healed, after, ctx({ ownChanges: ledger, facilitates }), noPending());
+
+    expect(merged.settings.isAnonymous).toBe(true);
+    expect(merged.reviewSummary).toBe('We ship');
+    expect(order(merged)).toEqual(['b', 'a']);
+    expect(merged.closedActionsSnapshot?.map((a) => a.id)).toEqual(['a1']);
+    expect(divergent).toBe(true);
+  });
+
+  // With two pods, a broadcast sent before the state on screen can arrive
+  // after it. Its facilitator is no longer the session's: the role is read
+  // from the newer of the two states.
+  it('reads the role from the screen’s state, not from an older one that arrives late', () => {
+    const { after, ledger } = unconfirmed();
+    const late = state({ facilitatorId: OTHER, _rev: 6 });
+
+    const { merged } = mergeRemoteRetroSession(late, after, ctx({ ownChanges: ledger, facilitates }), noPending());
+
+    expect(merged.settings.isAnonymous).toBe(true);
+    expect(ledger.size).toBe(4);
   });
 });
 

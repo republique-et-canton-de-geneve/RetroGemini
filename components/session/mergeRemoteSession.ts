@@ -165,6 +165,15 @@ const CLAIMED_SETTINGS = [
 ] as const satisfies readonly (keyof RetroSettings)[];
 type ClaimedSetting = (typeof CLAIMED_SETTINGS)[number];
 
+// The slices only the session's facilitator may change (`sessionGuard.js`):
+// re-asserted only while this user still facilitates the session.
+const FACILITATOR_ONLY_KEYS: readonly string[] = [
+  ownKey.closedActionsSnapshot,
+  ownKey.columnOrder,
+  ownKey.reviewSummary,
+  ...CLAIMED_SETTINGS.map(key => ownKey.setting(key))
+];
+
 // A setting as the screen reads it: unset is off, and an unset colour is by topic.
 const settingOf = (settings: RetroSettings, key: ClaimedSetting): unknown => {
   if (key === 'maxVotes') return settings.maxVotes;
@@ -573,6 +582,10 @@ export interface RetroMergeContext {
   // a ledger would silently lose every healed own write, and an empty-map
   // default would hide that behind a green suite.
   ownChanges: OwnChangeLedger;
+  // Whether the current user facilitates a state of this session
+  // (`isSessionFacilitator`, 51.0). Its facilitator-only slices are
+  // re-asserted only while they do; absent, the role is not checked.
+  facilitates?: (session: RetroSession) => boolean;
   now?: number;
 }
 
@@ -623,6 +636,17 @@ const mergeRemoteRetroSession = (
   const ledger = ctx.ownChanges;
   let divergent = false;
   const merged: RetroSession = { ...incoming };
+
+  // --- The facilitator-only slices end with the role (51.0). Handed on, or
+  // taken back by the team's facilitator, the role is gone, and the server
+  // puts those fields back whenever this user writes them: a claim kept past
+  // it re-sent the refused value at every heal, and showed it here over the
+  // new facilitator's choice. The role is read from the newer of the two
+  // states: with two pods, a broadcast sent before the one on screen can
+  // arrive after it.
+  if (ctx.facilitates && !ctx.facilitates(isOlderState(incoming, prev) ? prev : incoming)) {
+    for (const key of FACILITATOR_ONLY_KEYS) ledger.delete(key);
+  }
 
   // --- Icebreaker question being edited by the facilitator (local-only draft;
   // never a reason to re-send).

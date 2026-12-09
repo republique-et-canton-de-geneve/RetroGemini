@@ -1153,7 +1153,11 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
             editingGroupId: typedGroupTitleFieldRef.current && document.activeElement === typedGroupTitleFieldRef.current
               ? typedGroupTitleFieldRef.current.getAttribute('data-group-title-id')
               : null,
-            ownChanges: ownChangesRef.current
+            ownChanges: ownChangesRef.current,
+            // What only the facilitator may change is re-asserted only while
+            // this user still facilitates: handed on or taken back, the server
+            // puts it back.
+            facilitates: state => isSessionFacilitator(state, currentUser)
           },
           pendingCreationsRef.current
         );
