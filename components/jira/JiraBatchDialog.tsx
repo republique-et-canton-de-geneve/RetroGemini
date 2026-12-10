@@ -427,6 +427,9 @@ const JiraBatchDialog: React.FC<Props> = ({
   };
 
   const busy = phase === 'sending';
+  // What decides the request is fixed from a click until it is sent or
+  // stopped: a click waiting for the check sends what it saw (`confirm`).
+  const locked = busy || awaitingCheck;
   const storedTarget = status.target;
   const storedTypeName = storedType && storedType.target === storedTargetJson ? storedType.name : null;
   const storedParentTypeName = storedType && storedType.target === storedTargetJson ? storedType.parentName : null;
@@ -512,22 +515,24 @@ const JiraBatchDialog: React.FC<Props> = ({
                   aria-expanded={changingTarget}
                   aria-controls={changingTarget ? ids.fields : undefined}
                   onClick={() => {
-                    // Announced unavailable while it sends: the target is in
-                    // the request already. A keyboard still reaches it.
-                    if (busy) return;
+                    // Announced unavailable while it sends, and while a click
+                    // waits for the check: the target is in that request
+                    // already. A keyboard still reaches it.
+                    if (locked) return;
                     setChangingTarget(open => !open);
                     setTargetError(null);
                   }}
-                  aria-disabled={busy ? true : undefined}
+                  aria-disabled={locked ? true : undefined}
                   className="text-xs font-semibold text-indigo-700 underline hover:text-indigo-900 aria-disabled:pointer-events-none aria-disabled:opacity-60"
                 >
                   {t('jira.batch.changeTarget')}
                 </button>
               </div>
               {changingTarget && (
-                // Off while it sends: nothing typed there would be used, and
-                // "Load the issue types" would call Jira for nothing.
-                <fieldset id={ids.fields} disabled={busy} className="min-w-0 rounded-lg border border-slate-200 p-3">
+                // Off while it sends, and while a click waits for the check:
+                // nothing typed there would be used, and "Load the issue
+                // types" would call Jira for nothing.
+                <fieldset id={ids.fields} disabled={locked} className="min-w-0 rounded-lg border border-slate-200 p-3">
                   <JiraTargetFields teamId={teamId} value={draft} onChange={setDraft} idPrefix={`${baseId}-override`} />
                 </fieldset>
               )}
@@ -536,8 +541,9 @@ const JiraBatchDialog: React.FC<Props> = ({
 
             {subtaskMode && (
               // Always visible in both sub-task modes, never behind "Change
-              // the target"; off while it sends, like the override.
-              <fieldset disabled={busy} className="min-w-0 flex flex-col gap-3">
+              // the target"; off while it sends or a click waits for the
+              // check, like the override.
+              <fieldset disabled={locked} className="min-w-0 flex flex-col gap-3">
                 <JiraParentField
                   teamId={teamId}
                   idPrefix={`${baseId}-parent`}

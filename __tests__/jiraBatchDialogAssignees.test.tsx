@@ -248,6 +248,42 @@ describe('the assignees of the issues, checked in Jira before anything is create
       expect(routes.callsTo('/jira/assignees')).toHaveLength(1);
     });
 
+    // Value: protects=while a click waits for the check, what decides the request (the target changed for this
+    // creation, the parent and its choices, "Change the target") is off as while it sends, so Jira receives what
+    // the click saw; fails_when=one of them stays live during the wait, where a change would not be sent;
+    // why_new=the test above covers the waiting button and status only; seam=none; no_claim=what Jira does with
+    // the request (route tests)
+    it('keeps the target and the parent off while a click waits for the check, as while it sends', async () => {
+      const answer = deferred<RouteAnswer>();
+      const routes = installJiraFetch({
+        '/jira/issue-types': issueTypes,
+        '/jira/assignees': () => answer.promise,
+        '/jira/issues': created
+      });
+      render(<JiraBatchDialog {...props({ actions: [A1], status: statusWith({ target: PARENT }) })} />);
+      const change = within(dialog()).getByRole('button', { name: 'Change the target for this creation only' });
+      fireEvent.click(change);
+      expect(within(dialog()).getByLabelText('Labels')).toBeEnabled();
+      expect(within(dialog()).getByLabelText('Parent issue (optional)')).toBeEnabled();
+
+      fireEvent.click(createButton());
+      expect(createButton('Checking the assignees in Jira…')).toHaveAttribute('aria-disabled', 'true');
+      expect(change).toHaveAttribute('aria-disabled', 'true');
+      expect(within(dialog()).getByLabelText('Labels')).toBeDisabled();
+      expect(within(dialog()).getByLabelText('Parent issue (optional)')).toBeDisabled();
+      // A click on it while it waits leaves the target as it was.
+      fireEvent.click(change);
+      expect(within(dialog()).getByLabelText('Labels')).toBeInTheDocument();
+
+      // The check stops the click on a problem: everything is live again.
+      await act(async () => { answer.resolve(assigneesAnswer({ m1: { status: 'no_account' } })); });
+      await waitFor(() => expect(createButton()).not.toHaveAttribute('aria-disabled'));
+      expect(routes.callsTo('/jira/issues')).toHaveLength(0);
+      expect(change).not.toHaveAttribute('aria-disabled');
+      expect(within(dialog()).getByLabelText('Labels')).toBeEnabled();
+      expect(within(dialog()).getByLabelText('Parent issue (optional)')).toBeEnabled();
+    });
+
     it('creates from a click that waited for a check finding everyone', async () => {
       const answer = deferred<RouteAnswer>();
       const routes = installJiraFetch({

@@ -384,7 +384,11 @@ Rules:
   waits for the check of what the dialog shows (`settle()`, which drops an
   answer for a parent changed meanwhile): a click that had to wait stops on
   what it finds, now on screen, and the next click creates; a click after the
-  answer creates at once, the count having been there. The one-click control
+  answer creates at once, the count having been there. While a click waits,
+  what decides its request is off as while it sends (`locked`: "Change the
+  target", the target changed for this creation, the parent and its choices):
+  the click sends what it saw, so nothing changed meanwhile could be dropped
+  unseen. The one-click control
   of project mode asks first, for its action's assignee: an issue Jira would
   leave without one opens the batch dialog with that action instead, seeded
   with the answer (`initialAssignees`), so nothing is asked twice; a check
@@ -636,7 +640,8 @@ sub-task rule, the trouble stops and the 12 s bound),
 batch assigning by address),
 `jiraErrorCodes.test.ts`, `jiraServiceBoardAndUsers.test.ts` (the check read as
 data) and `jiraBatchDialogAssignees.test.tsx` (each line, the count tied to
-Create, the click that waits and stops, a parent named for one send, the
+Create, the click that waits and stops, the target and the parent off while it
+waits, a parent named for one send, the
 one-click that opens the dialog, a check handed in not asked again, on a fake
 clock past the re-check pause); and `e2e/jira.spec.ts` — the whole flow with two
 browsers, one parent issue per retrospective reused for its later actions, the
