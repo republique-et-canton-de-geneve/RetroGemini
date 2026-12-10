@@ -29,6 +29,9 @@ const login = {
   'login.list.allTeams': 'All Teams',
   'login.list.addFavorite': 'Add {teamName} to favorites',
   'login.list.removeFavorite': 'Remove {teamName} from favorites',
+  // A team of the list linked to the signed-in account (single sign-on): it
+  // opens without its password, from the favourites as from every other list.
+  'login.list.linked': 'Opens with your account',
   // English printed the plural even for 1 ("1 members", "1 weeks ago") until
   // these strings moved into the dictionary; the `_one` forms now read as
   // singular in both languages.
@@ -127,7 +130,11 @@ const login = {
     'Sign in once with your organization account, then open your invitation link or enter your team’s password: the team is added to your account and opens without them next time.',
   'login.sso.signedInAs': 'Signed in as {name}',
   'login.sso.signOut': 'Sign out',
+  // The home page leaving for the provider on its own (OIDC_AUTO_LOGIN).
+  'login.sso.autoSigningIn': 'Signing you in with {provider}…',
   'login.sso.yourTeams': 'Teams linked to your account',
+  'login.sso.linkedCount_one': '{count} team linked to your account',
+  'login.sso.linkedCount_other': '{count} teams linked to your account',
   'login.sso.noTeams':
     'No team is linked to your account yet. Open your invitation link, or choose your team below and enter its password once: it will appear here.',
   'login.sso.status.revoked':

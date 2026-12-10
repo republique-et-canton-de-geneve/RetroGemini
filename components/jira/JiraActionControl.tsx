@@ -14,6 +14,8 @@ import { isJiraStatusStaleCode, isOpenForJira, jiraAvailability, type JiraAction
 import { jiraSearchUrl } from './jiraSearchUrl';
 import { isNoTextRefusal, jiraMessagesOf, refusesJiraLabels } from './jiraBatchResults';
 import { withLiveSession, type PreviewSession, type PreviewTeam } from './jiraIssuePreview';
+import { assigneeCheckKey, assigneeScopeOf, isAssigneeProblem, rosterNamesOf } from './jiraAssignees';
+import type { JiraAssigneeSeed } from './useJiraAssigneeChecks';
 
 interface Props {
   action: ActionItem;
@@ -112,7 +114,12 @@ type FocusTarget = 'badge' | 'primary' | 'confirm';
  *    which asks once more before sending `force: true`.
  *  - Project mode is one click, and the request carries the target the
  *    status shows (design F2 [R2]): a screen whose status went stale while
- *    someone saved another target creates where it said it would.
+ *    someone saved another target creates where it said it would. The click
+ *    first asks Jira whom it would assign the issue to (*Assignees*): when
+ *    nobody — no account, several, or one Jira does not let be assigned
+ *    issues there — it opens the batch dialog with this one action instead,
+ *    which says why before anything is created, and whose Create goes on. A
+ *    check that cannot answer creates as before.
  *  - In the sub-task modes "Create in Jira…" (and "Create anyway") opens the
  *    batch dialog with this one action (`aria-haspopup="dialog"`), so the
  *    parent issue can always be named, and the one created or reused is shown
@@ -169,7 +176,15 @@ const JiraActionControl: React.FC<Props> = ({
   // The dialog of the sub-task modes, with the action and the status it was
   // opened with: a status read since may no longer offer anything, and the
   // results must stay readable until Close.
-  const [dialog, setDialog] = useState<{ force: boolean; action: ActionItem; status: JiraStatus; wasUncertain: boolean } | null>(null);
+  // `seed`: the assignee check the one click already had answered, so the
+  // dialog says it without asking again.
+  const [dialog, setDialog] = useState<{
+    force: boolean;
+    action: ActionItem;
+    status: JiraStatus;
+    wasUncertain: boolean;
+    seed: JiraAssigneeSeed | null;
+  } | null>(null);
   // Where the keyboard goes when the dialog closes, asked for by an answer read
   // through it: the new link, or "Create anyway" for an action left in doubt.
   // The button that opened the dialog has given way to either, so the dialog
@@ -323,6 +338,12 @@ const JiraActionControl: React.FC<Props> = ({
     setLearnedFor({ actionId, learned: { ...learned, message: null, jiraMessages: [], hint: null, followUps: {} } });
 
     jiraInFlight.add([actionId]);
+    const unassigned = await unassignedCheck();
+    if (unassigned) {
+      jiraInFlight.remove([actionId]);
+      if (mounted.current && status) showDialog({ force, action, status, wasUncertain, seed: unassigned });
+      return;
+    }
     try {
       const outcome = await jiraService.createIssues(teamId, [actionId], {
         // The target this screen shows, as the batch dialog sends it [R2].
@@ -343,20 +364,43 @@ const JiraActionControl: React.FC<Props> = ({
     }
   };
 
+  // *Assignees*: the check of the one click, for the action's assignee where
+  // the target puts the issue. Its answer, when it leaves the issue without
+  // an assignee; `null` otherwise, and when it could not answer: the
+  // creation then goes on, and its follow-up says what came of the assignee.
+  const unassignedCheck = async (): Promise<JiraAssigneeSeed | null> => {
+    const assigneeId = action.assigneeId;
+    const scope = assigneeScopeOf(status?.target ?? null);
+    if (!assigneeId || !scope || !rosterNamesOf(team).has(assigneeId)) return null;
+    try {
+      const checks = await jiraService.checkAssignees(teamId, [assigneeId], scope);
+      return isAssigneeProblem(checks[assigneeId])
+        ? { key: assigneeCheckKey(teamId, [assigneeId], scope), answer: { checks, error: null } }
+        : null;
+    } catch {
+      return null;
+    }
+  };
+
   const askToForce = () => {
     if (!offered || sending) return;
     moveFocusTo('confirm');
     setConfirming(true);
   };
 
-  // The sub-task modes: the dialog, with this one action.
-  const openDialog = (force: boolean) => {
-    if (!offered || sending || jiraInFlight.has(action.id) || !status) return;
+  // The dialog, with this one action: in the sub-task modes, and in project
+  // mode for an assignee Jira would leave the issue without.
+  const showDialog = (opened: NonNullable<typeof dialog>) => {
     setLingering(true);
     setAnnouncement('');
-    setLearnedFor({ actionId: action.id, learned: { ...learned, message: null, jiraMessages: [], hint: null, followUps: {} } });
+    setLearnedFor({ actionId: opened.action.id, learned: { ...learned, message: null, jiraMessages: [], hint: null, followUps: {} } });
     focusOnClose.current = null;
-    setDialog({ force, action, status, wasUncertain: uncertain });
+    setDialog(opened);
+  };
+
+  const openDialog = (force: boolean) => {
+    if (!offered || sending || jiraInFlight.has(action.id) || !status) return;
+    showDialog({ force, action, status, wasUncertain: uncertain, seed: null });
   };
 
   const dialogDone = (outcome: CreateIssuesOutcome, refusal?: string | null) => {
@@ -536,6 +580,7 @@ const JiraActionControl: React.FC<Props> = ({
           session={session}
           requestedBy={requestedBy}
           force={dialog.force}
+          initialAssignees={dialog.seed}
           onClose={closeDialog}
           onDone={dialogDone}
           onStatusStale={onStatusStale}

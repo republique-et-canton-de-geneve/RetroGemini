@@ -127,6 +127,12 @@ const App: React.FC = () => {
   const [pendingSessionId, setPendingSessionId] = useState<string | null>(null);
   const [pendingHealthCheckId, setPendingHealthCheckId] = useState<string | null>(null);
   const [hydrated, setHydrated] = useState(false);
+  // Whether the saved team session and the saved console session have been
+  // tried: until both are, the login screen is not the home page yet, and the
+  // automatic sign-in (OIDC_AUTO_LOGIN) waits, or it would leave for the
+  // provider in front of a team a reload was about to open.
+  const [teamRestoreSettled, setTeamRestoreSettled] = useState(false);
+  const [consoleRestoreSettled, setConsoleRestoreSettled] = useState(false);
   const [dashboardTab, setDashboardTab] = useState<'ACTIONS' | 'RETROS' | 'HEALTH_CHECKS' | 'MEMBERS' | 'SETTINGS'>('ACTIONS');
 
   // Single sign-on (docs/agents/sso.md). `ssoLanding` reads a return from the
@@ -228,7 +234,11 @@ const App: React.FC = () => {
 
   // Restore SuperAdmin session on page load
   useEffect(() => {
-    if (!hydrated || superAdminToken) return;
+    if (!hydrated) return;
+    if (superAdminToken) {
+      setConsoleRestoreSettled(true);
+      return;
+    }
 
     const restoreSuperAdminSession = async () => {
       const savedToken = localStorage.getItem('retro-super-admin-session');
@@ -253,16 +263,23 @@ const App: React.FC = () => {
       }
     };
 
-    restoreSuperAdminSession();
+    restoreSuperAdminSession().finally(() => setConsoleRestoreSettled(true));
   }, [hydrated, superAdminToken]);
 
   useEffect(() => {
-    if (!hydrated || currentTeam || signOutsRef.current > 0) return;
+    if (!hydrated) return;
+    if (currentTeam || signOutsRef.current > 0) {
+      setTeamRestoreSettled(true);
+      return;
+    }
 
     // If the URL contains an invite payload, skip restoring local session state.
     // So does an invitation remembered across a sign-in with the provider.
     const params = new URLSearchParams(window.location.search);
-    if (params.has('join') || ssoReturn?.invite) return;
+    if (params.has('join') || ssoReturn?.invite) {
+      setTeamRestoreSettled(true);
+      return;
+    }
 
     const restoreSession = async () => {
       try {
@@ -366,7 +383,7 @@ const App: React.FC = () => {
       }
     };
 
-    restoreSession();
+    restoreSession().finally(() => setTeamRestoreSettled(true));
   }, [hydrated, currentTeam, ssoReturn]);
 
   // Persists the open session, for a reload and for the other tabs of this
@@ -488,21 +505,26 @@ const App: React.FC = () => {
     }
   }, [currentTeam]);
 
-  // Leaving the team: a participant leaving a session, a team just deleted.
-  // A single sign-on stays, so the login screen shows the person's other teams.
+  // Leaving the team: the header's Logout, a participant leaving a session, a
+  // team just deleted. A single sign-on stays (51.0, the owner's request:
+  // "quitter une équipe conserve la session SSO"), so the login screen shows
+  // the person's other teams, each one click away.
   const handleLeaveTeam = useCallback(() => signOut({ keepNewerSession: false }), [signOut]);
-  // The header's Logout ends the single sign-on too (docs/agents/sso.md): on a
-  // shared computer the next person must not find this person's teams one
-  // click away. With OIDC_PROVIDER_LOGOUT the provider's session ends as well,
-  // when the server sees a sign-in: someone who never signed in stays here.
-  // Sent whatever this tab's snapshot says: a sign-in made in another tab, or
-  // a read that failed as the page loaded, leaves it saying nobody while the
-  // browser holds the cookie. Off, the server answers 404 and nothing changes.
-  // A failure (a pod restarting, a dropped connection) is tried once more:
-  // the person is walking away. Failing again, the login screen says so
-  // beside the sign-in still there, and this page links nothing to it
-  // (`signOutFailed`).
-  const handleLogout = useCallback(() => {
+  // "Sign out of your account", the header's second door while someone is
+  // signed in (docs/agents/sso.md): the team session and the single sign-on
+  // both end, and on a shared computer the next person finds none of this
+  // person's teams. With OIDC_PROVIDER_LOGOUT the provider's session ends as
+  // well, when the server sees a sign-in. The header offers it only while this
+  // tab sees someone signed in (`ssoSignedIn`). A tab that says nobody while
+  // the browser holds a sign-in (one made in another tab, or a read that
+  // failed as the page loaded) reaches the login screen, which reads the
+  // session again and offers its own sign-out. Single sign-on turned off
+  // since: the server answers 404 and nothing changes. A failure (a pod restarting,
+  // a dropped connection) is tried once more: the person is walking away.
+  // Failing again, the login screen says so beside the sign-in still there,
+  // and this page links nothing to it (`signOutFailed`). The automatic
+  // sign-in never undoes it (`signOutSso` puts its brake on).
+  const handleSignOutAccount = useCallback(() => {
     signOut({ keepNewerSession: false });
     signOutSso()
       .catch((err: unknown) => (err instanceof SsoRequestError && err.code === 'sso_disabled' ? null : signOutSso()))
@@ -867,12 +889,24 @@ const App: React.FC = () => {
   }
 
   if (!teamScreen || !currentTeam || !currentUser) {
+    // The automatic sign-in (OIDC_AUTO_LOGIN) is for the home page as the
+    // browser arrives: once nothing a reload restores will open instead, with
+    // no invitation to join and nothing to say about a sign-out. The login
+    // screen adds its own conditions (its view, a reset link) and the
+    // snapshot's (`automaticSignInAllowed`).
+    const autoSignInReady = teamRestoreSettled
+      && consoleRestoreSettled
+      && !superAdminToken
+      && signOuts === 0
+      && !inviteData
+      && !signedOutNotice;
     // Keyed by the sign-outs, so a sign-out starts the login screen afresh: a
     // participant signed out from the join form lands on the team list, where
     // the notice says why, not back on the form they just submitted.
     return (
       <TeamLogin
         key={signOuts}
+        autoSignIn={autoSignInReady}
         onLogin={handleLogin}
         onJoin={handleJoin}
         inviteData={inviteData}
@@ -895,7 +929,10 @@ const App: React.FC = () => {
             announcementsAvailable={!!versionInfo}
             unreadCount={hasUnreadAnnouncements ? unreadAnnouncements.reduce((acc, a) => acc + a.items.length, 0) : null}
             onOpenAnnouncements={handleOpenAnnouncements}
-            onLogout={handleLogout}
+            onLogout={handleLeaveTeam}
+            // The account's own door, only while someone is signed in: leaving
+            // the team keeps the sign-in (docs/agents/sso.md).
+            onSignOutAccount={ssoSignedIn ? handleSignOutAccount : undefined}
             avatarId={memberAvatarId(currentTeam, currentUser.id)}
             avatarChoice={memberAvatar(currentTeam, currentUser.id)?.id ?? null}
             // A cleared choice is a choice: the one-time avatar hint shows only to someone who never used the picker.

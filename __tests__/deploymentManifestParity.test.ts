@@ -502,6 +502,17 @@ const PARITY_CONTRACT: Record<string, Partial<Record<Surface, string>>> = {
   OIDC_REDIRECT_URI: {},
   OIDC_PROVIDER_NAME: {},
   OIDC_PROVIDER_LOGOUT: {},
+  OIDC_AUTO_LOGIN: {},
+
+  // --- The company directory (docs/agents/directory.md): one optional Secret
+  // holds the family, as for single sign-on. ---
+  DIRECTORY_PROVIDER: {},
+  DIRECTORY_URL: {},
+  DIRECTORY_TOKEN_URL: {},
+  DIRECTORY_CLIENT_ID: {},
+  DIRECTORY_CLIENT_SECRET: {},
+  DIRECTORY_SCOPE: {},
+  DIRECTORY_TOKEN: {},
 
   // --- SMTP: one family, documented as a group in the AGENTS.md list. ---
   FROM_EMAIL: { agents: SMTP_GROUP },

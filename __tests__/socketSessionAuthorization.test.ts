@@ -314,7 +314,8 @@ describe('update-session authorization (integration)', () => {
       passwordHash: 'x',
       members: [
         { id: 'fac1', name: 'Fiona', color: 'bg-indigo-500', role: 'facilitator' },
-        { id: 'par1', name: 'Paul', color: 'bg-rose-500', role: 'participant' }
+        { id: 'par1', name: 'Paul', color: 'bg-rose-500', role: 'participant' },
+        { id: 'par2', name: 'Pia', color: 'bg-amber-500', role: 'participant' }
       ],
       customTemplates: [],
       retrospectives: [],
@@ -594,6 +595,86 @@ describe('update-session authorization (integration)', () => {
     expect(findProtectedFieldViolations(stored, initial)).toEqual([]);
     expect(stored.tickets as SessionBlob[]).toHaveLength(paths.length);
   }, 30000);
+
+  // A session names the member who facilitates it (51.0, `facilitatorId`,
+  // utils/sessionFacilitator.js): that member's writes change the
+  // facilitator-only fields of that session; the team's facilitator's no
+  // longer do, except the choice itself, which they may always make again.
+  describe('a facilitator for one session', () => {
+    const joinAs = async (sessionId: string, userId: string, userName: string) => {
+      const socket = await connect();
+      socket.emit('join-session', { sessionId, userId, userName, sessionToken: teamToken });
+      const state = await once<SessionBlob>(socket, 'session-update');
+      return { socket, state };
+    };
+
+    it('lets the member a session names facilitate it, and the team’s facilitator only take it back', async () => {
+      const { fiona, paul, initial } = await setupSession('facil-named', { facilitatorId: 'par1' });
+
+      // Paul facilitates this one: his phase change is saved and broadcast.
+      const toFiona = once<SessionBlob>(fiona, 'session-update');
+      const rev = await sendAccepted(paul, { ...structuredClone(initial), phase: 'GROUP' });
+      expect((await toFiona).phase).toBe('GROUP');
+
+      // Fiona does not: her phase change is put back...
+      const refusal = once<{ reason: string; fields: string[] }>(fiona, 'session-update-refused');
+      const heal = once<SessionBlob>(fiona, 'session-update');
+      fiona.emit('update-session', { ...structuredClone(initial), phase: 'VOTE', _rev: rev });
+      expect(await refusal).toMatchObject({ reason: 'protected-fields', fields: ['phase'] });
+      expect((await heal).phase).toBe('GROUP');
+
+      // ...but she takes the role back, and facilitates again.
+      const back = await sendAccepted(fiona, { ...structuredClone(initial), phase: 'GROUP', facilitatorId: null, _rev: rev });
+      expect(back).toBe(rev + 1);
+      const next = await sendAccepted(fiona, { ...structuredClone(initial), phase: 'VOTE', facilitatorId: null, _rev: back });
+      expect(next).toBe(back + 1);
+      expect(await dataStore.loadSessionState('facil-named')).toMatchObject({ phase: 'VOTE', facilitatorId: null });
+    }, 20000);
+
+    it('lets the member who facilitates hand it on, and no other participant take it', async () => {
+      const { paul, initial } = await setupSession('facil-hand-on', { facilitatorId: 'par1' });
+      const { socket: pia } = await joinAs('facil-hand-on', 'par2', 'Pia');
+
+      // Pia cannot make herself the facilitator...
+      const piaHeal = once<SessionBlob>(pia, 'session-update');
+      pia.emit('update-session', { ...structuredClone(initial), facilitatorId: 'par2' });
+      expect((await piaHeal).facilitatorId).toBe('par1');
+
+      // ...Paul hands it to her, on the same connection he facilitated with...
+      const rev = await sendAccepted(paul, { ...structuredClone(initial), facilitatorId: 'par2' });
+
+      // ...and the phase is hers from then on, no longer his.
+      const paulHeal = once<SessionBlob>(paul, 'session-update');
+      paul.emit('update-session', { ...structuredClone(initial), facilitatorId: 'par2', phase: 'GROUP', _rev: rev });
+      expect((await paulHeal).phase).toBe('BRAINSTORM');
+      await sendAccepted(pia, { ...structuredClone(initial), facilitatorId: 'par2', phase: 'GROUP', _rev: rev });
+      expect(await dataStore.loadSessionState('facil-hand-on')).toMatchObject({ phase: 'GROUP', facilitatorId: 'par2' });
+    }, 20000);
+
+    it('never stores a facilitator that is not a member id, the facilitator’s write included', async () => {
+      const { fiona, initial } = await setupSession('facil-shape');
+      for (const planted of ['__proto__', 'a b', 42, { id: 'par1' }]) {
+        const heal = once<SessionBlob>(fiona, 'session-update');
+        fiona.emit('update-session', { ...structuredClone(initial), facilitatorId: planted });
+        expect((await heal).facilitatorId ?? null, JSON.stringify(planted)).toBeNull();
+      }
+      // Its cards are kept when it carries some.
+      const kept = once<SessionBlob>(fiona, 'session-update');
+      const acked = once<{ rev: number }>(fiona, 'session-ack');
+      fiona.emit('update-session', {
+        ...structuredClone(initial),
+        facilitatorId: 'a b',
+        tickets: [{ id: 't-kept', colId: 'c1', text: 'Kept', authorId: 'fac1', groupId: null, votes: [] }]
+      });
+      const saved = await kept;
+      const { rev } = await acked;
+      expect(saved.facilitatorId ?? null).toBeNull();
+      expect((saved.tickets as SessionBlob[]).map((ticket) => ticket.id)).toEqual(['t-kept']);
+
+      await sendAccepted(fiona, { ...structuredClone(saved), facilitatorId: 'par1', _rev: rev });
+      expect(await dataStore.loadSessionState('facil-shape')).toMatchObject({ facilitatorId: 'par1', _rev: rev + 1 });
+    }, 20000);
+  });
 
   it('survives malformed update payloads', async () => {
     const { fiona, paul, rev, initial } = await setupSession('authz-malformed');

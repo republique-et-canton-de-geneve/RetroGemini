@@ -9,7 +9,6 @@ import {
   JIRA_MAX_ACTIONS_PER_REQUEST,
   JIRA_USERS_MAX,
   jiraUserEntries,
-  jiraUserLinkOf,
   parseJiraBaseUrl,
   validateJiraTarget
 } from '../../utils/jira.js';
@@ -28,6 +27,14 @@ import {
 } from '../services/jiraClient.js';
 import { createJiraCredentials, jiraStatusOf, readJiraConnection } from '../services/jiraCredentials.js';
 import { createJiraIssues } from '../services/jiraIssues.js';
+import {
+  checkJiraAssignees,
+  assigneeScopeOf,
+  JIRA_ASSIGNEE_CHECK_MAX_MEMBERS,
+  jiraLinkOfFoundUser,
+  parseAssigneeScope
+} from '../services/jiraAssignees.js';
+import { isJsonbRefusal } from '../services/jsonbRefusal.js';
 import { NO_OP_LIVE_SESSION_PATCH } from '../services/liveSessionRename.js';
 import { NO_OP_SECURITY_EVENTS, SECURITY_ACTIONS } from '../services/securityEvents.js';
 
@@ -68,6 +75,10 @@ const ID_MAX_LENGTH = 128;
 // (`issueFields`). The cut only bounds what the request carries along.
 const REQUESTED_BY_MAX_LENGTH = 256;
 const CONTENT_LANGUAGES = new Set(['en', 'fr']);
+// No member's check starts after this long, as no follow-up of the batch does
+// (`jiraIssues.js`): with one call of at most 15 s after it, the answer still
+// comes inside a Route's 30 s.
+const ASSIGNEE_CHECK_BUDGET_MS = 12_000;
 
 /**
  * The answer for a Jira failure on a team route. A Jira 401 is answered 400:
@@ -618,9 +629,7 @@ const registerJiraTeamRoutes = ({
           const none = users.length === 0;
           return res.status(none ? 404 : 409).json({ error: none ? 'jira_user_not_found' : 'jira_user_ambiguous' });
         }
-        link = jiraUserLinkOf(chosen.accountId
-          ? { accountId: chosen.accountId, displayName: chosen.displayName }
-          : { name: chosen.name, displayName: chosen.displayName });
+        link = jiraLinkOfFoundUser(chosen);
       }
 
       let answered = {};
@@ -637,6 +646,89 @@ const registerJiraTeamRoutes = ({
     } catch (err) {
       console.error('[Server] Failed to save a member\'s Jira user', err);
       res.status(500).json({ error: 'failed_to_save' });
+    }
+  });
+
+  // What the check reads of the team: the roster, archived members included,
+  // and the Jira users stored for them, from the team's summary — the one
+  // click checks before each creation, and the record holds the whole
+  // history. A row PostgreSQL's jsonb refuses (text Node reads) fails the
+  // summary's projection: then the record, as before the summary was used
+  // here (*Data persistence*).
+  const loadAssigneeRoster = async (teamId) => {
+    try {
+      return await dataStore.loadTeamSummary(teamId, { withArchivedMembers: true, withJiraUsers: true });
+    } catch (err) {
+      if (!isJsonbRefusal(err)) throw err;
+      return dataStore.loadTeam(teamId);
+    }
+  };
+
+  // The check runs on the batch's clock and within its follow-up budget: it
+  // is the same kind of question, asked before the issues instead of after.
+  const checkNow = jiraIssuesOptions.now ?? now;
+  const checkBudgetMs = jiraIssuesOptions.finishBudgetMs ?? ASSIGNEE_CHECK_BUDGET_MS;
+
+  /**
+   * Whom the issues of these members' actions would be assigned to in Jira,
+   * asked before anything is created (*Assignees*, `jiraAssignees.js`): for
+   * each member, the Jira user stored for them or the account with their
+   * roster address, and whether Jira lets it be assigned issues where they go
+   * — `scope` (`{ projectKey }` or `{ issueKey }`, what the dialog shows),
+   * else the stored target's. Reads the record, writes nothing. A token Jira
+   * refuses is answered as on every route and marked; a member Jira did not
+   * answer about, one past the budget, or one after Jira was in trouble, is
+   * `unchecked`.
+   */
+  app.post('/api/team/:teamId/jira/assignees', writeLimiter, async (req, res) => {
+    try {
+      const caller = await authenticated(req, res);
+      if (!caller) return;
+      const { teamId } = caller;
+      const { memberIds, scope } = req.body || {};
+      if (!Array.isArray(memberIds) || memberIds.length === 0 || !memberIds.every(isValidRaterId)) {
+        return res.status(400).json({ error: 'invalid_request' });
+      }
+      const distinct = [...new Set(memberIds)];
+      if (distinct.length > JIRA_ASSIGNEE_CHECK_MAX_MEMBERS) return res.status(400).json({ error: 'invalid_request' });
+      const named = scope === undefined || scope === null ? null : parseAssigneeScope(scope);
+      if (scope !== undefined && scope !== null && !named) return res.status(400).json({ error: 'invalid_jira_target' });
+
+      const access = await teamAccess(teamId);
+      if (access.error) return res.status(409).json({ error: access.error });
+      let checkScope = named;
+      if (!checkScope) {
+        const target = await resolveJiraTarget(dataStore, teamId, null);
+        if (!target.ok) return res.status(400).json({ error: target.error });
+        checkScope = assigneeScopeOf(target.target);
+        if (!checkScope) return res.status(400).json({ error: 'jira_target_missing' });
+      }
+      const team = await loadAssigneeRoster(teamId);
+      if (!team) return res.status(404).json({ error: 'team_not_found' });
+
+      const startedAt = checkNow().getTime();
+      let assignees;
+      try {
+        assignees = await checkJiraAssignees({
+          team,
+          memberIds: distinct,
+          client: access.client,
+          scope: checkScope,
+          isPastBudget: () => checkNow().getTime() - startedAt >= checkBudgetMs,
+          isRefusedToken: (err) => err instanceof JiraError && err.code === 'jira_auth_failed',
+          isJiraFailure: (err) => err instanceof JiraError,
+          logFailure: (where, err) => logUnreachable(where, teamId, err)
+        });
+      } catch (err) {
+        if (!(err instanceof JiraError)) throw err;
+        await credentials.markRefused(teamId, access.secret.envelope);
+        return sendJiraError(res, err, { where: 'checking the assignees', teamId });
+      }
+      res.set('Cache-Control', 'no-store');
+      res.json({ assignees });
+    } catch (err) {
+      console.error('[Server] Failed to check the assignees in Jira', err);
+      res.status(500).json({ error: 'failed_to_load' });
     }
   });
 

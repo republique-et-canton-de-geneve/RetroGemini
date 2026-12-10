@@ -19,8 +19,14 @@ interface Props {
   /** The number of unread release notes, or `null` when everything has been read. */
   unreadCount: number | null;
   onOpenAnnouncements: () => void;
-  /** Signs the team out: the bar always offers it. */
+  /** Leaves the team: the bar always offers it. A single sign-on stays. */
   onLogout: () => void;
+  /**
+   * Signs the person out of their organization account (single sign-on),
+   * leaving the team too. Given only while someone is signed in: it is the
+   * account's own door, apart from leaving the team (docs/agents/sso.md).
+   */
+  onSignOutAccount?: () => void;
   /** The viewer's picture, `memberAvatarId(team, currentUser.id)`, or null for initials. */
   avatarId?: string | null;
   /** The stored choice the picker marks. */
@@ -62,6 +68,7 @@ const AppHeader: React.FC<Props> = ({
   unreadCount,
   onOpenAnnouncements,
   onLogout,
+  onSignOutAccount,
   avatarId = null,
   avatarChoice = null,
   onPickAvatar = NOT_STORED,
@@ -154,6 +161,19 @@ const AppHeader: React.FC<Props> = ({
           >
             <span className="material-symbols-outlined" aria-hidden="true">logout</span>
           </button>
+          {onSignOutAccount && (
+            // The account's door, beside the team's: leaving the team keeps
+            // the sign-in, this ends it (and the provider's, when configured).
+            <button
+              type="button"
+              onClick={onSignOutAccount}
+              className="-ml-1 sm:ml-0 p-1.5 rounded-lg text-slate-500 hover:text-rose-700 hover:bg-rose-50 transition-colors"
+              title={t('app.signOutAccount')}
+              aria-label={t('app.signOutAccount')}
+            >
+              <span className="material-symbols-outlined" aria-hidden="true">no_accounts</span>
+            </button>
+          )}
         </div>
         <AvatarPicker
           open={pickerOpen}

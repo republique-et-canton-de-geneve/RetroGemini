@@ -136,6 +136,8 @@ import { recordInvitees } from './session/sessionInvitees';
 import { listedPeople, memberJoinedChange, mergeRosterIntoParticipants, sessionParticipants } from './session/sessionRoster';
 import { useHoldOwnStateWhileStalled } from './session/useHoldOwnStateWhileStalled';
 import SyncStalledBanner from './session/SyncStalledBanner';
+import SessionFacilitation from './session/SessionFacilitation';
+import { isSessionFacilitator, mayChooseSessionFacilitator, sessionFacilitatorIdOf } from '../utils/sessionFacilitator.js';
 import { jiraLinkFields, sameJiraLink, withJiraLinkFrom } from './jira/jiraLinkMerge';
 import { avatarColorClasses } from '../utils/participantColors';
 import Avatar from './common/Avatar';
@@ -436,7 +438,14 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
   // only then: see the hook.
   useHoldOwnStateWhileStalled(sessionId, pendingCreationsRef, ownChangesRef);
 
-  const isFacilitator = currentUser.role === 'facilitator';
+  // Who drives this retro: the member it names as its facilitator, else the
+  // team's facilitator (51.0, utils/sessionFacilitator.js, which the server
+  // enforces). Read from the session on every render: the role can change
+  // hands in the middle of it.
+  const isFacilitator = isSessionFacilitator(session, currentUser);
+  // The team's facilitator may choose again while another member facilitates.
+  const mayChooseFacilitator = mayChooseSessionFacilitator(session, currentUser);
+  const [choosingFacilitator, setChoosingFacilitator] = useState(false);
 
   const [showInvite, setShowInvite] = useState(false);
   const [draggedTicket, setDraggedTicket] = useState<Ticket | null>(null);
@@ -1134,7 +1143,8 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
           prevSession,
           {
             currentUserId: currentUser.id,
-            preserveIcebreaker: currentUser.role === 'facilitator' && localIcebreakerQuestion !== null,
+            // The question being typed is the facilitator's, of this retro.
+            preserveIcebreaker: isSessionFacilitator(prevSession, currentUser) && localIcebreakerQuestion !== null,
             // Only while the very field typed in has the focus. React runs no
             // blur for a field it removes (a phase change, the cards hidden),
             // and a group left "being typed" here kept its old title over
@@ -1143,7 +1153,11 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
             editingGroupId: typedGroupTitleFieldRef.current && document.activeElement === typedGroupTitleFieldRef.current
               ? typedGroupTitleFieldRef.current.getAttribute('data-group-title-id')
               : null,
-            ownChanges: ownChangesRef.current
+            ownChanges: ownChangesRef.current,
+            // What only the facilitator may change is re-asserted only while
+            // this user still facilitates: handed on or taken back, the server
+            // puts it back.
+            facilitates: state => isSessionFacilitator(state, currentUser)
           },
           pendingCreationsRef.current
         );
@@ -4751,6 +4765,16 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
           onReturnToLogin={onSessionExpired ?? onExit}
         />
         <SyncStalledBanner />
+        <SessionFacilitation
+          session={session}
+          participants={participants}
+          roster={team.members}
+          currentUser={currentUser}
+          isLive={isLive}
+          chooserOpen={choosingFacilitator}
+          onChooserOpenChange={setChoosingFacilitator}
+          onChoose={(facilitatorId) => updateSession((s) => { s.facilitatorId = facilitatorId; })}
+        />
         <AvatarDiscoveryHint
           user={currentUser}
           hint={avatarHint}
@@ -4962,6 +4986,8 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
             activityUsers={activityUsers}
             onToggleCollapse={() => setLocalParticipantsPanelCollapsed(!localParticipantsPanelCollapsed)}
             onInvite={() => setShowInvite(true)}
+            facilitatorId={sessionFacilitatorIdOf(session)}
+            onChooseFacilitator={mayChooseFacilitator ? () => setChoosingFacilitator(true) : undefined}
             onToggleLeft={handleToggleParticipantLeft}
             getMemberDisplay={getMemberDisplay}
             isLive={isLive}

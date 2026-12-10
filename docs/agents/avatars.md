@@ -441,7 +441,9 @@ dates, shared by server and client), `server/routes/teamMemberNameRoutes.js`
   formatting characters and lone surrogates, normalises to NFC, collapses
   runs of white space and trims; an empty name, or one over
   `MEMBER_NAME_MAX_LENGTH` (60), is refused. The field judges before sending
-  anything and sends what it cleaned; the route judges again. A rename may
+  anything and sends what it cleaned; the route judges again. The company
+  directory's search cleans each name it returns by the same rule, a name it
+  refuses giving way to the address (*Directory*). A rename may
   not take a name another member holds once cleaned and lower-cased, an
   archived member's included (`isMemberNameTaken` over both lists: 409
   `name_taken`, "Another member of the team already uses this name."): a

@@ -32,7 +32,10 @@ const SECRET_ENV_VARS = [
   'DATABASE_URL',
   'REDIS_URL',
   // The single sign-on client's secret (docs/agents/sso.md).
-  'OIDC_CLIENT_SECRET'
+  'OIDC_CLIENT_SECRET',
+  // The company directory's credentials (docs/agents/directory.md).
+  'DIRECTORY_CLIENT_SECRET',
+  'DIRECTORY_TOKEN'
 ];
 
 /**

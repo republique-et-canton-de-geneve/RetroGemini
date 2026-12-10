@@ -308,6 +308,8 @@ describe('H44 — a secret is never interpolated', () => {
       SESSION_TOKEN_SECRET: 'a-long-signing-secret',
       SUPER_ADMIN_PASSWORD: 'another-long-password',
       OIDC_CLIENT_SECRET: 'the-sso-client-secret',
+      DIRECTORY_CLIENT_SECRET: 'the-directory-client-secret',
+      DIRECTORY_TOKEN: 'the-directory-bearer-token',
       POSTGRES_PASSWORD: '',
       PORT: '3000'
     });
@@ -316,6 +318,9 @@ describe('H44 — a secret is never interpolated', () => {
     expect(secrets).toContain('another-long-password');
     // The single sign-on client's secret (docs/agents/sso.md).
     expect(secrets).toContain('the-sso-client-secret');
+    // The company directory's credentials (docs/agents/directory.md).
+    expect(secrets).toContain('the-directory-client-secret');
+    expect(secrets).toContain('the-directory-bearer-token');
     expect(secrets).not.toContain('');
     expect(secrets).not.toContain('3000');
   });

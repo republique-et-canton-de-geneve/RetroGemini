@@ -175,7 +175,15 @@ All configuration is provided through environment variables. See [`.env.example`
 | `OIDC_SCOPES` | Scopes asked for; `openid` is always added | `openid profile email` |
 | `OIDC_REDIRECT_URI` | The callback address, ending with `/api/auth/oidc/callback` | Derived from each request |
 | `OIDC_PROVIDER_NAME` | The login button says "Sign in with …" | `SSO` |
-| `OIDC_PROVIDER_LOGOUT` | `true`: Logout also ends the provider's session (RP-initiated logout) | `false` |
+| `OIDC_PROVIDER_LOGOUT` | `true`: signing out of the account also ends the provider's session (RP-initiated logout) | `false` |
+| `OIDC_AUTO_LOGIN` | `true`: the home page sends whoever is not signed in yet straight to the provider (never from an invitation link, never again after a failed sign-in or a sign-out, so the team password stays available) | `false` |
+| `DIRECTORY_PROVIDER` | `graph` (Microsoft Entra ID), `keycloak` or `scim`: turns on the optional [company directory](#company-directory) in the invitation dialog, for people signed in with single sign-on; unset, it is off | Disabled |
+| `DIRECTORY_URL` | The directory's API: `https://graph.microsoft.com/v1.0`, `https://<host>/admin/realms/<realm>`, or a SCIM base address | None |
+| `DIRECTORY_TOKEN_URL` | The OAuth 2.0 token endpoint the server gets its own token from (client credentials grant) | None |
+| `DIRECTORY_CLIENT_ID` | The client the server searches as | None |
+| `DIRECTORY_CLIENT_SECRET` | Its secret | None |
+| `DIRECTORY_SCOPE` | The scope asked for | `https://graph.microsoft.com/.default` for `graph`, none otherwise |
+| `DIRECTORY_TOKEN` | Instead of the client, a bearer token the directory issued (a SCIM server's) | None |
 | `WIFI_SSID` | Wi-Fi name for an optional offline-network QR code | Disabled |
 | `WIFI_PASSWORD` | Wi-Fi password for the optional QR code | Disabled |
 | `PG_POOL_MAX` | PostgreSQL connections **per pod**; keep `replicas × PG_POOL_MAX` under the database's `max_connections` | `10` |
@@ -331,8 +339,13 @@ Every later sign-in lists those teams on the login screen and opens them in one
 click, as the facilitator or as the member they joined as. Changing a team's
 password retires every link to that team, as it already signs out every
 session and voids every invitation link; a member taken off the roster loses
-theirs. Logout ends the sign-in too, and with `OIDC_PROVIDER_LOGOUT=true` the
-provider's session as well.
+theirs. A linked team opens without its password from every list of the login
+screen, the favourites included. Leaving a team keeps the sign-in; "Sign out of
+your account", in the top bar and on the login screen, ends it, and with
+`OIDC_PROVIDER_LOGOUT=true` the provider's session as well. With
+`OIDC_AUTO_LOGIN=true` the home page goes straight to the provider, and
+someone already signed in there comes back without a form; a failed sign-in or
+a sign-out leaves the team password on screen instead of trying again.
 
 1. **Register a client at the provider**: the authorization code flow, the
    redirect URI `https://<your application address>/api/auth/oidc/callback`
@@ -350,6 +363,34 @@ The provider must be reachable from the server (an internal CA in
 `NODE_EXTRA_CA_CERTS`, a proxy as above). The sign-in cookies are HttpOnly,
 and `__Host-` prefixed over HTTPS. The model, the provider-side settings, the
 residuals and the tests are in [`docs/agents/sso.md`](docs/agents/sso.md).
+
+### Company directory
+
+The invitation dialog of a retrospective or health check can find a colleague
+in the organization's directory by first or last name, and mail them the
+invitation from the session. It is off unless `DIRECTORY_PROVIDER` is set, and
+typing addresses always stays: when the directory is off, unreachable or finds
+nobody, the dialog says so and the address field is right there.
+
+The server searches as itself, with a client an administrator grants read
+access to the directory's users; the person searching needs no right in the
+directory. The search is shown only to people signed in with
+[single sign-on](#single-sign-on-openid-connect): a team password proves
+nothing about who holds it, since anyone who reaches the application can
+create a team. Without single sign-on, nobody searches and addresses are typed.
+
+| Directory | `DIRECTORY_PROVIDER` | API | Rights the client needs |
+| --- | --- | --- | --- |
+| Microsoft Entra ID | `graph` | Microsoft Graph `GET /users` | Application permission `User.Read.All`, with an administrator's consent |
+| Keycloak | `keycloak` | Admin REST API `GET /admin/realms/<realm>/users` | A confidential client with "Service accounts" on, and the `realm-management` role `view-users` |
+| Any SCIM 2.0 service | `scim` | `GET /Users` with a filter | Read access to users, as the service grants it |
+
+An OpenID Connect sign-in gives no way to search a directory: whichever
+provider signs people in, the directory is this separate integration. The
+directories the product does not speak to yet (an Active Directory or another
+LDAP directory reached directly, Okta, Google Workspace), the API and rights
+each would need, and the tests are in
+[`docs/agents/directory.md`](docs/agents/directory.md).
 
 ## Architecture
 

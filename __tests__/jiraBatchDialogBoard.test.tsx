@@ -146,25 +146,47 @@ describe('JiraBatchDialog with the team\'s board and Jira users', () => {
     });
   });
 
+  // Checked in Jira where the issues go (*Assignees*): the cases are in
+  // jiraBatchDialogAssignees.test.tsx.
   describe('the assignee, in the preview', () => {
-    it('names the Jira user each issue will be assigned to, and the member who has none', () => {
-      installJiraFetch({ '/jira/issue-types': issueTypes });
+    it('names the Jira user each issue will be assigned to, and the member who has none', async () => {
+      const routes = installJiraFetch({
+        '/jira/issue-types': issueTypes,
+        '/jira/assignees': () => ok({ assignees: {
+          m1: { status: 'assignable', displayName: 'Alice Martin', match: 'link' },
+          m2: { status: 'no_account' }
+        } })
+      });
       render(<JiraBatchDialog {...props(PROJECT, {
         actions: [A1, A2, A3],
         team: teamWith({ m1: { name: 'alice', displayName: 'Alice Martin' } })
       })} />);
       const first = previewOf('Speed up the build');
       expect(within(first).getByText('Assignee in Jira')).toBeInTheDocument();
-      expect(within(first).getByText('Alice Martin')).toBeInTheDocument();
-      expect(within(previewOf('Write the runbook')).getByText('Nobody: Ben has no Jira user in Settings → Jira')).toBeInTheDocument();
+      expect(await within(first).findByText('Alice Martin')).toBeInTheDocument();
+      expect(within(previewOf('Write the runbook')).getByText(
+        'Nobody: Ben has no Jira user in Settings → Jira, and no email address to find one'
+      )).toBeInTheDocument();
       // An action with nobody assigned: nothing to assign.
       expect(within(previewOf('Tidy the board')).queryByText('Assignee in Jira')).toBeNull();
+      expect(routes.callsTo('/jira/assignees')[0].body).toMatchObject({ memberIds: ['m1', 'm2'], scope: { projectKey: 'TEAM' } });
     });
 
-    it('says nothing of assignees to a team that links nobody to Jira', () => {
-      installJiraFetch({ '/jira/issue-types': issueTypes });
+    it('looks for the assignees of a team that links nobody to Jira by their address', async () => {
+      installJiraFetch({
+        '/jira/issue-types': issueTypes,
+        '/jira/assignees': () => ok({ assignees: {
+          m1: { status: 'assignable', displayName: 'Ann Lee', match: 'email', email: 'ann@example.org' },
+          m2: { status: 'not_found', email: 'ben@example.org' }
+        } })
+      });
       render(<JiraBatchDialog {...props(PROJECT)} />);
-      expect(within(dialog()).queryByText('Assignee in Jira')).toBeNull();
+      expect(await within(previewOf('Speed up the build')).findByText(
+        'Ann Lee, found in Jira by the address ann@example.org'
+      )).toBeInTheDocument();
+      expect(within(previewOf('Write the runbook')).getByText(
+        'Nobody: no Jira account has the address of Ben (ben@example.org)'
+      )).toBeInTheDocument();
     });
   });
 

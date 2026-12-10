@@ -22,7 +22,8 @@ import { audit } from './helpers/axe';
  * type lists, and the dialog with its parent field and its parent issues. Two
  * more have the team's board (50.0): the card with a board read and a
  * member's Jira user found, and the dialog with the board's line and each
- * issue's assignee.
+ * issue's assignee. The last is the dialog the one click opens for an issue
+ * Jira cannot assign to the action's assignee (51.0, *Assignees*).
  *
  * Needs `SESSION_TOKEN_SECRET` on the e2e server (`playwright.config.ts`): the
  * token store refuses to seal a token with a per-process key.
@@ -623,14 +624,15 @@ test.describe('Creating actions in Jira', () => {
 
   // The team's board (50.0): on a Scrum board each issue goes into the active
   // sprint, on a Kanban board to the column chosen; and each issue is
-  // assigned to its action's assignee, through the Jira user stored for them.
+  // assigned to its action's assignee, through the Jira user stored for them,
+  // or said before it is created to have nobody Jira can assign it to (51.0).
   // Every refusal, the time bound and the rollout are unit- and
   // route-tested; this shows the settings, the dialog and Jira meet.
   test('each issue lands on the team\'s board, assigned to its action\'s assignee', async ({ browser }, testInfo) => {
     test.setTimeout(240_000);
     const teamName = `Jira-Board-E2E-${STAMP}`;
     const label = `e2e-board-${STAMP}`;
-    const [scrumAction, kanbanAction] = ['Fix the flaky login test', 'Split the deploy job'];
+    const [scrumAction, kanbanAction, unassignedAction] = ['Fix the flaky login test', 'Split the deploy job', 'Rotate the on-call schedule'];
     const issueOf = (summary: string) => mock.issues({ label }).find(issue => issue.summary === summary);
     const facilitator = await newPage(browser);
 
@@ -710,5 +712,27 @@ test.describe('Creating actions in Jira', () => {
     await expect(dialog.getByText('In the column Selected for Development')).toBeVisible();
     await dialog.getByRole('button', { name: 'Close' }).click();
     expect(issueOf(kanbanAction)).toMatchObject({ assignee: 'alice', sprintId: null, statusId: '10001' });
+
+    // ---- Nobody Jira can assign it to, said before it is created (51.0) ---
+    // The facilitator's Jira user removed, and the roster holds no address
+    // for them: the row's one click asks Jira first, and opens the dialog,
+    // which says why, instead of creating.
+    await dashboardTab(facilitator, 'Settings').click();
+    await settingsCard.getByRole('button', { name: 'Remove, Jira user of Facilitator' }).click();
+    await expect(settingsCard.getByRole('status').filter({ hasText: 'Facilitator has no Jira user anymore' })).toBeVisible({ timeout: 10_000 });
+    await dashboardTab(facilitator, 'Actions').click();
+    await addBacklogAction(facilitator, unassignedAction);
+    await facilitator.getByLabel(`Assignee for the action: ${unassignedAction}`).selectOption({ label: 'Facilitator' });
+    await dashboardRow(facilitator, unassignedAction).getByRole('button', { name: `Create in Jira, ${unassignedAction}` }).click();
+    await expect(dialog).toBeVisible({ timeout: 10_000 });
+    await expect(dialog.getByText('Nobody: Facilitator has no Jira user in Settings → Jira, and no email address to find one')).toBeVisible();
+    await expect(dialog.getByText('1 issue will be created without an assignee in Jira: its line “Assignee in Jira” says why.').first()).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Create 1 issue' })).toHaveAccessibleDescription(/1 issue will be created without an assignee/);
+    expect(issueOf(unassignedAction)).toBeUndefined();
+    await audit(facilitator, testInfo, 'jira-batch-dialog-assignees', { scope: dialog });
+    await dialog.getByRole('button', { name: 'Create 1 issue' }).click();
+    await expect(dialog.getByText('1 issue created', { exact: true })).toBeVisible({ timeout: 20_000 });
+    await dialog.getByRole('button', { name: 'Close' }).click();
+    expect(issueOf(unassignedAction)).toMatchObject({ assignee: null });
   });
 });

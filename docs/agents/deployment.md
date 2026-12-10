@@ -155,6 +155,14 @@ See `README.md` for full list. Key ones:
 - `OIDC_SCOPES` - Scopes asked for (default: `openid profile email`; `openid` is always added)
 - `OIDC_REDIRECT_URI` - The callback address, ending with `/api/auth/oidc/callback`; unset (the default), it is derived from each request — its `PROXY_BASE_URL` mount, else its own origin through `TRUST_PROXY` — so the cookies land on the address the provider sends the browser back to. Register one callback per address people use
 - `OIDC_PROVIDER_NAME` - What the login button says, "Sign in with …" (default: `SSO`)
-- `OIDC_PROVIDER_LOGOUT` - `true`: the header's Logout also ends the provider's session (RP-initiated logout) when it publishes an `end_session_endpoint`; register the application's address as a post-logout redirect URI (default: off)
+- `OIDC_PROVIDER_LOGOUT` - `true`: "Sign out of your account" also ends the provider's session (RP-initiated logout) when it publishes an `end_session_endpoint`; register the application's address as a post-logout redirect URI (default: off)
+- `DIRECTORY_PROVIDER` - `graph`, `keycloak` or `scim`: turns on the company directory the invitation dialog searches, for people signed in with single sign-on only (default: off) (*Company directory*)
+- `DIRECTORY_URL` - The directory's API (`https://graph.microsoft.com/v1.0`, `https://<host>/admin/realms/<realm>`, a SCIM base address)
+- `DIRECTORY_TOKEN_URL` - The OAuth 2.0 token endpoint of the server's client credentials grant
+- `DIRECTORY_CLIENT_ID` - The client the server searches as
+- `DIRECTORY_CLIENT_SECRET` - Its secret (redacted from the logs by value)
+- `DIRECTORY_SCOPE` - The scope asked for (default: `https://graph.microsoft.com/.default` for `graph`, none otherwise)
+- `DIRECTORY_TOKEN` - Instead of the client, a bearer token the directory issued (redacted from the logs by value)
+- `OIDC_AUTO_LOGIN` - `true`: the home page sends whoever is not signed in yet straight to the provider, and someone with a session there comes back without a form (default: off). Never from an invitation link, a password-reset link or `/?sso=off`; never again in a tab whose sign-in failed or was cancelled, nor in a browser that signed out of its account, until a sign-in is asked for there (*Single sign-on*)
 - `CORS_ORIGIN` - Restrict Socket.IO CORS to specific origin(s) (default: `*`)
 - `TRUST_PROXY` - Express `trust proxy` setting for correct client IPs behind a reverse proxy; rate limiting relies on it (default: `1` in production, `false` otherwise)

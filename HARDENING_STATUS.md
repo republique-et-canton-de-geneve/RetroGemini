@@ -1932,7 +1932,12 @@ Keep visible so nobody "rediscovers" them as bugs:
   of the shared-team-password product, not a socket bug: the same person could
   simply log in and pick that identity in the UI. Fixing it means introducing
   per-user identity, which is a product decision the maintainer declined. Do not
-  re-report it as a vulnerability.
+  re-report it as a vulnerability. Since 51.0 a session may name a member as its
+  facilitator (`facilitatorId`, *Session-shared*): whoever claims that member's
+  id in the session drives it, which is the trust the facilitator seat already
+  has (anyone holding the team password can open it). The server decides the
+  role per write from the stored session and lets only that member and the
+  team's facilitator change who facilitates; the claim itself stays D2's.
 
 ---
 

@@ -1202,8 +1202,9 @@ const createDataStore = ({ rootDir, teamFeedbackCacheMaxChars = TEAM_FEEDBACK_CA
   // never reads leave the cache only for a caller that asks for them
   // (`copySummary`): the merge provenance (the console), the archived roster
   // (the email heal pass, at boot and after a restore), the Jira target
-  // (`/jira/status` and `/jira/issues`) and the retrospective count (the
-  // console's Teams tab).
+  // (`/jira/status` and `/jira/issues`), the members' Jira users
+  // (`/jira/assignees`) and the retrospective count (the console's Teams
+  // tab).
   const projectSummaryRow = (row) => ({
     stamp: String(row.stamp),
     size: Number(row.size),
@@ -1224,6 +1225,10 @@ const createDataStore = ({ rootDir, teamFeedbackCacheMaxChars = TEAM_FEEDBACK_CA
       // screen on Review entry and on every reconnect): a few bytes beside a
       // history that can weigh megabytes.
       jiraTarget: normalizeJsonObject(row.jira_target),
+      // The Jira users stored for its members (`/jira/users`), which
+      // `/jira/assignees` reads with the roster before every one-click
+      // creation: a few entries beside the history (51.0).
+      jiraUsers: normalizeJsonObject(row.jira_users),
       // How many retrospectives the team holds — closed, in progress and open
       // boards alike, the list its Dashboard shows — for the console's Teams
       // tab: a count beside the history, never the history.
@@ -1280,6 +1285,7 @@ const createDataStore = ({ rootDir, teamFeedbackCacheMaxChars = TEAM_FEEDBACK_CA
               j->'mergedFrom' AS merged_from,
               j->'archivedMembers' AS archived_members,
               j->'jiraTarget' AS jira_target,
+              j->'jiraUsers' AS jira_users,
               CASE WHEN jsonb_typeof(j->'retrospectives') = 'array'
                    THEN jsonb_array_length(j->'retrospectives') END AS retrospective_count
        FROM (SELECT key, xmin AS row_version, value, value::jsonb AS j
@@ -1293,6 +1299,7 @@ const createDataStore = ({ rootDir, teamFeedbackCacheMaxChars = TEAM_FEEDBACK_CA
               json_extract(value, '$.mergedFrom') AS merged_from,
               json_extract(value, '$.archivedMembers') AS archived_members,
               json_extract(value, '$.jiraTarget') AS jira_target,
+              json_extract(value, '$.jiraUsers') AS jira_users,
               CASE WHEN json_type(value, '$.retrospectives') = 'array'
                    THEN json_array_length(value, '$.retrospectives') END AS retrospective_count
        FROM kv_store WHERE ${where}`);
@@ -1359,17 +1366,18 @@ const createDataStore = ({ rootDir, teamFeedbackCacheMaxChars = TEAM_FEEDBACK_CA
   };
 
   // Roster rows are flat (`User`), so a copy per row is enough and costs a
-  // tenth of a deep clone; the merge provenance and the Jira target are nested
-  // and read by few callers.
+  // tenth of a deep clone; the merge provenance, the Jira target and the
+  // members' Jira users are nested and read by few callers.
   const copyRows = (rows) => rows.map((row) => (row && typeof row === 'object' ? { ...row } : row));
-  const copySummary = (entry, { withMergeProvenance, withArchivedMembers, withJiraTarget, withRetrospectiveCount }) => {
-    const { mergedFrom, archivedMembers, jiraTarget, retrospectiveCount, ...summary } = entry.summary;
+  const copySummary = (entry, { withMergeProvenance, withArchivedMembers, withJiraTarget, withJiraUsers, withRetrospectiveCount }) => {
+    const { mergedFrom, archivedMembers, jiraTarget, jiraUsers, retrospectiveCount, ...summary } = entry.summary;
     return {
       ...summary,
       members: copyRows(summary.members),
       ...(withMergeProvenance ? { mergedFrom: structuredClone(mergedFrom) } : {}),
       ...(withArchivedMembers ? { archivedMembers: copyRows(archivedMembers) } : {}),
       ...(withJiraTarget ? { jiraTarget: jiraTarget ? structuredClone(jiraTarget) : null } : {}),
+      ...(withJiraUsers ? { jiraUsers: jiraUsers ? structuredClone(jiraUsers) : {} } : {}),
       ...(withRetrospectiveCount ? { retrospectiveCount } : {})
     };
   };
@@ -1377,7 +1385,8 @@ const createDataStore = ({ rootDir, teamFeedbackCacheMaxChars = TEAM_FEEDBACK_CA
   // `withMergeProvenance` adds the super-admin merge's `mergedFrom` (the
   // console and the deletion step read it, the anonymous login picker never
   // does); `withArchivedMembers` adds the archived roster; `withJiraTarget` the
-  // team's Jira target; `withRetrospectiveCount` how many retrospectives the
+  // team's Jira target; `withJiraUsers` the Jira users stored for its members
+  // (`/jira/assignees`); `withRetrospectiveCount` how many retrospectives the
   // team holds (the console's Teams tab; the login picker never asks). Every
   // summary is a copy: callers edit what they are given, and must not edit
   // the cache.
@@ -1385,6 +1394,7 @@ const createDataStore = ({ rootDir, teamFeedbackCacheMaxChars = TEAM_FEEDBACK_CA
     withMergeProvenance = false,
     withArchivedMembers = false,
     withJiraTarget = false,
+    withJiraUsers = false,
     withRetrospectiveCount = false
   } = {}) => {
     const { keys, entries } = await refreshTeamSummaries();
@@ -1393,7 +1403,7 @@ const createDataStore = ({ rootDir, teamFeedbackCacheMaxChars = TEAM_FEEDBACK_CA
       // A row deleted between the two reads has no projection: it is gone.
       const entry = entries.get(key);
       if (!entry) continue;
-      summaries.push(copySummary(entry, { withMergeProvenance, withArchivedMembers, withJiraTarget, withRetrospectiveCount }));
+      summaries.push(copySummary(entry, { withMergeProvenance, withArchivedMembers, withJiraTarget, withJiraUsers, withRetrospectiveCount }));
     }
     return summaries;
   };
@@ -1489,12 +1499,13 @@ const createDataStore = ({ rootDir, teamFeedbackCacheMaxChars = TEAM_FEEDBACK_CA
     withMergeProvenance = false,
     withArchivedMembers = false,
     withJiraTarget = false,
+    withJiraUsers = false,
     withRetrospectiveCount = false
   } = {}) => {
     const key = `${TEAM_PREFIX}${teamId}`;
     const entry = usePostgres ? await readOneTeamSummaryPostgres(key) : readOneTeamSummarySqlite(key);
     return entry
-      ? copySummary(entry, { withMergeProvenance, withArchivedMembers, withJiraTarget, withRetrospectiveCount })
+      ? copySummary(entry, { withMergeProvenance, withArchivedMembers, withJiraTarget, withJiraUsers, withRetrospectiveCount })
       : null;
   };
 

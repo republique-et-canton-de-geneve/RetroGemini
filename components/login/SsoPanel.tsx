@@ -3,6 +3,7 @@ import { useTranslation } from '../../i18n/I18nContext';
 import type { MessageKey } from '../../i18n/translate';
 import { dataService } from '../../services/dataService';
 import {
+  allowAutomaticSignInAgain,
   enterSsoTeam,
   forgetInviteForSso,
   leaveForEndSession,
@@ -11,12 +12,12 @@ import {
   ssoSignInHref,
   unlinkSsoTeam,
   useSso,
-  SsoRequestError,
   type SsoEntry,
   type SsoErrorReason,
   type SsoTeam
 } from '../../services/ssoService';
-import { DANGER_ICON_BUTTON, PRIMARY_BUTTON, SECONDARY_BUTTON, SECTION_LABEL } from '../dashboard/dashboardLook';
+import { DANGER_ICON_BUTTON, LINK_BUTTON, PRIMARY_BUTTON, SECONDARY_BUTTON } from '../dashboard/dashboardLook';
+import { enterErrorKey } from './ssoMessages';
 
 /**
  * Single sign-on on the login screen's team list (`docs/agents/sso.md`).
@@ -29,8 +30,9 @@ import { DANGER_ICON_BUTTON, PRIMARY_BUTTON, SECONDARY_BUTTON, SECTION_LABEL } f
  */
 
 // The recipes of the team list beside it (TeamLogin.tsx), written out so the
-// scanner reads them here too.
-const ROWS = 'rounded-xl border border-slate-200 divide-y divide-slate-200 overflow-hidden';
+// scanner reads them here too. Unfolded, the linked teams show about four rows
+// and scroll past them, so the team list below keeps its room.
+const ROWS = 'mt-2 max-h-60 overflow-y-auto rounded-xl border border-slate-200 divide-y divide-slate-200';
 const ROW = 'flex items-center gap-3 bg-white px-3.5 py-3';
 const OPEN =
   'group flex-1 min-w-0 flex items-center gap-3 text-left rounded-lg outline-hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 aria-disabled:cursor-wait';
@@ -48,27 +50,27 @@ const ERROR_KEYS: Record<SsoErrorReason, MessageKey> = {
   disabled: 'login.sso.error.disabled'
 };
 
-/** The message of a refused enter, by the route's code. */
-const enterErrorKey = (err: unknown): MessageKey => {
-  const code = err instanceof SsoRequestError ? err.code : '';
-  if (code === 'sso_link_revoked') return 'login.sso.status.revoked';
-  if (code === 'sso_member_removed') return 'login.sso.status.memberRemoved';
-  return 'login.sso.enterFailed';
-};
-
 interface Props {
   /** A team the signed-in person opened: App shows it as a login would. */
   onEnter: (entry: SsoEntry) => void;
   /** Why the last return from the provider came back without a sign-in. */
   signInError?: SsoErrorReason | null;
+  /**
+   * The login screen is leaving for the provider on its own (`OIDC_AUTO_LOGIN`):
+   * the panel says so in place of its button, as the page goes.
+   */
+  signingInAutomatically?: boolean;
 }
 
-const SsoPanel: React.FC<Props> = ({ onEnter, signInError = null }) => {
-  const { t } = useTranslation();
+const SsoPanel: React.FC<Props> = ({ onEnter, signInError = null, signingInAutomatically = false }) => {
+  const { t, tp } = useTranslation();
   const sso = useSso();
   const [error, setError] = useState<MessageKey | null>(signInError ? ERROR_KEYS[signInError] : null);
   // The team being opened or removed, or 'signout': one request at a time.
   const [busy, setBusy] = useState<string | null>(null);
+  // Whether the linked teams are unfolded; null until asked, which unfolds
+  // them only while a link needs attention.
+  const [teamsOpen, setTeamsOpen] = useState<boolean | null>(null);
 
   // The login screen is where links are read: what changed since the page
   // loaded (a password rotated, a team deleted) shows when it comes up.
@@ -99,7 +101,11 @@ const SsoPanel: React.FC<Props> = ({ onEnter, signInError = null }) => {
     return enterErrorKey(err);
   });
 
-  const unlink = (team: SsoTeam) => run(`unlink:${team.teamId}`, () => unlinkSsoTeam(team.teamId), () => 'login.sso.unlinkFailed');
+  const unlink = (team: SsoTeam) => {
+    // The list stays unfolded as its rows go, even the last one needing attention.
+    setTeamsOpen(true);
+    return run(`unlink:${team.teamId}`, () => unlinkSsoTeam(team.teamId), () => 'login.sso.unlinkFailed');
+  };
 
   const signOut = () => run('signout', async () => {
     const endSessionUrl = await signOutSso();
@@ -114,6 +120,11 @@ const SsoPanel: React.FC<Props> = ({ onEnter, signInError = null }) => {
 
   const statusText = (team: SsoTeam) => t(team.status === 'revoked' ? 'login.sso.status.revoked' : 'login.sso.status.memberRemoved');
 
+  // Folded by default, so the team list below keeps the room: each linked team
+  // opens from it too ("Opens with your account"). A link that no longer opens
+  // its team unfolds them, so its reason is read without a click.
+  const teamsShown = teamsOpen ?? sso.teams.some((team) => team.status !== 'ok');
+
   return (
     <section aria-label={t('login.sso.section')} className="mb-6 rounded-xl border border-slate-200 bg-slate-50 p-4">
       {shownError && (
@@ -123,10 +134,24 @@ const SsoPanel: React.FC<Props> = ({ onEnter, signInError = null }) => {
         </div>
       )}
 
-      {!sso.user ? (
+      {!sso.user && signingInAutomatically ? (
+        <p role="status" className="flex items-center justify-center gap-2 py-1.5 text-sm font-semibold text-slate-700">
+          <span className="material-symbols-outlined motion-safe:animate-spin" aria-hidden="true">progress_activity</span>
+          {t('login.sso.autoSigningIn', { provider: sso.providerName })}
+        </p>
+      ) : !sso.user ? (
         <>
-          {/* A link, not a button: it is a navigation, to the server and on to the provider. */}
-          <a href={ssoSignInHref()} onClick={forgetInviteForSso} className={`${PRIMARY_BUTTON} w-full px-4 py-2.5`}>
+          {/* A link, not a button: it is a navigation, to the server and on to
+              the provider. Asking for a sign-in lifts a sign-out's brake on
+              the automatic one (`allowAutomaticSignInAgain`). */}
+          <a
+            href={ssoSignInHref()}
+            onClick={() => {
+              allowAutomaticSignInAgain();
+              forgetInviteForSso();
+            }}
+            className={`${PRIMARY_BUTTON} w-full px-4 py-2.5`}
+          >
             <span className="material-symbols-outlined text-xl! leading-none" aria-hidden="true">key</span>
             {t('login.sso.signIn', { provider: sso.providerName })}
           </a>
@@ -156,8 +181,21 @@ const SsoPanel: React.FC<Props> = ({ onEnter, signInError = null }) => {
             <p className={HINT}>{t('login.sso.noTeams')}</p>
           ) : (
             <>
-              <h3 id="sso-linked-teams" className={`${SECTION_LABEL} mt-4 mb-2`}>{t('login.sso.yourTeams')}</h3>
-              <ul aria-labelledby="sso-linked-teams" className={ROWS}>
+              <h3 className="mt-3">
+                <button
+                  type="button"
+                  aria-expanded={teamsShown}
+                  aria-controls="sso-linked-teams"
+                  onClick={() => setTeamsOpen(!teamsShown)}
+                  className={LINK_BUTTON}
+                >
+                  <span className="material-symbols-outlined text-xl! leading-none" aria-hidden="true">
+                    {teamsShown ? 'expand_less' : 'expand_more'}
+                  </span>
+                  {tp('login.sso.linkedCount', sso.teams.length)}
+                </button>
+              </h3>
+              <ul id="sso-linked-teams" hidden={!teamsShown} aria-label={t('login.sso.yourTeams')} className={ROWS}>
                 {sso.teams.map((team) => (
                   <li key={team.teamId} className={ROW}>
                     {team.status === 'ok' ? (

@@ -87,6 +87,11 @@ const ClosedActionRow: React.FC<RowProps> = ({
   const [preview, setPreview] = useState<number | null>(null);
   const scoreLabel = (value: number) => t(SCORE_LABEL_KEY[value]);
 
+  // Who rates is who the round counts (`impactRaters`): every person, the
+  // member a session names as its facilitator included, never the team's
+  // facilitator seat. Not the session role, which only says who drives the
+  // round (the reveal, Rate later).
+  const rates = currentUser.role !== 'facilitator';
   const myVote = actionVotes[currentUser.id];
   const myScore = typeof myVote === 'number' ? myVote : 0;
   const shown = preview ?? myScore;
@@ -177,7 +182,7 @@ const ClosedActionRow: React.FC<RowProps> = ({
         </div>
       ) : (
         <>
-          {!isFacilitator && (
+          {rates && (
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2 mt-3">
               <div
                 role="group"

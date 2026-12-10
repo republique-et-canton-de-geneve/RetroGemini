@@ -386,6 +386,27 @@ for (const engine of engines) {
       expect((await ours(store, { withJiraTarget: true }))[without].jiraTarget).toBeNull();
     });
 
+    // `/jira/assignees` runs before every one-click creation, and reads only
+    // the roster and the Jira users stored for its members (51.0).
+    it('carries the members’ Jira users only when asked, as copies the cache keeps apart', async () => {
+      const id = tid('ju');
+      const jiraUsers = { m1: { accountId: '5b10a2844c20165700ede21g', displayName: 'Alice Martin' } };
+      await store.saveTeam(id, team(id, 'Xi', { jiraUsers }));
+      expect((await ours())[id]).not.toHaveProperty('jiraUsers');
+      expect(await store.loadTeamSummary(id)).not.toHaveProperty('jiraUsers');
+
+      const asked = await store.loadTeamSummary(id, { withJiraUsers: true, withArchivedMembers: true }) as Json;
+      expect(asked.jiraUsers).toEqual(jiraUsers);
+      expect(asked.archivedMembers).toHaveLength(1);
+      (asked.jiraUsers as Record<string, Json>).m1.displayName = 'Edited by a caller';
+      expect((await store.loadTeamSummary(id, { withJiraUsers: true }) as Json).jiraUsers).toEqual(jiraUsers);
+      expect((await ours(store, { withJiraUsers: true }))[id].jiraUsers).toEqual(jiraUsers);
+
+      const without = tid('jv');
+      await store.saveTeam(without, team(without, 'Omicron'));
+      expect((await store.loadTeamSummary(without, { withJiraUsers: true }) as Json).jiraUsers).toEqual({});
+    });
+
     it('reads one team summary through the same cache, a write by another pod included', async () => {
       const id = tid('l');
       await store.saveTeam(id, team(id, 'Mu', { jiraTarget: TARGET }));

@@ -13,7 +13,13 @@ remembers them. The first time someone signs in, they reach their teams the way
 they always did — the team password (the facilitator's access) or an
 invitation link (a participant's) — and each team they open that way is
 **linked** to their account. Every later sign-in lists those teams and opens
-them in one click, without the password or the link.
+them in one click, without the password or the link, from every list of the
+login screen: the panel's, the favourites and the team list.
+
+Two optional behaviours sit on top, each off by default: the **automatic
+sign-in** (`OIDC_AUTO_LOGIN`), where the home page goes to the provider by
+itself, and the **provider logout** (`OIDC_PROVIDER_LOGOUT`), where signing out
+of the account ends the provider's session too.
 
 ## Files
 
@@ -28,7 +34,10 @@ them in one click, without the password or the link.
 | `services/ssoService.ts` | The browser's snapshot (`useSso`), the route calls, the return from the provider (`ssoLanding`) |
 | `components/login/SsoPanel.tsx` | The login screen's panel: sign in, who is signed in, the linked teams |
 | `components/login/SsoLinkHint.tsx` | The line under the password, creation and join forms |
-| `App.tsx` | Linking the team opened, opening a linked team, the header's Logout |
+| `components/login/ssoMessages.ts` | The message of a refused enter, shared by the panel and the team list |
+| `components/TeamLogin.tsx` | The team list's linked rows, which open by the sign-in; the automatic sign-in's trip to the provider |
+| `components/AppHeader.tsx` | The header's Logout (leaves the team) and "Sign out of your account" |
+| `App.tsx` | Linking the team opened, opening a linked team, leaving the team, signing out of the account, when the automatic sign-in may run |
 
 ## Configuration
 
@@ -45,7 +54,8 @@ organization, a URL of one, or a secret.
 | `OIDC_SCOPES` | Space- or comma-separated; `openid` is always added | `openid profile email` |
 | `OIDC_REDIRECT_URI` | The callback address, ending with `/api/auth/oidc/callback`. Unset, it is derived from each request (its `PROXY_BASE_URL` mount, else its own origin) | derived |
 | `OIDC_PROVIDER_NAME` | What the button says: "Sign in with …" (40 characters at most) | `SSO` |
-| `OIDC_PROVIDER_LOGOUT` | `true`: signing out of RetroGemini also ends the provider's session (RP-initiated logout), when the provider publishes an `end_session_endpoint` | off |
+| `OIDC_PROVIDER_LOGOUT` | `true`: signing out of the account also ends the provider's session (RP-initiated logout), when the provider publishes an `end_session_endpoint` | off |
+| `OIDC_AUTO_LOGIN` | `true`: the home page goes to the provider by itself when nobody is signed in (*The automatic sign-in*) | off |
 
 **Single sign-on refuses to run without a stable `SESSION_TOKEN_SECRET`** that
 is not one of the templates' example values (`tokenService.canSealSecrets`):
@@ -89,8 +99,14 @@ What every provider needs, here in Keycloak's words:
 - **Web origins**: none needed; the browser never calls the provider from a script.
 - **Who may sign in** is the provider's decision: restrict the client there
   (Keycloak: a client role checked by the authentication flow, or a
-  dedicated realm). RetroGemini grants nothing to a sign-in on its own: it
-  opens only the teams its person linked with the team's own access.
+  dedicated realm). RetroGemini opens no team to a sign-in on its own: only
+  the teams its person linked with the team's own access. The one thing a
+  sign-in grants by itself is the company directory search (*Company
+  directory*): every account the provider signs in on this client, guests
+  and external accounts included if it admits them, can search the directory
+  from any team session, a team it created itself included. Restrict the
+  client to the people who may see the directory's names and addresses, or
+  leave `DIRECTORY_*` unset.
 
 Elsewhere: Entra ID's issuer is `https://login.microsoftonline.com/<tenant id>/v2.0`,
 with the tenant's id (a GUID), never its domain name, `organizations` or
@@ -141,6 +157,54 @@ whether the sign-in succeeded or was cancelled, so a guest who changes their
 mind still joins. A sign-in started from the team list forgets it.
 
 Any pod can answer any step: the flow cookie holds everything step 2 needs.
+
+## The automatic sign-in
+
+With `OIDC_AUTO_LOGIN=true`, `/session` says `autoLogin: true` and the login
+screen's team list goes to the provider by itself when nobody is signed in:
+it shows "Signing you in with …" and follows the panel's own link
+(`signInAutomatically` in `services/ssoService.ts`). It is an ordinary
+authorization request, without `prompt=none`: a provider that remembers the
+person sends them straight back, signed in, their linked teams one click away;
+one that does not shows its own sign-in form. Nothing else changes: the first
+access to a team keeps its password or invitation, and the password form stays
+one click away.
+
+**When it runs.** Only on the team list (never on a reset link, an invitation,
+a form being filled or a notice such as "nothing to join"), and only once the
+page has settled: the team and console sessions restored or found absent, no
+super-admin session, no sign-out made in that page (`autoSignInReady` in
+`App.tsx`). A team session restored from the browser opens its team, as
+before.
+
+**Its brakes**, so that it never loops and the password always stays a way in
+(`automaticSignInAllowed`):
+
+- **Once per tab.** The tab notes the trip before it leaves
+  (`sessionStorage`, `retro-sso-auto-paused`), and every return notes it too.
+  Only a read of the session that finds the person clears it (`readSession`),
+  so that a later expiry may go again. Any other return (cancelled, refused,
+  failed, a provider down), or a sign-in the server then does not accept (a
+  cookie it cannot read, an identity it refuses), keeps it, so the login
+  screen says why and stays, with its link and the team passwords. A reload of
+  that tab does not go again, and neither does Back from the provider's own
+  form: a page the browser brings back from its back/forward cache would keep
+  its "Signing you in" state, so `pageshow` (`event.persisted`) shows the link
+  again (`TeamLogin.tsx`).
+- **A voluntary sign-out** (the header's "Sign out of your account" or the
+  panel's "Sign out") stops it in that browser (`localStorage`,
+  `retro-sso-auto-off`) until the person presses "Sign in with …" again.
+- **`/?sso=off`** reaches the login screen without the trip, for that tab: a
+  bookmark for someone who works with the team password, or an operator whose
+  provider is down.
+- **A reset link** brakes its tab the same way (`TeamLogin.tsx`): the person
+  came for a team password, so the team list the reset ends on, once the
+  link has left the address, stays for the new password to open the team.
+- A browser that refuses storage counts as braked: no automatic sign-in.
+
+On a shared computer, set `OIDC_PROVIDER_LOGOUT=true` with it: without it, the
+provider still remembers the person who signed out of RetroGemini, and the
+next "Sign in with …" there comes back as them.
 
 ## The cookies
 
@@ -227,11 +291,40 @@ full record, as the socket handlers' roster is: one such team must not hide
 every team of everyone linked to it.
 **`POST /api/auth/oidc/unlink`** removes one; the record goes with the last.
 
+**From every list.** The login screen's team list (the favourites, the
+search's matches and all teams) marks each team a current link opens ("Opens
+with your account", a key icon, before the member count) and opens it by
+`/enter` as the panel does, one team at a time (`aria-disabled` while it
+opens). A link that no longer opens its team (its password changed, the member
+left the roster, a server that cannot answer) lands on that team's password
+form, saying why (`enterErrorKey`), and the snapshot is read again. A team with
+no current link asks for its password, as before.
+
+**The panel's list folds away** (51.1). Signed in, the panel says who, then
+"N teams linked to your account": a button with `aria-expanded` and
+`aria-controls` that unfolds the linked teams, each with its role and its
+"Remove … from your account". It comes folded while every link opens its team,
+so the team list below keeps the room on a laptop screen: each of those teams
+opens from it too. A link that needs attention (`revoked`, `member_removed`)
+unfolds it, its reason read without a click, and removing a team keeps it
+unfolded. Unfolded, it shows about four rows and scrolls past them.
+
 ## Signing out
 
-- **The header's Logout** ends the team session and the single sign-on: on a
-  shared computer the next person must not find this person's teams one click
-  away. It sends `POST /api/auth/oidc/logout` whatever the tab believes: a
+Leaving a team and signing out of the account are two doors (51.0, the
+owner's request: "quitter une équipe conserve la session SSO", with "une action
+distincte pour se déconnecter du compte").
+
+- **The header's Logout leaves the team** and keeps the single sign-on, as do
+  a participant leaving a session, a deleted team and a revoked or expired
+  team session: the login screen shows the person's other teams, each one
+  click away.
+- **"Sign out of your account"**, the header's second button while someone is
+  signed in (icon `no_accounts`, its name in `aria-label` and `title`), ends
+  the team session and the single sign-on: on a shared computer the next
+  person must not find this person's teams one click away. It also stops the
+  automatic sign-in in that browser (*The automatic sign-in*). It sends
+  `POST /api/auth/oidc/logout` whatever the tab believes: a
   sign-in made in another tab, or a `/session` read that failed as the page
   loaded, leaves the tab saying nobody while the browser holds the cookie
   (off, the route answers 404 and nothing changes). With
@@ -247,20 +340,17 @@ every team of everyone linked to it.
   application (`endSessionUrl: null`), as before single sign-on.
 - **A sign-out that fails is said, and links nothing.** The route has a
   budget of its own (`logoutLimiterMax`, 120 a minute per address and pod),
-  so an address's busy writes never refuse it. The header's Logout tries a
-  failed sign-out once more (a pod restarting, a dropped connection); failing
+  so an address's busy writes never refuse it. "Sign out of your account"
+  tries a failed sign-out once more (a pod restarting, a dropped connection); failing
   again, the snapshot says so (`signOutFailed` in `services/ssoService.ts`)
   until a sign-out succeeds: the panel shows "You could not be signed out.
   Please try again." beside the sign-in still there, App links no team to it
   from that page, and the forms' hint promises no link. On a shared computer
   the next person's teams would otherwise become the previous person's.
   `404 sso_disabled` is not a failure: there was nothing to end.
-- **Leaving a team** — a participant leaving a session, a deleted team, a
-  revoked or expired team session — keeps the single sign-on, so the login
-  screen shows the person's other teams.
-- **The panel's "Sign out"** does what the header's Logout does to the single
-  sign-on, in one try: a failure is said at once, and pressing it again tries
-  again.
+- **The panel's "Sign out"** does what "Sign out of your account" does to the
+  single sign-on, in one try: a failure is said at once, and pressing it again
+  tries again.
 
 ## Data and audit
 
@@ -291,6 +381,9 @@ every team of everyone linked to it.
   so the callback may land on another pod, or on a pod started since.
 - The `via` claim is additive: a pod of the previous release accepts the new
   tokens and ignores it.
+- `autoLogin` in `/session` is additive: a pod of the previous release does not
+  send it, which the client reads as off, so that load does not go to the
+  provider by itself.
 - **Stated residual — the rollout that brings the routes.** A pod of the
   previous release answers `/api/auth/oidc/*` with the application's page: the
   client reads `/session` as "off" (the panel stays hidden on that load), and a
@@ -309,13 +402,19 @@ every team of everyone linked to it.
 - **No super-admin single sign-on**, and no mapping of provider groups or
   roles: who may sign in is decided at the provider, what a sign-in opens by
   the team's own access.
+- **No directory search.** OpenID Connect says who signed in, never who else
+  exists: finding a colleague to invite is a separate integration, with its
+  own client and rights (*Company directory*, `directory.md`). That search is
+  shown only to a person signed in here, whoever the provider signs in (see
+  *Who may sign in* above): `registerOidcRoutes` returns `identityOf`, which
+  the directory's routes read on every request.
 - **The console does not show the links.** An operator reads them in the
   database: `SELECT key, value FROM kv_store WHERE key LIKE 'oidc-identity:%'`.
 - **Rate limits are per pod**, like every limiter of the application. The GET
   routes' budgets (`/login`, `/callback`, `/session`) can still be used up from
   another site, whose page can make a browser load them: for that minute the
-  address's people cannot sign in, and the panel may not show. The header's
-  Logout does not depend on them.
+  address's people cannot sign in, and the panel may not show. Signing out
+  (a `POST` with its own budget) does not depend on them.
 - **The sign-out waits for the provider's address** with
   `OIDC_PROVIDER_LOGOUT=true` on a pod that has not discovered the provider
   yet: up to ten seconds when the provider is slow or down. A tab closed in
@@ -329,6 +428,10 @@ every team of everyone linked to it.
   the startup warning that anyone on the network path can sign in as anyone.
   The ID token's signature is not checked (see *The sign-in*), which is what
   OpenID Connect allows when TLS vouches for the token endpoint.
+- **The automatic sign-in's brakes live in the browser.** Someone who clears
+  the site's data gets the automatic sign-in again on their next visit, and a
+  provider that keeps failing is visited once per new tab. Neither loops: each
+  trip ends on the login screen, which says why.
 - **Teams are linked without a question** (as the feature was asked for; noted
   by the 47.0 review): the hint under the password, creation and join forms
   names the account the team will be linked to, and nothing more. A sign-in
@@ -344,11 +447,11 @@ every team of everyone linked to it.
 
 | Test | Holds |
 |---|---|
-| `__tests__/oidcSignOn.test.ts` | End to end on the server, against `__tests__/helpers/fakeOidcProvider.mjs`: off changes nothing; PKCE, state and nonce; linking by password and by invitation; the epoch, the roster and deletion; every failure ends on the application; the cookies (`__Host-`, duplicates, JSON only, the proxy mount); provider logout; the edges the review found (a team summary PostgreSQL refuses, a provider error that is not a code, the link cap, the rate limit's redirect, an issuer the configuration does not name, a sign-out after another site's posts and the address's own writes used up the budget) |
-| `__tests__/oidcConfig.test.ts` | Off unless asked for; off with a reason for every unusable value; the plain-HTTP warning |
+| `__tests__/oidcSignOn.test.ts` | End to end on the server, against `__tests__/helpers/fakeOidcProvider.mjs`: off changes nothing; PKCE, state and nonce; linking by password and by invitation; the epoch, the roster and deletion; every failure ends on the application; the cookies (`__Host-`, duplicates, JSON only, the proxy mount); provider logout; `autoLogin` said only when single sign-on is on; the edges the review found (a team summary PostgreSQL refuses, a provider error that is not a code, the link cap, the rate limit's redirect, an issuer the configuration does not name, a sign-out after another site's posts and the address's own writes used up the budget) |
+| `__tests__/oidcConfig.test.ts` | Off unless asked for; off with a reason for every unusable value; the plain-HTTP warning; `OIDC_AUTO_LOGIN` only when `true` |
 | `__tests__/ssoLinks.test.ts` | The link rules: the identity id, no downgrade, the cap, the status |
 | `__tests__/ssoIdentityStore.test.ts` | The row on a real store: locked writes, deletion, never in a team scan, an archive or a restore; the identity token and the `via` claim |
 | `__tests__/securityEventAudit.test.ts` | `team.sso-link` / `team.sso-unlink` recorded, and `registerOidcRoutes` given the recorder in `server.js` |
-| `__tests__/ssoService.test.ts`, `__tests__/ssoPanel.test.tsx`, `__tests__/appSso.test.tsx` | The browser: defensive reads, the panel (contrast measured), automatic linking and its retries, entering, signing out (whatever the tab believes, and only once the queued writes are sent), a sign-out that failed (tried once more, said, nothing linked and no link promised while it stands), the invitation remembered across a sign-in |
-| `e2e-prod/sso.spec.ts` (`npm run test:e2e:sso`) | The built application under its CSP with a real browser and the fake provider's sign-in form: create a team signed in, sign in again elsewhere and open it; join by invitation and reopen as that member; a password change retires the link; a refused sign-out is said and links nothing from that tab; axe at zero on the panel |
+| `__tests__/ssoService.test.ts`, `__tests__/ssoPanel.test.tsx`, `__tests__/appSso.test.tsx` | The browser: defensive reads, the panel (contrast measured), automatic linking and its retries, entering, leaving the team (the sign-in stays) and signing out of the account (whatever the tab believes, and only once the queued writes are sent), a sign-out that failed (tried once more, said, nothing linked and no link promised while it stands), the invitation remembered across a sign-in; linked teams opening from the team list and the favourites, and the password form when a link no longer opens; the automatic sign-in and every brake (off, a restored team, an error return, the opt-out, an invitation, `?sso=off`, a reset link and the team list a reset ends on, storage that throws), and Back bringing the page back from the browser's cache (the link again, no second trip) |
+| `e2e-prod/sso.spec.ts` (`npm run test:e2e:sso`) | The built application under its CSP with a real browser and the fake provider's sign-in form: create a team signed in, leave it and open it again from the team list and the favourites, sign out of the account, sign in again elsewhere and open it; join by invitation and reopen as that member; a password change retires the link; a refused sign-out is said and links nothing from that tab; the automatic sign-in on the suite's second server (`OIDC_AUTO_LOGIN=true`): a cancelled trip is said and not repeated, a person the provider remembers comes straight back signed in, a sign-out stops it in that browser; axe at zero on the panel |
 | `__tests__/deploymentManifestParity.test.ts` | Every `OIDC_*` variable on every deployment surface |

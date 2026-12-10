@@ -12,7 +12,9 @@ import { hashPassword } from '../server/services/passwordHashing.js';
 import { request as outboundRequest } from '../server/services/outboundHttp.js';
 import { registerTeamRoutes } from '../server/routes/teamRoutes.js';
 import { chosenJiraUser, nextJiraUsers } from '../server/routes/jiraRoutes.js';
+import { assigneeScopeOf, jiraUserByAddress } from '../server/services/jiraAssignees.js';
 import {
+  defaultJiraMockUsers,
   JIRA_MOCK_CLOUD_EMAIL,
   JIRA_MOCK_CLOUD_TOKEN,
   JIRA_MOCK_PAT,
@@ -514,6 +516,304 @@ describe('POST /jira/issues: the assignee', () => {
     };
     await create({ actionIds: ['a1'] });
     expect(issue(server, 'PROJ-1').assignee).toBe('alice');
+  });
+});
+
+// *Assignees* (51.0): a member without a Jira user stored in Settings → Jira
+// is matched by the address on their roster row, exactly, and the dialog asks
+// before anything is created whom each issue will go to (`/jira/assignees`).
+describe('the Jira account a member’s address names', () => {
+  const found = (name: string, emailAddress: string | null) => ({ name, accountId: null, displayName: name, emailAddress });
+
+  it('is the account whose address it is, letter case aside, even masked as Data Center shows it', () => {
+    const alice = found('alice', 'Alice@Example.org');
+    expect(jiraUserByAddress([found('alicia', 'alicia@example.org'), alice], 'alice@example.org')).toEqual({ status: 'found', user: alice });
+    expect(jiraUserByAddress([found('alice', 'alice at example dot org')], 'alice@example.org').status).toBe('found');
+  });
+
+  it('is the only account found when Jira hides the addresses, and none when it shows another one', () => {
+    const hidden = found('alice', null);
+    expect(jiraUserByAddress([hidden], 'alice@example.org')).toEqual({ status: 'found', user: hidden });
+    expect(jiraUserByAddress([found('alicia', 'alicia@example.org')], 'alice@example.org')).toEqual({ status: 'not_found' });
+    expect(jiraUserByAddress([], 'alice@example.org')).toEqual({ status: 'not_found' });
+  });
+
+  // A search that shows one address that is another matched more than the
+  // whole address (a name or an address that merely starts so): the account
+  // whose address Jira hides beside it may be anyone, never a match.
+  it('is none when Jira hides one account’s address but shows another that is not it', () => {
+    const shownOther = found('alice.uk', 'alice@example.org.uk');
+    const hidden = found('alan', null);
+    expect(jiraUserByAddress([shownOther, hidden], 'alice@example.org')).toEqual({ status: 'not_found' });
+    expect(jiraUserByAddress([hidden, shownOther], 'alice@example.org')).toEqual({ status: 'not_found' });
+    expect(jiraUserByAddress([shownOther, hidden, found('alan.b', null)], 'alice@example.org')).toEqual({ status: 'not_found' });
+  });
+
+  it('is ambiguous between two accounts with the address, or two that hide theirs: never a guess', () => {
+    expect(jiraUserByAddress([found('alice', 'alice@example.org'), found('alice.admin', 'ALICE@example.org')], 'alice@example.org'))
+      .toEqual({ status: 'ambiguous', count: 2 });
+    expect(jiraUserByAddress([found('a', null), found('b', null)], 'alice@example.org')).toEqual({ status: 'ambiguous', count: 2 });
+  });
+
+  it('is checked where the issue is created: the project, or the parent issue a sub-task goes under', () => {
+    expect(assigneeScopeOf(TARGET)).toEqual({ projectKey: 'PROJ' });
+    expect(assigneeScopeOf(SESSION_TARGET)).toEqual({ projectKey: 'PROJ' });
+    expect(assigneeScopeOf({ mode: 'parent', parentKey: 'OPS-7', issueTypeId: '10006', labels: [] })).toEqual({ issueKey: 'OPS-7' });
+    expect(assigneeScopeOf(null)).toBeNull();
+  });
+});
+
+// Ann (m1, stored as Alice in Settings → Jira), Ben (m2, bob@ on the roster),
+// Cid (m3, an address Jira does not know), Dee (m4, neither) and Eve (m5,
+// archived, alicia@ on her row).
+const withAssignees = (team: Json) => {
+  team.members = [
+    { id: 'm1', name: 'Ann', color: 'bg-indigo-500', role: 'facilitator' },
+    { id: 'm2', name: 'Ben', color: 'bg-emerald-500', role: 'participant', email: 'Bob@Example.org' },
+    { id: 'm3', name: 'Cid', color: 'bg-amber-500', role: 'participant', email: 'cid@example.org' },
+    { id: 'm4', name: 'Dee', color: 'bg-rose-500', role: 'participant' }
+  ];
+  team.archivedMembers = [{ id: 'm5', name: 'Eve', color: 'bg-sky-500', role: 'participant', email: 'alicia@example.org' }];
+  team.jiraUsers = { m1: ALICE };
+};
+
+describe('POST /jira/assignees', () => {
+  it('says for each member whom their issues go to in Jira, and whether Jira lets them be assigned there', async () => {
+    await editRecord(withAssignees);
+    await connect(server, TARGET);
+    const answer = await pod.post('/assignees', { memberIds: ['m1', 'm2', 'm3', 'm4', 'm5', 'm1'] });
+    expect(answer.status).toBe(200);
+    expect(answer.body.assignees).toEqual({
+      // The Jira user stored in Settings → Jira first,
+      m1: { status: 'assignable', displayName: 'Alice Martin', match: 'link' },
+      // else the roster's address, as the shared rule cleans it, exactly.
+      m2: { status: 'assignable', displayName: 'Bob Brown', match: 'email', email: 'bob@example.org' },
+      m3: { status: 'not_found', email: 'cid@example.org' },
+      m4: { status: 'no_account' },
+      // An archived member's actions keep their assignee.
+      m5: { status: 'assignable', displayName: 'Alicia Keller', match: 'email', email: 'alicia@example.org' }
+    });
+    // Each member once; where the issues of the target go.
+    const checks = callsTo(server, 'GET', '/user/assignable/search');
+    expect(checks).toHaveLength(3);
+    expect(checks.every((call) => call.path.includes('project=PROJ'))).toBe(true);
+    // Checking changes nothing on the record.
+    expect((await record()).jiraUsers).toEqual({ m1: ALICE });
+  });
+
+  // The one click checks before each creation: the check reads the roster and
+  // the stored Jira users from the team's summary, never the record, which
+  // holds the team's whole history.
+  it('reads the roster from the team’s summary, never its whole record', async () => {
+    await editRecord(withAssignees);
+    await connect(server, TARGET);
+    const loads = vi.spyOn(store, 'loadTeam');
+    try {
+      const answer = await pod.post('/assignees', { memberIds: ['m1', 'm5'] });
+      expect(answer.body.assignees.m1).toMatchObject({ status: 'assignable', match: 'link' });
+      expect(answer.body.assignees.m5).toMatchObject({ status: 'assignable', match: 'email', email: 'alicia@example.org' });
+      expect(loads).not.toHaveBeenCalled();
+    } finally {
+      loads.mockRestore();
+    }
+  });
+
+  // PostgreSQL's jsonb refuses some text Node reads (a lone surrogate, a NUL):
+  // such a row fails the summary's projection, and the check reads the record.
+  it('reads the whole record when the team’s summary cannot be projected', async () => {
+    await editRecord(withAssignees);
+    await connect(server, TARGET);
+    const project = store.loadTeamSummary.bind(store);
+    const summaries = vi.spyOn(store, 'loadTeamSummary').mockImplementation(async (teamId, options) => {
+      if (options?.withJiraUsers) throw Object.assign(new Error('unsupported Unicode escape sequence'), { code: '22P05' });
+      return project(teamId, options);
+    });
+    const loads = vi.spyOn(store, 'loadTeam');
+    try {
+      const answer = await pod.post('/assignees', { memberIds: ['m1'] });
+      expect(answer.body.assignees.m1).toMatchObject({ status: 'assignable', match: 'link' });
+      expect(loads).toHaveBeenCalledTimes(1);
+    } finally {
+      summaries.mockRestore();
+      loads.mockRestore();
+    }
+  });
+
+  // Value: protects=only a jsonb refusal of the summary falls back to the whole record;
+  // fails_when=the fallback becomes a catch-all that hides a failing store;
+  // why_new=only the jsonb case was tested; seam=none;
+  // no_claim=real PostgreSQL errors (the store's summary read is spied to throw)
+  it('answers a failure that is not a jsonb refusal as one, without reading the whole record', async () => {
+    await editRecord(withAssignees);
+    await connect(server, TARGET);
+    const project = store.loadTeamSummary.bind(store);
+    const summaries = vi.spyOn(store, 'loadTeamSummary').mockImplementation(async (teamId, options) => {
+      if (options?.withJiraUsers) throw Object.assign(new Error('connection terminated'), { code: '57P01' });
+      return project(teamId, options);
+    });
+    const loads = vi.spyOn(store, 'loadTeam');
+    try {
+      const answer = await pod.post('/assignees', { memberIds: ['m1'] });
+      expect(answer.status).toBe(500);
+      expect(loads).not.toHaveBeenCalled();
+    } finally {
+      summaries.mockRestore();
+      loads.mockRestore();
+    }
+  });
+
+  it('says who cannot be assigned issues where they go: the target’s project, or the parent issue named for this send', async () => {
+    await editRecord(withAssignees);
+    await connect(server, TARGET);
+    server.setBehaviour({ unassignableUsers: ['bob'] });
+    expect((await pod.post('/assignees', { memberIds: ['m2'] })).body.assignees.m2)
+      .toEqual({ status: 'not_assignable', displayName: 'Bob Brown', match: 'email', email: 'bob@example.org' });
+
+    const parent = server.addIssue({ projectKey: 'OPS', issueTypeId: '10001' });
+    expect((await pod.post('/assignees', { memberIds: ['m1'], scope: { issueKey: parent } })).body.assignees.m1.status).toBe('assignable');
+    expect(callsTo(server, 'GET', '/user/assignable/search').at(-1)!.path).toContain(`issueKey=${parent}`);
+  });
+
+  it('finds on Cloud an account that hides its address, and calls an address two accounts share ambiguous', async () => {
+    await editRecord(withAssignees);
+    await connect(cloud, TARGET);
+    cloud.setUsers([
+      ...defaultJiraMockUsers(),
+      { name: 'bob.admin', accountId: '5b10ac8d82e05b22cc7d0b0c', displayName: 'Bob Brown (admin)', emailAddress: 'bob@example.org' },
+      { name: 'cid', accountId: '5b10ac8d82e05b22cc7d0c0d', displayName: 'Cid Lagarde', emailAddress: 'cid@example.org', emailVisibility: 'hidden' }
+    ]);
+    expect((await pod.post('/assignees', { memberIds: ['m2', 'm3'] })).body.assignees).toEqual({
+      m2: { status: 'ambiguous', email: 'bob@example.org', count: 2 },
+      m3: { status: 'assignable', displayName: 'Cid Lagarde', match: 'email', email: 'cid@example.org' }
+    });
+  });
+
+  it('says what Jira did not answer, starts nothing once out of time, and stops on a token Jira refuses', async () => {
+    await editRecord(withAssignees);
+    await connect(server, TARGET);
+    server.setBehaviour({ failStatus: 503, endpoints: ['assignable'] });
+    expect((await pod.post('/assignees', { memberIds: ['m1', 'm4'] })).body.assignees).toEqual({ m1: { status: 'unchecked' }, m4: { status: 'no_account' } });
+
+    server.reset();
+    // Each call takes the whole budget: the second member is never asked about.
+    pod.controls.msPerCall = () => 13_000;
+    expect((await pod.post('/assignees', { memberIds: ['m1', 'm2'] })).body.assignees).toEqual({
+      m1: { status: 'assignable', displayName: 'Alice Martin', match: 'link' },
+      m2: { status: 'unchecked' }
+    });
+
+    pod.controls.msPerCall = () => 0;
+    server.setAuth({ bearer: 'another-token' });
+    // Answered as every route answers Jira refusing the token: never a 401,
+    // which would sign the facilitator out.
+    const refused = await pod.post('/assignees', { memberIds: ['m1'] });
+    expect(refused).toMatchObject({ status: 400, body: { error: 'jira_auth_failed' } });
+    // The settings say the token was refused until someone replaces it.
+    expect((await pod.post('/status')).body.token).toMatchObject({ usable: true, refusedAt: expect.stringMatching(/^\d{4}-/) });
+  });
+
+  // A Jira that asks to slow down, fails or redirects is asked nothing more
+  // by this check: every further call would only meet the same answer and
+  // keep the team's token throttled for the creation that follows.
+  it('asks Jira about nobody else once it is rate limited, fails or redirects', async () => {
+    await editRecord(withAssignees);
+    await connect(server, TARGET);
+    for (const failStatus of [429, 503, 302]) {
+      server.reset();
+      server.setBehaviour({ failStatus, endpoints: ['userSearch', 'assignable'] });
+      const answer = await pod.post('/assignees', { memberIds: ['m1', 'm2', 'm3', 'm4', 'm5'] });
+      expect(answer.status).toBe(200);
+      expect(answer.body.assignees).toEqual({
+        m1: { status: 'unchecked' },
+        m2: { status: 'unchecked' },
+        m3: { status: 'unchecked' },
+        m4: { status: 'no_account' },
+        m5: { status: 'unchecked' }
+      });
+      // The first member's call alone: nobody after it was asked about.
+      expect(server.requests()).toHaveLength(1);
+    }
+    // Value: protects=a refusal Jira explains (400/403/404) is about its own call, so later members are still asked;
+    // fails_when=JIRA_REFUSALS is dropped and every failure stops the check; why_new=the rows above cover 429/503/302 only;
+    // seam=none; no_claim=real Jira semantics of each refusal (mock Jira server)
+    for (const failStatus of [400, 403, 404]) {
+      server.reset();
+      server.setBehaviour({ failStatus, endpoints: ['userSearch', 'assignable'] });
+      const answer = await pod.post('/assignees', { memberIds: ['m1', 'm2', 'm3', 'm4', 'm5'] });
+      expect(answer.status).toBe(200);
+      expect(answer.body.assignees.m5).toEqual({ status: 'unchecked' });
+      // Every member with a Jira user or an address was asked about.
+      expect(server.requests().length).toBeGreaterThanOrEqual(4);
+    }
+  });
+
+  it('refuses what it cannot use before calling Jira', async () => {
+    await editRecord(withAssignees);
+    await connect(server, TARGET);
+    for (const body of [{}, { memberIds: [] }, { memberIds: 'm1' }, { memberIds: ['m1', 42] }, { memberIds: Array.from({ length: 51 }, (_, i) => `m${i}`) }]) {
+      expect((await pod.post('/assignees', body)).body.error).toBe('invalid_request');
+    }
+    for (const scope of [{ projectKey: 'not a key' }, { issueKey: 'PROJ' }, { projectKey: 'PROJ', issueKey: 'PROJ-1' }, 'PROJ']) {
+      expect((await pod.post('/assignees', { memberIds: ['m1'], scope })).body.error).toBe('invalid_jira_target');
+    }
+    expect(server.requests()).toHaveLength(0);
+  });
+
+  it('answers 409 without a usable token, and jira_target_missing with no target and no scope', async () => {
+    await editRecord(withAssignees);
+    await store.saveJiraSettings({ enabled: true, baseUrl: server.url, allowSelfSignedCerts: false });
+    expect(await pod.post('/assignees', { memberIds: ['m1'] })).toMatchObject({ status: 409, body: { error: 'jira_token_missing' } });
+    await connect(server);
+    expect((await pod.post('/assignees', { memberIds: ['m1'] })).body.error).toBe('jira_target_missing');
+    expect((await pod.post('/assignees', { memberIds: ['m1'], scope: { projectKey: 'PROJ' } })).status).toBe(200);
+  });
+});
+
+describe('POST /jira/issues: an assignee found by their address', () => {
+  it('assigns the issue to the Jira account with its assignee’s address when no Jira user is stored for them', async () => {
+    await editRecord(withAssignees);
+    await connect(server, TARGET);
+    const answer = await create({ actionIds: ['a1', 'a2'] });
+    expect(answer.body.results).toEqual([
+      { actionId: 'a1', status: 'created', key: 'PROJ-1', assignment: { status: 'assigned', displayName: 'Alice Martin' } },
+      { actionId: 'a2', status: 'created', key: 'PROJ-2', assignment: { status: 'assigned', displayName: 'Bob Brown' } }
+    ]);
+    expect(issue(server, 'PROJ-2').assignee).toBe('bob');
+    // The stored user needs no search; the address one, once.
+    expect(callsTo(server, 'GET', '/user/search')).toHaveLength(1);
+  });
+
+  it('assigns nobody, and says why, when no Jira account or several have the address', async () => {
+    await editRecord((team) => {
+      withAssignees(team);
+      team.jiraUsers = {};
+      team.members[0].email = 'ann@example.org';
+    });
+    await connect(server, TARGET);
+    server.setUsers([...defaultJiraMockUsers(), { name: 'bob.admin', accountId: 'x', displayName: 'Bob Brown (admin)', emailAddress: 'bob@example.org' }]);
+    const answer = await create({ actionIds: ['a1', 'a2', 'a3'] });
+    expect(answer.body.results).toEqual([
+      { actionId: 'a1', status: 'created', key: 'PROJ-1', assignment: { status: 'not_assigned', reason: 'no_jira_user' } },
+      { actionId: 'a2', status: 'created', key: 'PROJ-2', assignment: { status: 'not_assigned', reason: 'ambiguous_jira_user' } },
+      { actionId: 'a3', status: 'created', key: 'PROJ-3' }
+    ]);
+    expect(callsTo(server, 'PUT', '/assignee')).toHaveLength(0);
+  });
+
+  it('looks an address up once per request, and says a search Jira did not answer as failed', async () => {
+    await editRecord((team) => {
+      withAssignees(team);
+      team.retrospectives[0].actions[2].assigneeId = 'm2';
+    });
+    await connect(server, TARGET);
+    await create({ actionIds: ['a2', 'a3'] });
+    expect(callsTo(server, 'GET', '/user/search')).toHaveLength(1);
+    expect(issue(server, 'PROJ-2').assignee).toBe('bob');
+
+    server.setBehaviour({ failStatus: 503, endpoints: ['userSearch'] });
+    await editRecord((team) => { team.retrospectives[0].actions.push(action('a4', { assigneeId: 'm2' })); });
+    const answer = await create({ actionIds: ['a4'] });
+    expect(answer.body.results[0]).toEqual({ actionId: 'a4', status: 'created', key: 'PROJ-3', assignment: { status: 'not_assigned', reason: 'failed' } });
   });
 });
 

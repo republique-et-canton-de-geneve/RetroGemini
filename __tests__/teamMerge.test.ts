@@ -140,6 +140,8 @@ const secondaryTeam = () => ({
       _updatedAt: '2026-07-15T10:00:00.000Z',
       status: 'IN_PROGRESS',
       phase: 'DISCUSS',
+      // Who runs this session (51.0): a member unified with the main team's.
+      facilitatorId: 'b-jean',
       participants: [member('admin-bbb222', 'Elisabeth', { role: 'facilitator' }), member('b-jean', 'Jean'), member('b-luc', 'Luc')],
       leftUsers: ['b-luc'],
       invitedUsers: [{ id: 'b-marie', name: 'Marie Dupont', email: 'marie@etat.ge.ch' }],
@@ -186,6 +188,9 @@ const secondaryTeam = () => ({
       _updatedAt: '2026-09-01T10:00:00.000Z',
       templateId: 'custom_shared',
       templateName: 'Climat',
+      // Sophie, whose id the main team's Paul holds: she gets a new one, and
+      // the role must follow her, never land on him.
+      facilitatorId: 'a-paul',
       participants: [member('b-marie', 'Marie Dupont')],
       leftUsers: ['b-luc'],
       invitedUsers: [{ id: 'b-jean', name: 'Jean' }],
@@ -672,6 +677,7 @@ describe('planTeamMerge — one person, one member', () => {
     expect(rb1.happiness).toEqual({ 'a-jean': 4, [sophieId]: 2 });
     expect(rb1.finishedUsers).toEqual(['a-jean', 'admin-aaa111']);
     expect(rb1.autoFinishedUsers).toEqual(['b-luc']);
+    expect(rb1.facilitatorId).toBe('a-jean');
 
     const hb1 = team.healthChecks.find((h: { name: string }) => h.name === 'Health hb1');
     expect(hb1.participants[0].id).toBe('a-marie');
@@ -680,6 +686,7 @@ describe('planTeamMerge — one person, one member', () => {
     expect(hb1.actions[0]).toMatchObject({ assigneeId: 'a-marie', authorId: 'a-marie', proposalVotes: { 'b-luc': 'neutral' } });
     expect(hb1.roti).toEqual({ 'a-marie': 3 });
     expect(hb1.finishedUsers).toEqual(['a-marie']);
+    expect(hb1.facilitatorId).toBe(sophieId);
 
     const backlog = team.globalActions.find((a: { text: string }) => a.text === 'Action act-b-backlog');
     expect(backlog).toMatchObject({ assigneeId: 'a-marie', impactRatings: { 'b-luc': 2 } });
@@ -688,6 +695,33 @@ describe('planTeamMerge — one person, one member', () => {
     for (const stale of ['b-jean', 'b-marie', 'admin-bbb222']) {
       expect(strings).not.toContain(stale);
     }
+  });
+
+  // Who runs a session grants rights in it (51.0). A role left to someone the
+  // session's own team no longer lists, under an id that in the merged team is
+  // a member of the other team, is not that member's: the session goes back to
+  // the team's facilitator (null) rather than to whoever holds the id.
+  it('never hands a session to the other team’s member who holds the id of a facilitator no longer listed', () => {
+    const primary = primaryTeam() as Record<string, any>;
+    // 'b-luc' is no member of the main team, and is the second team's Luc.
+    primary.retrospectives[0].facilitatorId = 'b-luc';
+    // Nobody's on either side: it names no member of the merged team either.
+    primary.retrospectives[1].facilitatorId = 'a-gone';
+    primary.healthChecks[0].facilitatorId = null;
+    const secondary = secondaryTeam() as Record<string, any>;
+    // 'a-marie' is no member of the second team: whoever it was, it is not the main team's Marie.
+    secondary.retrospectives[1].facilitatorId = 'a-marie';
+
+    const { team } = merge({ primary, secondary });
+    const session = (name: string) =>
+      [...team.retrospectives, ...team.healthChecks].find((entry: { name: string }) => entry.name === name);
+    expect(session('Retro ra2').facilitatorId).toBeNull();
+    expect(session('Retro ra1').facilitatorId).toBe('a-gone');
+    expect(session('Health ha1').facilitatorId).toBeNull();
+    expect(session('Retro rb0').facilitatorId).toBeNull();
+    // The members the merge kept still hold theirs.
+    expect(session('Retro rb1').facilitatorId).toBe('a-jean');
+    expect(session('Health hb1').facilitatorId).toBe(byName(team, 'Sophie')!.id);
   });
 
   it('never unifies two people of the same team, and reports a name it could not resolve', () => {

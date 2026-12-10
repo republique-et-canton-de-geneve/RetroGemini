@@ -2,6 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   findProtectedFieldViolations,
+  keepValidFacilitatorId,
   restoreProtectedFields,
   isSameSessionState,
   PROTECTED_SESSION_FIELDS,
@@ -107,6 +108,57 @@ describe('restoreProtectedFields', () => {
 
   // Which numbers of a retro's name go up decides the next retro's proposed
   // name (46.0): the facilitator chooses it when starting the retro.
+  // 51.0 (utils/sessionFacilitator.js): who facilitates the session is the
+  // facilitator's to choose, and the team's facilitator's to take back —
+  // the one field the guard leaves to them while another member facilitates.
+  it('protects who facilitates the session, and keeps it for the team’s facilitator to take back', () => {
+    const named = { ...authoritative(), facilitatorId: 'm-alice' };
+    const takeOver = { ...named, facilitatorId: 'm-bob', phase: 'VOTE' };
+    expect(findProtectedFieldViolations(takeOver, named)).toEqual(['phase', 'facilitatorId']);
+    const asParticipant = restoreProtectedFields(takeOver, named);
+    expect(asParticipant.restored).toEqual(['phase', 'facilitatorId']);
+    expect(asParticipant.blob).toMatchObject({ facilitatorId: 'm-alice', phase: 'BRAINSTORM' });
+    const asTeamFacilitator = restoreProtectedFields(takeOver, named, { keep: ['facilitatorId'] });
+    expect(asTeamFacilitator.restored).toEqual(['phase']);
+    expect(asTeamFacilitator.blob).toMatchObject({ facilitatorId: 'm-bob', phase: 'BRAINSTORM' });
+  });
+
+  it('puts back a facilitator that is not a member id, whoever sends it', () => {
+    const named = { ...authoritative(), facilitatorId: 'm-alice' };
+    for (const planted of ['__proto__', '', 'a b', 42, {}, ['m-bob']]) {
+      const shaped = keepValidFacilitatorId({ ...named, facilitatorId: planted }, named);
+      expect(shaped.restored, JSON.stringify(planted)).toEqual(['facilitatorId']);
+      expect(shaped.blob.facilitatorId).toBe('m-alice');
+    }
+    // Removed when the stored state names nobody, or when there is none yet.
+    expect('facilitatorId' in keepValidFacilitatorId({ ...authoritative(), facilitatorId: 'a b' }, authoritative()).blob).toBe(false);
+    expect('facilitatorId' in keepValidFacilitatorId({ ...authoritative(), facilitatorId: 'a b' }, null).blob).toBe(false);
+    // A value of another shape already stored is dropped too, never written back.
+    const corrupt = { ...authoritative(), facilitatorId: '__proto__' };
+    expect('facilitatorId' in keepValidFacilitatorId(corrupt, corrupt).blob).toBe(false);
+    // A member id, or nobody, is the sender's to choose: returned untouched.
+    for (const chosen of ['m-bob', null, undefined]) {
+      const incoming = { ...named, facilitatorId: chosen };
+      expect(keepValidFacilitatorId(incoming, named)).toEqual({ blob: incoming, restored: [] });
+    }
+  });
+
+  // A value of another shape already stored (written through a pod older than
+  // 51.0, which does not guard the field, or by an edit of the database) names
+  // nobody. The guard reads it as absent: the next write drops it, a
+  // participant's included, and nothing writes it back.
+  it('never writes back a facilitator of another shape already stored, whoever writes next', () => {
+    const corrupt: Blob = { ...authoritative(), facilitatorId: 'not a member id' };
+    const card = { ...structuredClone(corrupt), tickets: [...(corrupt.tickets as unknown[]), { id: 't1', colId: 'c1', text: 'New', authorId: 'par1', votes: [] }] };
+    const shaped = keepValidFacilitatorId(card, corrupt).blob;
+    expect(findProtectedFieldViolations(shaped, corrupt)).toEqual([]);
+    expect(restoreProtectedFields(shaped, corrupt)).toEqual({ blob: shaped, restored: [] });
+    // A member id a participant plants is removed, not swapped for that value.
+    const takeOver = restoreProtectedFields({ ...structuredClone(corrupt), facilitatorId: 'm-bob' }, corrupt);
+    expect(takeOver.restored).toEqual(['facilitatorId']);
+    expect('facilitatorId' in takeOver.blob).toBe(false);
+  });
+
   it('protects the numbers a retro name moves up', () => {
     expect(PROTECTED_SESSION_FIELDS).toContain('nameIncrements');
   });

@@ -272,6 +272,7 @@ const phases: Record<keyof typeof en, string> = {
   'phases.participants.left': 'A quitté la session',
   'phases.participants.roleFacilitator': 'facilitateur',
   'phases.participants.roleParticipant': 'participant',
+  'phases.participants.roleTeamFacilitator': "facilitateur de l'équipe",
   'phases.participants.markReturned': 'Marquer {name} comme de retour',
   'phases.participants.markLeft': 'Marquer {name} comme ayant quitté la session',
   'phases.participants.ratedAll': 'A évalué toutes les actions',
@@ -291,6 +292,22 @@ const phases: Record<keyof typeof en, string> = {
   'phases.participants.footerTickets_other': "{count} cartes ajoutées jusqu'ici",
   'phases.participants.footerFinished': '{done} / {total} ont terminé',
   'phases.participants.invite': "Inviter l'équipe",
+
+  'phases.facilitator.choose': 'Choisir le facilitateur…',
+  'phases.facilitator.dialogTitle': 'Qui facilite cette session ?',
+  'phases.facilitator.dialogBody':
+    "Le facilitateur anime cette session, et elle seule : ses phases, son minuteur et ses paramètres. Le changement s'applique tout de suite, pour tout le monde, et personne n'a besoin du mot de passe de l'équipe.",
+  'phases.facilitator.teamFacilitator': "Le facilitateur de l'équipe",
+  'phases.facilitator.nameWithAddress': '{name} ({address})',
+  'phases.facilitator.noneYet': "Personne d'autre ne peut encore faciliter cette session : invitez-y d'abord des personnes.",
+  'phases.facilitator.takeBackHint': 'Vous pourrez le reprendre à tout moment.',
+  'phases.facilitator.handOverHint':
+    "Vous ne faciliterez plus cette session : seul le nouveau facilitateur ou celui de l'équipe pourra vous rendre ce rôle.",
+  'phases.facilitator.bandYou': 'Vous facilitez cette session.',
+  'phases.facilitator.bandOther': '{name} facilite cette session.',
+  'phases.facilitator.bandOtherUnknown': 'Un autre membre facilite cette session.',
+  'phases.facilitator.handOver': 'Transmettre…',
+  'phases.facilitator.takeBack': 'Reprendre la facilitation',
 
   'phases.comments.title': 'Commentaires',
   'phases.comments.empty': "Aucun commentaire pour l'instant.",

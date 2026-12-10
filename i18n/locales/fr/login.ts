@@ -25,6 +25,7 @@ const login: Record<keyof typeof en, string> = {
   'login.list.allTeams': 'Toutes les équipes',
   'login.list.addFavorite': 'Ajouter {teamName} aux favoris',
   'login.list.removeFavorite': 'Retirer {teamName} des favoris',
+  'login.list.linked': 'S’ouvre avec votre compte',
   'login.list.memberCount_one': '{count} membre',
   'login.list.memberCount_other': '{count} membres',
   // Shown after "Dernière activité :", hence the lower case.
@@ -120,7 +121,10 @@ const login: Record<keyof typeof en, string> = {
   // the account, whoever is signed in.
   'login.sso.signedInAs': 'Compte connecté : {name}',
   'login.sso.signOut': 'Se déconnecter',
+  'login.sso.autoSigningIn': 'Connexion avec {provider} en cours…',
   'login.sso.yourTeams': 'Équipes liées à votre compte',
+  'login.sso.linkedCount_one': '{count} équipe liée à votre compte',
+  'login.sso.linkedCount_other': '{count} équipes liées à votre compte',
   'login.sso.noTeams':
     'Aucune équipe n’est encore liée à votre compte. Ouvrez votre lien d’invitation, ou choisissez votre équipe ci-dessous et saisissez une fois son mot de passe : elle apparaîtra ici.',
   'login.sso.status.revoked':

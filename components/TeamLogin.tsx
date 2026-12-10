@@ -19,8 +19,18 @@ import Avatar from './common/Avatar';
 import { memberAvatarId } from '../utils/avatars.js';
 import { Star } from './common/StarRating';
 import SsoPanel from './login/SsoPanel';
+import { enterErrorKey } from './login/ssoMessages';
 import SsoLinkHint from './login/SsoLinkHint';
-import type { SsoEntry, SsoErrorReason } from '../services/ssoService';
+import {
+  automaticSignInAllowed,
+  enterSsoTeam,
+  pauseAutomaticSignIn,
+  refreshSso,
+  signInAutomatically,
+  useSso,
+  type SsoEntry,
+  type SsoErrorReason
+} from '../services/ssoService';
 
 /**
  * A banner message, kept as *what* to say rather than the sentence itself, so
@@ -186,10 +196,18 @@ interface Props {
   // without a sign-in. Without `onSsoEnter` the screen shows nothing of it.
   onSsoEnter?: (entry: SsoEntry) => void;
   ssoSignInError?: SsoErrorReason | null;
+  /**
+   * App's word that this screen is the home page as the browser arrives
+   * (nothing restored opens instead, no invitation, no sign-out to explain):
+   * with `OIDC_AUTO_LOGIN`, the team list then leaves for the provider on its
+   * own, unless the browser holds it back (`automaticSignInAllowed`).
+   */
+  autoSignIn?: boolean;
 }
 
-const TeamLogin: React.FC<Props> = ({ onLogin, onJoin, inviteData, onSuperAdminLogin, signedOutNotice = null, onSsoEnter, ssoSignInError = null }) => {
+const TeamLogin: React.FC<Props> = ({ onLogin, onJoin, inviteData, onSuperAdminLogin, signedOutNotice = null, onSsoEnter, ssoSignInError = null, autoSignIn = false }) => {
   const { t, tp, tRich } = useTranslation();
+  const sso = useSso();
   const [view, setView] = useState<'LIST' | 'CREATE' | 'LOGIN' | 'JOIN' | 'FORGOT_PASSWORD' | 'RESET_PASSWORD' | 'SUPER_ADMIN_LOGIN'>('LIST');
   const [selectedTeam, setSelectedTeam] = useState<Team | TeamSummary | null>(null);
   const [teams, setTeams] = useState<TeamSummary[]>([]);
@@ -220,6 +238,19 @@ const TeamLogin: React.FC<Props> = ({ onLogin, onJoin, inviteData, onSuperAdminL
   const [infoMessage, setInfoMessage] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [favoriteTeamIds, setFavoriteTeamIds] = useState<string[]>(readFavoriteTeamIds);
+
+  // Single sign-on (docs/agents/sso.md). The teams the signed-in person linked
+  // open without their password from every list of this screen — the
+  // favourites, the search's matches, all teams — as from the panel's own
+  // list; a link that no longer opens its team leaves the password form.
+  const linkedTeamIds = new Set(
+    onSsoEnter && sso.enabled && sso.user
+      ? sso.teams.filter((linked) => linked.status === 'ok').map((linked) => linked.teamId)
+      : []
+  );
+  // The team being opened by the sign-in: one at a time.
+  const [enteringTeamId, setEnteringTeamId] = useState<string | null>(null);
+  const [leavingForProvider, setLeavingForProvider] = useState(false);
 
   // Each team's star, by team id. A star moves its team between the favourites
   // and the other teams, so React draws that row again in the other section and
@@ -271,6 +302,10 @@ const TeamLogin: React.FC<Props> = ({ onLogin, onJoin, inviteData, onSuperAdminL
     const urlParams = new URLSearchParams(window.location.search);
     const rawToken = urlParams.get('reset');
     if (!rawToken) return;
+    // The person came for a team password: this tab makes no automatic
+    // sign-in, not even once a reset clears the link and the team list
+    // returns for the new password to open the team.
+    pauseAutomaticSignIn();
 
     const resetToken = rawToken.trim();
     const tokenPattern = /^[a-f0-9]{64}$/i;
@@ -295,6 +330,31 @@ const TeamLogin: React.FC<Props> = ({ onLogin, onJoin, inviteData, onSuperAdminL
       }
     };
     verifyToken();
+  }, []);
+
+  // The automatic sign-in (OIDC_AUTO_LOGIN): the home page as the browser
+  // arrives — the team list, no reset link (whose handler above brakes the
+  // tab) — sends a visitor nobody signed in yet to the provider, once per tab
+  // (`signInAutomatically` brakes it first).
+  // Someone already signed in there comes straight back, signed in here.
+  useEffect(() => {
+    if (!autoSignIn || !onSsoEnter || view !== 'LIST' || leavingForProvider) return;
+    if (new URLSearchParams(window.location.search).has('reset')) return;
+    if (!automaticSignInAllowed(sso)) return;
+    setLeavingForProvider(true);
+    signInAutomatically();
+  }, [autoSignIn, onSsoEnter, view, leavingForProvider, sso]);
+
+  // Back from the provider's own form may bring this very page back from the
+  // browser's back/forward cache, with the state it left with: the trip is
+  // over, so the panel shows its link again. The pause the trip noted keeps
+  // the effect above from going round again (`automaticSignInAllowed`).
+  useEffect(() => {
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) setLeavingForProvider(false);
+    };
+    window.addEventListener('pageshow', onPageShow);
+    return () => window.removeEventListener('pageshow', onPageShow);
   }, []);
 
   // The latest callbacks App handed down. App re-creates them on every render,
@@ -548,6 +608,33 @@ const TeamLogin: React.FC<Props> = ({ onLogin, onJoin, inviteData, onSuperAdminL
     }
   };
 
+  // A team of the list: a linked one opens by the sign-in (docs/agents/sso.md),
+  // any other asks for its password. A link that no longer opens its team (its
+  // password changed, the member left the roster, a server that cannot answer)
+  // lands on the password form, saying why: the password always stays a way in.
+  const openTeam = (team: TeamSummary, linked: boolean) => {
+    if (enteringTeamId) return;
+    if (!linked || !onSsoEnter) {
+      setSelectedTeam(team);
+      setView('LOGIN');
+      setError(null);
+      setPassword('');
+      return;
+    }
+    setEnteringTeamId(team.id);
+    setError(null);
+    enterSsoTeam(team.id)
+      .then((entry) => onSsoEnter(entry))
+      .catch((err: unknown) => {
+        void refreshSso();
+        setSelectedTeam(team);
+        setPassword('');
+        setError({ key: enterErrorKey(err) });
+        setView('LOGIN');
+      })
+      .finally(() => setEnteringTeamId(null));
+  };
+
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -763,7 +850,7 @@ const TeamLogin: React.FC<Props> = ({ onLogin, onJoin, inviteData, onSuperAdminL
                     {error && <Message tone="error" role="alert">{feedbackText(error)}</Message>}
                     {signedOutNotice && <Message tone="notice" role="status">{noticeText(signedOutNotice, t)}</Message>}
                     {infoMessage && <Message tone="notice" preWrap>{infoMessage}</Message>}
-                    {onSsoEnter && <SsoPanel onEnter={onSsoEnter} signInError={ssoSignInError} />}
+                    {onSsoEnter && <SsoPanel onEnter={onSsoEnter} signInError={ssoSignInError} signingInAutomatically={leavingForProvider} />}
                     <div className="flex justify-between items-center gap-3 mb-5">
                         <h2 ref={listHeadingRef} tabIndex={-1} className={`${TITLE} outline-hidden`}>{t('login.list.title')}</h2>
                         <button onClick={() => { setView('CREATE'); setName(''); setPassword(''); setError(null); }} className="shrink-0 rounded-lg bg-indigo-600 px-3.5 py-2 text-sm font-semibold text-white hover:bg-indigo-700 btn-brand-glow enabled:active:bg-indigo-800 transition">
@@ -846,12 +933,14 @@ const TeamLogin: React.FC<Props> = ({ onLogin, onJoin, inviteData, onSuperAdminL
 
                             const renderTeamCard = (team: TeamSummary) => {
                                 const isFav = favoriteTeamIds.includes(team.id);
+                                const linked = linkedTeamIds.has(team.id);
                                 return (
                                     <div key={team.id} className={wideList ? TEAM_TILE : TEAM_ROW}>
                                         <button
                                             type="button"
-                                            onClick={() => { setSelectedTeam(team); setView('LOGIN'); setError(null); setPassword(''); }}
-                                            className={wideList ? TILE_OPEN : TEAM_OPEN}
+                                            onClick={() => openTeam(team, linked)}
+                                            aria-disabled={enteringTeamId === team.id || undefined}
+                                            className={`${wideList ? TILE_OPEN : TEAM_OPEN} aria-disabled:cursor-wait`}
                                         >
                                             <span className="w-9 h-9 shrink-0 rounded-lg bg-indigo-50 text-indigo-700 text-sm font-semibold flex items-center justify-center">
                                                 {team.name.substring(0,2).toUpperCase()}
@@ -868,6 +957,13 @@ const TeamLogin: React.FC<Props> = ({ onLogin, onJoin, inviteData, onSuperAdminL
                                                     wraps to the start of a line takes it into the clipped
                                                     margin, so no line ends on a "·". */}
                                                 <span className="block sm:flex sm:flex-wrap sm:gap-x-4 sm:overflow-hidden text-xs text-slate-500">
+                                                    {/* First, so it reads before the count: this row opens without the password. */}
+                                                    {linked && (
+                                                        <span className="flex items-center gap-1 whitespace-nowrap font-semibold text-indigo-700">
+                                                            <span className="material-symbols-outlined text-sm! leading-none" aria-hidden="true">key</span>
+                                                            {t('login.list.linked')}
+                                                        </span>
+                                                    )}
                                                     <span className="block whitespace-nowrap">{tp('login.list.memberCount', team.memberCount)}</span>
                                                     <span className="block sm:-ml-4 sm:whitespace-nowrap">
                                                         <span className="hidden sm:inline-block sm:w-4 sm:text-center" aria-hidden="true">·</span>

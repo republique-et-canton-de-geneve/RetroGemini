@@ -104,7 +104,7 @@ Each file of `docs/agents/` keeps its area's rules, decisions, stated residuals 
 | dialogs, keyboard and touch paths, icon buttons, contrast, the double-gesture guard | `accessibility.md` |
 | moving cards in Brainstorm or Group, column order, wide boards | `board-moves.md` |
 | the open board (`OPEN_BOARD`), its votes, sort and search | `open-board.md` |
-| what both session types share: status, participants panel, timer, banners | `session-shared.md` |
+| what both session types share: status, participants panel, timer, banners, who facilitates one session | `session-shared.md` |
 | fonts, icons, assets, anything loaded at runtime | `offline.md` |
 | user-facing text, languages, dates and numbers, "What's New" | `i18n.md` |
 | language and style rules, the file tree | `conventions.md` |
@@ -117,6 +117,7 @@ Each file of `docs/agents/` keeps its area's rules, decisions, stated residuals 
 | any HTTP route | `api.md` |
 | the KV store, team records, passwords, session epochs, backups, caches | `data-persistence.md` |
 | an email address the product stores or mails | `email.md` |
+| the company directory of the invitation dialog, `DIRECTORY_*` | `directory.md` |
 | merging and deleting teams in the console | `team-merge.md` |
 | restoring one team, importing a backup file | `team-restore.md` |
 | avatars, the picker, the one-time hint | `avatars.md` |

@@ -310,8 +310,12 @@ const describeContentChanges = (team, recordedParts) => {
  * key is already taken in the same object, both values are kept — the source
  * key is left as it was — and the collision is reported instead of resolved by
  * overwriting someone's vote.
+ *
+ * `foreignIds` are the ids that in the merged team are the other source's
+ * members only: a session's facilitator role left to one of them, off this
+ * source's roster, is cleared rather than handed to that member.
  */
-const createRewriter = ({ userIds, actionIds, retroIds, templateIds, conflicts, label }) => {
+const createRewriter = ({ userIds, actionIds, retroIds, templateIds, foreignIds = new Set(), conflicts, label }) => {
   const mapWith = (map) => (id) => (typeof id === 'string' && map.has(id) ? map.get(id) : id);
   const user = mapWith(userIds);
   const action = mapWith(actionIds);
@@ -386,6 +390,15 @@ const createRewriter = ({ userIds, actionIds, retroIds, templateIds, conflicts, 
     if (entry.actions !== undefined) next.actions = rewriteActions(entry.actions, `${where}.actions`);
     if (entry.roti !== undefined) next.roti = userKeys(entry.roti, `${where}.roti`);
     if (entry.finishedUsers !== undefined) next.finishedUsers = userList(entry.finishedUsers);
+    // Who runs the session (51.0): the role follows its member, so a unified
+    // member keeps it and a re-minted one never hands it to the main team's
+    // holder of the old id. A role left to an id this source no longer lists,
+    // which in the merged team is a member of the other source, is not theirs:
+    // it goes back to the team's facilitator (null), as `mergedMemberMap`
+    // drops such an entry. A cleared role (null) stays cleared.
+    if (entry.facilitatorId !== undefined) {
+      next.facilitatorId = foreignIds.has(entry.facilitatorId) ? null : user(entry.facilitatorId);
+    }
     return next;
   };
 
@@ -1061,6 +1074,7 @@ const planTeamMerge = ({
   const healthCheckTemplates = planHealthCheckTemplates(primary, secondary, mintId, templatesRenamed);
 
   const conflicts = [];
+  const rosters = { primary: rosterIds(primary), secondary: rosterIds(secondary) };
   const sources = [
     { role: 'primary', team: primary, userIds: new Map(), actionIds: new Map(), templateIds: new Map() },
     {
@@ -1073,12 +1087,15 @@ const planTeamMerge = ({
   ].map((source) => {
     const retros = reidSessions(source.team.retrospectives, newTeamId, mintId);
     const checks = reidSessions(source.team.healthChecks, newTeamId, mintId);
+    const own = rosters[source.role];
+    const other = rosters[source.role === 'primary' ? 'secondary' : 'primary'];
     const rewriter = createRewriter({
       userIds: source.userIds,
       actionIds: source.actionIds,
       // `impactDeferredBy` names a retro of the same team.
       retroIds: retros.idMap,
       templateIds: source.templateIds,
+      foreignIds: new Set([...other].filter((id) => !own.has(id))),
       conflicts,
       label: source.role
     });

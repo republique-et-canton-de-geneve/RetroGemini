@@ -39,6 +39,9 @@ const dashboard = {
   'dashboard.form.toggleAnonymous': 'Toggle anonymous mode',
   'dashboard.form.templateName': 'Template Name',
   'dashboard.form.saveTemplate': 'Save Template',
+  // Who facilitates the new session (51.0, components/dashboard/SessionFacilitatorField.tsx).
+  'dashboard.form.facilitator': 'Facilitator',
+  'dashboard.form.facilitatorHint': 'Runs this session: its phases, its timer and its settings. The role can be handed over or taken back during the session.',
 
   // Start New Retrospective dialog
   'dashboard.newRetro.title': 'Start New Retrospective',

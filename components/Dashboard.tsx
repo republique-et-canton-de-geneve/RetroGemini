@@ -24,6 +24,7 @@ import { retroImpactSummaries } from './dashboard/actionImpact';
 import { ROTI_MAX, retroRotiSummary } from './dashboard/retroRoti';
 import StarRating from './common/StarRating';
 import { isActionImpactRatingEnabled } from './session/closedActionsForRating';
+import SessionFacilitatorField from './dashboard/SessionFacilitatorField';
 import { groupHealthChecksByTemplate } from './dashboard/healthCheckUtils';
 import ReleaseAnalysisModal from './dashboard/ReleaseAnalysisModal';
 import RecoveryEmailSetting from './dashboard/RecoveryEmailSetting';
@@ -235,6 +236,10 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
   // (utils/sessionName.ts). Reset each time the dialog opens.
   const [nameCountsUp, setNameCountsUp] = useState<boolean[]>([]);
   const [isAnonymous, setIsAnonymous] = useState(false);
+  // Who facilitates the new retro or health check: a member's id, or '' for
+  // the team's facilitator (51.0). One state for both dialogs, which never
+  // show together; each resets it as it opens.
+  const [newSessionFacilitatorId, setNewSessionFacilitatorId] = useState('');
   // A guided retrospective, or an open board (utils/openBoard.ts): every card
   // activity on one screen, kept open. Reset each time the dialog opens.
   const [boardType, setBoardType] = useState<'guided' | 'open'>('guided');
@@ -317,6 +322,7 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
     setNameCountsUp(countsUp);
     setRetroName(suggestRetroName(nextLanguage, countsUp));
     setIsAnonymous(false);
+    setNewSessionFacilitatorId('');
     setBoardType('guided');
     setShowNewRetroModal(true);
   };
@@ -439,7 +445,8 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
       isAnonymous,
       templateLanguage,
       ...(boardType === 'open' ? { openBoard: true } : {}),
-      ...(keepsNameNumbers ? { nameIncrements: nameCountsUp } : {})
+      ...(keepsNameNumbers ? { nameIncrements: nameCountsUp } : {}),
+      ...(newSessionFacilitatorId ? { facilitatorId: newSessionFacilitatorId } : {})
     });
     
     // Save template if name provided during creation of CUSTOM
@@ -498,13 +505,17 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
       preselectedTemplateId || lastTemplate?.id || languageDefault?.id || healthCheckTemplates[0]?.id || ''
     );
     setIsHealthCheckAnonymous(false);
+    setNewSessionFacilitatorId('');
     setShowNewHealthCheckModal(true);
   };
 
   const handleStartHealthCheck = () => {
     if (!selectedTemplateId) return;
     const finalName = healthCheckName.trim() || t('dashboard.newHealthCheck.defaultName', { date: new Date().toLocaleDateString(locale) });
-    const session = dataService.createHealthCheckSession(team.id, finalName, selectedTemplateId, { isAnonymous: isHealthCheckAnonymous });
+    const session = dataService.createHealthCheckSession(team.id, finalName, selectedTemplateId, {
+      isAnonymous: isHealthCheckAnonymous,
+      ...(newSessionFacilitatorId ? { facilitatorId: newSessionFacilitatorId } : {})
+    });
     setShowNewHealthCheckModal(false);
     onRefresh();
     onOpenHealthCheck(session.id);
@@ -817,6 +828,17 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
                       )}
                   </div>
 
+                  {/* Above the template choice, so a custom template keeps it too. */}
+                  <div className="mb-6 empty:hidden">
+                      <SessionFacilitatorField
+                        id="new-retro-facilitator"
+                        members={team.members}
+                        value={newSessionFacilitatorId}
+                        onChange={setNewSessionFacilitatorId}
+                        viewerId={currentUser.id}
+                      />
+                  </div>
+
                   {!isCreatingCustom ? (
                       <div className="space-y-6">
                         {/* The three settings of the new session: one panel, hairlines
@@ -1103,6 +1125,14 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
                   ))}
                 </select>
               </div>
+
+              <SessionFacilitatorField
+                id="new-healthcheck-facilitator"
+                members={team.members}
+                value={newSessionFacilitatorId}
+                onChange={setNewSessionFacilitatorId}
+                viewerId={currentUser.id}
+              />
 
               <div className="flex items-center justify-between gap-3 p-4 border border-slate-200 rounded-xl">
                 <div>

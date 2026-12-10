@@ -117,8 +117,12 @@
  * reported on the action's result (`assignment`, `placement`), never as a
  * stop or a refusal of the action.
  *
- *  - Its assignee: the action's assignee, when the team stored a Jira user for
- *    that member (`team.jiraUsers`, `jiraUserOf`), read with the content
+ *  - Its assignee: the action's assignee's Jira account (*Assignees*,
+ *    `jiraAssignees.js`): the Jira user the team stored for that member
+ *    (`team.jiraUsers`), else the account with the address on their roster
+ *    row, looked up in Jira once per request and address — none or several
+ *    are said on the result (`no_jira_user`, `ambiguous_jira_user`), never
+ *    guessed. Which of the two, and the address, are read with the content
  *    under the row lock.
  *  - Its place on the team's board (`target.board`): on a Kanban board, a
  *    transition to one of the statuses of the column the team chose (none
@@ -157,11 +161,11 @@ import {
   isJiraLinked,
   isJiraUncertain,
   jiraProjectKeyOf,
-  jiraUserOf,
   JIRA_CLAIM_TTL_MS
 } from '../../utils/jira.js';
 import { issueFields, issueSource, jiraParentScope, parentIssueFields } from '../../utils/jiraIssueContent.js';
 import { cannotHoldSubtasks, currentSprintOf, JiraError, logUnreachable } from './jiraClient.js';
+import { assigneeSourceOf, createAddressLookup, jiraLinkOfFoundUser } from './jiraAssignees.js';
 import { NO_OP_LIVE_SESSION_PATCH } from './liveSessionRename.js';
 
 /** The session lists that can show an action, all of them stamped by the patch. */
@@ -437,10 +441,16 @@ const decideClaim = (team, {
     return { wrote: ownClaim, homes, result: { status: 'refused', reason: 'no_text', jiraMessages: [] } };
   }
 
-  // Who the issue is assigned to once created: the assignee's Jira user, when
-  // the team stored one (`jiraUsers`), read under the lock with the content.
-  const assignee = jiraUserOf(team, source.action?.assigneeId);
-  const content = { summary: fields.summary, description: fields.description, ...(assignee ? { assignee } : {}) };
+  // Who the issue is assigned to once created, read under the lock with the
+  // content: the assignee's stored Jira user, else their roster address, which
+  // the follow-up looks up in Jira (`jiraAssignees.js`).
+  const who = assigneeSourceOf(team, source.action?.assigneeId);
+  const content = {
+    summary: fields.summary,
+    description: fields.description,
+    ...(who && 'link' in who ? { assignee: who.link } : {}),
+    ...(who && 'email' in who ? { assigneeEmail: who.email } : {})
+  };
   const claimAction = (extra) => {
     claims[actionId] = { at: nowIso, requestId };
     storeClaims(team, claims);
@@ -861,8 +871,27 @@ export const createJiraIssues = ({
       && now().getTime() - startedAt < finishBudgetMs;
     const NOT_ATTEMPTED = { reason: 'not_attempted' };
 
-    const assign = async (key, user) => {
+    // An address is looked up once per request, however many of its
+    // actions this request creates.
+    const userByAddress = createAddressLookup(client);
+    const assign = async (key, { link, email }) => {
       if (!mayFollowUp()) return { status: 'not_assigned', ...NOT_ATTEMPTED };
+      let user = link ?? null;
+      if (!user) {
+        let found;
+        try {
+          found = await userByAddress(email);
+        } catch (err) {
+          if (!(err instanceof JiraError)) throw err;
+          logUnreachable('finding an assignee by address', teamId, err);
+          return { status: 'not_assigned', ...followUpFailure(err) };
+        }
+        if (found.status === 'not_found') return { status: 'not_assigned', reason: 'no_jira_user' };
+        if (found.status === 'ambiguous') return { status: 'not_assigned', reason: 'ambiguous_jira_user' };
+        user = jiraLinkOfFoundUser(found.user);
+        if (!user) return { status: 'not_assigned', reason: 'no_jira_user' };
+        if (!mayFollowUp()) return { status: 'not_assigned', ...NOT_ATTEMPTED };
+      }
       try {
         await client.assignIssue(key, user);
         return { status: 'assigned', displayName: user.displayName };
@@ -934,7 +963,8 @@ export const createJiraIssues = ({
     // What follows the creation of an action's issue, or `null`. A Scrum
     // board takes an issue that is not a sub-task; a Kanban board, any.
     const followUpsOf = (decision, destination) => {
-      const assignee = decision.content.assignee ?? null;
+      const { assignee: link, assigneeEmail: email } = decision.content;
+      const assignee = link ? { link } : email ? { email } : null;
       const place = !!board && (board.type === 'kanban' || destination.parentKey === null);
       return assignee || place ? { assignee, place } : null;
     };

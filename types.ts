@@ -249,10 +249,30 @@ export type JiraUserLink = { name: string; displayName: string } | { accountId: 
  */
 export type JiraFollowUpFailure = 'refused' | 'failed' | 'not_attempted';
 
-/** What became of assigning a created issue to its action's assignee in Jira. */
+/**
+ * What became of assigning a created issue to its action's assignee in Jira.
+ * Since 51.0 an assignee with no Jira user stored is looked for by their
+ * roster address: `no_jira_user` when no Jira account has it,
+ * `ambiguous_jira_user` when several do.
+ */
 export type JiraAssignment =
   | { status: 'assigned'; displayName: string }
-  | { status: 'not_assigned'; reason: JiraFollowUpFailure; jiraMessages?: string[] };
+  | { status: 'not_assigned'; reason: JiraFollowUpFailure | 'no_jira_user' | 'ambiguous_jira_user'; jiraMessages?: string[] };
+
+/**
+ * Whom an action's issue would be assigned to in Jira, checked before it is
+ * created (`/jira/assignees`, *Assignees*, 51.0): the Jira user stored for
+ * the member (`match: 'link'`) or the account with their roster address
+ * (`match: 'email'`), and whether Jira lets it be assigned issues where the
+ * issue goes. `unchecked`: Jira did not answer, or this client could not read
+ * the answer.
+ */
+export type JiraAssigneeCheck =
+  | { status: 'assignable' | 'not_assignable'; displayName: string; match: 'link' | 'email'; email?: string }
+  | { status: 'not_found'; email: string }
+  | { status: 'ambiguous'; email: string; count: number }
+  | { status: 'no_account' }
+  | { status: 'unchecked' };
 
 /** What became of placing a created issue (or a session parent) on the team's board. */
 export type JiraPlacement =
@@ -523,6 +543,12 @@ export interface RetroSession extends RevisionStamped {
   // Teammates invited by email from this session, shown as "waiting to join"
   // in the participants panel until they actually connect.
   invitedUsers?: SessionInvitee[];
+  // The member who facilitates this session alone (51.0), in place of the
+  // team's facilitator; absent or null for the team's facilitator. Read
+  // through utils/sessionFacilitator.js, which checks it: written by any
+  // client, it is data. Facilitator-only, like `phase`, except that the
+  // team's facilitator may always take it back.
+  facilitatorId?: string | null;
   discussionFocusId?: string | null;
   discussionNextTopicVotes?: Record<string, string[]>; // topic ID -> array of user IDs who voted next
   icebreakerQuestion: string;
@@ -712,6 +738,8 @@ export interface HealthCheckSession extends RevisionStamped {
   // both session types, so both record the same state.
   leftUsers?: string[];
   invitedUsers?: SessionInvitee[];
+  // Shared with RetroSession: the member who facilitates this session alone.
+  facilitatorId?: string | null;
   settings: HealthCheckSettings;
   // Ratings: userId -> dimensionId -> { rating, comment }
   ratings: Record<string, Record<string, { rating?: number; comment?: string }>>;

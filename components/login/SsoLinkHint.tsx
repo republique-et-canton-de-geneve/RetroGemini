@@ -1,6 +1,6 @@
 import React from 'react';
 import { useTranslation } from '../../i18n/I18nContext';
-import { rememberInviteForSso, ssoSignInHref, useSso } from '../../services/ssoService';
+import { allowAutomaticSignInAgain, rememberInviteForSso, ssoSignInHref, useSso } from '../../services/ssoService';
 
 /**
  * One line under the password, creation and join forms, while single sign-on
@@ -38,7 +38,10 @@ const SsoLinkHint: React.FC<Props> = ({ invite = null }) => {
   return (
     <a
       href={ssoSignInHref()}
-      onClick={() => rememberInviteForSso(invite)}
+      onClick={() => {
+        allowAutomaticSignInAgain();
+        rememberInviteForSso(invite);
+      }}
       className="mt-4 self-center inline-flex items-center gap-1.5 rounded-md px-1 text-sm font-semibold text-indigo-700 hover:text-indigo-800 hover:underline underline-offset-2"
     >
       <span className="material-symbols-outlined text-lg! leading-none" aria-hidden="true">key</span>

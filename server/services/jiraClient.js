@@ -74,6 +74,10 @@ const ISSUE_TYPE_MAX_PAGES = 10;
 const BOARD_MAX_COLUMNS = 50;
 const SPRINT_PAGE_SIZE = 50;
 const USER_SEARCH_MAX_RESULTS = 10;
+// Data Center's assignable search is a search: a login matches every user it
+// is part of, and the one whose login it is may come anywhere in the answer.
+// Jira answers a thousand at most.
+const ASSIGNABLE_SEARCH_MAX_RESULTS = 1000;
 const TRANSITIONS_MAX = 100;
 // The Agile API moves at most fifty issues to a sprint in one call.
 export const JIRA_SPRINT_MOVE_MAX_ISSUES = 50;
@@ -711,6 +715,39 @@ export const createJiraClient = ({
     return users;
   };
 
+  /**
+   * Whether a user (`jiraUserLinkOf`) can be assigned issues where `scope`
+   * says: `{ projectKey }` for an issue created in that project, `{ issueKey }`
+   * for a sub-task created under that issue, whose project decides. Jira's
+   * assignable search, as the issue would be created: by the account id,
+   * exactly, on Cloud; on Data Center by the login, among the users the
+   * search matches, keeping the one whose login it is (letter case aside).
+   *
+   * @param {{ name?: string, accountId?: string, displayName?: string }} user
+   * @param {{ projectKey?: string, issueKey?: string }} scope
+   * @returns {Promise<boolean>}
+   */
+  const isAssignable = async (user, scope) => {
+    const link = jiraUserLinkOf({ displayName: 'user', ...user });
+    if (!link) throw new TypeError('jiraClient.isAssignable: not a Jira user');
+    let where = null;
+    if (scope && isJiraIssueKey(scope.issueKey)) where = `issueKey=${encodeURIComponent(scope.issueKey)}`;
+    else if (scope && isJiraProjectKey(scope.projectKey)) where = `project=${encodeURIComponent(scope.projectKey)}`;
+    if (!where) throw new TypeError('jiraClient.isAssignable: neither a project nor an issue');
+    if ('accountId' in link) {
+      const entries = await getJsonArray(`/rest/api/2/user/assignable/search?${where}&accountId=${encodeURIComponent(link.accountId)}&maxResults=1`);
+      return entries.some((entry) => isObject(entry) && entry.accountId === link.accountId && entry.active !== false);
+    }
+    const entries = await getJsonArray(
+      `/rest/api/2/user/assignable/search?${where}&username=${encodeURIComponent(link.name)}&maxResults=${ASSIGNABLE_SEARCH_MAX_RESULTS}`
+    );
+    const wanted = link.name.toLowerCase();
+    return entries.some((entry) => isObject(entry)
+      && typeof entry.name === 'string'
+      && entry.name.toLowerCase() === wanted
+      && entry.active !== false);
+  };
+
   return {
     serverInfo,
     myself,
@@ -725,6 +762,7 @@ export const createJiraClient = ({
     transitionIssue,
     assignIssue,
     findUsers,
+    isAssignable,
     cloud
   };
 };

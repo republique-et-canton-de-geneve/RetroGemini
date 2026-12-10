@@ -218,8 +218,10 @@ describe('join-denied wiring in a session component', () => {
       connection?.(false);
     });
 
-    const status = screen.getByRole('status');
-    expect(status.textContent).toMatch(/Reconnecting/i);
+    // One status region of several: the band of who facilitates keeps its own
+    // mounted, empty while the session names nobody (SessionFacilitatorBand).
+    const status = screen.getAllByRole('status').find((region) => /Reconnecting/i.test(region.textContent ?? ''));
+    expect(status).toBeTruthy();
     expect(screen.queryByRole('button', { name: /log in again/i })).toBeNull();
   });
 });

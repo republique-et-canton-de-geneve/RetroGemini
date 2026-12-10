@@ -3,7 +3,7 @@
  *
  * | Route | What it does |
  * |---|---|
- * | `GET /session` | Whether SSO is on, who is signed in, and the teams their sign-in opens |
+ * | `GET /session` | Whether SSO is on (and signs in automatically), who is signed in, and the teams their sign-in opens |
  * | `GET /login` | Sends the browser to the provider (sets the flow cookie) |
  * | `GET /callback` | The provider's answer: signs the person in (sets the identity cookie) |
  * | `POST /enter` | Opens a linked team: a team session token, as a login answers |
@@ -302,7 +302,10 @@ export const registerOidcRoutes = ({
     if (!enabled) return res.json({ enabled: false });
     try {
       const identity = identityOf(req);
-      const base = { enabled: true, providerName: config.providerName };
+      // `autoLogin`: the login screen sends a visitor nobody signed in yet to
+      // the provider at once (OIDC_AUTO_LOGIN); the browser alone knows when it
+      // must not (an invitation, a failed sign-in, a sign-out it was asked for).
+      const base = { enabled: true, providerName: config.providerName, autoLogin: Boolean(config.autoLogin) };
       if (!identity) return res.json({ ...base, user: null, teams: [] });
       return res.json({
         ...base,
@@ -512,4 +515,13 @@ export const registerOidcRoutes = ({
     const endSessionUrl = identity ? await service.endSessionUrl({ postLogoutRedirectUri: appBaseOf(callbackUrl).href }) : null;
     return res.json({ signedOut: true, endSessionUrl });
   });
+
+  // For the routes that serve only a person the organization's provider
+  // signed in (the company directory, `docs/agents/directory.md`): who is
+  // signed in on a request, read from the identity cookie, or null. Always
+  // null while single sign-on is off.
+  return {
+    enabled,
+    identityOf: (req) => (enabled ? identityOf(req) : null)
+  };
 };

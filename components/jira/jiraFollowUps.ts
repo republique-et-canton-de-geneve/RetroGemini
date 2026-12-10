@@ -38,6 +38,10 @@ export const assignmentLine = (assignment: JiraAssignment | undefined): JiraFoll
         : line({ key: 'jira.followUp.notAssignedRefusedNoMessage' }, true);
     case 'failed':
       return line({ key: 'jira.followUp.notAssignedFailed' }, true);
+    case 'no_jira_user':
+      return line({ key: 'jira.followUp.notAssignedNoUser' }, true);
+    case 'ambiguous_jira_user':
+      return line({ key: 'jira.followUp.notAssignedAmbiguous' }, true);
     default:
       return line({ key: 'jira.followUp.notAssignedNotAttempted' }, true);
   }

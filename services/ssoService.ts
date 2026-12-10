@@ -36,6 +36,12 @@ export interface SsoState {
   enabled: boolean;
   /** The operator's name for the provider ("SSO" by default). */
   providerName: string;
+  /**
+   * The operator asked for the automatic sign-in (`OIDC_AUTO_LOGIN`): the
+   * home page sends a visitor nobody signed in yet to the provider at once,
+   * unless this browser said it must not (`automaticSignInAllowed`).
+   */
+  autoLogin: boolean;
   user: SsoUser | null;
   teams: SsoTeam[];
   /**
@@ -68,7 +74,7 @@ export class SsoRequestError extends Error {
   }
 }
 
-const OFF: SsoState = { loaded: false, enabled: false, providerName: 'SSO', user: null, teams: [], signOutFailed: false };
+const OFF: SsoState = { loaded: false, enabled: false, providerName: 'SSO', autoLogin: false, user: null, teams: [], signOutFailed: false };
 const ERROR_REASONS: readonly SsoErrorReason[] = ['denied', 'expired', 'unavailable', 'failed', 'disabled'];
 // The join screen remembers its invitation here while the browser is at the
 // provider: `?join=` leaves the address as soon as App reads it. Kept for
@@ -76,6 +82,15 @@ const ERROR_REASONS: readonly SsoErrorReason[] = ['denied', 'expired', 'unavaila
 // invitation back with a sign-in made later from the team list.
 const PENDING_INVITE_KEY = 'retro-sso-pending-invite';
 const PENDING_INVITE_MAX_AGE_MS = 15 * 60 * 1000;
+// The automatic sign-in's two brakes (`automaticSignInAllowed`). The browser's
+// own: someone who signed out of their account on purpose is never signed in
+// again behind their back, in any tab, until they ask for a sign-in here. The
+// tab's: set before the tab leaves for the provider on its own and on every
+// return from it, and lifted only once the server says who is signed in, so a
+// failed, cancelled or abandoned sign-in, or one the server does not accept,
+// leaves the team password on screen rather than going round again.
+const AUTO_SIGN_IN_OPT_OUT_KEY = 'retro-sso-auto-off';
+const AUTO_SIGN_IN_PAUSE_KEY = 'retro-sso-auto-paused';
 
 let state: SsoState = OFF;
 const listeners = new Set<() => void>();
@@ -143,12 +158,16 @@ const readSession = async (): Promise<SsoState> => {
           loaded: true,
           enabled: true,
           providerName: isText(body.providerName) ? body.providerName : OFF.providerName,
+          autoLogin: body.autoLogin === true,
           user: readUser(body.user),
           teams: readTeams(body.teams),
           // Read again, a sign-in this page failed to end is still there.
           signOutFailed: state.signOutFailed
         }
         : { ...OFF, loaded: true });
+      // Someone is signed in: the sign-in this tab went for worked (a later
+      // expiry may sign in on its own again).
+      if (state.enabled && state.user !== null) resumeAutomaticSignIn();
       return state;
     }
   } catch {
@@ -176,6 +195,91 @@ export const refreshSso = (): Promise<SsoState> => {
 
 /** Where the browser goes to sign in: the server sends it on to the provider. */
 export const ssoSignInHref = (): string => appPath('/api/auth/oidc/login');
+
+// Storage can throw (a private window, blocked site data): a brake that cannot
+// be read is on, since signing someone in against a wish no one could keep is
+// the worse mistake; one that cannot be written lasts for the page.
+let optOutInPage = false;
+let pausedInPage = false;
+
+const readFlag = (storage: () => Storage, key: string): boolean => {
+  try {
+    return storage().getItem(key) !== null;
+  } catch {
+    return true;
+  }
+};
+
+const writeFlag = (storage: () => Storage, key: string, on: boolean): void => {
+  try {
+    if (on) storage().setItem(key, '1');
+    else storage().removeItem(key);
+  } catch {
+    // Kept for this page by the in-page flags.
+  }
+};
+
+/** This browser's person signed out of their account: no automatic sign-in here until they ask for one. */
+export const optOutOfAutomaticSignIn = (): void => {
+  optOutInPage = true;
+  writeFlag(() => localStorage, AUTO_SIGN_IN_OPT_OUT_KEY, true);
+};
+
+/**
+ * No automatic sign-in from this tab until the server says who is signed in:
+ * it tried, the provider sent it back, or a reset link brought the person here
+ * for a team password.
+ */
+export const pauseAutomaticSignIn = (): void => {
+  pausedInPage = true;
+  writeFlag(() => sessionStorage, AUTO_SIGN_IN_PAUSE_KEY, true);
+};
+
+/** The server said who is signed in: this tab's brake comes off (`readSession`). */
+function resumeAutomaticSignIn(): void {
+  pausedInPage = false;
+  writeFlag(() => sessionStorage, AUTO_SIGN_IN_PAUSE_KEY, false);
+}
+
+/**
+ * The person asked for a sign-in ("Sign in with …"): a sign-out they made
+ * earlier no longer holds the automatic sign-in back. Whether this tab tries
+ * on its own again is the return's business (`ssoLanding`).
+ */
+export const allowAutomaticSignInAgain = (): void => {
+  optOutInPage = false;
+  writeFlag(() => localStorage, AUTO_SIGN_IN_OPT_OUT_KEY, false);
+};
+
+/**
+ * Whether the login screen may send this visitor to the provider on its own
+ * (`OIDC_AUTO_LOGIN`): single sign-on is on and asks for it, nobody is signed
+ * in, no sign-out this page sent is still failing, and neither brake is on.
+ * The screen adds what only it knows: an invitation, a reset link, a team
+ * still being restored.
+ */
+export const automaticSignInAllowed = (sso: SsoState): boolean =>
+  sso.loaded
+  && sso.enabled
+  && sso.autoLogin
+  && sso.user === null
+  && !sso.signOutFailed
+  && !optOutInPage
+  && !pausedInPage
+  && !readFlag(() => localStorage, AUTO_SIGN_IN_OPT_OUT_KEY)
+  && !readFlag(() => sessionStorage, AUTO_SIGN_IN_PAUSE_KEY);
+
+/**
+ * Leaves for the provider on the visitor's behalf. The tab's brake goes on
+ * first: whatever comes back — a sign-in, an error, the Back button from the
+ * provider's form — this tab does not leave on its own again until a sign-in
+ * succeeds.
+ */
+export const signInAutomatically = (): void => {
+  pauseAutomaticSignIn();
+  forgetInviteForSso();
+  window.location.assign(ssoSignInHref());
+};
 
 const post = async (path: string, body: Record<string, unknown>) => {
   let response: Response;
@@ -238,6 +342,9 @@ export const unlinkSsoTeam = async (teamId: string): Promise<void> => {
  * says it failed (`signOutFailed`) until a sign-out succeeds.
  */
 export const signOutSso = async (): Promise<string | null> => {
+  // A sign-out is asked for: the automatic sign-in must never undo it, here
+  // or in another tab, until a sign-in is asked for again.
+  optOutOfAutomaticSignIn();
   signOuts += 1;
   // This sign-out's number: a later one, started meanwhile, keeps its own wait.
   const mine = signOuts;
@@ -305,6 +412,11 @@ export type SsoLanding =
   | { kind: 'error'; reason: SsoErrorReason; invite: unknown }
   | null;
 
+// `/?sso=off`: the home page once without the automatic sign-in, for whoever
+// has no account at the provider (a guest facilitator, an operator's
+// break-glass access). Read like a return: it pauses this tab's automatic sign-in.
+const OPT_OUT_PARAM = 'off';
+
 let landing: SsoLanding | undefined;
 
 /**
@@ -318,7 +430,7 @@ export const ssoLanding = (): SsoLanding => {
   if (landing !== undefined) return landing;
   const params = new URLSearchParams(window.location.search);
   const kind = params.get('sso');
-  if (kind !== 'signed-in' && kind !== 'error') {
+  if (kind !== 'signed-in' && kind !== 'error' && kind !== OPT_OUT_PARAM) {
     landing = null;
     return landing;
   }
@@ -327,6 +439,14 @@ export const ssoLanding = (): SsoLanding => {
   params.delete('reason');
   const search = params.toString();
   window.history.replaceState({}, document.title, `${window.location.pathname}${search ? `?${search}` : ''}${window.location.hash}`);
+  // Every return puts the tab's brake on, a sign-in's too: it comes off only
+  // once a read of the session finds the person (`readSession`). A return
+  // whose sign-in the server then refuses keeps the team password on screen.
+  pauseAutomaticSignIn();
+  if (kind === OPT_OUT_PARAM) {
+    landing = null;
+    return landing;
+  }
   // Data, whoever wrote it: App checks it as it checks a `?join=` link.
   let invite: unknown = null;
   try {
@@ -372,4 +492,6 @@ export const resetSsoForTests = (): void => {
   pendingSignOut = null;
   signOuts = 0;
   inflight = null;
+  optOutInPage = false;
+  pausedInPage = false;
 };

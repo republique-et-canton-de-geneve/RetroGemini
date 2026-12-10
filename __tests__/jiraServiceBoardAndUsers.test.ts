@@ -123,9 +123,83 @@ describe('jiraService and the members\' Jira users', () => {
   });
 });
 
+describe('jiraService and the assignees in Jira', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('asks once for each member, where the issues go, and keeps each check it can read', async () => {
+    const { calls } = installJiraFetch({
+      '/jira/assignees': () => ok({
+        assignees: {
+          m1: { status: 'assignable', displayName: 'Alice Martin', match: 'link', accountId: 'x' },
+          m2: { status: 'assignable', displayName: 'Bob Brown', match: 'email', email: 'bob@example.org' },
+          m3: { status: 'not_found', email: 'cid@example.org' },
+          m4: { status: 'no_account' },
+          m5: { status: 'ambiguous', email: 'eve@example.org', count: 3 },
+          m6: { status: 'not_assignable', displayName: 'Fay Dunn', match: 'link' },
+          // A later release's word, a check without its address or its name:
+          // not said rather than said wrong.
+          m7: { status: 'cosmic' },
+          m8: { status: 'not_found' },
+          m9: { status: 'assignable', match: 'link' }
+        }
+      })
+    });
+    const ids = ['m1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7', 'm8', 'm9', 'm10'];
+    const checks = await jiraService.checkAssignees('team-1', [...ids, 'm1'], { projectKey: 'TEAM' });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({
+      path: '/api/team/team-1/jira/assignees',
+      body: { memberIds: ids, scope: { projectKey: 'TEAM' }, sessionToken: 'token-1' }
+    });
+    expect(checks).toEqual({
+      m1: { status: 'assignable', displayName: 'Alice Martin', match: 'link' },
+      m2: { status: 'assignable', displayName: 'Bob Brown', match: 'email', email: 'bob@example.org' },
+      m3: { status: 'not_found', email: 'cid@example.org' },
+      m4: { status: 'no_account' },
+      m5: { status: 'ambiguous', email: 'eve@example.org', count: 3 },
+      m6: { status: 'not_assignable', displayName: 'Fay Dunn', match: 'link' },
+      m7: { status: 'unchecked' },
+      m8: { status: 'unchecked' },
+      m9: { status: 'unchecked' },
+      // Not in the answer at all.
+      m10: { status: 'unchecked' }
+    });
+  });
+
+  it('sends no scope for the stored target, and rejects with the route\'s code, once, never across the rollout', async () => {
+    const { calls } = installJiraFetch({ '/jira/assignees': () => refused(400, 'jira_auth_failed') });
+    await expect(jiraService.checkAssignees('team-1', ['m1'], null)).rejects.toMatchObject({ code: 'jira_auth_failed' });
+    expect(calls[0].body).not.toHaveProperty('scope');
+
+    const older = installJiraFetch({ '/jira/assignees': () => ({ status: 404, html: '<pre>Cannot POST</pre>' }) });
+    await expect(jiraService.checkAssignees('team-1', ['m1'], null)).rejects.toMatchObject({ code: 'unknown_error' });
+    expect(older.calls).toHaveLength(1);
+  });
+});
+
 describe('what followed each creation, as the client reads it', () => {
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  it('keeps why an assignee looked for by address was not assigned', async () => {
+    installJiraFetch({
+      '/jira/issues': () => ok({
+        results: [
+          { actionId: 'a1', status: 'created', key: 'TEAM-1', assignment: { status: 'not_assigned', reason: 'no_jira_user' } },
+          { actionId: 'a2', status: 'created', key: 'TEAM-2', assignment: { status: 'not_assigned', reason: 'ambiguous_jira_user' } }
+        ],
+        remaining: [],
+        parents: []
+      })
+    });
+    const outcome = await jiraService.createIssues('team-1', ['a1', 'a2'], { requestedBy: 'Alice', language: 'en' });
+    expect(outcome.results.map(result => result.assignment)).toEqual([
+      { status: 'not_assigned', reason: 'no_jira_user' },
+      { status: 'not_assigned', reason: 'ambiguous_jira_user' }
+    ]);
   });
 
   it('keeps the assignments and placements it can show, and drops the rest', async () => {

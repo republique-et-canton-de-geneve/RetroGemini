@@ -43,6 +43,11 @@ the routes and the React forms both import it.
   names none. It is what the `oidc-identity:` row and the identity cookie hold
   and what the login screen shows; nothing mails it or compares it. Guarded by
   `__tests__/oidcSignOn.test.ts` ("one clean, valid address").
+- **So does a company directory's** (51.0, *Company directory*).
+  `cleanPeople` in `server/services/directoryService.js` passes each address a
+  directory answers through `parseEmailInput` and keeps a person only when it
+  is one valid address, lowercased and once: the dialog invites what it shows,
+  as if it had been typed. Guarded by `__tests__/directoryService.test.ts`.
 - **A team is created with a recovery address or not at all** (37.0). A team
   without one has no way back from a forgotten password — the facilitator above
   created a second team instead. `/api/team/create` answers

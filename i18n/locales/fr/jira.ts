@@ -118,7 +118,18 @@ const jira: Record<keyof typeof en, string> = {
   'jira.batch.previewSummary': 'Résumé',
   'jira.batch.previewDescription': 'Description',
   'jira.batch.previewAssignee': 'Responsable dans Jira',
-  'jira.batch.previewAssigneeNone': 'Personne : {name} n’a pas d’utilisateur Jira dans Paramètres → Jira',
+  'jira.batch.previewAssigneeNone': 'Personne : {name} n’a pas d’utilisateur Jira dans Paramètres → Jira, ni d’adresse e-mail pour en trouver un',
+  'jira.batch.assignee.checking': 'Vérification dans Jira…',
+  'jira.batch.assignee.byAddress': '{user}, trouvé dans Jira par l’adresse {email}',
+  'jira.batch.assignee.notAssignable': 'Personne : Jira ne permet pas d’attribuer des tickets à {user} dans {project}',
+  'jira.batch.assignee.notFound': 'Personne : aucun compte Jira n’a l’adresse de {name} ({email})',
+  'jira.batch.assignee.ambiguous': 'Personne : plusieurs comptes Jira ont l’adresse de {name} ({email})',
+  'jira.batch.assignee.unchecked': '{name} : non vérifié, Jira n’a pas répondu. Le ticket lui est attribué une fois créé si Jira l’accepte.',
+  'jira.batch.assignee.waitingTarget': '{name} : vérifié dans Jira une fois la destination complète',
+  'jira.batch.assignee.problems_one': '{count} ticket sera créé sans responsable dans Jira : sa ligne « Responsable dans Jira » dit pourquoi.',
+  'jira.batch.assignee.problems_other': '{count} tickets seront créés sans responsable dans Jira : leur ligne « Responsable dans Jira » dit pourquoi.',
+  'jira.batch.assignee.fix': 'Pour les attribuer, choisissez l’utilisateur Jira de chaque membre dans Paramètres → Jira, ou attribuez les tickets dans Jira une fois créés.',
+  'jira.batch.assignee.checkingAll': 'Vérification des responsables dans Jira…',
   'jira.batch.confirm_one': 'Créer {count} ticket',
   'jira.batch.confirm_other': 'Créer {count} tickets',
   'jira.batch.progress': 'Création\u00a0: {done} sur {total} envoyées…',
@@ -175,6 +186,8 @@ const jira: Record<keyof typeof en, string> = {
   'jira.followUp.notAssignedRefusedNoMessage': 'Non attribué : Jira l’a refusé.',
   'jira.followUp.notAssignedFailed': 'Non attribué : Jira n’a pas répondu. Vérifiez le ticket dans Jira.',
   'jira.followUp.notAssignedNotAttempted': 'Non attribué : il ne restait plus de temps. Attribuez-le dans Jira.',
+  'jira.followUp.notAssignedNoUser': 'Non attribué : aucun compte Jira n’a l’adresse e-mail de son responsable.',
+  'jira.followUp.notAssignedAmbiguous': 'Non attribué : plusieurs comptes Jira ont l’adresse e-mail de son responsable. Choisissez son utilisateur Jira dans Paramètres → Jira.',
   'jira.followUp.placedSprint': 'Dans le sprint {sprint}',
   'jira.followUp.placedColumn': 'Dans la colonne {column}',
   'jira.followUp.noSprint': 'Dans le backlog : le tableau n’a aucun sprint actif ni prévu.',
@@ -284,7 +297,7 @@ const jira: Record<keyof typeof en, string> = {
 
   'jira.users.title': 'Responsables dans Jira',
   'jira.users.description':
-    'Le ticket d’une action est attribué dans Jira à son responsable dès que vous saisissez ici l’utilisateur Jira de ce membre. Jira trouve l’utilisateur avec le jeton de l’équipe, à partir d’un identifiant, d’un e-mail ou d’un nom.',
+    'Le ticket d’une action est attribué dans Jira à son responsable : à l’utilisateur Jira saisi ici pour ce membre, sinon au compte Jira qui a l’adresse e-mail du membre. Jira trouve l’utilisateur avec le jeton de l’équipe, à partir d’un identifiant, d’un e-mail ou d’un nom.',
   'jira.users.none': 'Aucun utilisateur Jira',
   'jira.users.linkedLogin': '{user} ({login})',
   'jira.users.inputLabel': 'Utilisateur Jira de {name}',
@@ -300,7 +313,7 @@ const jira: Record<keyof typeof en, string> = {
   'jira.users.finding': 'Recherche de l’utilisateur dans Jira…',
   'jira.users.loginRequired': 'Saisissez d’abord un identifiant, un e-mail ou un nom.',
   'jira.users.saved': 'Les tickets de {member} sont désormais attribués à {user} dans Jira.',
-  'jira.users.removed': 'Les tickets de {member} ne sont plus attribués dans Jira.',
+  'jira.users.removed': '{member} n’a plus d’utilisateur Jira : ses tickets sont attribués au compte Jira qui a son adresse e-mail, s’il y en a un.',
 };
 
 export default jira;
