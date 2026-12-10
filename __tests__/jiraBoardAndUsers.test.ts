@@ -733,6 +733,18 @@ describe('POST /jira/assignees', () => {
       // The first member's call alone: nobody after it was asked about.
       expect(server.requests()).toHaveLength(1);
     }
+    // Value: protects=a refusal Jira explains (400/403/404) is about its own call, so later members are still asked;
+    // fails_when=JIRA_REFUSALS is dropped and every failure stops the check; why_new=the rows above cover 429/503/302 only;
+    // seam=none; no_claim=real Jira semantics of each refusal (mock Jira server)
+    for (const failStatus of [400, 403, 404]) {
+      server.reset();
+      server.setBehaviour({ failStatus, endpoints: ['userSearch', 'assignable'] });
+      const answer = await pod.post('/assignees', { memberIds: ['m1', 'm2', 'm3', 'm4', 'm5'] });
+      expect(answer.status).toBe(200);
+      expect(answer.body.assignees.m5).toEqual({ status: 'unchecked' });
+      // Every member with a Jira user or an address was asked about.
+      expect(server.requests().length).toBeGreaterThanOrEqual(4);
+    }
   });
 
   it('refuses what it cannot use before calling Jira', async () => {
