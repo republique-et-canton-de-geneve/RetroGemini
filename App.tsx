@@ -894,8 +894,7 @@ const App: React.FC = () => {
     // no invitation to join and nothing to say about a sign-out. The login
     // screen adds its own conditions (its view, a reset link) and the
     // snapshot's (`automaticSignInAllowed`).
-    const autoSignInReady = hydrated
-      && teamRestoreSettled
+    const autoSignInReady = teamRestoreSettled
       && consoleRestoreSettled
       && !superAdminToken
       && signOuts === 0

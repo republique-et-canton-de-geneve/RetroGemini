@@ -79,7 +79,7 @@ export const assigneeLine = ({
         ? { notice: { key: 'jira.batch.assignee.byAddress', params: { user: check.displayName, email: check.email } }, problem: false }
         : { name: check.displayName, problem: false };
     case 'not_assignable': {
-      const project = !scope ? '' : 'issueKey' in scope ? jiraProjectKeyOf(scope.issueKey) ?? scope.issueKey : scope.projectKey;
+      const project = 'issueKey' in scope ? jiraProjectKeyOf(scope.issueKey) ?? scope.issueKey : scope.projectKey;
       return { notice: { key: 'jira.batch.assignee.notAssignable', params: { user: check.displayName, project } }, problem: true };
     }
     case 'not_found':
