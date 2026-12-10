@@ -365,7 +365,11 @@ Rules:
   (`jiraClient.isAssignable`: Cloud by `accountId`, Data Center by the login
   among at most 1,000 users its `username` search finds). The members are
   checked one after another within 12 s (`ASSIGNEE_CHECK_BUDGET_MS`); past it,
-  and on any Jira error but a refused token, a member is `unchecked`. A
+  and on any Jira error but a refused token, a member is `unchecked`. After a
+  rate limit, no answer, a failure or a redirect (any error but a refusal Jira
+  explained: 400, 403, 404), nobody after is asked about and every one is
+  `unchecked`: each further call would meet the same answer and keep the
+  token throttled for the creation that follows. A
   refused token answers `jira_auth_failed` and is marked, as on every route.
   The dialog asks on opening (`useJiraAssigneeChecks`), and again 400 ms after
   a change of where the issues go (a parent named for one send, a target
@@ -628,7 +632,8 @@ sub-task rule, the trouble stops and the 12 s bound),
 `jiraBatchDialogBoard.test.tsx`, `jiraServiceBoardAndUsers.test.ts` and
 `dataServiceJira.test.ts`; the assignees (51.0) in `jiraBoardAndUsers.test.ts`
 (`jiraUserByAddress`, `/jira/assignees` against the mock's
-`user/assignable/search`, and the batch assigning by address),
+`user/assignable/search` and its stop at the first Jira trouble, and the
+batch assigning by address),
 `jiraErrorCodes.test.ts`, `jiraServiceBoardAndUsers.test.ts` (the check read as
 data) and `jiraBatchDialogAssignees.test.tsx` (each line, the count tied to
 Create, the click that waits and stops, a parent named for one send, the

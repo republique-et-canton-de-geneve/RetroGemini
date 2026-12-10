@@ -677,7 +677,8 @@ const registerJiraTeamRoutes = ({
    * — `scope` (`{ projectKey }` or `{ issueKey }`, what the dialog shows),
    * else the stored target's. Reads the record, writes nothing. A token Jira
    * refuses is answered as on every route and marked; a member Jira did not
-   * answer about, or one past the budget, is `unchecked`.
+   * answer about, one past the budget, or one after Jira was in trouble, is
+   * `unchecked`.
    */
   app.post('/api/team/:teamId/jira/assignees', writeLimiter, async (req, res) => {
     try {

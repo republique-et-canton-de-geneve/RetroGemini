@@ -32,6 +32,10 @@ import { parseEmailInput } from '../../utils/emailAddress.js';
 /** Members one check may ask about: far more than the actions of one send have assignees. */
 export const JIRA_ASSIGNEE_CHECK_MAX_MEMBERS = 50;
 
+// The refusals Jira explains (`jiraClient.js`: 400, 403, 404), each about the
+// call that met it; any other failure says Jira is in trouble (`checkJiraAssignees`).
+const JIRA_REFUSALS = new Set(['jira_refused', 'jira_forbidden', 'jira_not_found']);
+
 // Data Center masks an address it shows in part: "alice at example dot org".
 const unmasked = (address) => address.replace(/\s+at\s+/giu, '@').replace(/\s+dot\s+/giu, '.');
 
@@ -144,11 +148,16 @@ export const createAddressLookup = (client) => {
  *  - `not_found` / `ambiguous` (with `count`): no Jira account, or several,
  *    has the member's address;
  *  - `no_account`: no Jira user stored for them, and no address to look for;
- *  - `unchecked`: Jira did not answer, or there was no time left to ask.
+ *  - `unchecked`: Jira did not answer, was in trouble before their turn, or
+ *    there was no time left to ask.
  *
  * Members are checked one after the other, and none is started past
- * `isPastBudget()`. A token Jira refuses ends the whole check (it throws):
- * the route answers it as every route does.
+ * `isPastBudget()`, nor after Jira was in trouble: a rate limit, no answer, a
+ * failure or a redirect — any failure but a refusal Jira explained (400, 403,
+ * 404), which is about the call that met it. Every further call would meet
+ * the same answer, and keep a throttled token throttled for the creation that
+ * follows. A token Jira refuses ends the whole check (it throws): the route
+ * answers it as every route does.
  *
  * @param {object} deps
  * @param {object} deps.team The team record.
@@ -173,13 +182,14 @@ export const checkJiraAssignees = async ({
   const lookup = createAddressLookup(client);
   /** @type {Record<string, object>} */
   const checks = {};
+  let troubled = false;
   for (const memberId of memberIds) {
     const source = assigneeSourceOf(team, memberId);
     if (!source || 'none' in source) {
       checks[memberId] = { status: 'no_account' };
       continue;
     }
-    if (isPastBudget()) {
+    if (troubled || isPastBudget()) {
       checks[memberId] = { status: 'unchecked' };
       continue;
     }
@@ -216,6 +226,7 @@ export const checkJiraAssignees = async ({
       if (isRefusedToken(err) || !isJiraFailure(err)) throw err;
       logFailure('checking an assignee', err);
       checks[memberId] = { status: 'unchecked' };
+      if (!JIRA_REFUSALS.has(err.code)) troubled = true;
     }
   }
   return checks;

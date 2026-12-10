@@ -712,6 +712,29 @@ describe('POST /jira/assignees', () => {
     expect((await pod.post('/status')).body.token).toMatchObject({ usable: true, refusedAt: expect.stringMatching(/^\d{4}-/) });
   });
 
+  // A Jira that asks to slow down, fails or redirects is asked nothing more
+  // by this check: every further call would only meet the same answer and
+  // keep the team's token throttled for the creation that follows.
+  it('asks Jira about nobody else once it is rate limited, fails or redirects', async () => {
+    await editRecord(withAssignees);
+    await connect(server, TARGET);
+    for (const failStatus of [429, 503, 302]) {
+      server.reset();
+      server.setBehaviour({ failStatus, endpoints: ['userSearch', 'assignable'] });
+      const answer = await pod.post('/assignees', { memberIds: ['m1', 'm2', 'm3', 'm4', 'm5'] });
+      expect(answer.status).toBe(200);
+      expect(answer.body.assignees).toEqual({
+        m1: { status: 'unchecked' },
+        m2: { status: 'unchecked' },
+        m3: { status: 'unchecked' },
+        m4: { status: 'no_account' },
+        m5: { status: 'unchecked' }
+      });
+      // The first member's call alone: nobody after it was asked about.
+      expect(server.requests()).toHaveLength(1);
+    }
+  });
+
   it('refuses what it cannot use before calling Jira', async () => {
     await editRecord(withAssignees);
     await connect(server, TARGET);
