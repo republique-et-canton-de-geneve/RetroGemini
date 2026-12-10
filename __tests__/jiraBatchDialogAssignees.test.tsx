@@ -284,6 +284,44 @@ describe('the assignees of the issues, checked in Jira before anything is create
       expect(within(dialog()).getByLabelText('Parent issue (optional)')).toBeEnabled();
     });
 
+    // Value: protects=a click that waited for the check and is then refused for the parent field moves the keyboard
+    // to that field, as a click that did not wait does (JiraParentField: "moves the keyboard there"); fails_when=the
+    // field is still off when the refusal focuses it, so the keyboard stays on Create and nothing says why;
+    // why_new=the test above covers the lock during the wait, not what the refusal after it does; seam=none;
+    // no_claim=what a screen reader announces (jsdom focus only)
+    it('moves the keyboard to the parent field when a click that waited is refused for it', async () => {
+      const answer = deferred<RouteAnswer>();
+      const routes = installJiraFetch({
+        '/jira/issue-types': issueTypes,
+        // The target's parent is checked at once; the key typed is asked about
+        // after the pause, and that answer is held.
+        '/jira/assignees': (body) => ((body.scope as { issueKey?: string }).issueKey === 'TEAM-42'
+          ? answer.promise
+          : assigneesAnswer({ m1: ALICE })),
+        '/jira/issues': created
+      });
+      render(<JiraBatchDialog {...props({ actions: [A1], status: statusWith({ target: PARENT }) })} />);
+      await waitFor(() => expect(assigneeOf('Speed up the build')).toHaveTextContent('Alice Martin'));
+
+      // A key typed, then Create at once, before its check: the click leaves
+      // the field, which starts the parent's own check, and waits.
+      const parent = within(dialog()).getByLabelText('Parent issue (optional)');
+      fireEvent.change(parent, { target: { value: 'team-42' } });
+      fireEvent.blur(parent);
+      fireEvent.click(createButton());
+      expect(createButton('Checking the assignees in Jira…')).toHaveAttribute('aria-disabled', 'true');
+      expect(parent).toBeDisabled();
+
+      // Everyone found: the click goes on to send, and stops on the parent the
+      // click saw unchecked. The keyboard is on the field that says why.
+      await act(async () => { answer.resolve(assigneesAnswer({ m1: ALICE })); });
+      await waitFor(() => expect(parent).toHaveAttribute('aria-invalid', 'true'));
+      expect(parent).toHaveAccessibleDescription(expect.stringContaining('Check the parent issue first: leave the field or press Enter.'));
+      expect(parent).toBeEnabled();
+      expect(parent).toHaveFocus();
+      expect(routes.callsTo('/jira/issues')).toHaveLength(0);
+    });
+
     it('creates from a click that waited for a check finding everyone', async () => {
       const answer = deferred<RouteAnswer>();
       const routes = installJiraFetch({

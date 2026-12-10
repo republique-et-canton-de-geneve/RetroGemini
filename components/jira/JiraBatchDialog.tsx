@@ -1,4 +1,5 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import type { ActionItem, JiraStatus, JiraTarget } from '../../types';
 import { isJiraIssueKey } from '../../utils/jira.js';
 import { jiraService, JiraServiceError, type CreateIssuesOutcome } from '../../services/jiraService';
@@ -419,7 +420,10 @@ const JiraBatchDialog: React.FC<Props> = ({
       setAwaitingCheck(true);
       const answer = await assignees.settle();
       if (!mounted.current) return;
-      setAwaitingCheck(false);
+      // The fields are back on screen before send() reads the click: a
+      // refusal moves the keyboard to the field to fix, and focus() does
+      // nothing on a field that is still off.
+      flushSync(() => setAwaitingCheck(false));
       // No answer: what the dialog shows changed meanwhile, and is checked anew.
       if (!answer || assigneeProblemCount(actions, answer.checks) > 0) return;
     }

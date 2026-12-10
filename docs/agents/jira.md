@@ -388,7 +388,9 @@ Rules:
   what decides its request is off as while it sends (`locked`: "Change the
   target", the target changed for this creation, the parent and its choices):
   the click sends what it saw, so nothing changed meanwhile could be dropped
-  unseen. The one-click control
+  unseen. They are back on screen before it sends (`flushSync`): a refusal of
+  that click (a parent key it saw unchecked) moves the keyboard to the field to
+  fix, which `focus()` cannot do on a field still off. The one-click control
   of project mode asks first, for its action's assignee: an issue Jira would
   leave without one opens the batch dialog with that action instead, seeded
   with the answer (`initialAssignees`), so nothing is asked twice; a check
@@ -641,7 +643,8 @@ batch assigning by address),
 `jiraErrorCodes.test.ts`, `jiraServiceBoardAndUsers.test.ts` (the check read as
 data) and `jiraBatchDialogAssignees.test.tsx` (each line, the count tied to
 Create, the click that waits and stops, the target and the parent off while it
-waits, a parent named for one send, the
+waits, the keyboard on the parent field when a click that waited is refused for
+it, a parent named for one send, the
 one-click that opens the dialog, a check handed in not asked again, on a fake
 clock past the re-check pause); and `e2e/jira.spec.ts` — the whole flow with two
 browsers, one parent issue per retrospective reused for its later actions, the
