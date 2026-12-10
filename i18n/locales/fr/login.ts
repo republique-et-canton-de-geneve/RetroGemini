@@ -123,6 +123,8 @@ const login: Record<keyof typeof en, string> = {
   'login.sso.signOut': 'Se déconnecter',
   'login.sso.autoSigningIn': 'Connexion avec {provider} en cours…',
   'login.sso.yourTeams': 'Équipes liées à votre compte',
+  'login.sso.linkedCount_one': '{count} équipe liée à votre compte',
+  'login.sso.linkedCount_other': '{count} équipes liées à votre compte',
   'login.sso.noTeams':
     'Aucune équipe n’est encore liée à votre compte. Ouvrez votre lien d’invitation, ou choisissez votre équipe ci-dessous et saisissez une fois son mot de passe : elle apparaîtra ici.',
   'login.sso.status.revoked':

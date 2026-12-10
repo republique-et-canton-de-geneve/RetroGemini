@@ -135,6 +135,11 @@ test('a facilitator links the team they create, and the next sign-in opens it el
   const elsewhere = await newPage(browser);
   await elsewhere.goto('/');
   await signIn(elsewhere, 'alice');
+  // The linked teams come folded while they all open (51.1), the team list
+  // keeping the room; one press unfolds them.
+  const linked = elsewhere.getByRole('button', { name: /teams? linked to your account/ });
+  await expect(linked).toHaveAttribute('aria-expanded', 'false');
+  await linked.click();
   const open = elsewhere.getByRole('button', { name: `${team} facilitator` });
   await expect(open).toBeVisible();
   await audit(elsewhere, testInfo, 'sso-login-signed-in');
@@ -182,6 +187,7 @@ test('a participant signs in from an invitation\'s join screen, and the next sig
   const elsewhere = await newPage(browser);
   await elsewhere.goto('/');
   await signIn(elsewhere, 'bob');
+  await elsewhere.getByRole('button', { name: /teams? linked to your account/ }).click();
   await elsewhere.getByRole('button', { name: `${team} participant` }).click();
   await expect(elsewhere.getByRole('heading', { name: 'Icebreaker' })).toBeVisible({ timeout: 15_000 });
 });

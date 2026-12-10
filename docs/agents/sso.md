@@ -300,6 +300,15 @@ left the roster, a server that cannot answer) lands on that team's password
 form, saying why (`enterErrorKey`), and the snapshot is read again. A team with
 no current link asks for its password, as before.
 
+**The panel's list folds away** (51.1). Signed in, the panel says who, then
+"N teams linked to your account": a button with `aria-expanded` and
+`aria-controls` that unfolds the linked teams, each with its role and its
+"Remove … from your account". It comes folded while every link opens its team,
+so the team list below keeps the room on a laptop screen: each of those teams
+opens from it too. A link that needs attention (`revoked`, `member_removed`)
+unfolds it, its reason read without a click, and removing a team keeps it
+unfolded. Unfolded, it shows about four rows and scrolls past them.
+
 ## Signing out
 
 Leaving a team and signing out of the account are two doors (51.0, the

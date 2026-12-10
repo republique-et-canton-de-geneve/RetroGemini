@@ -203,6 +203,12 @@ describe('linking the team opened with its own access', () => {
 });
 
 describe('opening a linked team from the login screen', () => {
+  // The panel's linked teams come folded while they all open (51.1): one
+  // press unfolds them, then one opens the team.
+  const openLinked = async (name: string) => {
+    fireEvent.click(await screen.findByRole('button', { name: '1 team linked to your account' }));
+    fireEvent.click(await screen.findByRole('button', { name }));
+  };
   const linkedAs = (role: 'facilitator' | 'participant') => {
     routes['/api/auth/oidc/session'] = () => json(200, { ...SIGNED_IN, teams: [{ teamId: 'team-1', teamName: 'Rocket Squad', role, status: 'ok' }] });
     routes['/api/auth/oidc/enter'] = () => json(200, { team, sessionToken: tokenWith({ via: 'sso' }), role, memberId: role === 'participant' ? 'p-1' : null });
@@ -212,7 +218,7 @@ describe('opening a linked team from the login screen', () => {
   it('opens the Dashboard for the team\'s facilitator', async () => {
     linkedAs('facilitator');
     render(<App />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Rocket Squad facilitator' }));
+    await openLinked('Rocket Squad facilitator');
     expect(await screen.findByText('Dashboard of Rocket Squad')).toBeInTheDocument();
     expect(dataService.openTeamWithSessionToken).toHaveBeenCalledWith(team, tokenWith({ via: 'sso' }));
     // Opened by single sign-on: already linked, nothing to ask.
@@ -222,7 +228,7 @@ describe('opening a linked team from the login screen', () => {
   it('joins what a member joins', async () => {
     linkedAs('participant');
     render(<App />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Rocket Squad participant' }));
+    await openLinked('Rocket Squad participant');
     expect(await screen.findByText('Session as Pat')).toBeInTheDocument();
   });
 
@@ -230,7 +236,7 @@ describe('opening a linked team from the login screen', () => {
     linkedAs('participant');
     routes['/api/auth/oidc/enter'] = () => json(200, { team, sessionToken: tokenWith({ via: 'sso' }), role: 'participant', memberId: 'gone' });
     render(<App />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Rocket Squad participant' }));
+    await openLinked('Rocket Squad participant');
     expect(await screen.findByRole('alert')).toHaveTextContent('This team could not be opened. Please try again.');
     expect(screen.queryByText('Dashboard of Rocket Squad')).toBeNull();
     expect(dataService.logout).toHaveBeenCalled();

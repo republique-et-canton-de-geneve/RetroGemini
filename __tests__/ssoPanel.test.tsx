@@ -132,6 +132,8 @@ describe('single sign-on on, signed in', () => {
     const region = await panel();
     expectText(await within(region).findByRole('heading', { name: 'Signed in as Ada Lovelace' }));
     expectText(within(region).getByText('ada@example.org'));
+    // Two links need attention: the list comes unfolded, without a click.
+    expect(within(region).getByRole('button', { name: '4 teams linked to your account' })).toHaveAttribute('aria-expanded', 'true');
     const list = within(region).getByRole('list', { name: 'Teams linked to your account' });
     expect(within(list).getAllByRole('listitem')).toHaveLength(4);
     expect(within(list).getByRole('button', { name: /Alpha Team facilitator/ })).toBeInTheDocument();
@@ -145,6 +147,26 @@ describe('single sign-on on, signed in', () => {
     }
     expectText(within(list).getByText('Alpha Team'));
     expectText(within(list).getAllByText('facilitator')[0]);
+  });
+
+  it('folds the linked teams away while they all open, so the team list keeps the room', async () => {
+    routes['/api/auth/oidc/session'] = () => json(200, { ...SIGNED_IN, teams: SIGNED_IN.teams.slice(0, 2) });
+    renderLogin();
+    const region = await panel();
+    const toggle = await within(region).findByRole('button', { name: '2 teams linked to your account' });
+    expectText(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(within(region).queryByRole('list', { name: 'Teams linked to your account' })).toBeNull();
+
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    const list = within(region).getByRole('list', { name: 'Teams linked to your account' });
+    expect(within(list).getAllByRole('listitem')).toHaveLength(2);
+    expect(within(list).getByRole('button', { name: /Alpha Team facilitator/ })).toBeInTheDocument();
+
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(within(region).queryByRole('list', { name: 'Teams linked to your account' })).toBeNull();
   });
 
   it('opens a linked team and hands App what the server answered', async () => {

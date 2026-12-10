@@ -133,6 +133,8 @@ const login = {
   // The home page leaving for the provider on its own (OIDC_AUTO_LOGIN).
   'login.sso.autoSigningIn': 'Signing you in with {provider}…',
   'login.sso.yourTeams': 'Teams linked to your account',
+  'login.sso.linkedCount_one': '{count} team linked to your account',
+  'login.sso.linkedCount_other': '{count} teams linked to your account',
   'login.sso.noTeams':
     'No team is linked to your account yet. Open your invitation link, or choose your team below and enter its password once: it will appear here.',
   'login.sso.status.revoked':
