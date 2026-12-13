@@ -141,6 +141,9 @@ test.describe('avatars', () => {
 
     // Before any pick: initials everywhere.
     await expect(panelRow(facilitator, GUEST).locator('[data-avatar-art]')).toHaveCount(0);
+    // The card signs with its author's name, written beside the avatar: the
+    // picture alone sent its reader to the panel to learn who wrote it.
+    await expect(card(facilitator, CARD).getByTestId('ticket-signature')).toContainText(GUEST);
 
     await pick(guest, 'Animals', 'Fox');
     // The guest's own header, the facilitator's panel row and the card.
@@ -214,6 +217,9 @@ test.describe('avatars', () => {
     // Both chose a picture; neither screen draws one, the viewer's own header included.
     await expect(facilitator.locator('[data-avatar-art]')).toHaveCount(0);
     await expect(guest.locator('[data-avatar-art]')).toHaveCount(0);
+    // Nor does a card sign with its author's name.
+    await expect(card(facilitator, 'An anonymous thought').getByTestId('ticket-signature')).toHaveCount(0);
+    await expect(card(facilitator, 'An anonymous thought')).not.toContainText(GUEST);
   });
 });
 

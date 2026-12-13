@@ -13,6 +13,7 @@ import { numberTopicProposals } from './proposalNumbering';
 import { sessionParticipants } from './sessionRoster';
 import TicketOriginBadge from './TicketOriginBadge';
 import TopicNumber from './TopicNumber';
+import { moveOnVoters } from './moveOnVoters';
 import ActionCheckSwitch from './ActionCheckSwitch';
 
 interface DiscussItem {
@@ -103,9 +104,6 @@ const DiscussPhase: React.FC<Props> = ({
 }) => {
   const { t, tp, tRich } = useTranslation();
   const showVoteTypes = session.settings.showParticipantVotes ?? false;
-  // Participants marked as having left are excluded from every counter:
-  // they are no longer expected to vote or to weigh in "move on" totals.
-  const leftSet = new Set(session.leftUsers ?? []);
   // The people the board lists, where it finds a card's author.
   const people = sessionParticipants(session.participants, currentUser);
 
@@ -143,14 +141,22 @@ const DiscussPhase: React.FC<Props> = ({
           </button>
         )}
       </div>
-      <div className="grow overflow-auto p-4 sm:p-6 max-w-4xl mx-auto w-full space-y-4">
+      {/* The list scrolls under the bar, and it alone. Positioned, so that it
+          is the containing block of the visually hidden words of its numbers
+          (`sr-only`, absolutely positioned): with none, theirs was the phase's
+          own box (#phase-scroller), which then scrolled the list's height a
+          second time, and a topic brought into view scrolled both — the bar
+          out of view for the whole room (e2e/no-stray-scrollbars.spec.ts). */}
+      <div className="relative grow overflow-auto p-4 sm:p-6 max-w-4xl mx-auto w-full space-y-4">
         {sortedItems.map((item, index) => {
           const subItems = item.type === 'group' ? session.tickets.filter((ticket) => ticket.groupId === item.id) : [];
           // For groups, also match actions linked to member tickets (created before grouping)
           const linkedIds = new Set([item.id, ...subItems.map((t) => t.id)]);
           // One number per row of the topic's proposal list, so the room can say "proposal 5".
           const proposalNumbers = numberTopicProposals(session.actions, (id) => linkedIds.has(id));
-          const nextTopicVotes = (session.discussionNextTopicVotes?.[item.id] || []).filter((id) => !leftSet.has(id));
+          // Participants marked as having left weigh in no "move on" total;
+          // counted as the participants panel counts them (moveOnVoters).
+          const nextTopicVotes = moveOnVoters(session, item.id);
           const nextTopicVotesCount = nextTopicVotes.length;
           const hasVotedNext = nextTopicVotes.includes(currentUser.id);
           const itemColumn = session.columns.find((column) => column.id === item.ref.colId);

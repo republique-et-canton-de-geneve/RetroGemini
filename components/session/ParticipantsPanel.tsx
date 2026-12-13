@@ -7,6 +7,7 @@ import {
   rateableRoundActions
 } from './closedActionsForRating';
 import SessionParticipantsPanel, { ParticipantRowLine, ParticipantRowStatus } from './SessionParticipantsPanel';
+import { moveOnVoters } from './moveOnVoters';
 import { isOpenBoard } from '../../utils/openBoard';
 import { typingKindForPhase } from '../../utils/typingNow';
 import { votableItems, votesCastByVoter, votesLeftToPlace } from '../../utils/voteBudget';
@@ -15,7 +16,8 @@ import { votableItems, votesCastByVoter, votesLeftToPlace } from '../../utils/vo
  * The retrospective's participants panel: the shared SessionParticipantsPanel,
  * fed with what only a retro has — contribution dots per ticket, the typing
  * cue and who is typing above the list, the impact rating round, the Vote
- * phase's votes left, and its phase-by-phase progress line.
+ * phase's votes left, who wants to move on from Discuss's topic in focus, and
+ * its phase-by-phase progress line.
  */
 
 interface Props {
@@ -146,7 +148,16 @@ const ParticipantsPanel: React.FC<Props> = ({
   // goes back to its role and the check below, as in every phase.
   const votesCast = session.phase === 'VOTE' ? votesCastByVoter(session) : null;
   const items = votesCast ? votableItems(session) : [];
+  // Discuss: who wants to move on from the topic in focus, said on their row
+  // and counted in the footer (52.0). The topic's "Move On" and its count sit
+  // in the topic's header, out of view once the room reads its proposals; and
+  // no one "finishes" in Discuss, so the footer's "finished" stayed at 0.
+  // Counted as the button counts them (moveOnVoters). No topic in focus, no
+  // row says it.
+  const focusTopicId = session.phase === 'DISCUSS' ? session.discussionFocusId ?? null : null;
+  const movingOn = focusTopicId ? new Set(moveOnVoters(session, focusTopicId)) : null;
   const memberLine = (member: User): ParticipantRowLine | null => {
+    if (movingOn) return movingOn.has(member.id) ? { kind: 'movingOn', label: t('phases.participants.movingOn') } : null;
     if (!votesCast || session.finishedUsers?.includes(member.id)) return null;
     const left = votesLeftToPlace(session, member.id, votesCast.get(member.id) ?? 0, items);
     return left === null ? null : { kind: 'votesLeft', label: tp('phases.participants.votesLeft', left) };
@@ -195,7 +206,18 @@ const ParticipantsPanel: React.FC<Props> = ({
           })
         : session.phase === 'BRAINSTORM'
           ? tp('phases.participants.footerTickets', totalTickets)
-          : t('phases.participants.footerFinished', { done: activeFinishedCount, total: activeParticipants.length });
+          : session.phase === 'DISCUSS'
+            ? movingOn
+              ? (
+                  // In the brand's ink, with the icon of "Move On": the count
+                  // the room had to scroll back up to the topic's header for.
+                  <span data-testid="moving-on-count" className="inline-flex items-center gap-1 font-semibold text-indigo-700">
+                    <span className="material-symbols-outlined text-sm! leading-none" aria-hidden="true">fast_forward</span>
+                    <span>{tp('phases.participants.footerMovingOn', movingOn.size, { total: activeParticipants.length })}</span>
+                  </span>
+                )
+              : t('phases.participants.footerNoTopic')
+            : t('phases.participants.footerFinished', { done: activeFinishedCount, total: activeParticipants.length });
 
   return (
     <SessionParticipantsPanel

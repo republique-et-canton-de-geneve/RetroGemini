@@ -366,3 +366,99 @@ test.describe('a retrospective’s first phases on a phone', () => {
     }
   });
 });
+
+/**
+ * One scrollbar in Discuss and in Review (52.0).
+ *
+ *  - Discuss scrolls its list of topics under a bar that stays put. A topic's
+ *    number holds a visually hidden word (`sr-only`, absolutely positioned),
+ *    and nothing in the list was positioned: the word's containing block was
+ *    the phase's own box, `#phase-scroller`, which then scrolled the list's
+ *    whole height a second time. When the facilitator brought a topic into
+ *    view (`scrollIntoView`), both scrolled, on every screen of the room: the
+ *    bar went out of view and the bottom of the page stayed empty. The list is
+ *    the words' containing block now (`relative`).
+ *  - Review scrolls as one page: the previous actions scrolled again inside it,
+ *    in a box of 24rem.
+ *
+ * Measured where the bug lived, on a computer's screen; the language changes
+ * nothing here.
+ */
+test.describe('a retrospective’s Discuss and Review phases', () => {
+  const TOPICS = 12;
+
+  /** The boxes that scroll vertically, from the phase's own box down. */
+  const scrollingBoxes = (page: Page) =>
+    page.evaluate(async () => {
+      await document.fonts.ready;
+      const phase = document.getElementById('phase-scroller');
+      if (!phase) throw new Error('no #phase-scroller');
+      return [phase, ...phase.querySelectorAll<HTMLElement>('*')]
+        .filter((box) => ['auto', 'scroll'].includes(getComputedStyle(box).overflowY) && box.scrollHeight > box.clientHeight)
+        .map((box) => (box.id ? `#${box.id}` : box.querySelector(':scope > [data-topic-id]') ? 'the topic list' : box.className));
+    });
+
+  const startRetro = async (page: Page, teamName: string) => {
+    await createTeam(page, teamName);
+    await page.getByRole('button', { name: 'New Retrospective' }).click();
+    await page.getByTestId('retro-template-start_stop_continue').click();
+    await expect(page.getByRole('heading', { name: 'Icebreaker' })).toBeVisible({ timeout: 15_000 });
+  };
+
+  test('Discuss scrolls its topics alone, and a topic brought into view leaves the bar in place', async ({ page }) => {
+    await startRetro(page, `E2E-Discuss-Scroll-${Date.now()}`);
+    await page.getByRole('button', { name: 'BRAINSTORM', exact: true }).click();
+    const idea = page.getByRole('textbox', { name: 'Add an idea...' }).first();
+    await expect(idea).toBeVisible({ timeout: 15_000 });
+    for (let index = 1; index <= TOPICS; index += 1) {
+      await idea.fill(`Topic number ${index}`);
+      await idea.press('Enter');
+      await expect(page.getByText(`Topic number ${index}`, { exact: true })).toBeVisible();
+    }
+
+    await page.getByRole('button', { name: 'DISCUSS', exact: true }).click();
+    const bar = page.getByRole('heading', { level: 2, name: 'Discuss & Propose Actions' });
+    await expect(bar).toBeVisible({ timeout: 15_000 });
+    const topics = page.locator('[data-topic-id]');
+    await expect(topics).toHaveCount(TOPICS);
+    // Longer than the screen: the list scrolls, and nothing else does.
+    expect(await scrollingBoxes(page)).toEqual(['the topic list']);
+
+    // The facilitator opens the last topic: the list brings it into view, and
+    // the bar stays where it was, at the top of the phase.
+    const barTop = (await bar.boundingBox())!.y;
+    await topics.last().locator('div.text-lg').first().click();
+    await expect(topics.last()).toBeInViewport();
+    await expect.poll(async () => (await bar.boundingBox())!.y).toBe(barTop);
+    expect(await page.locator('#phase-scroller').evaluate((box) => box.scrollTop)).toBe(0);
+    expect(await scrollingBoxes(page)).toEqual(['the topic list']);
+  });
+
+  test('Review scrolls as one page: the previous actions do not scroll on their own', async ({ page }) => {
+    await createTeam(page, `E2E-Review-Scroll-${Date.now()}`);
+    // Ten open actions of the team: the previous actions of the next retrospective.
+    await page.getByRole('button', { name: 'Actions', exact: true }).click();
+    const field = page.getByPlaceholder('What needs to be done?');
+    for (let index = 1; index <= 10; index += 1) {
+      await field.fill(`Team action ${index}`);
+      await page.getByRole('button', { name: 'Add', exact: true }).click();
+      await expect(page.locator(`input[value="Team action ${index}"]`)).toBeVisible({ timeout: 10_000 });
+    }
+    await page.getByRole('button', { name: 'New Retrospective' }).click();
+    await page.getByTestId('retro-template-start_stop_continue').click();
+    await expect(page.getByRole('heading', { name: 'Icebreaker' })).toBeVisible({ timeout: 15_000 });
+
+    await page.getByRole('button', { name: 'REVIEW', exact: true }).click();
+    await expect(page.getByRole('heading', { level: 2, name: 'Review Actions' })).toBeVisible({ timeout: 15_000 });
+    const previous = page.getByRole('heading', { name: 'All Previous Actions (Unfinished)' });
+    await expect(previous).toBeVisible();
+    await expect(page.getByRole('textbox', { name: 'Action text' })).toHaveCount(10, { timeout: 10_000 });
+    // The ten rows are taller than the box of 24rem (384px) that scrolled
+    // them: the list holds them all, and only the page may scroll.
+    const list = previous.locator('xpath=following-sibling::div[1]');
+    const box = await list.evaluate((element) => ({ height: element.scrollHeight, scrolls: element.scrollHeight > element.clientHeight }));
+    expect(box.height).toBeGreaterThan(384);
+    expect(box.scrolls).toBe(false);
+    expect((await scrollingBoxes(page)).filter((name) => name !== '#phase-scroller')).toEqual([]);
+  });
+});

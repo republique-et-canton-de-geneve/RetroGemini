@@ -203,6 +203,19 @@ styles*; `.drag-over` and `.scrollbar-hide` went in 45.3). Ten rules:
   → *draws its fields white at rest, its select included* measures what
   Chromium paints on the Actions tab's form (its text field and its select,
   white at rest), and checks that Chromium reads that select as `:read-only`.
+- **A phase that scrolls a box of its own makes that box `relative`.** An
+  absolutely positioned element in it (a number's `sr-only` word, a badge)
+  whose nearest positioned ancestor lies outside the box is not clipped by it:
+  its place adds to the scroll of the phase's own box, `#phase-scroller`
+  (`Session.tsx`). Discuss scrolled twice so until 52.0, its list and the page
+  by the list's whole height, and a topic the facilitator brought into view
+  (`scrollIntoView`) scrolled both, the bar out of view on every screen of the
+  room: its topic list is `relative` now. Review scrolls as one page, and
+  nothing in it scrolls on its own (its previous actions did, in a box of
+  24rem). `e2e/no-stray-scrollbars.spec.ts` → *a retrospective's Discuss and
+  Review phases* lists the boxes that scroll in each. Welcome and Close scroll
+  their own screens and hold no such element (Close's follow-up proposals
+  carry no number).
 - **A strip that scrolls sideways scrolls vertically too, and clips at its
   padding box.** `overflow-x-auto` turns `overflow-y` to `auto`, so an item
   that hangs a pixel past the strip draws a classic scrollbar and is cut off:
@@ -307,7 +320,10 @@ modules decide it:
 
 What the screens do with them: a card's background, border and controls are an
 inline `style` (so their tests read the style and use `contrastRatio`, since
-`effectivePair` reads classes); the column head's icon tile is `tintStrong`
+`effectivePair` reads classes), and so is its author's name at its foot (52.0,
+small text in the hue's ink, 4.5:1 on the tint; slate-600 on the white card:
+`__tests__/cardSignature.test.tsx`, *Avatars* → "A card signs at its foot");
+the column head's icon tile is `tintStrong`
 with the ink, and the column's title is plain slate-900 (it used to be painted
 in the column's colour); a Discuss card topic and the comments dialog's card
 show the same tint as the board. Three places call `cardHue`: the board's

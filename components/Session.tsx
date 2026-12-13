@@ -3352,7 +3352,7 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
                     {!visible && <span className="sr-only">{tr('session.ticket.hidden')}</span>}
                     <div
                         aria-hidden={visible ? undefined : true}
-                        className={`text-[14.5px] leading-[1.45] font-medium w-full whitespace-pre-wrap wrap-break-word ${!visible ? 'ticket-blur' : 'text-slate-900'} ${showsAuthor ? 'pr-8' : ''}`}
+                        className={`text-[14.5px] leading-[1.45] font-medium w-full whitespace-pre-wrap wrap-break-word ${!visible ? 'ticket-blur' : 'text-slate-900'}`}
                     >
                         {/* The edit control below sits at the end of the first
                             line — in view on a phone, on hover on a computer —
@@ -3375,10 +3375,10 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
                             // The hue's ink on a tinted card, as the comment
                             // button: an icon a phone always shows must be seen
                             // (1.4.11), and slate-300 measured 1.48:1 on white.
-                            // Beside the author's avatar, or in its corner when
-                            // there is none: over the float either way, and of
-                            // its size (24px).
-                            className={`absolute top-0 ${showsAuthor ? 'right-8' : 'right-0'} w-6 h-6 flex items-center justify-center rounded-md ${cardTonesOf ? 'hover:bg-white' : 'text-slate-500 hover:text-indigo-600 hover:bg-slate-100'} [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus:opacity-100 transition`}
+                            // In the corner of the words, over the float and
+                            // of its size (24px): the author signs at the foot
+                            // of the card, so the corner is always free.
+                            className={`absolute top-0 right-0 w-6 h-6 flex items-center justify-center rounded-md ${cardTonesOf ? 'hover:bg-white' : 'text-slate-500 hover:text-indigo-600 hover:bg-slate-100'} [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus:opacity-100 transition`}
                             style={controlInk}
                             title={tr('session.ticket.editTitle')}
                             aria-label={tr('session.ticket.editAria')}
@@ -3395,21 +3395,14 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
                 </div>
             )}
 
-            {showsAuthor && (
-                <div className="absolute top-2 right-2">
-                    {/* Named: it is the card's only sign of who wrote it. */}
-                    <div className="flex rounded-full ring-2 ring-white">
-                        <Avatar colorClasses={avatarColorClasses(author.color)} initials={author.name.substring(0,2).toUpperCase()} size={28} label={author.name} avatarId={ownAvatar.avatarIdOf(author.id)} />
-                    </div>
-                </div>
-            )}
-
-            {/* One foot row: the reactions, the control that adds one, and
-                the comments. The corner Delete covers the last 24px of the
-                card's content (right-2 and w-7, on its p-3), so the row stops
-                28px short, the row's own 4px gap before the Delete: no
-                reaction and no Comments lies under it. The Delete asks
-                nothing, and a tap meant for Comments deleted the card. */}
+            {/* One foot row: the reactions, the control that adds one, the
+                comments, and at its end the author's signature (with the Vote
+                phase's pill after it). The corner Delete covers the last 24px
+                of the card's content (right-2 and w-7, on its p-3), so the
+                row stops 28px short, the row's own 4px gap before the Delete:
+                no reaction, no Comments and no signature lies under it. The
+                Delete asks nothing, and a tap meant for Comments deleted the
+                card. */}
             {visible && !isEditing && (
                 <div className={`mt-2 flex flex-wrap items-center gap-1 relative ${drawsCornerDelete ? 'pr-7' : ''}`}>
                     {Object.entries(t.reactions || {}).map(([emoji, users]: [string, string[]]) => (
@@ -3518,9 +3511,39 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
                             )}
                         </button>
                     </div>
-                    {/* The Vote phase's pill closes the row, at its end. */}
-                    {mode === 'VOTE' && !isGrouped && (
-                        <div className="ml-auto">{renderGuidedVote()}</div>
+                    {/* The row ends with the author's signature, then the
+                        Vote phase's pill: one group pushed to the end, so a
+                        column's pills stay lined up on its right edge whatever
+                        the names' lengths, and the two go to a line of their
+                        own together when the row is full. */}
+                    {(showsAuthor || (mode === 'VOTE' && !isGrouped)) && (
+                        <div className="ml-auto flex min-w-0 max-w-full items-center gap-2">
+                            {showsAuthor && (
+                                // The name is written: the picture alone sent
+                                // its reader to the participants panel to learn
+                                // who wrote the card. The avatar is decoration
+                                // beside it (Avatar, no label); a long name is
+                                // cut short and read whole on hover and by a
+                                // screen reader. Small text: the hue's ink on a
+                                // tinted card (4.5:1, utils/cardTones.ts), the
+                                // look's slate on the white one.
+                                <div data-testid="ticket-signature" className="flex min-w-0 items-center gap-1.5">
+                                    <div className="flex shrink-0 rounded-full ring-2 ring-white">
+                                        <Avatar colorClasses={avatarColorClasses(author.color)} initials={author.name.substring(0,2).toUpperCase()} size={28} avatarId={ownAvatar.avatarIdOf(author.id)} />
+                                    </div>
+                                    <span
+                                        className={`min-w-0 truncate text-xs leading-4 font-semibold ${cardTonesOf ? '' : 'text-slate-600'}`}
+                                        style={controlInk}
+                                        title={author.name}
+                                    >
+                                        {author.name}
+                                    </span>
+                                </div>
+                            )}
+                            {mode === 'VOTE' && !isGrouped && (
+                                <div className="shrink-0">{renderGuidedVote()}</div>
+                            )}
+                        </div>
                     )}
                 </div>
             )}
