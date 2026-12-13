@@ -1,5 +1,8 @@
 import type { RetroSession } from '../../types';
 
+/** The two fields of a session that say who wants to move on. */
+type MoveOnState = Pick<RetroSession, 'discussionNextTopicVotes' | 'leftUsers'>;
+
 /**
  * Who wants to move on from a Discuss topic: the people who pressed its
  * "Move On" and are not marked as having left the session. One count for the
@@ -10,10 +13,7 @@ import type { RetroSession } from '../../types';
  * writes: an id the map does not hold as its own key, or a value that is not a
  * list, counts nobody.
  */
-export const moveOnVoters = (
-  session: Pick<RetroSession, 'discussionNextTopicVotes' | 'leftUsers'>,
-  topicId: string,
-): string[] => {
+export const moveOnVoters = (session: MoveOnState, topicId: string): string[] => {
   const votes = session.discussionNextTopicVotes;
   const voters = votes && Object.prototype.hasOwnProperty.call(votes, topicId) ? votes[topicId] : undefined;
   if (!Array.isArray(voters)) return [];
