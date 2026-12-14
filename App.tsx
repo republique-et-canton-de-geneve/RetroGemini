@@ -3,6 +3,7 @@ import React, { useState, useEffect, useMemo, useCallback, useRef, useSyncExtern
 import { Team, User, AppVersion, VersionAnnouncement, MemberAvatarChoice } from './types';
 import { dataService, OPEN_SESSION_STORAGE_KEY } from './services/dataService';
 import TeamLogin, { InviteData } from './components/TeamLogin';
+import { rememberRecentTeam } from './components/login/recentTeams';
 import Dashboard from './components/Dashboard';
 import Session from './components/Session';
 import HealthCheckSession from './components/HealthCheckSession';
@@ -848,6 +849,13 @@ const App: React.FC = () => {
       }, SSO_LINK_RETRY_MS[failures - 1]);
     });
   }, [ssoSignedIn, ssoSignOutFailed, teamScreen, openTeamId, openUserId, openUserRole, tokenVersion, ssoLinkRetry]);
+
+  // The login screen's recent teams (components/login/recentTeams.ts): each
+  // team this browser opens, whatever the door — the team list and its
+  // password, single sign-on, an invitation link, a reload that restores it.
+  useEffect(() => {
+    if (openTeamId) rememberRecentTeam(openTeamId);
+  }, [openTeamId]);
 
   const handleOpenSession = (sessionId: string) => {
     if (currentUser?.role === 'participant') return;

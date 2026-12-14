@@ -321,7 +321,12 @@ features and the AI's self-signed certificates, each named by its setting, a
 name no state changes: `__tests__/superAdminSwitches.test.tsx`) and its Jira
 switches. So does the login screen's star, whose name still says what a
 press does ("Add … to favorites", then "Remove … from favorites":
-`ACCESSIBILITY.md`, gap 10). The current item of a set says so too: the
+`ACCESSIBILITY.md`, gap 10). A team listed twice, in the favourites or the
+teams opened last and again among all teams, is told apart by its group: each
+group is a `role="group"` named by its heading (`aria-labelledby`), and a
+star the keyboard presses keeps the focus, or hands it to the team's star in
+the group the team moved to when its row goes
+(`__tests__/teamLoginRecent.test.tsx`). The current item of a set says so too: the
 Dashboard's and the console's current tab carry `aria-current="page"`, and
 the phase a session is in carries `aria-current="step"`, the same in both
 session headers (`__tests__/currentItemState.test.tsx`). And a chosen

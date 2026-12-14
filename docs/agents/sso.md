@@ -14,7 +14,8 @@ they always did — the team password (the facilitator's access) or an
 invitation link (a participant's) — and each team they open that way is
 **linked** to their account. Every later sign-in lists those teams and opens
 them in one click, without the password or the link, from every list of the
-login screen: the panel's, the favourites and the team list.
+login screen: the panel's, the favourites, the teams opened last and the team
+list.
 
 Two optional behaviours sit on top, each off by default: the **automatic
 sign-in** (`OIDC_AUTO_LOGIN`), where the home page goes to the provider by
@@ -291,8 +292,9 @@ full record, as the socket handlers' roster is: one such team must not hide
 every team of everyone linked to it.
 **`POST /api/auth/oidc/unlink`** removes one; the record goes with the last.
 
-**From every list.** The login screen's team list (the favourites, the
-search's matches and all teams) marks each team a current link opens ("Opens
+**From every list.** The login screen's team list (the favourites, the teams
+this browser opened last, the search's matches and all teams) marks each team
+a current link opens ("Opens
 with your account", a key icon, before the member count) and opens it by
 `/enter` as the panel does, one team at a time (`aria-disabled` while it
 opens). A link that no longer opens its team (its password changed, the member

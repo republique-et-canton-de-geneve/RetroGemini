@@ -409,42 +409,47 @@ describe('the favourite star', () => {
     expect(document.activeElement).toBe(teamButton('Team B'));
   });
 
-  it('toggles from the keyboard, the focus following its team to the other section', async () => {
+  it('toggles from the keyboard, the focus staying on its star, whose row stays among all teams', async () => {
     const user = userEvent.setup();
     render(<TeamLogin onLogin={vi.fn()} />);
     await screen.findByText('Team A');
 
-    // Space makes Team B a favourite: it moves to the top of the list, and
-    // React draws its star again there. The focus goes with it rather than
-    // falling back to the page.
-    screen.getByRole('switch', { name: 'Add Team B to favorites' }).focus();
+    // Space makes Team B a favourite: it is listed at the top of the list as
+    // well (53.0), and its row among all teams stays where it is, its star
+    // and the focus with it.
+    const star = screen.getByRole('switch', { name: 'Add Team B to favorites' });
+    star.focus();
     await user.keyboard(' ');
-    const on = screen.getByRole('switch', { name: 'Remove Team B from favorites' });
-    expect(on.getAttribute('aria-checked')).toBe('true');
+    expect(star.getAttribute('aria-checked')).toBe('true');
+    expect(star.getAttribute('aria-label')).toBe('Remove Team B from favorites');
     expect(JSON.parse(localStorage.getItem('retro-favorite-teams') ?? '[]')).toEqual(['team-1']);
-    expect(screen.getByText('Favorites')).toBeTruthy();
-    expect(document.activeElement).toBe(on);
+    expect(within(screen.getByRole('group', { name: 'Favorites' })).getByRole('switch', { name: 'Remove Team B from favorites' })).toBeTruthy();
+    expect(star.closest('[role="group"]')).toBe(screen.getByRole('group', { name: 'All Teams' }));
+    expect(document.activeElement).toBe(star);
 
-    // Enter takes it back out, and the focus follows again.
+    // Enter takes it back out, and the focus stays again.
     await user.keyboard('{Enter}');
-    const off = screen.getByRole('switch', { name: 'Add Team B to favorites' });
-    expect(off.getAttribute('aria-checked')).toBe('false');
+    expect(star.getAttribute('aria-checked')).toBe('false');
     expect(screen.queryByText('Favorites')).toBeNull();
-    expect(document.activeElement).toBe(off);
+    expect(document.activeElement).toBe(star);
   });
 
-  it('leaves the focus to the pointer: a click does not send it after the moved star', async () => {
-    // A pointer user starring teams down a long list: focused in its new
-    // place, the star scrolled the list to the favourites at the top, away
-    // from the next team to star (measured in Chromium: 906px to 0).
+  it('leaves the focus to the pointer: a click does not send it after the star drawn in the favourites', async () => {
+    // A pointer user starring teams: focused in its new place, a star scrolled
+    // the list to the favourites at the top, away from the next team to star
+    // (measured in Chromium: 906px to 0). A team opened lately leaves the
+    // recent teams for the favourites when starred.
+    localStorage.setItem('retro-recent-teams', JSON.stringify(['team-1']));
     const user = userEvent.setup();
     render(<TeamLogin onLogin={vi.fn()} />);
-    await screen.findByText('Team A');
+    await screen.findAllByText('Team B');
 
-    await user.click(screen.getByRole('switch', { name: 'Add Team B to favorites' }));
-    const on = screen.getByRole('switch', { name: 'Remove Team B from favorites' });
-    expect(on.getAttribute('aria-checked')).toBe('true');
-    expect(document.activeElement).not.toBe(on);
+    await user.click(
+      within(screen.getByRole('group', { name: 'Recently opened' })).getByRole('switch', { name: 'Add Team B to favorites' })
+    );
+    const drawn = within(screen.getByRole('group', { name: 'Favorites' })).getByRole('switch', { name: 'Remove Team B from favorites' });
+    expect(drawn.getAttribute('aria-checked')).toBe('true');
+    expect(document.activeElement).not.toBe(drawn);
   });
 
   it('opens the team from the rest of its tile, and nothing from the star', async () => {
@@ -454,7 +459,9 @@ describe('the favourite star', () => {
     fireEvent.click(screen.getByRole('switch', { name: 'Add Team A to favorites' }));
     expect(screen.getByRole('heading', { name: 'Your Teams' })).toBeTruthy();
 
-    fireEvent.click(within(teamButton('Team A')).getByText('7 members'));
+    // Team A is a favourite now, listed twice: its row among all teams.
+    const listed = within(screen.getByRole('group', { name: 'All Teams' })).getByRole('button', { name: /Team A/ });
+    fireEvent.click(within(listed).getByText('7 members'));
     expect(await screen.findByRole('heading', { name: 'Login to Team A' })).toBeTruthy();
   });
 });
@@ -482,7 +489,10 @@ describe('the favourites this browser keeps', () => {
     expect(screen.queryAllByRole('switch', { checked: true })).toEqual([]);
 
     fireEvent.click(screen.getByRole('switch', { name: 'Add Team B to favorites' }));
-    expect(screen.getByRole('switch', { name: 'Remove Team B from favorites' }).getAttribute('aria-checked')).toBe('true');
+    // Its star in the favourites and its star among all teams.
+    const on = screen.getAllByRole('switch', { name: 'Remove Team B from favorites' });
+    expect(on).toHaveLength(2);
+    for (const star of on) expect(star.getAttribute('aria-checked')).toBe('true');
     expect(stored()).toEqual(['team-1']);
   });
 
@@ -490,9 +500,10 @@ describe('the favourites this browser keeps', () => {
     localStorage.setItem('retro-favorite-teams', '[1,"team-1"]');
     render(<TeamLogin onLogin={vi.fn()} />);
     await screen.findByText('Team A');
-    expect(screen.getAllByRole('switch', { checked: true })).toEqual([
-      screen.getByRole('switch', { name: 'Remove Team B from favorites' }),
-    ]);
+    // Team B alone, listed twice: in the favourites and among all teams.
+    const checked = screen.getAllByRole('switch', { checked: true });
+    expect(checked).toHaveLength(2);
+    expect(checked).toEqual(screen.getAllByRole('switch', { name: 'Remove Team B from favorites' }));
 
     fireEvent.click(screen.getByRole('switch', { name: 'Add Team A to favorites' }));
     expect(stored()).toEqual(['team-1', 'team-0']);
@@ -505,10 +516,11 @@ describe('the favourites this browser keeps', () => {
       render(<TeamLogin onLogin={vi.fn()} />);
       await screen.findByText('Team A');
       fireEvent.click(screen.getByRole('switch', { name: 'Add Team B to favorites' }));
-      expect(screen.getByRole('switch', { name: 'Remove Team B from favorites' }).getAttribute('aria-checked')).toBe('true');
+      const on = screen.getAllByRole('switch', { name: 'Remove Team B from favorites' });
+      for (const star of on) expect(star.getAttribute('aria-checked')).toBe('true');
       expect(screen.getByText('Favorites')).toBeTruthy();
 
-      fireEvent.click(screen.getByRole('switch', { name: 'Remove Team B from favorites' }));
+      fireEvent.click(on[0]);
       expect(screen.getByRole('switch', { name: 'Add Team B to favorites' }).getAttribute('aria-checked')).toBe('false');
       expect(screen.queryByText('Favorites')).toBeNull();
     } finally {
