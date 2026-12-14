@@ -469,7 +469,7 @@ describe('useSessionMotion', () => {
     expect(decorated()).toEqual([]);
     reduced.unmount();
 
-    // jsdom's own state: no matchMedia
+    // the test environment's own state: no matchMedia (vitest.setup.ts)
     restoreMotionPreference();
     const bare = mount(session());
     bare.show(session({ tickets: [ticket('t1'), ticket('t2')] }));

@@ -55,6 +55,15 @@ for (const name of ['localStorage', 'sessionStorage'] as const) {
   }
 }
 
+// Every test starts where the browser cannot say whether the reader wants motion.
+//
+// jsdom answers `matchMedia` since 31.2, and it says
+// `(prefers-reduced-motion: no-preference)`. Left in place, every effect would
+// play in every test, and each test of "a browser that cannot say" (which
+// `motionAllowed()` reads as no) would test a browser that can. A test that
+// wants motion states the preference with `__tests__/helpers/motionPreference.ts`.
+delete (globalThis as { matchMedia?: unknown }).matchMedia;
+
 // Cleanup after each test case (important for React Testing Library)
 afterEach(() => {
   cleanup();

@@ -2,8 +2,9 @@
  * The reader's motion preference, for the tests of an effect. Every effect asks
  * `motionAllowed()` (components/common/motion/effects.ts), which reads
  * `(prefers-reduced-motion: no-preference)` and answers no where `matchMedia`
- * is missing, as in jsdom. A test that wants to see an effect states the
- * preference; one that leaves jsdom alone states that nothing moves.
+ * is missing, as in the test environment (vitest.setup.ts takes jsdom's away).
+ * A test that wants to see an effect states the preference; one that leaves the
+ * environment alone states that nothing moves.
  *
  * Both queries answer consistently, so a test cannot pass by matching the word
  * "reduce" inside "reduced-motion".
@@ -25,7 +26,7 @@ export const prefersMotion = (preference: Preference): void => {
   })) as unknown as typeof window.matchMedia;
 };
 
-/** Back to what the environment had (jsdom: no `matchMedia` at all). */
+/** Back to what the environment had: no `matchMedia` at all (vitest.setup.ts). */
 export const restoreMotionPreference = (): void => {
   if (original) window.matchMedia = original;
   else delete (window as { matchMedia?: unknown }).matchMedia;

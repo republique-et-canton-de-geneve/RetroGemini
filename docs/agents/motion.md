@@ -74,8 +74,9 @@ rules:
   first branch and any class that sets `scroll-behavior: smooth`
   (`scroll-smooth`, or `[scroll-behavior:smooth]`) without `motion-safe:`; in
   `index.css` it refuses a `scroll-behavior: smooth` outside `no-preference`.
-  A reader who asked for less motion, or a browser that cannot tell (jsdom
-  has no `matchMedia`), is given no `fx-*` class at all and no glide;
+  A reader who asked for less motion, or a browser that cannot tell (no
+  `matchMedia`, the unit tests' own state), is given no `fx-*` class at all
+  and no glide;
   the CSS gate above remains the guarantee. Tests state the preference with
   `__tests__/helpers/motionPreference.ts`, whose queries match exactly (a stub
   that matched "reduce" inside "reduced-motion" tested nothing).
@@ -203,9 +204,14 @@ rules:
   `motionEffects.test.ts`, `motionFlight.test.ts`, `useSessionMotion.test.tsx`,
   `sessionVoteMotion.test.tsx`, `panelMotion.test.tsx`,
   `modalDialogEntrance.test.tsx` and `motionNets.test.tsx` (the clocks of the
-  classes React puts on) hold the rules in jsdom. jsdom has neither
-  `matchMedia` nor `Element.animate`: each suite stubs what it needs, and all
-  but `motionNets.test.tsx` also run bare. `e2e/session-motion.spec.ts`, in the
+  classes React puts on) hold the rules in jsdom. The test environment has
+  neither `matchMedia` nor `Element.animate`: each suite stubs what it needs,
+  and all but `motionNets.test.tsx` also run bare. jsdom answers `matchMedia`
+  since 31.2, and says `no-preference`, so `vitest.setup.ts` takes it away
+  before each file: otherwise every effect would play in every test and the
+  bare cases would test a browser that can tell
+  (`motionEffects.test.ts` → *starts every test where the browser cannot
+  say*). `e2e/session-motion.spec.ts`, in the
   `motion` project, proves in a browser that each effect plays once, leaves no
   class and no layer behind, moves no box, and that reduced motion plays
   nothing.
