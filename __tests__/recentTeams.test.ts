@@ -3,6 +3,7 @@ import {
   RECENT_TEAMS_KEPT,
   RECENT_TEAMS_SHOWN,
   RECENT_TEAMS_STORAGE_KEY,
+  forgetRecentTeams,
   readRecentTeamIds,
   recentTeamsToShow,
   rememberRecentTeam,
@@ -62,6 +63,28 @@ describe('rememberRecentTeam', () => {
       restore();
     }
     expect(localStorage.getItem(RECENT_TEAMS_STORAGE_KEY)).toBeNull();
+  });
+});
+
+// "Sign out of your account", the door for leaving a shared computer, forgets
+// them: the next person does not find this person's teams at the top.
+describe('forgetRecentTeams', () => {
+  it('forgets every team this browser opened', () => {
+    rememberRecentTeam('a');
+    rememberRecentTeam('b');
+    forgetRecentTeams();
+    expect(localStorage.getItem(RECENT_TEAMS_STORAGE_KEY)).toBeNull();
+    expect(readRecentTeamIds()).toEqual([]);
+  });
+
+  it('never throws when storage refuses', () => {
+    rememberRecentTeam('a');
+    const restore = breakStorage();
+    try {
+      expect(() => forgetRecentTeams()).not.toThrow();
+    } finally {
+      restore();
+    }
   });
 });
 

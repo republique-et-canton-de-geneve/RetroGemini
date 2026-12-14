@@ -249,6 +249,25 @@ describe('single sign-on on, signed in', () => {
     expect(await screen.findByRole('button', { name: 'Enter Workspace' })).toBeInTheDocument();
     expect(screen.queryByText(/this team will be linked to your account/)).toBeNull();
   });
+
+  // The person asked to leave: the teams this browser opened go before the
+  // request does (`components/login/recentTeams.ts`), so a sign-out the server
+  // did not take still leaves the next person none of them.
+  it('forgets the teams this browser opened, even when the sign-out fails', async () => {
+    localStorage.setItem('retro-recent-teams', JSON.stringify(['team-1']));
+    try {
+      routes['/api/auth/oidc/logout'] = () => json(503, { error: 'unavailable' });
+      renderLogin();
+      const recent = await screen.findByRole('group', { name: 'Recently opened' });
+      expect(within(recent).getByText('Alpha Team')).toBeInTheDocument();
+      fireEvent.click(await within(await panel()).findByRole('button', { name: 'Sign out' }));
+      expect(await within(await panel()).findByRole('alert')).toHaveTextContent('You could not be signed out. Please try again.');
+      expect(screen.queryByRole('group', { name: 'Recently opened' })).toBeNull();
+      expect(localStorage.getItem('retro-recent-teams')).toBeNull();
+    } finally {
+      localStorage.removeItem('retro-recent-teams');
+    }
+  });
 });
 
 function expectText(element: Element) {

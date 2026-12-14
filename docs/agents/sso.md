@@ -324,7 +324,11 @@ distincte pour se déconnecter du compte").
 - **"Sign out of your account"**, the header's second button while someone is
   signed in (icon `no_accounts`, its name in `aria-label` and `title`), ends
   the team session and the single sign-on: on a shared computer the next
-  person must not find this person's teams one click away. It also stops the
+  person must not find this person's teams one click away. For the same reason
+  it forgets the teams this browser opened, which the team list shows at its
+  top (53.0, `forgetRecentTeams` in `components/login/recentTeams.ts`), before
+  the request goes, so a refused sign-out forgets them too; Logout keeps them,
+  and the favourites, which someone chose, stay. It also stops the
   automatic sign-in in that browser (*The automatic sign-in*). It sends
   `POST /api/auth/oidc/logout` whatever the tab believes: a
   sign-in made in another tab, or a `/session` read that failed as the page
@@ -351,8 +355,9 @@ distincte pour se déconnecter du compte").
   the next person's teams would otherwise become the previous person's.
   `404 sso_disabled` is not a failure: there was nothing to end.
 - **The panel's "Sign out"** does what "Sign out of your account" does to the
-  single sign-on, in one try: a failure is said at once, and pressing it again
-  tries again.
+  single sign-on and to the teams this browser opened (`onSignOut`, which
+  `TeamLogin` gives it), in one try: a failure is said at once, and pressing it
+  again tries again.
 
 ## Data and audit
 
@@ -410,6 +415,10 @@ distincte pour se déconnecter du compte").
   shown only to a person signed in here, whoever the provider signs in (see
   *Who may sign in* above): `registerOidcRoutes` returns `identityOf`, which
   the directory's routes read on every request.
+- **A login screen open in another tab keeps the teams it shows** after a
+  sign-out forgot the teams this browser opened: it reads them once, as it
+  comes up, and shows the list it read until it is reloaded or a team opens
+  from it.
 - **The console does not show the links.** An operator reads them in the
   database: `SELECT key, value FROM kv_store WHERE key LIKE 'oidc-identity:%'`.
 - **Rate limits are per pod**, like every limiter of the application. The GET
@@ -454,6 +463,6 @@ distincte pour se déconnecter du compte").
 | `__tests__/ssoLinks.test.ts` | The link rules: the identity id, no downgrade, the cap, the status |
 | `__tests__/ssoIdentityStore.test.ts` | The row on a real store: locked writes, deletion, never in a team scan, an archive or a restore; the identity token and the `via` claim |
 | `__tests__/securityEventAudit.test.ts` | `team.sso-link` / `team.sso-unlink` recorded, and `registerOidcRoutes` given the recorder in `server.js` |
-| `__tests__/ssoService.test.ts`, `__tests__/ssoPanel.test.tsx`, `__tests__/appSso.test.tsx` | The browser: defensive reads, the panel (contrast measured), automatic linking and its retries, entering, leaving the team (the sign-in stays) and signing out of the account (whatever the tab believes, and only once the queued writes are sent), a sign-out that failed (tried once more, said, nothing linked and no link promised while it stands), the invitation remembered across a sign-in; linked teams opening from the team list and the favourites, and the password form when a link no longer opens; the automatic sign-in and every brake (off, a restored team, an error return, the opt-out, an invitation, `?sso=off`, a reset link and the team list a reset ends on, storage that throws), and Back bringing the page back from the browser's cache (the link again, no second trip) |
-| `e2e-prod/sso.spec.ts` (`npm run test:e2e:sso`) | The built application under its CSP with a real browser and the fake provider's sign-in form: create a team signed in, leave it and open it again from the team list and the favourites, sign out of the account, sign in again elsewhere and open it; join by invitation and reopen as that member; a password change retires the link; a refused sign-out is said and links nothing from that tab; the automatic sign-in on the suite's second server (`OIDC_AUTO_LOGIN=true`): a cancelled trip is said and not repeated, a person the provider remembers comes straight back signed in, a sign-out stops it in that browser; axe at zero on the panel |
+| `__tests__/ssoService.test.ts`, `__tests__/ssoPanel.test.tsx`, `__tests__/appSso.test.tsx` | The browser: defensive reads, the panel (contrast measured), automatic linking and its retries, entering, leaving the team (the sign-in stays) and signing out of the account (whatever the tab believes, and only once the queued writes are sent), a sign-out that failed (tried once more, said, nothing linked and no link promised while it stands), the teams this browser opened (forgotten by both sign-outs, a refused one included, kept by Logout), the invitation remembered across a sign-in; linked teams opening from the team list and the favourites, and the password form when a link no longer opens; the automatic sign-in and every brake (off, a restored team, an error return, the opt-out, an invitation, `?sso=off`, a reset link and the team list a reset ends on, storage that throws), and Back bringing the page back from the browser's cache (the link again, no second trip) |
+| `e2e-prod/sso.spec.ts` (`npm run test:e2e:sso`) | The built application under its CSP with a real browser and the fake provider's sign-in form: create a team signed in, leave it and open it again from the team list and the favourites, sign out of the account, sign in again elsewhere and open it; join by invitation and reopen as that member; a password change retires the link; a refused sign-out is said, forgets the teams this browser opened, and links nothing from that tab; the automatic sign-in on the suite's second server (`OIDC_AUTO_LOGIN=true`): a cancelled trip is said and not repeated, a person the provider remembers comes straight back signed in, a sign-out stops it in that browser; axe at zero on the panel |
 | `__tests__/deploymentManifestParity.test.ts` | Every `OIDC_*` variable on every deployment surface |

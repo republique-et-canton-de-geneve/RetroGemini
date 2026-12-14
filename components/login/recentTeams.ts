@@ -11,6 +11,11 @@ import type { TeamSummary } from '../../types';
  * another tab, an older release or a hand edit can leave anything under the
  * key. Storage can throw (a private window, blocked site data), which reads as
  * no team and keeps none, without an error.
+ *
+ * Unlike the favourites, which someone chose, they are a trail of what the
+ * person did here: "Sign out of your account" and the login screen's single
+ * sign-on "Sign out", the doors for leaving a shared computer, forget them
+ * (`forgetRecentTeams`). Leaving a team keeps them.
  */
 
 /** Where this browser keeps the teams it opened: a JSON array of team ids, the latest first. */
@@ -46,6 +51,18 @@ export const rememberRecentTeam = (teamId: string): void => {
     localStorage.setItem(RECENT_TEAMS_STORAGE_KEY, JSON.stringify(next));
   } catch {
     // Kept nowhere: the team list shows no recent team.
+  }
+};
+
+/**
+ * Forgets every team this browser opened: the next person at a shared computer
+ * does not find this person's teams at the top of the list.
+ */
+export const forgetRecentTeams = (): void => {
+  try {
+    localStorage.removeItem(RECENT_TEAMS_STORAGE_KEY);
+  } catch {
+    // Storage refused: nothing could be kept either.
   }
 };
 

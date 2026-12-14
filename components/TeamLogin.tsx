@@ -21,7 +21,7 @@ import { Star } from './common/StarRating';
 import SsoPanel from './login/SsoPanel';
 import { enterErrorKey } from './login/ssoMessages';
 import SsoLinkHint from './login/SsoLinkHint';
-import { readRecentTeamIds, recentTeamsToShow } from './login/recentTeams';
+import { forgetRecentTeams, readRecentTeamIds, recentTeamsToShow } from './login/recentTeams';
 import {
   automaticSignInAllowed,
   enterSsoTeam,
@@ -251,8 +251,13 @@ const TeamLogin: React.FC<Props> = ({ onLogin, onJoin, inviteData, onSuperAdminL
   const [searchQuery, setSearchQuery] = useState('');
   const [favoriteTeamIds, setFavoriteTeamIds] = useState<string[]>(readFavoriteTeamIds);
   // The teams this browser opened last, read once: a team opens in App, which
-  // takes this screen away, so the next visit to it reads them again.
-  const [recentTeamIds] = useState<string[]>(readRecentTeamIds);
+  // takes this screen away, so the next visit to it reads them again. The
+  // single sign-on panel's "Sign out" forgets them while the screen stays.
+  const [recentTeamIds, setRecentTeamIds] = useState<string[]>(readRecentTeamIds);
+  const forgetRecentTeamsShown = useCallback(() => {
+    forgetRecentTeams();
+    setRecentTeamIds([]);
+  }, []);
   // Names each group of the list by its heading.
   const groupIds = useId();
 
@@ -876,7 +881,14 @@ const TeamLogin: React.FC<Props> = ({ onLogin, onJoin, inviteData, onSuperAdminL
                     {error && <Message tone="error" role="alert">{feedbackText(error)}</Message>}
                     {signedOutNotice && <Message tone="notice" role="status">{noticeText(signedOutNotice, t)}</Message>}
                     {infoMessage && <Message tone="notice" preWrap>{infoMessage}</Message>}
-                    {onSsoEnter && <SsoPanel onEnter={onSsoEnter} signInError={ssoSignInError} signingInAutomatically={leavingForProvider} />}
+                    {onSsoEnter && (
+                      <SsoPanel
+                        onEnter={onSsoEnter}
+                        signInError={ssoSignInError}
+                        signingInAutomatically={leavingForProvider}
+                        onSignOut={forgetRecentTeamsShown}
+                      />
+                    )}
                     <div className="flex justify-between items-center gap-3 mb-5">
                         <h2 ref={listHeadingRef} tabIndex={-1} className={`${TITLE} outline-hidden`}>{t('login.list.title')}</h2>
                         <button onClick={() => { setView('CREATE'); setName(''); setPassword(''); setError(null); }} className="shrink-0 rounded-lg bg-indigo-600 px-3.5 py-2 text-sm font-semibold text-white hover:bg-indigo-700 btn-brand-glow enabled:active:bg-indigo-800 transition">

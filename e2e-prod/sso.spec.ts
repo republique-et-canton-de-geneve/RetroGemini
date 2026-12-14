@@ -256,6 +256,10 @@ test('a sign-out that fails is said, and links nothing from that tab until one s
   await expect(page.getByRole('alert')).toHaveText('You could not be signed out. Please try again.');
   expect(refused).toBe(2);
   await expect(page.getByRole('heading', { name: 'Signed in as Bob Keller' })).toBeVisible();
+  // The teams this browser opened went with the sign-out Bob asked for, though
+  // the server refused it: the next person does not find his at the top.
+  await expect(page.getByRole('button', { name: new RegExp(team) }).last()).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Recently opened' })).toHaveCount(0);
 
   // The next person at this computer creates their own team in this tab.
   await page.getByRole('button', { name: '+ New Team' }).click();

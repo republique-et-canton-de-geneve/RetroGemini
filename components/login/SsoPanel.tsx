@@ -60,9 +60,15 @@ interface Props {
    * the panel says so in place of its button, as the page goes.
    */
   signingInAutomatically?: boolean;
+  /**
+   * The person asked to sign out, before the request goes: what this browser
+   * keeps of them (the teams it opened) goes with them, even if the request
+   * then fails, as "Sign out of your account" does.
+   */
+  onSignOut?: () => void;
 }
 
-const SsoPanel: React.FC<Props> = ({ onEnter, signInError = null, signingInAutomatically = false }) => {
+const SsoPanel: React.FC<Props> = ({ onEnter, signInError = null, signingInAutomatically = false, onSignOut }) => {
   const { t, tp } = useTranslation();
   const sso = useSso();
   const [error, setError] = useState<MessageKey | null>(signInError ? ERROR_KEYS[signInError] : null);
@@ -108,6 +114,7 @@ const SsoPanel: React.FC<Props> = ({ onEnter, signInError = null, signingInAutom
   };
 
   const signOut = () => run('signout', async () => {
+    onSignOut?.();
     const endSessionUrl = await signOutSso();
     if (endSessionUrl) await leaveForEndSession(endSessionUrl, dataService.whenPersisted());
   }, () => 'login.sso.signOutFailed');

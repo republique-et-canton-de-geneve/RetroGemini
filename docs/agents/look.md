@@ -143,7 +143,8 @@ styles*; `.drag-over` and `.scrollbar-hide` went in 45.3). Ten rules:
   up to three groups, each under one small heading (`GROUP_HEADING`, its
   contrast measured by `__tests__/loginShellLook.test.tsx`): the favourites,
   the teams this browser opened last (53.0, `components/login/recentTeams.ts`:
-  three shown, ten kept, the favourites left out) and all teams, which hold
+  three shown, ten kept, the favourites left out, forgotten by a sign-out of
+  the account, *Single sign-on*) and all teams, which hold
   every team, those above included, so a team keeps its place there whatever
   its star. A list with neither of the first two has no heading. A team's name takes
   two lines, then an ellipsis, a long word broken, in every list and at every
