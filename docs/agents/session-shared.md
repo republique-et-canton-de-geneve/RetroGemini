@@ -81,13 +81,16 @@ change to it lands in both.**
   out of view once the room reads its proposals, and the footer used to count
   people "finished", which no one is in Discuss: it stayed at 0. Both read one
   count, `components/session/moveOnVoters.ts` (the topic's votes, less the
-  people marked as having left; an id the stored map does not hold as its own
-  key counts nobody), so the button's "6/9" and the footer agree. Nothing new
+  people marked as having left, each person once; an id the stored map does
+  not hold as its own key, or an entry that is not a person's id, counts
+  nobody), so the button's "6/9" and the footer agree. Nothing new
   is stored: the votes were already kept per topic. The line has the votes
   line's look, with the button's `fast_forward` icon, and wins over the typing
   cue as the votes line does: the line above the list still names who is
   proposing. A retro-only line: the health check has no "Move On".
   `participantsPanel.test.tsx` → *who wants to move on in Discuss*,
+  `discussMoveOnCount.test.tsx` (the topic's own count: people who left, an id
+  stored twice, an entry that is not an id),
   `avatarInitialsContrast.test.tsx` (the line at 4.5:1 on white and on the
   reader's row, and the footer's count)
   and `e2e/retro-full-flow.spec.ts` (a participant's press, seen on the

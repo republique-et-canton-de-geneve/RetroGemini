@@ -1,7 +1,7 @@
 /**
  * The Discuss topic's own "Move On" count, read through moveOnVoters since 52.0
  * (shared with the participants panel).
- * Value: protects=the topic's Move On count leaves out people marked as having left, and a stored map keyed by a prototype name counts nobody without crashing; fails_when=DiscussPhase stops counting through moveOnVoters or drops the left filter or own-key guard; why_new=only the panel's count had unit tests, e2e never marks anyone as left; seam=none; no_claim=the panel's count, pressing the button, sync
+ * Value: protects=the topic's Move On count leaves out people marked as having left, counts an id stored twice once and an entry that is not a person id not at all (as the panel's Set does), and a stored map keyed by a prototype name counts nobody without crashing; fails_when=DiscussPhase stops counting through moveOnVoters or moveOnVoters drops the left filter, the dedupe, the string filter or the own-key guard; why_new=only the panel's count had unit tests, e2e never marks anyone as left nor stores an id twice; seam=none; no_claim=the panel's count, pressing the button, sync
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
@@ -126,6 +126,24 @@ describe('the Discuss topic counts who wants to move on as the panel does', () =
     const button = await moveOnButton();
     expect(button.textContent).toMatch(/(?<!\d)1\/\d+/);
     expect(button.textContent).not.toMatch(/(?<!\d)2\/\d+/);
+  });
+
+  it('counts a person once when the stored list holds their id twice', async () => {
+    const session = { ...sessionAt('DISCUSS', { tickets: [ticket()] }), discussionFocusId: 't1',
+      discussionNextTopicVotes: { t1: [lucas.id, lucas.id] } };
+    renderDiscuss(session);
+    const button = await moveOnButton();
+    expect(button.textContent).toMatch(/(?<!\d)1\/\d+/);
+    expect(button.textContent).not.toMatch(/(?<!\d)2\/\d+/);
+  });
+
+  it('counts nobody for a stored entry that is not a person id', async () => {
+    const session = { ...sessionAt('DISCUSS', { tickets: [ticket()] }), discussionFocusId: 't1',
+      discussionNextTopicVotes: { t1: [lucas.id, 42, null] as unknown as string[] } };
+    renderDiscuss(session);
+    const button = await moveOnButton();
+    expect(button.textContent).toMatch(/(?<!\d)1\/\d+/);
+    expect(button.textContent).not.toMatch(/(?<!\d)[23]\/\d+/);
   });
 
   it('counts nobody for a topic whose id is a prototype name the map does not own', async () => {
