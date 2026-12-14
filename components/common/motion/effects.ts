@@ -11,8 +11,8 @@
  * Every effect is decoration: the state it accompanies is already on screen.
  * So this never throws, and does nothing at all — no class, no custom property
  * left behind — when the element is not on the page, when the browser cannot
- * say whether the reader wants motion (jsdom has no `matchMedia`), or when the
- * reader asked for less of it.
+ * say whether the reader wants motion (no `matchMedia`, as in the unit tests),
+ * or when the reader asked for less of it.
  */
 
 /**

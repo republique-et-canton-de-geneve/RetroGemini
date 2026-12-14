@@ -5,8 +5,9 @@ import { EFFECT_LENGTH_MS, motionAllowed, playEffect } from '../components/commo
 
 /**
  * `playEffect` puts an effect class of index.css on an element for one
- * animation and takes it off. jsdom has no `matchMedia`: each test that wants
- * motion stubs it, and the bare environment is a case of its own.
+ * animation and takes it off. The test environment has no `matchMedia`
+ * (vitest.setup.ts takes jsdom's away): each test that wants motion stubs it,
+ * and the bare environment is a case of its own.
  */
 
 const stubMotion = (reduced: boolean) => {
@@ -121,8 +122,14 @@ describe('playEffect', () => {
     expect(playEffect(element, 'fx-pop')).toBe(true);
   });
 
+  it('starts every test where the browser cannot say, though jsdom answers matchMedia since 31.2', () => {
+    // vitest.setup.ts takes jsdom's away, before this file is read
+    expect(original).toBeUndefined();
+    expect(motionAllowed()).toBe(false);
+  });
+
   it('does nothing without matchMedia (jsdom), and never throws', () => {
-    // jsdom's own state: no matchMedia
+    // the test environment's own state: no matchMedia
     delete window.matchMedia;
     expect(motionAllowed()).toBe(false);
     expect(playEffect(element, 'fx-pop')).toBe(false);

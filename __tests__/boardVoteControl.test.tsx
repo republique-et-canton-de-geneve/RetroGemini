@@ -39,7 +39,8 @@ const Harness: React.FC<{ budget: number; takeBackOnly?: boolean; start?: number
 };
 
 // A case that wants an effect states the reader's preference with the helper,
-// whose two queries answer consistently; jsdom has no matchMedia at all.
+// whose two queries answer consistently; the test environment has no
+// matchMedia at all (vitest.setup.ts takes jsdom's away).
 // What was drawn goes, and the clock runs dry, before the real clock comes
 // back (AGENTS.md → Testing Requirements): jsdom starts its rendering
 // interval on whatever clock is installed, and one left on a clock that is

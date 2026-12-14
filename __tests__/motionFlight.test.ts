@@ -3,9 +3,10 @@ import { FLIGHT_BACK_MS, FLIGHT_OUT_MS, arcKeyframes, fly } from '../components/
 import { flightPath } from '../utils/sessionMotion';
 
 /**
- * A vote's token flies in a layer of its own and leaves nothing behind. jsdom
- * has neither `matchMedia` nor `Element.prototype.animate`: both are stubbed
- * where motion is wanted, and their absence is a case of its own.
+ * A vote's token flies in a layer of its own and leaves nothing behind. The
+ * test environment has neither `matchMedia` (vitest.setup.ts takes jsdom's
+ * away) nor `Element.prototype.animate`: both are stubbed where motion is
+ * wanted, and their absence is a case of its own.
  */
 
 type Frame = Record<string, unknown>;
@@ -122,7 +123,7 @@ describe('fly', () => {
   it.each([
     ['the reader asked for less motion', () => { stubMotion(true); stubAnimate(); }, box(10, 10), box(100, 100)],
     ['the browser cannot animate an element', () => { stubMotion(); (Element.prototype as { animate?: unknown }).animate = undefined; }, box(10, 10), box(100, 100)],
-    ['there is no matchMedia (jsdom)', () => { stubAnimate(); /* jsdom: none */ (window as { matchMedia?: unknown }).matchMedia = undefined; }, box(10, 10), box(100, 100)],
+    ['there is no matchMedia (jsdom)', () => { stubAnimate(); /* the test environment: none */ (window as { matchMedia?: unknown }).matchMedia = undefined; }, box(10, 10), box(100, 100)],
     ['an end is missing', () => { stubMotion(); stubAnimate(); }, null, box(100, 100)],
     ['an end has no size', () => { stubMotion(); stubAnimate(); }, box(10, 10, 0), box(100, 100)],
     ['an end lies outside the window', () => { stubMotion(); stubAnimate(); }, box(10, 10), box(window.innerWidth + 500, 100)],
