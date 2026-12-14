@@ -5,6 +5,11 @@ All notable changes to RetroGemini will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 Version follows `X.Y` format where X increments for new features and Y for bug fixes.
 
+## [52.0] - 2026-12-13
+
+### Added
+- See at a glance who wrote each card, from its author's name now written beside their avatar at the bottom of the card; and in the Discuss phase, see in the participants panel who wants to move on from the open topic, with their count at the bottom of the panel
+
 ## [51.0] - 2026-12-09
 
 ### Added

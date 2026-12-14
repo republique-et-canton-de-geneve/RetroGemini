@@ -176,6 +176,23 @@ describe('the current user\'s own row', () => {
       expect(pair.ratio, `${name}: ${pair.fg} on ${pair.bg}`).toBeGreaterThanOrEqual(FLOOR);
     }
   });
+
+  // 52.0: Discuss's "Wants to move on", the same words in the same ink.
+  it('the moving-on line clears 4.5:1 on the tinted row and on another row', () => {
+    renderPanel(
+      makeSession({ phase: 'DISCUSS', discussionFocusId: 'topic-1', discussionNextTopicVotes: { 'topic-1': [me.id, facilitator.id] } }),
+      [facilitator, me],
+      me,
+    );
+    for (const [name, surface] of [['Mina', 'indigo-100'], ['Indigo', 'white']]) {
+      const pair = effectivePair(within(rowOf(name)).getByText('Wants to move on'));
+      expect(pair.bg, name).toBe(surface);
+      expect(pair.ratio, `${name}: ${pair.fg} on ${pair.bg}`).toBeGreaterThanOrEqual(FLOOR);
+    }
+    // And the footer's count, in the same ink.
+    const footer = effectivePair(screen.getByText('2 / 2 want to move on to the next topic'));
+    expect(footer.ratio, `the footer: ${footer.fg} on ${footer.bg}`).toBeGreaterThanOrEqual(FLOOR);
+  });
 });
 
 // 43.0: the line above the list that names who is typing, and its count on the

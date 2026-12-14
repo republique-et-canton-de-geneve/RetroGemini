@@ -195,8 +195,8 @@ test('a card shows its controls on a phone, and its edit control lies over none 
     await dialog.getByRole('button', { name: 'Open board', exact: true }).click();
     await dialog.getByTestId('retro-template-lean_coffee').click();
     await expect(page.getByRole('heading', { level: 2, name: 'Open board' })).toBeVisible({ timeout: 15_000 });
-    // Named authors, as a board starts, so the avatar takes the corner beside
-    // the edit control.
+    // Named authors, as a board starts: the author signs at the card's foot,
+    // and the edit control has the corner of the words to itself.
 
     const field = columns(page).nth(0).getByPlaceholder('Add an idea...');
     await field.fill(LONG_CARD);
@@ -212,7 +212,7 @@ test('a card shows its controls on a phone, and its edit control lies over none 
     expect(await opacityOf(longCard.getByRole('button', { name: 'Delete ticket' }))).toBe('1');
     expect(await opacityOf(longCard.getByTestId('ticket-comment-btn').locator('..'))).toBe('1');
 
-    // Anonymous again: no avatar, the edit control takes the corner.
+    // Anonymous: no signature, and the edit control keeps the same corner.
     await setAnonymous(page, true);
     const anonymous = await measureCard(longCard);
     expect(anonymous).not.toBeNull();
@@ -1358,8 +1358,8 @@ test('on a computer the same controls wait for the pointer', async ({ page }) =>
   await expect.poll(() => opacityOf(remove)).toBe('1');
 
   // Under the pointer, the edit control covers none of the text: it used to
-  // appear over the last words of the first line. With the author's avatar
-  // beside it (a board starts with its authors named), then anonymous.
+  // appear over the last words of the first line. With the authors named (a
+  // board starts so, and the author signs at the card's foot), then anonymous.
   await field.fill(LONG_CARD);
   await page.keyboard.press('Enter');
   const longCard = card(page, LONG_CARD);

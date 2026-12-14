@@ -1374,3 +1374,117 @@ describe('ParticipantsPanel - a left list another client wrote as null', () => {
     expect(within(rowOf('Bob')).getByText('proposing action')).toBeTruthy();
   });
 });
+
+// 52.0: in Discuss, each row says whether its person wants to move on from the
+// topic in focus (they pressed its "Move On"), in place of the role, and the
+// footer counts them. "Move On" and its count live in the topic's header, out
+// of view once the room reads the topic's proposals, and the footer counted
+// people "finished", which no one is in Discuss.
+describe('ParticipantsPanel - who wants to move on in Discuss', () => {
+  const everyone = [facilitator, alice, bob, carol];
+
+  const discussSession = (overrides: Partial<RetroSession> = {}) =>
+    makeSession({ phase: 'DISCUSS', participants: everyone, discussionFocusId: 'topic-1', ...overrides });
+
+  const renderDiscuss = (session: RetroSession, props: Partial<React.ComponentProps<typeof ParticipantsPanel>> = {}) =>
+    render(
+      <ParticipantsPanel
+        {...baseProps}
+        session={session}
+        participants={everyone}
+        activityUsers={{}}
+        {...props}
+      />
+    );
+
+  it('says on each row who wants to move on from the topic in focus, and counts them in the footer', () => {
+    const { container } = renderDiscuss(discussSession({ discussionNextTopicVotes: { 'topic-1': ['a', 'b'], 'topic-2': ['c'] } }));
+
+    // The words, beside the icon of the topic's own "Move On".
+    for (const name of ['Alice', 'Bob']) {
+      const line = within(rowOf(name)).getByTestId('moving-on');
+      expect(within(line).getByText('Wants to move on')).toBeTruthy();
+      expect(line.querySelector('.material-symbols-outlined')?.textContent).toBe('fast_forward');
+    }
+    // Carol wants to move on from another topic, not from this one.
+    expect(within(rowOf('Carol')).queryByTestId('moving-on')).toBeNull();
+    expect(within(rowOf('Carol')).getByText('participant')).toBeTruthy();
+    expect(within(rowOf('Fran')).getByText('facilitator')).toBeTruthy();
+    expect(container.textContent).toContain('2 / 4 want to move on to the next topic');
+    expect(container.textContent).not.toContain('finished');
+  });
+
+  it('says one person in the singular, the facilitator counted as the topic counts them', () => {
+    const { container } = renderDiscuss(discussSession({ discussionNextTopicVotes: { 'topic-1': ['fac'] } }));
+
+    expect(within(rowOf('Fran')).getByTestId('moving-on')).toBeTruthy();
+    expect(container.textContent).toContain('1 / 4 wants to move on to the next topic');
+  });
+
+  it('makes the footer’s count stand out, with the icon of "Move On", and leaves "No topic open" plain', () => {
+    const { unmount } = renderDiscuss(discussSession({ discussionNextTopicVotes: { 'topic-1': ['a', 'b'] } }));
+
+    const count = screen.getByTestId('moving-on-count');
+    expect(within(count).getByText('2 / 4 want to move on to the next topic')).toBeTruthy();
+    expect(count.className.split(/\s+/)).toEqual(expect.arrayContaining(['font-semibold', 'text-indigo-700']));
+    expect(count.querySelector('.material-symbols-outlined')?.textContent).toBe('fast_forward');
+    expect(count.querySelector('.material-symbols-outlined')?.getAttribute('aria-hidden')).toBe('true');
+    unmount();
+
+    renderDiscuss(discussSession({ discussionFocusId: null }));
+    expect(screen.queryByTestId('moving-on-count')).toBeNull();
+    expect(screen.getByText('No topic open')).toBeTruthy();
+  });
+
+  it('marks no row and says no topic is open while none is in focus', () => {
+    const { container } = renderDiscuss(discussSession({ discussionFocusId: null, discussionNextTopicVotes: { 'topic-1': ['a'] } }));
+
+    expect(screen.queryAllByTestId('moving-on')).toHaveLength(0);
+    expect(within(rowOf('Alice')).getByText('participant')).toBeTruthy();
+    expect(container.textContent).toContain('No topic open');
+  });
+
+  it('counts the people who have not left, as the topic’s "Move On" does', () => {
+    const { container } = renderDiscuss(discussSession({ leftUsers: ['c'], discussionNextTopicVotes: { 'topic-1': ['a', 'c'] } }));
+
+    expect(within(rowOf('Carol')).getByText('Left the session')).toBeTruthy();
+    expect(within(rowOf('Carol')).queryByTestId('moving-on')).toBeNull();
+    expect(container.textContent).toContain('1 / 3 wants to move on to the next topic');
+  });
+
+  it('survives a topic in focus that names no list of votes', () => {
+    const { container } = renderDiscuss(discussSession({
+      discussionFocusId: '__proto__',
+      discussionNextTopicVotes: { constructor: 'a' } as unknown as Record<string, string[]>
+    }));
+
+    expect(screen.queryAllByTestId('moving-on')).toHaveLength(0);
+    expect(container.textContent).toContain('0 / 4 want to move on to the next topic');
+  });
+
+  it('marks the pseudonyms of an anonymous retro, and names no one', () => {
+    const session = discussSession({ discussionNextTopicVotes: { 'topic-1': ['b'] } });
+    session.settings.isAnonymous = true;
+
+    const { container } = renderDiscuss(session, { getMemberDisplay: anonymousDisplay(everyone) });
+
+    expect(within(rowOf('Participant 3')).getByTestId('moving-on')).toBeTruthy();
+    expect(container.textContent).not.toContain('Bob');
+  });
+
+  it('says it in words, with no ARIA and nothing to hover, at the role line’s height', () => {
+    renderDiscuss(discussSession({ discussionNextTopicVotes: { 'topic-1': ['a'] } }));
+
+    const line = screen.getByTestId('moving-on');
+    expect(line.getAttribute('role')).toBeNull();
+    expect(line.getAttribute('aria-label')).toBeNull();
+    expect(line.getAttribute('title')).toBeNull();
+    expect(line.querySelector('[role], [aria-label], [title]')).toBeNull();
+    expect(line.querySelector('.material-symbols-outlined')?.getAttribute('aria-hidden')).toBe('true');
+    const classes = line.className.split(/\s+/);
+    expect(classes).toContain('leading-4');
+    expect(classes.filter((token) => /^(py-|border$|border-)/.test(token))).toEqual([]);
+    const label = line.querySelector(':scope > span:not(.material-symbols-outlined)');
+    expect(label?.className.split(/\s+/)).toEqual(expect.arrayContaining(['min-w-0', 'truncate']));
+  });
+});

@@ -281,6 +281,7 @@ const phases: Record<keyof typeof en, string> = {
   'phases.participants.finished': 'Terminé',
   'phases.participants.votesLeft_one': '{count} vote restant',
   'phases.participants.votesLeft_other': '{count} votes restants',
+  'phases.participants.movingOn': 'Veut passer',
   'phases.participants.invitedHeading': 'Invitations · en attente de connexion ({count})',
   'phases.participants.invitationSentTo': 'Invitation envoyée à {email}',
   'phases.participants.invitationSent': 'Invitation envoyée',
@@ -291,6 +292,9 @@ const phases: Record<keyof typeof en, string> = {
   'phases.participants.footerTickets_one': "{count} carte ajoutée jusqu'ici",
   'phases.participants.footerTickets_other': "{count} cartes ajoutées jusqu'ici",
   'phases.participants.footerFinished': '{done} / {total} ont terminé',
+  'phases.participants.footerMovingOn_one': '{count} / {total} veut passer au sujet suivant',
+  'phases.participants.footerMovingOn_other': '{count} / {total} veulent passer au sujet suivant',
+  'phases.participants.footerNoTopic': 'Aucun sujet ouvert',
   'phases.participants.invite': "Inviter l'équipe",
 
   'phases.facilitator.choose': 'Choisir le facilitateur…',

@@ -188,6 +188,24 @@ Rules:
   the picker's own initials tile does ("LM, My initials"): axe's
   `label-content-name-mismatch` reads visible initials as the button's text
   (WCAG 2.5.3).
+- **A card signs at its foot** (52.0): its author's avatar, decoration (no
+  `label`), then their name written out, at the end of the card's foot row
+  (`Session.tsx` → `renderTicketCard`, `data-testid="ticket-signature"`).
+  Until then the avatar alone sat in the card's top corner, named for a
+  screen reader only: a sighted reader had to find the picture again in the
+  participants panel to learn who wrote the card, and the initials that once
+  hinted at it were gone wherever a picture was chosen. A long name is cut
+  short on a narrow card (`truncate`), whole in its `title` and for a screen
+  reader. In the Vote phase the name comes just before the vote pill, the two
+  pushed to the row's end together, so a column's pills stay lined up
+  whatever the names' lengths; the corner of the words is the edit control's
+  alone. Drawn wherever the avatar was (Brainstorm, Group, Vote, the open
+  board), never in an anonymous session nor on a card hidden from its reader,
+  and not in Discuss, which drew no author before either (the owner's
+  choice). `__tests__/cardSignature.test.tsx` holds each case and the name's
+  contrast, `avatarScreensWiring.test.tsx` the picture inside the signature,
+  `e2e/avatars.spec.ts` the name seen from another browser and its absence
+  in an anonymous session.
 - **The opener is where the viewer's avatar is**: both session headers (every
   width for a participant, from 360px for a facilitator, whose header also
   carries invite and play) and the dashboard's top bar (every width), measured

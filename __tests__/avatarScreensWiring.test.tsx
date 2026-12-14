@@ -213,8 +213,14 @@ describe.each<Kind>(['retro', 'health check'])('avatars on the %s screen', (kind
     }
     const opener = screen.getByRole('button', { name: 'Fran, choose my avatar' });
     expect(opener.querySelector('[data-avatar-art="fox"]')).not.toBeNull();
-    // A card names its author with their picture (the retro board only).
-    if (kind === 'retro') expect(screen.getByRole('img', { name: 'Fran' }).getAttribute('data-avatar-art')).toBe('fox');
+    // A card signs with its author's picture, their name written beside it
+    // (the retro board only): the picture is decoration there.
+    if (kind === 'retro') {
+      const signature = screen.getByTestId('ticket-signature');
+      expect(signature.querySelector('[data-avatar-art]')?.getAttribute('data-avatar-art')).toBe('fox');
+      expect(signature.querySelector('[data-avatar-art]')).toHaveAttribute('aria-hidden', 'true');
+      expect(within(signature).getByText('Fran')).toBeInTheDocument();
+    }
   });
 
   // A picture is drawn for a person who is in the session. An invitee still

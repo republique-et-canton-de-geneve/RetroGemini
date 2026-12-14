@@ -4,6 +4,11 @@ French translation of `CHANGELOG.md`, shown in the "What's New" list to readers
 whose interface is in French. `CHANGELOG.md` is the source; this file only
 translates the releases it already lists.
 
+## [52.0] - 2026-12-13
+
+### Added
+- Voyez d'un coup d'œil qui a écrit chaque carte, grâce au nom de son auteur désormais écrit à côté de son avatar en bas de la carte ; et dans la phase Discussion, voyez dans le panneau des participants qui veut passer au sujet suivant, avec leur nombre en bas du panneau
+
 ## [51.0] - 2026-12-09
 
 ### Added

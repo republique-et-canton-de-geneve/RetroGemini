@@ -694,6 +694,24 @@ test.describe('Full Retrospective Flow', () => {
     await participantProposalInput.blur();
     await expect(typingNow).toHaveText('Nobody is proposing an action', { timeout: 7_000 });
 
+    // The participant wants to move on from the topic in focus: their row on
+    // the facilitator's panel says so in place of their role, and the footer
+    // counts it (the topic's own count sits in its header, out of view once
+    // the room reads its proposals). Taken back, the row reads its role again,
+    // at the same height.
+    await expect(facilitator.getByText('0 / 2 want to move on to the next topic')).toBeVisible({ timeout: 5_000 });
+    const participantMoveOn = participant.getByRole('button', { name: /^Move On/ }).first();
+    await participantMoveOn.click();
+    await expect(participantMoveOn).toHaveAttribute('aria-pressed', 'true');
+    await expect(participantRowOnFacilitator.getByTestId('moving-on')).toHaveText(/Wants to move on/, { timeout: 5_000 });
+    await expect(facilitator.getByText('1 / 2 wants to move on to the next topic')).toBeVisible({ timeout: 5_000 });
+    const rowWhileMovingOn = await participantRowOnFacilitator.boundingBox();
+    await participantMoveOn.click();
+    await expect(participantMoveOn).toHaveAttribute('aria-pressed', 'false');
+    await expect(participantRowOnFacilitator.getByTestId('moving-on')).toHaveCount(0, { timeout: 5_000 });
+    await expect(facilitator.getByText('0 / 2 want to move on to the next topic')).toBeVisible({ timeout: 5_000 });
+    expectSameBox(await participantRowOnFacilitator.boundingBox(), rowWhileMovingOn);
+
     // Propose an action
     const proposalInput = facilitator.locator('input[placeholder="Propose an action..."]').first();
     await expect(proposalInput).toBeVisible({ timeout: 10_000 });

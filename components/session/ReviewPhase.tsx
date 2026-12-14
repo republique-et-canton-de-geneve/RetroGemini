@@ -570,7 +570,9 @@ const ReviewPhase: React.FC<Props> = ({
 
         <div>
           <h3 className="text-sm font-semibold tracking-wide text-slate-600 uppercase mb-4">{t('phases.review.previousActions')}</h3>
-          <div className="bg-white rounded-xl shadow-xs border border-slate-200 overflow-hidden max-h-96 overflow-y-auto">
+          {/* As tall as its rows: the page scrolls, and it alone. A box of
+              its own height scrolled them again inside the page. */}
+          <div className="bg-white rounded-xl shadow-xs border border-slate-200 overflow-hidden">
             {uniquePrevActions.length === 0 ? (
               <div className="p-8 text-center text-slate-600">{t('phases.review.noHistory')}</div>
             ) : (

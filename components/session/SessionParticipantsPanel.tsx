@@ -31,11 +31,16 @@ export type ParticipantRowStatus =
   | { kind: 'progress'; done: number; total: number; title: string };
 
 /**
- * A line in place of a participant's role: the Vote phase's votes still to place,
- * in words ("3 votes left"). Drawn at the role line's height, so the row keeps
- * its size when its person finishes and the line goes back to the role.
+ * A line in place of a participant's role, drawn at the role line's height, so
+ * the row keeps its size when the line goes back to the role:
+ * - `votesLeft`: the Vote phase's votes still to place, in words ("3 votes
+ *   left"), until its person finishes;
+ * - `movingOn`: in Discuss, its person pressed "Move On" on the topic in
+ *   focus ("Wants to move on"), until they take it back or the topic changes.
  */
-export type ParticipantRowLine = { kind: 'votesLeft'; label: string };
+export type ParticipantRowLine =
+  | { kind: 'votesLeft'; label: string }
+  | { kind: 'movingOn'; label: string };
 
 interface Props {
   participants: User[];
@@ -228,32 +233,31 @@ const RowStatus: React.FC<{ status: ParticipantRowStatus; popping?: boolean }> =
   }
 };
 
+// Each kind of row line with its testid and the icon its own control shows:
+// the vote's ballot, and the fast-forward of the topic's "Move On".
+const ROW_LINE_LOOK: Record<ParticipantRowLine['kind'], { testId: string; icon: string }> = {
+  votesLeft: { testId: 'votes-left', icon: 'how_to_vote' },
+  movingOn: { testId: 'moving-on', icon: 'fast_forward' },
+};
+
 // Words in place of the role, at the role line's height, so the row keeps its
 // size when the line goes back to the role. Plain text with no role, aria-label
 // or title: the words are its name, and nothing in it needs a hover. In the
 // brand's ink, measured on white and on the reader's own indigo-100 row.
 const RowLine: React.FC<{ line: ParticipantRowLine }> = ({ line }) => {
-  switch (line.kind) {
-    case 'votesLeft':
-      return (
-        <div className="flex min-w-0">
-          <span
-            data-testid="votes-left"
-            className="inline-flex min-w-0 max-w-full items-center gap-1 text-xs font-semibold leading-4 text-indigo-700 tabular-nums"
-          >
-            <span className="material-symbols-outlined shrink-0 text-xs! leading-none" aria-hidden="true">how_to_vote</span>
-            <span className="min-w-0 truncate">{line.label}</span>
-          </span>
-        </div>
-      );
-    default: {
-      // A kind added to the type and not drawn here fails the type check. Its
-      // `kind` is what narrows: a type of one member is no union, so `line`
-      // itself would never narrow to `never`.
-      const unhandled: never = line.kind;
-      return unhandled;
-    }
-  }
+  // A kind added to the type and not given a look above fails the type check.
+  const { testId, icon } = ROW_LINE_LOOK[line.kind];
+  return (
+    <div className="flex min-w-0">
+      <span
+        data-testid={testId}
+        className="inline-flex min-w-0 max-w-full items-center gap-1 text-xs font-semibold leading-4 text-indigo-700 tabular-nums"
+      >
+        <span className="material-symbols-outlined shrink-0 text-xs! leading-none" aria-hidden="true">{icon}</span>
+        <span className="min-w-0 truncate">{line.label}</span>
+      </span>
+    </div>
+  );
 };
 
 const SessionParticipantsPanel: React.FC<Props> = ({

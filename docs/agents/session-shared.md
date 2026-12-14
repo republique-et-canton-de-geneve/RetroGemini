@@ -72,6 +72,30 @@ change to it lands in both.**
   on white and on the reader's `bg-indigo-100` row (1.4.11), where -500 and
   -400 measured 1.73 to 2.46:1.
 
+  In Discuss (52.0), the line says "Wants to move on" on the row of each
+  person who pressed "Move On" on the topic in focus (`discussionFocusId`),
+  and the footer counts them, in the brand's ink with the button's
+  `fast_forward` icon (`moving-on-count`): "2 / 9 want to move on to the next
+  topic", one person in the singular; "No topic open", plain, while none is in
+  focus, when no row says it. The topic's own "Move On" and its count sit in the topic's header,
+  out of view once the room reads its proposals, and the footer used to count
+  people "finished", which no one is in Discuss: it stayed at 0. Both read one
+  count, `components/session/moveOnVoters.ts` (the topic's votes, less the
+  people marked as having left, each person once; an id the stored map does
+  not hold as its own key, or an entry that is not a person's id, counts
+  nobody), so the button's "6/9" and the footer agree. Nothing new
+  is stored: the votes were already kept per topic. The line has the votes
+  line's look, with the button's `fast_forward` icon, and wins over the typing
+  cue as the votes line does: the line above the list still names who is
+  proposing. A retro-only line: the health check has no "Move On".
+  `participantsPanel.test.tsx` → *who wants to move on in Discuss*,
+  `discussMoveOnCount.test.tsx` (the topic's own count: people who left, an id
+  stored twice, an entry that is not an id),
+  `avatarInitialsContrast.test.tsx` (the line at 4.5:1 on white and on the
+  reader's row, and the footer's count)
+  and `e2e/retro-full-flow.spec.ts` (a participant's press, seen on the
+  facilitator's panel, the row the same height when taken back) hold it.
+
   The online dot is a badge inside the avatar's own box, at its bottom-right
   corner (`bottom-0 right-0`), ringed in the row's surface, on a picture as on
   a disc. The avatar is top-aligned (`self-start`, `data-row-avatar`): its

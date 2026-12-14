@@ -327,6 +327,9 @@ const phases = {
   // Never 'votes remaining', the bar's own words.
   'phases.participants.votesLeft_one': '{count} vote left',
   'phases.participants.votesLeft_other': '{count} votes left',
+  // Discuss, in place of a person's role: they pressed the topic in focus's
+  // "Move On" (phases.discuss.moveOn), and the footer counts them.
+  'phases.participants.movingOn': 'Wants to move on',
   'phases.participants.invitedHeading': 'Invited · waiting to join ({count})',
   'phases.participants.invitationSentTo': 'Invitation sent to {email}',
   'phases.participants.invitationSent': 'Invitation sent',
@@ -337,6 +340,9 @@ const phases = {
   'phases.participants.footerTickets_one': '{count} ticket added so far',
   'phases.participants.footerTickets_other': '{count} tickets added so far',
   'phases.participants.footerFinished': '{done} / {total} finished',
+  'phases.participants.footerMovingOn_one': '{count} / {total} wants to move on to the next topic',
+  'phases.participants.footerMovingOn_other': '{count} / {total} want to move on to the next topic',
+  'phases.participants.footerNoTopic': 'No topic open',
   'phases.participants.invite': 'Invite Team',
 
   // Who facilitates one session (51.0, components/session/SessionFacilitator*.tsx).
