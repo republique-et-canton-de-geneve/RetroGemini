@@ -22,6 +22,8 @@ const login: Record<keyof typeof en, string> = {
   'login.list.clearSearch': 'Effacer la recherche',
   'login.list.noMatch': 'Aucune équipe ne correspond à «\u00a0{query}\u00a0».',
   'login.list.favorites': 'Favoris',
+  // Feminine plural: it qualifies the teams of the title, "Vos équipes".
+  'login.list.recent': 'Ouvertes récemment',
   'login.list.allTeams': 'Toutes les équipes',
   'login.list.addFavorite': 'Ajouter {teamName} aux favoris',
   'login.list.removeFavorite': 'Retirer {teamName} des favoris',

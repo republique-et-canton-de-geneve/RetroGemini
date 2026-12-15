@@ -1,6 +1,6 @@
 import { appFetch } from '../services/publicPath';
 
-import React, { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useCallback, useId, useRef } from 'react';
 import { dataService, InviteAutoJoinError } from '../services/dataService';
 import {
   PASSWORD_MIN_LENGTH,
@@ -21,6 +21,7 @@ import { Star } from './common/StarRating';
 import SsoPanel from './login/SsoPanel';
 import { enterErrorKey } from './login/ssoMessages';
 import SsoLinkHint from './login/SsoLinkHint';
+import { forgetRecentTeams, readRecentTeamIds, recentTeamsToShow } from './login/recentTeams';
 import {
   automaticSignInAllowed,
   enterSsoTeam,
@@ -91,6 +92,8 @@ const TEAM_OPEN =
   'flex-1 min-w-0 flex items-center gap-3 text-left outline-hidden after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-indigo-600';
 const FAVORITE_STAR =
   'relative z-10 shrink-0 p-1 rounded-md text-amber-500 hover:bg-slate-100 transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-indigo-600';
+// A group's heading over its rows: small and quiet, its icon decoration.
+const GROUP_HEADING = 'flex items-center gap-1.5 mb-2 text-xs font-semibold text-slate-500';
 // A list of six teams or more (the search field's threshold) uses the width
 // from `lg`: the Dashboard's (`max-w-6xl`). The column, the card, the list and
 // its box form one flex chain capped at what the viewport leaves under the top
@@ -115,6 +118,15 @@ const MESSAGE_LOOK = {
   notice: { box: NOTICE_BOX, icon: 'info' },
   success: { box: SUCCESS_BOX, icon: 'check_circle' },
 } as const;
+
+/**
+ * The groups of the team list, in their order: the favourites, the teams this
+ * browser opened last (`components/login/recentTeams.ts`), then every team,
+ * those of the two groups above included. A team can be listed twice, so its
+ * star is found by its group as well as its id.
+ */
+type TeamGroup = 'favorites' | 'recent' | 'all';
+const starKey = (group: TeamGroup, teamId: string): string => `${group}:${teamId}`;
 
 /** Where this browser keeps its favourite teams: a JSON array of team ids. */
 const FAVORITES_STORAGE_KEY = 'retro-favorite-teams';
@@ -238,11 +250,22 @@ const TeamLogin: React.FC<Props> = ({ onLogin, onJoin, inviteData, onSuperAdminL
   const [infoMessage, setInfoMessage] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [favoriteTeamIds, setFavoriteTeamIds] = useState<string[]>(readFavoriteTeamIds);
+  // The teams this browser opened last, read once: a team opens in App, which
+  // takes this screen away, so the next visit to it reads them again. The
+  // single sign-on panel's "Sign out" forgets them while the screen stays.
+  const [recentTeamIds, setRecentTeamIds] = useState<string[]>(readRecentTeamIds);
+  const forgetRecentTeamsShown = useCallback(() => {
+    forgetRecentTeams();
+    setRecentTeamIds([]);
+  }, []);
+  // Names each group of the list by its heading.
+  const groupIds = useId();
 
   // Single sign-on (docs/agents/sso.md). The teams the signed-in person linked
   // open without their password from every list of this screen — the
-  // favourites, the search's matches, all teams — as from the panel's own
-  // list; a link that no longer opens its team leaves the password form.
+  // favourites, the teams opened last, all teams, and the search's matches in
+  // each — as from the panel's own list; a link that no longer opens its team
+  // leaves the password form.
   const linkedTeamIds = new Set(
     onSsoEnter && sso.enabled && sso.user
       ? sso.teams.filter((linked) => linked.status === 'ok').map((linked) => linked.teamId)
@@ -252,18 +275,21 @@ const TeamLogin: React.FC<Props> = ({ onLogin, onJoin, inviteData, onSuperAdminL
   const [enteringTeamId, setEnteringTeamId] = useState<string | null>(null);
   const [leavingForProvider, setLeavingForProvider] = useState(false);
 
-  // Each team's star, by team id. A star moves its team between the favourites
-  // and the other teams, so React draws that row again in the other section and
-  // the focus would fall back to the page. A star pressed from the keyboard
-  // (Space or Enter, whose click carries no `detail`) hands it to the same
-  // team's star in its new place. A pointer's click does not: Chrome and
-  // Firefox focus the star they press, and focused in its new place it
-  // scrolled the list to the favourites, away from the next team to star.
+  // Each star of the list, by group and team id. A star can take its row out of
+  // its group: a favourite leaves the favourites, and a team opened lately
+  // leaves the recent teams for the favourites. React then draws the team in
+  // its new place, and the focus would fall back to the page. A star pressed
+  // from the keyboard (Space or Enter, whose click carries no `detail`) hands
+  // it to the same team's star there: the favourites, else the recent teams,
+  // else all teams. A star of all teams keeps it, its row staying where it is.
+  // A pointer's click hands nothing: Chrome and Firefox focus the star they
+  // press, and focused in its new place it scrolled the list to the
+  // favourites, away from the next team to star.
   const favoriteStars = useRef(new Map<string, HTMLButtonElement>());
-  const focusStarOf = useRef<string | null>(null);
+  const focusStarOf = useRef<{ teamId: string; group: TeamGroup } | null>(null);
 
-  const toggleFavorite = (teamId: string, e: React.MouseEvent<HTMLButtonElement>) => {
-    if (e.detail === 0 && e.currentTarget === document.activeElement) focusStarOf.current = teamId;
+  const toggleFavorite = (teamId: string, group: TeamGroup, e: React.MouseEvent<HTMLButtonElement>) => {
+    if (e.detail === 0 && e.currentTarget === document.activeElement) focusStarOf.current = { teamId, group };
     // Written here, never in a state updater: React calls an updater while it
     // renders, and a write that throws there (blocked site data) blanked the
     // screen. Each click is drawn before the next one is handled, so the list
@@ -277,10 +303,15 @@ const TeamLogin: React.FC<Props> = ({ onLogin, onJoin, inviteData, onSuperAdminL
 
   // A layout effect, so the focus moves in the commit that drew the star again.
   useLayoutEffect(() => {
-    const teamId = focusStarOf.current;
-    if (!teamId) return;
+    const pressed = focusStarOf.current;
+    if (!pressed) return;
     focusStarOf.current = null;
-    favoriteStars.current.get(teamId)?.focus();
+    const stars = favoriteStars.current;
+    // Still on the page: its row stayed, and the focus with it.
+    if (stars.has(starKey(pressed.group, pressed.teamId))) return;
+    const places: TeamGroup[] = favoriteTeamIds.includes(pressed.teamId) ? ['favorites'] : ['recent', 'all'];
+    const star = places.map((group) => stars.get(starKey(group, pressed.teamId))).find(Boolean);
+    star?.focus();
   }, [favoriteTeamIds]);
 
   // The shared rule (utils/emailAddress.js), as in dataService: a legacy member
@@ -850,7 +881,14 @@ const TeamLogin: React.FC<Props> = ({ onLogin, onJoin, inviteData, onSuperAdminL
                     {error && <Message tone="error" role="alert">{feedbackText(error)}</Message>}
                     {signedOutNotice && <Message tone="notice" role="status">{noticeText(signedOutNotice, t)}</Message>}
                     {infoMessage && <Message tone="notice" preWrap>{infoMessage}</Message>}
-                    {onSsoEnter && <SsoPanel onEnter={onSsoEnter} signInError={ssoSignInError} signingInAutomatically={leavingForProvider} />}
+                    {onSsoEnter && (
+                      <SsoPanel
+                        onEnter={onSsoEnter}
+                        signInError={ssoSignInError}
+                        signingInAutomatically={leavingForProvider}
+                        onSignOut={forgetRecentTeamsShown}
+                      />
+                    )}
                     <div className="flex justify-between items-center gap-3 mb-5">
                         <h2 ref={listHeadingRef} tabIndex={-1} className={`${TITLE} outline-hidden`}>{t('login.list.title')}</h2>
                         <button onClick={() => { setView('CREATE'); setName(''); setPassword(''); setError(null); }} className="shrink-0 rounded-lg bg-indigo-600 px-3.5 py-2 text-sm font-semibold text-white hover:bg-indigo-700 btn-brand-glow enabled:active:bg-indigo-800 transition">
@@ -931,7 +969,7 @@ const TeamLogin: React.FC<Props> = ({ onLogin, onJoin, inviteData, onSuperAdminL
                                 }
                             };
 
-                            const renderTeamCard = (team: TeamSummary) => {
+                            const renderTeamCard = (team: TeamSummary, group: TeamGroup) => {
                                 const isFav = favoriteTeamIds.includes(team.id);
                                 const linked = linkedTeamIds.has(team.id);
                                 return (
@@ -984,12 +1022,13 @@ const TeamLogin: React.FC<Props> = ({ onLogin, onJoin, inviteData, onSuperAdminL
                                             aria-label={isFav ? t('login.list.removeFavorite', { teamName: team.name }) : t('login.list.addFavorite', { teamName: team.name })}
                                             ref={(star) => {
                                                 if (!star) return;
-                                                favoriteStars.current.set(team.id, star);
+                                                const key = starKey(group, team.id);
+                                                favoriteStars.current.set(key, star);
                                                 return () => {
-                                                    if (favoriteStars.current.get(team.id) === star) favoriteStars.current.delete(team.id);
+                                                    if (favoriteStars.current.get(key) === star) favoriteStars.current.delete(key);
                                                 };
                                             }}
-                                            onClick={(e) => toggleFavorite(team.id, e)}
+                                            onClick={(e) => toggleFavorite(team.id, group, e)}
                                             className={FAVORITE_STAR}
                                         >
                                             <Star fill={isFav ? 1 : 0} className="w-5 h-5" />
@@ -1004,11 +1043,36 @@ const TeamLogin: React.FC<Props> = ({ onLogin, onJoin, inviteData, onSuperAdminL
                             // would otherwise stay filtered, with no field to clear it
                             // and no status saying why teams are missing.
                             const query = searchable ? searchQuery : '';
-                            const filtered = teams.filter(t => !query || t.name.toLowerCase().includes(query.toLowerCase()));
-                            const favoriteTeams = filtered.filter(t => favoriteTeamIds.includes(t.id));
-                            const otherTeams = filtered.filter(t => !favoriteTeamIds.includes(t.id));
+                            const needle = query.toLowerCase();
+                            const matches = (team: TeamSummary) => !needle || team.name.toLowerCase().includes(needle);
+                            const filtered = teams.filter(matches);
+                            const favoriteTeams = filtered.filter(team => favoriteTeamIds.includes(team.id));
+                            // Chosen among every team, then searched: a search narrows
+                            // the group, and never brings up a team opened longer ago.
+                            const recentTeams = recentTeamsToShow(teams, recentTeamIds, favoriteTeamIds).filter(matches);
+                            // All teams has a heading under another group, and none alone.
+                            const grouped = favoriteTeams.length > 0 || recentTeams.length > 0;
                             const noMatch = query !== '' && filtered.length === 0;
                             const rows = wideList ? TEAM_GRID : TEAM_ROWS;
+
+                            // A group: its heading, then its rows, named by it. Each group
+                            // keeps its own place in the list, drawn or not, so drawing one
+                            // never draws another again (a star keeps the focus its row has).
+                            const renderGroup = (group: TeamGroup, members: TeamSummary[], heading: React.ReactNode) => {
+                                const headingId = `${groupIds}-${group}`;
+                                return (
+                                    <>
+                                        {heading && <h3 id={headingId} className={GROUP_HEADING}>{heading}</h3>}
+                                        <div
+                                            role={heading ? 'group' : undefined}
+                                            aria-labelledby={heading ? headingId : undefined}
+                                            className={group === 'all' ? rows : `${rows} mb-4`}
+                                        >
+                                            {members.map((team) => renderTeamCard(team, group))}
+                                        </div>
+                                    </>
+                                );
+                            };
 
                             return (
                                 <div className={wideList ? WIDE_LIST_BOX : LIST_BOX}>
@@ -1021,27 +1085,19 @@ const TeamLogin: React.FC<Props> = ({ onLogin, onJoin, inviteData, onSuperAdminL
                                             {noMatch ? t('login.list.noMatch', { query }) : ''}
                                         </p>
                                     )}
-                                    {favoriteTeams.length > 0 && (
+                                    {favoriteTeams.length > 0 && renderGroup('favorites', favoriteTeams, (
                                         <>
-                                            <div className="flex items-center gap-1.5 mb-2 text-amber-500">
-                                                <Star fill={1} className="w-3.5 h-3.5" />
-                                                <span className="text-xs font-semibold text-slate-500">{t('login.list.favorites')}</span>
-                                            </div>
-                                            <div className={`${rows} mb-4`}>
-                                                {favoriteTeams.map(renderTeamCard)}
-                                            </div>
-                                            {otherTeams.length > 0 && (
-                                                <div className="flex items-center gap-2 mb-2">
-                                                    <span className="text-xs font-semibold text-slate-500">{t('login.list.allTeams')}</span>
-                                                </div>
-                                            )}
+                                            <Star fill={1} className="w-3.5 h-3.5 text-amber-500" />
+                                            {t('login.list.favorites')}
                                         </>
-                                    )}
-                                    {otherTeams.length > 0 && (
-                                        <div className={rows}>
-                                            {otherTeams.map(renderTeamCard)}
-                                        </div>
-                                    )}
+                                    ))}
+                                    {recentTeams.length > 0 && renderGroup('recent', recentTeams, (
+                                        <>
+                                            <span className="material-symbols-outlined text-sm! leading-none" aria-hidden="true">history</span>
+                                            {t('login.list.recent')}
+                                        </>
+                                    ))}
+                                    {filtered.length > 0 && renderGroup('all', filtered, grouped ? t('login.list.allTeams') : null)}
                                 </div>
                             );
                         })()}

@@ -172,11 +172,13 @@ describe('TeamLogin favorites', () => {
     const starA = screen.getByLabelText('Add Team A to favorites');
     fireEvent.click(starA);
 
-    // Should be checked now (re-query after re-render)
+    // Checked now, in the favourites and among all teams alike (re-query after re-render)
     await waitFor(() => {
-      expect(screen.getByLabelText('Remove Team A from favorites')).toBeTruthy();
+      expect(screen.getAllByLabelText('Remove Team A from favorites')).toHaveLength(2);
     });
-    expect(screen.getByLabelText('Remove Team A from favorites').getAttribute('aria-checked')).toBe('true');
+    for (const star of screen.getAllByLabelText('Remove Team A from favorites')) {
+      expect(star.getAttribute('aria-checked')).toBe('true');
+    }
 
     // localStorage should be updated
     const stored = JSON.parse(localStorage.getItem('retro-favorite-teams') || '[]');
@@ -192,15 +194,16 @@ describe('TeamLogin favorites', () => {
     render(<TeamLogin onLogin={mockOnLogin} />);
 
     await waitFor(() => {
-      expect(screen.getByText('Team A')).toBeTruthy();
+      expect(screen.getAllByText('Team A').length).toBeGreaterThan(0);
     });
 
-    // Star for Team A should be checked
-    const starA = screen.getByLabelText('Remove Team A from favorites');
-    expect(starA.getAttribute('aria-checked')).toBe('true');
+    // Team A is listed in the favourites and among all teams, each star checked
+    const starsA = screen.getAllByLabelText('Remove Team A from favorites');
+    expect(starsA).toHaveLength(2);
+    for (const star of starsA) expect(star.getAttribute('aria-checked')).toBe('true');
 
-    // Click to remove
-    fireEvent.click(starA);
+    // Click the favourites' star to remove it
+    fireEvent.click(starsA[0]);
 
     // Should be unchecked now (re-query after re-render)
     await waitFor(() => {
@@ -221,7 +224,7 @@ describe('TeamLogin favorites', () => {
     render(<TeamLogin onLogin={mockOnLogin} />);
 
     await waitFor(() => {
-      expect(screen.getByText('Team A')).toBeTruthy();
+      expect(screen.getAllByText('Team A').length).toBeGreaterThan(0);
     });
 
     // Should show Favorites and All Teams sections
@@ -254,23 +257,25 @@ describe('TeamLogin favorites', () => {
     render(<TeamLogin onLogin={mockOnLogin} />);
 
     await waitFor(() => {
-      expect(screen.getByText('Team C')).toBeTruthy();
+      expect(screen.getAllByText('Team C').length).toBeGreaterThan(0);
     });
 
-    // Team C should appear in the Favorites section (before "All Teams")
+    // Team C appears in the Favorites section (before "All Teams"), and again
+    // among all teams, which list every team
     const favoritesLabel = screen.getByText('Favorites');
     const allTeamsLabel = screen.getByText('All Teams');
-    const teamCButton = screen.getByText('Team C').closest('button')!;
+    const [favoriteC, listedC] = screen.getAllByText('Team C').map((name) => name.closest('button')!);
 
-    // Favorites label should come before Team C, which comes before All Teams
+    // Favorites label, then Team C, then All Teams, then Team C again
     const container = favoritesLabel.closest('.overflow-y-auto')!;
     const allElements = Array.from(container.querySelectorAll('*'));
     const favIdx = allElements.indexOf(favoritesLabel);
-    const teamCIdx = allElements.indexOf(teamCButton);
+    const teamCIdx = allElements.indexOf(favoriteC);
     const allTeamsIdx = allElements.indexOf(allTeamsLabel);
 
     expect(favIdx).toBeLessThan(teamCIdx);
     expect(teamCIdx).toBeLessThan(allTeamsIdx);
+    expect(allTeamsIdx).toBeLessThan(allElements.indexOf(listedC));
   });
 
   it('loads favorites from localStorage on mount', async () => {
@@ -282,12 +287,13 @@ describe('TeamLogin favorites', () => {
     render(<TeamLogin onLogin={mockOnLogin} />);
 
     await waitFor(() => {
-      expect(screen.getByText('Team B')).toBeTruthy();
+      expect(screen.getAllByText('Team B').length).toBeGreaterThan(0);
     });
 
-    // Team B star should be checked
-    const starB = screen.getByLabelText('Remove Team B from favorites');
-    expect(starB.getAttribute('aria-checked')).toBe('true');
+    // Team B's stars, in the favourites and among all teams, are checked
+    const starsB = screen.getAllByLabelText('Remove Team B from favorites');
+    expect(starsB).toHaveLength(2);
+    for (const star of starsB) expect(star.getAttribute('aria-checked')).toBe('true');
   });
 
   it('clicking star does not navigate to login', async () => {
@@ -326,8 +332,8 @@ describe('TeamLogin favorites', () => {
     const searchInput = screen.getByPlaceholderText('Search teams...');
     fireEvent.change(searchInput, { target: { value: 'Team C' } });
 
-    // Only Team C visible (it's a favorite)
-    expect(screen.getByText('Team C')).toBeTruthy();
+    // Only Team C visible (it's a favorite): in the favourites and among all teams
+    expect(screen.getAllByText('Team C')).toHaveLength(2);
     expect(screen.queryByText('Team A')).toBeNull();
     expect(screen.queryByText('Team B')).toBeNull();
 

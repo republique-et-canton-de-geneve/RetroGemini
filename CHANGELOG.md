@@ -5,6 +5,11 @@ All notable changes to RetroGemini will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 Version follows `X.Y` format where X increments for new features and Y for bug fixes.
 
+## [53.0] - 2026-12-14
+
+### Added
+- Find the teams you opened recently on this device under your favorites at the top of the team list, so you reach your team in one click even if you never added it to your favorites; the All Teams section below now lists every team, your favorites and recently opened teams included
+
 ## [52.0] - 2026-12-13
 
 ### Added

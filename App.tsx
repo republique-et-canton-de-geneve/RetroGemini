@@ -3,6 +3,7 @@ import React, { useState, useEffect, useMemo, useCallback, useRef, useSyncExtern
 import { Team, User, AppVersion, VersionAnnouncement, MemberAvatarChoice } from './types';
 import { dataService, OPEN_SESSION_STORAGE_KEY } from './services/dataService';
 import TeamLogin, { InviteData } from './components/TeamLogin';
+import { forgetRecentTeams, rememberRecentTeam } from './components/login/recentTeams';
 import Dashboard from './components/Dashboard';
 import Session from './components/Session';
 import HealthCheckSession from './components/HealthCheckSession';
@@ -513,7 +514,8 @@ const App: React.FC = () => {
   // "Sign out of your account", the header's second door while someone is
   // signed in (docs/agents/sso.md): the team session and the single sign-on
   // both end, and on a shared computer the next person finds none of this
-  // person's teams. With OIDC_PROVIDER_LOGOUT the provider's session ends as
+  // person's teams, nor the teams this browser opened (`forgetRecentTeams`),
+  // which Logout keeps. With OIDC_PROVIDER_LOGOUT the provider's session ends as
   // well, when the server sees a sign-in. The header offers it only while this
   // tab sees someone signed in (`ssoSignedIn`). A tab that says nobody while
   // the browser holds a sign-in (one made in another tab, or a read that
@@ -525,6 +527,7 @@ const App: React.FC = () => {
   // and this page links nothing to it (`signOutFailed`). The automatic
   // sign-in never undoes it (`signOutSso` puts its brake on).
   const handleSignOutAccount = useCallback(() => {
+    forgetRecentTeams();
     signOut({ keepNewerSession: false });
     signOutSso()
       .catch((err: unknown) => (err instanceof SsoRequestError && err.code === 'sso_disabled' ? null : signOutSso()))
@@ -848,6 +851,13 @@ const App: React.FC = () => {
       }, SSO_LINK_RETRY_MS[failures - 1]);
     });
   }, [ssoSignedIn, ssoSignOutFailed, teamScreen, openTeamId, openUserId, openUserRole, tokenVersion, ssoLinkRetry]);
+
+  // The login screen's recent teams (components/login/recentTeams.ts): each
+  // team this browser opens, whatever the door — the team list and its
+  // password, single sign-on, an invitation link, a reload that restores it.
+  useEffect(() => {
+    if (openTeamId) rememberRecentTeam(openTeamId);
+  }, [openTeamId]);
 
   const handleOpenSession = (sessionId: string) => {
     if (currentUser?.role === 'participant') return;

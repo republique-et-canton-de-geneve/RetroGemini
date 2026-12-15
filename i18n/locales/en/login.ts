@@ -26,6 +26,8 @@ const login = {
   // A search that matches no team, in the status under the field.
   'login.list.noMatch': 'No team matches "{query}".',
   'login.list.favorites': 'Favorites',
+  // The teams this browser opened last, listed under the favourites.
+  'login.list.recent': 'Recently opened',
   'login.list.allTeams': 'All Teams',
   'login.list.addFavorite': 'Add {teamName} to favorites',
   'login.list.removeFavorite': 'Remove {teamName} from favorites',

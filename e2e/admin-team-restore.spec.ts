@@ -106,9 +106,11 @@ test('restores one deleted team from a checkpoint and leaves the others alone', 
   await expect(teamRow(page, RESTORED)).toHaveCount(1);
   await expect(teamRow(page, BYSTANDER)).toHaveCount(1);
 
-  // It opens with its password and holds its backlog.
+  // It opens with its password and holds its backlog. The restore keeps the
+  // team's id, so this browser, which opened it before it was deleted, lists it
+  // among the teams it opened last as well as among all teams.
   await page.getByRole('button', { name: 'Exit Admin Mode' }).click();
-  await page.getByText(RESTORED, { exact: true }).click();
+  await page.getByRole('group', { name: 'All Teams' }).getByText(RESTORED, { exact: true }).click();
   await page.locator('input[type="password"]').fill(PASSWORD);
   await page.getByRole('button', { name: 'Enter Workspace' }).click();
   await expect(page.getByText(`${RESTORED} Dashboard`)).toBeVisible({ timeout: 10_000 });
@@ -206,9 +208,10 @@ test('imports a downloaded backup file and restores two teams from it', async ({
   await importedRow.getByRole('button', { name: 'Delete backup' }).click();
   await expect(importedRow).toHaveCount(0, { timeout: 10_000 });
 
-  // A opens with its password and holds its backlog.
+  // A opens with its password and holds its backlog, from all teams: it is
+  // among the teams this browser opened last too.
   await page.getByRole('button', { name: 'Exit Admin Mode' }).click();
-  await page.getByText(teamA, { exact: true }).click();
+  await page.getByRole('group', { name: 'All Teams' }).getByText(teamA, { exact: true }).click();
   await page.locator('input[type="password"]').fill(PASSWORD);
   await page.getByRole('button', { name: 'Enter Workspace' }).click();
   await expect(page.getByText(`${teamA} Dashboard`)).toBeVisible({ timeout: 10_000 });

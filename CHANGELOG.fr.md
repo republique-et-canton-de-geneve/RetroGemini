@@ -4,6 +4,11 @@ French translation of `CHANGELOG.md`, shown in the "What's New" list to readers
 whose interface is in French. `CHANGELOG.md` is the source; this file only
 translates the releases it already lists.
 
+## [53.0] - 2026-12-14
+
+### Added
+- Retrouvez sous vos favoris, en haut de la liste des équipes, celles que vous avez ouvertes récemment sur cet appareil, pour atteindre votre équipe d'un clic même si vous ne l'avez jamais ajoutée à vos favoris ; la section Toutes les équipes, en dessous, liste désormais chaque équipe, y compris vos favoris et celles ouvertes récemment
+
 ## [52.0] - 2026-12-13
 
 ### Added

@@ -17,7 +17,8 @@ import { audit } from './helpers/axe';
  * its own prefix into the search and measures its teams alone. They have long
  * names (35 to 45 characters), 1 to 20 members and last activities whose French
  * wording is the longest ("il y a 3 semaines"), and two of them are favourites,
- * set where the browser keeps them (`retro-favorite-teams`).
+ * set where the browser keeps them (`retro-favorite-teams`): listed first, and
+ * again among all teams, which hold every team.
  */
 
 const PREFIX = `Picker-${Date.now()}`;
@@ -265,7 +266,8 @@ test.describe('the team picker of the login screen', () => {
         await expect(page.getByRole('button', { name: TEAMS[13].name })).toBeAttached();
         const picker = await measure(page);
 
-        expect(picker.tiles).toHaveLength(TEAMS.length);
+        // Every team, the favourites twice: first, then among all teams.
+        expect(picker.tiles).toHaveLength(TEAMS.length + FAVORITE_INDEXES.length);
         // The Dashboard's width (72rem), where the forms keep 28rem.
         expect(picker.cardWidth).toBeGreaterThanOrEqual(1100);
         // Two columns of tiles...
@@ -343,6 +345,8 @@ test.describe('the team picker of the login screen', () => {
       const field = search(page);
       await field.fill(PREFIX);
       const [first, second] = FAVORITE_INDEXES.map((index) => TEAMS[index].name);
+      const favorites = page.getByRole('group', { name: 'Favoris' });
+      const allTeams = page.getByRole('group', { name: 'Toutes les équipes' });
 
       // From the search field: its clear button, then the first favourite, its
       // star, the next favourite, its star.
@@ -350,24 +354,27 @@ test.describe('the team picker of the login screen', () => {
       await page.keyboard.press('Tab');
       await expect(page.getByRole('button', { name: 'Effacer la recherche' })).toBeFocused();
       await page.keyboard.press('Tab');
-      await expect(page.getByRole('button', { name: first })).toBeFocused();
+      await expect(favorites.getByRole('button', { name: first })).toBeFocused();
       await page.keyboard.press('Tab');
-      await expect(page.getByRole('switch', { name: `Retirer ${first} des favoris` })).toBeFocused();
+      await expect(favorites.getByRole('switch', { name: `Retirer ${first} des favoris` })).toBeFocused();
       await page.keyboard.press('Tab');
-      await expect(page.getByRole('button', { name: second })).toBeFocused();
+      await expect(favorites.getByRole('button', { name: second })).toBeFocused();
       await page.keyboard.press('Tab');
-      await expect(page.getByRole('switch', { name: `Retirer ${second} des favoris` })).toBeFocused();
+      await expect(favorites.getByRole('switch', { name: `Retirer ${second} des favoris` })).toBeFocused();
 
-      // Space takes the team out of the favourites; its star, drawn again in
-      // the other section, keeps the focus. Enter puts it back.
+      // Space takes the team out of the favourites: its row there goes, and
+      // the focus moves to its star among all teams. Enter puts it back, the
+      // focus staying on that star, whose row stays where it is.
       await page.keyboard.press('Space');
-      const unstarred = page.getByRole('switch', { name: `Ajouter ${second} aux favoris` });
+      const unstarred = allTeams.getByRole('switch', { name: `Ajouter ${second} aux favoris` });
       await expect(unstarred).toBeFocused();
       await expect(unstarred).toHaveAttribute('aria-checked', 'false');
+      await expect(favorites.getByRole('button', { name: second })).toHaveCount(0);
       await page.keyboard.press('Enter');
-      const starred = page.getByRole('switch', { name: `Retirer ${second} des favoris` });
+      const starred = allTeams.getByRole('switch', { name: `Retirer ${second} des favoris` });
       await expect(starred).toBeFocused();
       await expect(starred).toHaveAttribute('aria-checked', 'true');
+      await expect(favorites.getByRole('button', { name: second })).toBeVisible();
     } finally {
       await page.context().close();
     }
@@ -390,7 +397,7 @@ test.describe('the team picker of the login screen', () => {
       await search(page).fill(PREFIX);
       await expect(page.getByRole('button', { name: TEAMS[13].name })).toBeAttached();
       const phone = await measure(page);
-      expect(phone.tiles).toHaveLength(TEAMS.length);
+      expect(phone.tiles).toHaveLength(TEAMS.length + FAVORITE_INDEXES.length);
       expect(new Set(phone.tiles.map((tile) => tile.left)).size, 'one column').toBe(1);
       expect(phone.cardWidth).toBeLessThanOrEqual(358);
       expect(phone.pageScrollsAcross).toBe(false);

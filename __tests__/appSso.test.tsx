@@ -373,6 +373,61 @@ describe('leaving the team and signing out of the account', () => {
   });
 });
 
+// The teams this browser opened (`components/login/recentTeams.ts`) are what
+// the person did here. Logout leaves the team and keeps them, as the feature
+// wants; "Sign out of your account" and the panel's "Sign out", the doors for
+// leaving a shared computer, forget them: the next person does not find this
+// person's teams at the top of the list.
+describe('the teams this browser opened, at a sign-out', () => {
+  const RECENT = 'retro-recent-teams';
+  const listed = { id: 'team-1', name: 'Rocket Squad', memberCount: 2 };
+
+  beforeEach(() => {
+    vi.mocked(dataService.listTeams).mockResolvedValue([listed]);
+  });
+
+  afterEach(() => {
+    vi.mocked(dataService.listTeams).mockResolvedValue([]);
+  });
+
+  const openRocketSquad = async () => {
+    const sessionToken = tokenWith({ via: 'team-password' });
+    vi.mocked(dataService.getSessionToken).mockReturnValue(sessionToken);
+    saveSession(facilitator, sessionToken);
+    render(<App />);
+    await screen.findByText('Dashboard of Rocket Squad');
+    await waitFor(() => expect(JSON.parse(localStorage.getItem(RECENT) ?? '[]')).toEqual(['team-1']));
+  };
+
+  it('keeps them when Logout leaves the team', async () => {
+    await openRocketSquad();
+    fireEvent.click(screen.getByRole('button', { name: 'Logout Team' }));
+    const group = await screen.findByRole('group', { name: 'Recently opened' });
+    expect(within(group).getByRole('button', { name: /Rocket Squad/ })).toBeInTheDocument();
+  });
+
+  it('forgets them with "Sign out of your account"', async () => {
+    await openRocketSquad();
+    routes['/api/auth/oidc/session'] = () => json(200, { ...SIGNED_IN, user: null });
+    fireEvent.click(await screen.findByRole('button', { name: 'Sign out of your account' }));
+    expect(await screen.findByRole('button', { name: /Rocket Squad/ })).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Recently opened' })).toBeNull();
+    expect(localStorage.getItem(RECENT)).toBeNull();
+  });
+
+  it('forgets them with the panel\'s "Sign out" on the login screen', async () => {
+    localStorage.setItem(RECENT, JSON.stringify(['team-1']));
+    render(<App />);
+    const group = await screen.findByRole('group', { name: 'Recently opened' });
+    expect(within(group).getByRole('button', { name: /Rocket Squad/ })).toBeInTheDocument();
+    routes['/api/auth/oidc/session'] = () => json(200, { ...SIGNED_IN, user: null });
+    fireEvent.click(await screen.findByRole('button', { name: 'Sign out' }));
+    await waitFor(() => expect(screen.queryByRole('group', { name: 'Recently opened' })).toBeNull());
+    expect(screen.getByRole('button', { name: /Rocket Squad/ })).toBeInTheDocument();
+    expect(localStorage.getItem(RECENT)).toBeNull();
+  });
+});
+
 describe('an invitation remembered across a sign-in', () => {
   it('opens on the way back from the provider, signed in', async () => {
     rememberInviteForSso({ id: team.id, name: team.name, inviteCredential: 'cred', memberId: 'p-1' });

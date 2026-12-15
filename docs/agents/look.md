@@ -139,7 +139,14 @@ styles*; `.drag-over` and `.scrollbar-hide` went in 45.3). Ten rules:
   order (never `grid-flow-dense` nor `order-*`), in a flex chain capped at
   the viewport so the page never scrolls on top of the list, while every form,
   a phone and a short list keep the narrow card (`WIDE_COLUMN` and its
-  siblings; `e2e/login-team-picker.spec.ts` measures it). A team's name takes
+  siblings; `e2e/login-team-picker.spec.ts` measures it). Its rows come in
+  up to three groups, each under one small heading (`GROUP_HEADING`, its
+  contrast measured by `__tests__/loginShellLook.test.tsx`): the favourites,
+  the teams this browser opened last (53.0, `components/login/recentTeams.ts`:
+  three shown, ten kept, the favourites left out, forgotten by a sign-out of
+  the account, *Single sign-on*) and all teams, which hold
+  every team, those above included, so a team keeps its place there whatever
+  its star. A list with neither of the first two has no heading. A team's name takes
   two lines, then an ellipsis, a long word broken, in every list and at every
   width: one rule, `TEAM_NAME` (`line-clamp-2 wrap-break-word`), for a tile, a
   phone's row and a short list's. Cut on one line, a phone showed "Équipe

@@ -1,4 +1,4 @@
-import { test, expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { test, expect, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { dismissAnnouncementsIfPresent } from '../e2e/helpers/announcements';
 import { audit } from '../e2e/helpers/axe';
 import { watchForViolations } from './helpers';
@@ -51,9 +51,13 @@ const signIn = async (page: Page, username: string, linkName = SIGN_IN) => {
   await signInAtProvider(page, username);
 };
 
-/** A row of the login screen's team list, by its team: its name starts with the team's initials. */
-const teamRow = (page: Page, team: string, linked: boolean) =>
-  page.getByRole('button', { name: new RegExp(linked ? `${team} Opens with your account` : `${team} \\d+ member`) });
+/**
+ * A row of the login screen's team list, by its team: its name starts with the
+ * team's initials. A team this browser opened, or starred, is listed above all
+ * teams as well: the list of every team, the last group, holds its last row.
+ */
+const teamRow = (scope: Page | Locator, team: string, linked: boolean) =>
+  scope.getByRole('button', { name: new RegExp(linked ? `${team} Opens with your account` : `${team} \\d+ member`) }).last();
 
 const fillTeamForm = async (page: Page, name: string) => {
   await page.getByPlaceholder('e.g. Design Team').fill(name);
@@ -97,10 +101,11 @@ test('a facilitator links the team they create, and the next sign-in opens it el
   await teamRow(page, team, true).click();
   await expect(page.getByText(`${team} Dashboard`)).toBeVisible({ timeout: 10_000 });
   await page.getByRole('button', { name: 'Logout Team' }).click();
-  await page.getByRole('switch', { name: `Add ${team} to favorites` }).click();
-  await expect(page.getByRole('switch', { name: `Remove ${team} from favorites` })).toBeChecked();
+  await page.getByRole('switch', { name: `Add ${team} to favorites` }).last().click();
+  const favorites = page.getByRole('group', { name: 'Favorites' });
+  await expect(favorites.getByRole('switch', { name: `Remove ${team} from favorites` })).toBeChecked();
   await audit(page, testInfo, 'sso-login-linked-favorite');
-  await teamRow(page, team, true).click();
+  await teamRow(favorites, team, true).click();
   await expect(page.getByText(`${team} Dashboard`)).toBeVisible({ timeout: 10_000 });
 
   // Both doors fit the header at a phone's width, in both languages.
@@ -251,6 +256,10 @@ test('a sign-out that fails is said, and links nothing from that tab until one s
   await expect(page.getByRole('alert')).toHaveText('You could not be signed out. Please try again.');
   expect(refused).toBe(2);
   await expect(page.getByRole('heading', { name: 'Signed in as Bob Keller' })).toBeVisible();
+  // The teams this browser opened went with the sign-out Bob asked for, though
+  // the server refused it: the next person does not find his at the top.
+  await expect(page.getByRole('button', { name: new RegExp(team) }).last()).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Recently opened' })).toHaveCount(0);
 
   // The next person at this computer creates their own team in this tab.
   await page.getByRole('button', { name: '+ New Team' }).click();

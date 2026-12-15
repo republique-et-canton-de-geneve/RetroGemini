@@ -115,10 +115,24 @@ describe('the team list', () => {
     expect(effectivePairOfIcon(outline)).toBeGreaterThanOrEqual(ICON);
     expect(toggle.querySelectorAll('path')).toHaveLength(1);
     fireEvent.click(toggle);
-    const on = screen.getByRole('switch', { name: 'Remove Alpha Team from favorites' });
-    // Filled and empty differ in shape, not only in colour (WCAG 1.4.1).
-    expect(on.querySelectorAll('path')).toHaveLength(2);
-    expect(effectivePairOfIcon(on.querySelector('path[fill="none"]')!)).toBeGreaterThanOrEqual(ICON);
+    // A favourite is listed twice, in the favourites and among all teams: each
+    // star says it, filled.
+    const on = screen.getAllByRole('switch', { name: 'Remove Alpha Team from favorites' });
+    expect(on).toHaveLength(2);
+    for (const star of on) {
+      // Filled and empty differ in shape, not only in colour (WCAG 1.4.1).
+      expect(star.querySelectorAll('path')).toHaveLength(2);
+      expect(effectivePairOfIcon(star.querySelector('path[fill="none"]')!)).toBeGreaterThanOrEqual(ICON);
+    }
+  });
+
+  it('reads the headings of its groups: the favourites, the teams opened last and all teams', async () => {
+    localStorage.setItem('retro-favorite-teams', JSON.stringify(['team-1']));
+    localStorage.setItem('retro-recent-teams', JSON.stringify(['team-2']));
+    render(<TeamLogin onLogin={vi.fn()} />);
+    for (const name of ['Favorites', 'Recently opened', 'All Teams']) {
+      expectText(await screen.findByRole('heading', { level: 3, name }));
+    }
   });
 
   it('reads the loading line, the empty list and the failed list with its retry', async () => {
