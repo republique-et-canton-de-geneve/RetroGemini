@@ -361,6 +361,9 @@ describe('HealthCheckSession Review with Jira', () => {
     expect(fetchCalls.callsTo('jira/issues')[0].body).toMatchObject({ actionIds: ['hc-roti'], sessionId: 'hc-1' });
 
     fireEvent.click(screen.getByRole('button', { name: 'Next: Close' }));
+    // On the Close step, not still on the Review row, whose control learned the key itself.
+    expect(screen.queryByRole('button', { name: 'Next: Close' })).toBeNull();
+    expect(screen.getByRole('heading', { name: 'ROTI Follow-up Actions' })).toBeInTheDocument();
     expect(await screen.findByRole('link', { name: 'TEAM-40, open in Jira (new tab)' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Create in Jira, Shorter health checks' })).toBeNull();
   });

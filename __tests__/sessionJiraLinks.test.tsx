@@ -338,6 +338,9 @@ describe('Session.tsx keeps every Jira link a copy of the action knows', () => {
     expect(mocks.issues).toEqual([{ actionIds: ['roti-1'], sessionId: 'retro-2' }]);
 
     fireEvent.click(screen.getByRole('button', { name: 'Next: Close Retro' }));
+    // On the Close step, not still on the Review row, whose control learned the key itself.
+    expect(screen.queryByRole('button', { name: 'Next: Close Retro' })).toBeNull();
+    expect(screen.getByRole('heading', { name: 'ROTI Follow-up Actions' })).toBeInTheDocument();
     expect(await screen.findByRole('link', { name: 'TEAM-9, open in Jira (new tab)' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Create in Jira, Shorter retros' })).toBeNull();
   });
