@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ActionItem, JiraLink, RetroSession, Team, User } from '../types';
 import { JIRA_NOTE_STORAGE_KEY } from '../components/jira/JiraDiscoveryNote';
 import { statusWith } from './helpers/jiraClientFetch';
+import { ROTI_FOLLOW_UP_LINK_ID } from '../components/session/retroConstants';
 
 /**
  * Session.tsx rebuilds the session's action copies from the team record in
@@ -321,5 +322,23 @@ describe('Session.tsx keeps every Jira link a copy of the action knows', () => {
     // was opened (Session.tsx, 500 ms after mount) can land after this one.
     const keyOf = (link: JiraLink | undefined) => (link && 'key' in link ? link.key : undefined);
     await waitFor(() => expect(writes().some(w => keyOf(w.historyActionsSnapshot?.[0]?.jira) === 'TEAM-9')).toBe(true));
+  });
+
+  // 54.0: a follow-up accepted at the ROTI, sent from its row back in Review
+  // (the way round before 54.0). The Close step draws a control of its own,
+  // which learned nothing: no patched session has arrived, and it reads the
+  // key the creation put in the cache (Session.tsx → closeJira).
+  it('shows at Close the issue a Review row created for a ROTI follow-up, before the patched session arrives', async () => {
+    const followUp = action('roti-1', 'Shorter retros', { linkedTicketId: ROTI_FOLLOW_UP_LINK_ID });
+    const session = retro({ actions: [followUp], roti: { [facilitator.id]: 4 } });
+    renderSession(session, teamWith(session, []));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Create in Jira, Shorter retros' }));
+    expect(await screen.findByRole('link', { name: 'TEAM-9, open in Jira (new tab)' })).toBeInTheDocument();
+    expect(mocks.issues).toEqual([{ actionIds: ['roti-1'], sessionId: 'retro-2' }]);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next: Close Retro' }));
+    expect(await screen.findByRole('link', { name: 'TEAM-9, open in Jira (new tab)' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Create in Jira, Shorter retros' })).toBeNull();
   });
 });

@@ -99,9 +99,11 @@ test.describe('template language', () => {
  *    both session headers carry — and the back arrow is the element a tap
  *    actually lands on (it once sat under the timer, so "back" paused
  *    everyone's timer instead);
- *  - the session header renders some controls from `window.innerWidth` at
- *    render time, so each width is measured after a **re-render** — resizing a
- *    page rendered at 1280px never shows the phone layout. Switching the
+ *  - each width is measured after a **re-render**: until 54.0 the session
+ *    header drew a control from `window.innerWidth` at render time, and
+ *    resizing a page rendered at 1280px never showed the phone layout. It lays
+ *    out with CSS breakpoints alone since, and the re-render still catches a
+ *    control that goes back to reading the width. Switching the
  *    language re-renders every header without a request. A reload per width
  *    did too, but it spent about 80 of the 120 `/api/team/*` reads one IP may
  *    make per minute, and the invite specs that run next were refused their

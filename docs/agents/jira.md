@@ -545,9 +545,9 @@ Residuals, stated on purpose:
   token. A personal access token (Bearer) and Cloud are not affected.
 - **A key planted on a live session's action** (a participant's write can set
   it: `actions` is not a protected field) shows as that action's link in the
-  Review step and hides its button there. No write path stores it on the
-  record, the Dashboard still offers the action, and a value that is not a key
-  renders nothing.
+  Review step, and on the Close step for an accepted ROTI follow-up, and hides
+  its button there. No write path stores it on the record, the Dashboard still
+  offers the action, and a value that is not a key renders nothing.
 - **Pods from before 41.0 and `sessionParent`.** They refuse the mode
   everywhere and create nothing (`/jira/target` and an override answer
   `invalid_jira_target`, the stored target reads as `jira_target_missing`,
@@ -636,7 +636,10 @@ counted as progress), `jiraIssueContent.test.ts` (the full quote, a group's
 cards, each escaped, and the 32,767 guard: whole cards only, linear),
 `jiraMock.test.ts` (the mock refuses a description over 32,767 as Jira does),
 `rotiFollowUpJira.test.tsx` (the Close step's control in both session types,
-who sees it, and each of its states measured on the dark card),
+who sees it, and each of its states measured on the dark card), with
+`sessionJiraLinks.test.tsx` and `healthCheckReviewJira.test.tsx` for each
+screen's `linkOf` (a key a Review row created shows on the Close step before
+the live session carries it),
 `jiraIssuePreview.test.ts` and `jiraIssues.test.ts` → *the preview and the
 server agree* (a group's cards, a huge card over a cut stored context, an
 overflowing group) and *the parent preview and the server agree*, `reviewPhaseJira.test.tsx`,

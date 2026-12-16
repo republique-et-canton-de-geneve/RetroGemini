@@ -79,6 +79,7 @@ vi.mock('../services/syncService', () => ({
 import HealthCheckSession from '../components/HealthCheckSession';
 import { dataService } from '../services/dataService';
 import { jiraInFlight } from '../components/jira/jiraInFlight';
+import { ROTI_FOLLOW_UP_LINK_ID } from '../components/session/retroConstants';
 
 const facilitator: User = { id: 'fac', name: 'Fran', color: 'bg-indigo-500', role: 'facilitator' };
 const alice: User = { id: 'a', name: 'Alice', color: 'bg-rose-500', role: 'participant' };
@@ -336,6 +337,32 @@ describe('HealthCheckSession Review with Jira', () => {
     expect(fetchCalls.callsTo('jira/issues')[0].body).toMatchObject({ actionIds: ['hc-a1'], sessionId: 'hc-1' });
     // Read from the cache the creation wrote: no patched session has arrived.
     await waitFor(() => expect(screen.getByRole('button', { name: 'Create in Jira (1)' })).toBeInTheDocument());
+  });
+
+  // 54.0: a follow-up accepted at the ROTI, sent from its row back in Review
+  // (the way round before 54.0). The Close step draws a control of its own,
+  // which learned nothing: no patched session has arrived, and it reads the
+  // key the creation put in the cache (HealthCheckSession.tsx → recordJiraLinks).
+  it('shows at Close the issue a Review row created for a ROTI follow-up, before the patched session arrives', async () => {
+    const fetchCalls = installJiraFetch(routes({
+      'jira/issues': (body) => ok({
+        results: (body.actionIds as string[]).map(actionId => ({ actionId, status: 'created', key: 'TEAM-40' })),
+        remaining: []
+      })
+    }));
+    renderHealthCheck(healthCheck({
+      settings: { isAnonymous: false, revealRoti: true, showParticipantVotes: false },
+      roti: { [facilitator.id]: 4 },
+      actions: [action('hc-roti', 'Shorter health checks', { linkedTicketId: ROTI_FOLLOW_UP_LINK_ID })]
+    }), facilitator);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Create in Jira, Shorter health checks' }));
+    expect(await screen.findByRole('link', { name: 'TEAM-40, open in Jira (new tab)' })).toBeInTheDocument();
+    expect(fetchCalls.callsTo('jira/issues')[0].body).toMatchObject({ actionIds: ['hc-roti'], sessionId: 'hc-1' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next: Close' }));
+    expect(await screen.findByRole('link', { name: 'TEAM-40, open in Jira (new tab)' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Create in Jira, Shorter health checks' })).toBeNull();
   });
 
   describe('reads the status again when it may have changed (U-9)', () => {

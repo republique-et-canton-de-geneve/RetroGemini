@@ -1,6 +1,6 @@
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import Session from '../components/Session';
 import { fitFieldToContent } from '../components/session/useFieldFitsContent';
 import { dataService } from '../services/dataService';
@@ -14,6 +14,8 @@ import type { RetroSession, Team, User } from '../types';
  * browser would measure are stubbed here, and `e2e/retro-card-editor.spec.ts`
  * measures the real ones.
  */
+
+let sessionUpdateListener: ((session: RetroSession) => void) | null = null;
 
 vi.mock('../services/dataService', () => ({
   dataService: {
@@ -34,7 +36,10 @@ vi.mock('../services/syncService', () => ({
     leaveSession: vi.fn(),
     updateSession: vi.fn(),
     getCurrentSessionId: vi.fn(() => null),
-    onSessionUpdate: vi.fn(() => () => {}),
+    onSessionUpdate: vi.fn((listener: (session: RetroSession) => void) => {
+      sessionUpdateListener = listener;
+      return () => {};
+    }),
     onMemberJoined: vi.fn(() => () => {}),
     onMemberLeft: vi.fn(() => () => {}),
     onRoster: vi.fn(() => () => {}),
@@ -199,6 +204,31 @@ describe("a card's editor on the board", () => {
 
     field.value = 'Short now';
     fireEvent.input(field);
+    expect(field.style.height).toBe(`${2 * LINE + 8 + 2}px`);
+  });
+
+  // A teammate's edit of the open card, with nothing typed here, is written
+  // into the field without React (Session.tsx): no input event fires, so the
+  // field was left at the old text's height (review finding, pass 2 of 54.0).
+  it('fits a teammate’s edit of the open card while nothing is typed in it', () => {
+    const field = openEditor();
+    const edited = (rev: number, text: string): RetroSession => {
+      const session = retro();
+      session._rev = rev;
+      session.tickets = session.tickets.map(ticket => ({ ...ticket, text }));
+      return session;
+    };
+
+    const longer = `${LONG}${'A teammate adds a sentence to it. '.repeat(6)}`;
+    act(() => sessionUpdateListener?.(edited(2, longer)));
+    // The same field, not one drawn again: only the refit can have sized it.
+    expect(screen.getByRole('textbox', { name: 'Ticket text' })).toBe(field);
+    expect(field.value).toBe(longer);
+    expect(linesOf(field)).toBeGreaterThan(Math.ceil(LONG.length / 40));
+    expect(field.style.height).toBe(`${linesOf(field) * LINE + 8 + 2}px`);
+
+    act(() => sessionUpdateListener?.(edited(3, 'Short now')));
+    expect(field.value).toBe('Short now');
     expect(field.style.height).toBe(`${2 * LINE + 8 + 2}px`);
   });
 });
