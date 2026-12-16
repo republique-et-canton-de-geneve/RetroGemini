@@ -75,8 +75,10 @@
    once per tab (Teams, a team's inline editor, the settings cards opened up,
    Feedback and its comment dialog, Live, Logs, Backups), behind an allowlist
    that aborts any console call it did not mean to make; `e2e/jira.spec.ts` the
-   nine Jira screens, at 0 since they joined (2026-10-20; the last two, the
-   team's board and its members' Jira users, in 50.0);
+   eleven Jira screens, at 0 since they joined (2026-10-20; the team's board
+   and its members' Jira users in 50.0, the dialog for an issue Jira cannot
+   assign to its action's assignee in 51.0, and the Close step's ROTI card,
+   scoped, in 54.0);
    `e2e/retro-open-board.spec.ts` the open board and, scoped, its settings
    dialog; `e2e/avatars.spec.ts` the avatar picker over a session, scoped
    (45.0), and the one-time avatar band, scoped, in two states: a guest's on
@@ -90,7 +92,9 @@
    (`sso-login-signed-out`, `sso-login-signed-in`, 47.0);
    `e2e/action-check.spec.ts` a participant's Discuss screen with the AI check
    of an action, the whole page, its reason and the author's rewordings open
-   (`discuss-action-check`, 49.0); and
+   (`discuss-action-check`, 49.0);
+   `e2e/retro-card-editor.spec.ts` a Brainstorm card open for editing, scoped,
+   its field as tall as its text (`retro-card-editor`, 54.0); and
    `e2e/admin-team-merge.spec.ts` / `e2e/admin-team-restore.spec.ts` the merge,
    delete and one-team-restore dialogs and the backup import card, scoped, so
    any new serious or critical rule on those screens fails the pull request.

@@ -212,8 +212,8 @@ describe('the header is the retrospective header', () => {
     cleanup();
     renderSession(createSession(), user);
     // The retrospective's header above is drawn with its panel collapsed,
-    // which draws the participants' count; a facilitator's health check
-    // opens with its panel expanded.
+    // which draws the participants' count; a health check opens with its
+    // panel expanded, for everyone (54.0).
     const collapse = screen.queryByRole('button', { name: 'Collapse panel' });
     if (collapse) fireEvent.click(collapse);
     const actual = shape(document.querySelector('header') as HTMLElement);
@@ -561,11 +561,15 @@ describe("the participants' count in the header", () => {
   const atWidth = (width: number) => Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: width });
   const initialWidth = window.innerWidth;
   afterEach(() => atWidth(initialWidth));
+  // The panel opens expanded for everyone (54.0), and from lg the count steps
+  // aside while it is expanded (lg:hidden): collapsed first, the count shows
+  // at every width.
+  const collapsePanel = () => fireEvent.click(screen.getByRole('button', { name: 'Collapse panel' }));
 
   it.each([800, 1280])('is a plain count at %ipx, and a click on it expands nothing', (width) => {
     atWidth(width);
-    // A participant's panel starts collapsed: the count shows at every width.
     renderSession(createSession(), alice);
+    collapsePanel();
     const count = chip();
     expect(count.tagName).toBe('DIV');
     expect(count).not.toHaveAttribute('role');
@@ -577,12 +581,26 @@ describe("the participants' count in the header", () => {
     expect(screen.queryByRole('button', { name: 'Collapse panel' })).toBeNull();
   });
 
+  // As in the retrospective's header (sessionHeaderLook.test.tsx): while the
+  // panel is expanded the count steps aside by the panel's own breakpoint
+  // (lg, in rem), never by the window's width in pixels, which a larger
+  // default font sets apart from it: neither showed (WCAG 1.4.4).
+  it.each([800, 1100, 1280])("steps aside by the panel's own breakpoint at %ipx while the panel is expanded", (width) => {
+    atWidth(width);
+    renderSession(createSession(), alice);
+    expect(screen.getByRole('button', { name: 'Collapse panel' })).toBeInTheDocument();
+    expect(chip().className.split(/\s+/)).toEqual(expect.arrayContaining(['flex', 'lg:hidden']));
+    collapsePanel();
+    expect(chip().className.split(/\s+/)).not.toContain('lg:hidden');
+  });
+
   // As in the retrospective's header (sessionHeaderLook.test.tsx): below 2xl
   // the caption is out of sight, never out of the accessibility tree, so the
   // count is read in words, starting with the number it shows (WCAG 2.5.3).
   it.each([800, 1280])('reads in words at %ipx, starting with the number it shows', (width) => {
     atWidth(width);
     renderSession(createSession(), alice);
+    collapsePanel();
     const [number, caption, ...rest] = [...chip().children].filter((child) => child.getAttribute('aria-hidden') !== 'true');
     expect(rest).toEqual([]);
     // The survey counts who finished, "N/M finished".

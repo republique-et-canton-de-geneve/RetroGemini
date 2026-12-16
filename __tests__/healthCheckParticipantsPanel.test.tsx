@@ -146,7 +146,6 @@ describe('Health check participants panel, shared with the retro', () => {
       settings: { isAnonymous: true, revealRoti: false, showParticipantVotes: false },
       invitedUsers: [{ id: 'b', name: 'Bob', email: 'bob@example.com' }]
     }), alice);
-    fireEvent.click(screen.getByRole('button', { name: 'Expand panel' }));
 
     const invited = screen.getByTestId('invited-section');
     expect(within(invited).getByText('Invited · waiting to join (1)')).toBeTruthy();
@@ -286,10 +285,11 @@ describe('Health check participants panel, shared with the retro', () => {
     expect(syncService.updateSession).not.toHaveBeenCalled();
   });
 
-  it('opens collapsed for a participant, as in a retro', () => {
+  it('opens expanded for a participant, as for the facilitator and as in a retro (54.0)', () => {
     renderSession(createSession(), alice);
 
-    expect(screen.getByRole('button', { name: 'Expand panel' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Collapse panel' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Expand panel' })).toBeNull();
   });
 
   // 43.0: the retro passes the panel what its phase lets people type and the

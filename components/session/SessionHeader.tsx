@@ -188,31 +188,32 @@ const SessionHeader: React.FC<Props> = ({
           lg the collapsed panel's rail has its own button, which the keyboard
           reaches and which keeps the focus as it toggles. A click here used to
           expand the panel from lg and do nothing below it. Both headers draw
-          the same chip (healthCheckLook.test.tsx). */}
-      {(localParticipantsPanelCollapsed || window.innerWidth < 1024) && (
-        <div className="flex items-center gap-0.5 sm:gap-1 h-8 rounded-full border border-slate-200 bg-white px-1.5 sm:px-2.5">
-          <span className="material-symbols-outlined text-lg! leading-none text-slate-600" aria-hidden="true">groups</span>
-          <span className="text-xs font-semibold tabular-nums text-slate-700">
-            {board
-              ? participantsCount
-              : session.phase === 'WELCOME'
-              ? `${activeCount(session.happiness)}/${participantsCount}`
-              : session.phase === 'CLOSE'
-              ? `${activeCount(session.roti)}/${participantsCount}`
-              : `${activeFinishedCount}/${participantsCount}`}
-          </span>
-          {/* The caption waits for 2xl: below it the timer shortcuts, the sync
-              label and then the phase bar need the room ("ont terminé" is the
-              widest of them), and the count alone keeps the chip legible. It
-              steps out of sight only: read after the number, it says in words
-              what the number counts, at every width (WCAG 2.5.3). */}
-          <span className="text-xs text-slate-500 sr-only 2xl:not-sr-only">
-            {board
-              ? t('phases.header.progressConnected')
-              : session.phase === 'CLOSE' ? t('phases.header.progressVoted') : t('phases.header.progressFinished')}
-          </span>
-        </div>
-      )}
+          the same chip (healthCheckLook.test.tsx). While the panel is
+          expanded it steps aside where the panel shows, by the panel's own
+          breakpoint: lg is in rem, and the window's width in pixels hid both
+          from 1024 to 1279px at a 20px default font (WCAG 1.4.4). */}
+      <div className={`${localParticipantsPanelCollapsed ? 'flex' : 'flex lg:hidden'} items-center gap-0.5 sm:gap-1 h-8 rounded-full border border-slate-200 bg-white px-1.5 sm:px-2.5`}>
+        <span className="material-symbols-outlined text-lg! leading-none text-slate-600" aria-hidden="true">groups</span>
+        <span className="text-xs font-semibold tabular-nums text-slate-700">
+          {board
+            ? participantsCount
+            : session.phase === 'WELCOME'
+            ? `${activeCount(session.happiness)}/${participantsCount}`
+            : session.phase === 'CLOSE'
+            ? `${activeCount(session.roti)}/${participantsCount}`
+            : `${activeFinishedCount}/${participantsCount}`}
+        </span>
+        {/* The caption waits for 2xl: below it the timer shortcuts, the sync
+            label and then the phase bar need the room ("ont terminé" is the
+            widest of them), and the count alone keeps the chip legible. It
+            steps out of sight only: read after the number, it says in words
+            what the number counts, at every width (WCAG 2.5.3). */}
+        <span className="text-xs text-slate-500 sr-only 2xl:not-sr-only">
+          {board
+            ? t('phases.header.progressConnected')
+            : session.phase === 'CLOSE' ? t('phases.header.progressVoted') : t('phases.header.progressFinished')}
+        </span>
+      </div>
 
       {isFacilitator && (
         <button

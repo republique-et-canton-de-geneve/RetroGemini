@@ -114,9 +114,8 @@ test.describe('Participants panel & cross-column grouping', () => {
     await expect(facilitator.getByText('Left the session')).toBeVisible({ timeout: 10_000 });
     // Header counter now only counts the facilitator
     await expect(facilitator.getByText('Participants (1)')).toBeVisible({ timeout: 10_000 });
-    // The participant sees their own departed status in the panel too? The
-    // panel is collapsed for participants by default, so we assert on the
-    // facilitator side only.
+    // The participant's panel opens expanded too (54.0), and says it.
+    await expect(participant.getByText('Left the session')).toBeVisible({ timeout: 10_000 });
 
     // ---- Mark them as returned ----
     await participantRow.hover();

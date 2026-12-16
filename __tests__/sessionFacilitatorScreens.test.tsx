@@ -267,3 +267,49 @@ describe('the facilitator of one health check', () => {
     expect(screen.queryByRole('button', { name: 'Leave Health Check' })).toBeNull();
   });
 });
+
+// 54.0: the panel opened collapsed for everyone but the facilitator, so a
+// participant had to find the rail's button to see who is here, who is done
+// and who is typing. It opens expanded for everyone, on both screens, and
+// each browser still collapses it for itself (useParticipantsPanelCollapse).
+describe('the participants panel', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(dataService.getTeam).mockReturnValue(null);
+    vi.mocked(syncService.getCurrentSessionId).mockReturnValue('session-1');
+    Object.defineProperty(window.HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() });
+    global.fetch = vi.fn(() => Promise.resolve({ json: () => Promise.resolve({ enabled: false }) })) as unknown as typeof fetch;
+  });
+
+  const expanded = () => {
+    expect(screen.getByRole('button', { name: 'Collapse panel' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Expand panel' })).toBeNull();
+    expect(screen.getAllByTestId('participant-row').length).toBeGreaterThan(0);
+  };
+
+  it.each([
+    ['the team’s facilitator', fran],
+    ['the member a session names', paul],
+    ['a participant', pia]
+  ])('opens expanded in a retrospective for %s', (_who, user) => {
+    renderRetro(retro({ facilitatorId: user === paul ? 'par1' : null }), user);
+    expanded();
+  });
+
+  it.each([
+    ['the team’s facilitator', fran],
+    ['the member a session names', paul],
+    ['a participant', pia]
+  ])('opens expanded in a health check for %s', (_who, user) => {
+    renderHealthCheck(healthCheck({ facilitatorId: user === paul ? 'par1' : null }), user);
+    expanded();
+  });
+
+  it('collapses for this browser alone, writing nothing', () => {
+    renderRetro(retro(), pia);
+    vi.mocked(syncService.updateSession).mockClear();
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse panel' }));
+    expect(screen.getByRole('button', { name: 'Expand panel' })).toBeTruthy();
+    expect(syncService.updateSession).not.toHaveBeenCalled();
+  });
+});

@@ -42,13 +42,14 @@ import JiraActionControl from './jira/JiraActionControl';
 import JiraBatchButton from './jira/JiraBatchButton';
 import JiraDiscoveryNote from './jira/JiraDiscoveryNote';
 import JiraParentLine from './jira/JiraParentLine';
-import { withJiraLinkFrom } from './jira/jiraLinkMerge';
+import { mergeJiraLink, withJiraLinkFrom } from './jira/jiraLinkMerge';
 import { useJiraStatus } from './jira/useJiraStatus';
 import { avatarColorClasses } from '../utils/participantColors';
 import AvatarPicker from './common/AvatarPicker';
 import ViewerAvatarButton from './session/ViewerAvatarButton';
 import { useOwnAvatar } from './session/useOwnAvatar';
 import { useSessionJoinName } from './session/useSessionJoinName';
+import { useParticipantsPanelCollapse } from './session/useParticipantsPanelCollapse';
 import { isAnonymousSession, sessionAvatarOf, stampOwnAvatarEntry, viewerInitials } from './session/sessionAvatars';
 import AvatarDiscoveryHint from './common/AvatarDiscoveryHint';
 import { useAvatarDiscoveryHint } from './common/useAvatarDiscoveryHint';
@@ -241,10 +242,9 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
   // automatic check of actions shows only then (49.0), as in a retro.
   const aiEnabled = useAiEnabled();
   const [showInvite, setShowInvite] = useState(false);
-  // Local to this browser, as in a retro: the facilitator collapsing the panel
-  // must not collapse it for every participant, and a toggle is not worth a
-  // session write. Open for the facilitator, collapsed for participants.
-  const [participantsPanelCollapsed, setParticipantsPanelCollapsed] = useState(!isFacilitator);
+  // Local to this browser, and expanded for everyone at first, as in a retro
+  // (useParticipantsPanelCollapse).
+  const { collapsed: participantsPanelCollapsed, toggle: toggleParticipantsPanel } = useParticipantsPanelCollapse();
   const [activeDiscussDimension, setActiveDiscussDimension] = useState<string | null>(null);
   // Dimensions whose Bad/Good descriptions are revealed during the Discuss phase.
   // Local-only and independent of the facilitator's discussion focus, so any
@@ -281,6 +281,9 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
   // reload) is not hidden behind an older read.
   const [readJiraParents, setReadJiraParents] = useState<{ base: Team['jiraParents']; read: Team['jiraParents'] } | null>(null);
   const recordJiraParents = readJiraParents && readJiraParents.base === team.jiraParents ? readJiraParents.read : team.jiraParents;
+  // The team the Jira dialog previews from, with the parent issues as the
+  // cache last held them: the Review step's and the Close step's follow-up.
+  const jiraTeam = recordJiraParents === team.jiraParents ? team : { ...team, jiraParents: recordJiraParents };
   const readRecordJiraLinks = () => {
     const cached = dataService.getTeam(team.id);
     const stored = cached?.healthChecks?.find(h => h.id === sessionId)?.actions ?? [];
@@ -956,30 +959,29 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
         {/* Participant progress, shown when the panel is collapsed or on
             smaller screens. A count, never a control, as in the retro header:
             below lg the panel is not drawn, and from lg its rail has its own
-            button. */}
-        {(participantsPanelCollapsed || window.innerWidth < 1024) && (
-          <div className="flex items-center gap-0.5 sm:gap-1 h-8 rounded-full border border-slate-200 bg-white px-1.5 sm:px-2.5">
-            <span className="material-symbols-outlined text-lg! leading-none text-slate-600" aria-hidden="true">groups</span>
-            <span className="text-xs font-semibold tabular-nums text-slate-700">
-              {session.phase === 'SURVEY'
-                ? `${getFinishedCount()}/${activeParticipants.length}`
-                : session.phase === 'CLOSE'
-                ? `${activeRotiCount}/${activeParticipants.length}`
-                : `${activeParticipants.length}`
-              }
-            </span>
-            {/* The caption waits for 2xl, as in the retro header: below it the
-                timer and then the phase bar need the room. Out of sight only,
-                as there: read after the number at every width. */}
-            <span className="text-xs text-slate-500 sr-only 2xl:not-sr-only">
-              {session.phase === 'SURVEY'
-                ? t('healthCheck.header.finishedLabel')
-                : session.phase === 'CLOSE'
-                ? t('healthCheck.header.votedLabel')
-                : t('healthCheck.header.participantsLabel')}
-            </span>
-          </div>
-        )}
+            button. Expanded, the panel shows from lg (in rem), and the count
+            steps aside by that same breakpoint, as in the retro header. */}
+        <div className={`${participantsPanelCollapsed ? 'flex' : 'flex lg:hidden'} items-center gap-0.5 sm:gap-1 h-8 rounded-full border border-slate-200 bg-white px-1.5 sm:px-2.5`}>
+          <span className="material-symbols-outlined text-lg! leading-none text-slate-600" aria-hidden="true">groups</span>
+          <span className="text-xs font-semibold tabular-nums text-slate-700">
+            {session.phase === 'SURVEY'
+              ? `${getFinishedCount()}/${activeParticipants.length}`
+              : session.phase === 'CLOSE'
+              ? `${activeRotiCount}/${activeParticipants.length}`
+              : `${activeParticipants.length}`
+            }
+          </span>
+          {/* The caption waits for 2xl, as in the retro header: below it the
+              timer and then the phase bar need the room. Out of sight only,
+              as there: read after the number at every width. */}
+          <span className="text-xs text-slate-500 sr-only 2xl:not-sr-only">
+            {session.phase === 'SURVEY'
+              ? t('healthCheck.header.finishedLabel')
+              : session.phase === 'CLOSE'
+              ? t('healthCheck.header.votedLabel')
+              : t('healthCheck.header.participantsLabel')}
+          </span>
+        </div>
 
         {isFacilitator && (
           <button
@@ -1550,9 +1552,6 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
 
   // Render Review Phase
   const renderReview = () => {
-    // The team the Jira dialog previews from, with the parent issues as the
-    // cache last held them.
-    const jiraTeam = recordJiraParents === team.jiraParents ? team : { ...team, jiraParents: recordJiraParents };
     const newActions = session.actions
       .filter(a => a.type === 'new')
       .map(a => withJiraLinkFrom(a, recordJiraLinks.get(a.id)));
@@ -1781,6 +1780,19 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
               onAddProposal={handleCloseAddProposal}
               onDirectAddAction={handleCloseDirectAddAction}
               onAssignAction={handleAssignAction}
+              // 54.0: an action accepted here comes after the Review step's
+              // Jira batch, and gets its own control, as in a retro.
+              jira={{
+                teamId: team.id,
+                sessionId: session.id,
+                kind: 'healthcheck',
+                requestedBy: currentUser.name,
+                team: jiraTeam,
+                session,
+                isLive,
+                linkOf: (action) => mergeJiraLink(recordJiraLinks.get(action.id), action.jira),
+                onCreated: readRecordJiraLinks
+              }}
             />
           )}
         </div>
@@ -1899,7 +1911,7 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
           isCollapsed={participantsPanelCollapsed}
           memberStatus={participantStatus}
           footer={participantsFooter}
-          onToggleCollapse={() => setParticipantsPanelCollapsed(collapsed => !collapsed)}
+          onToggleCollapse={toggleParticipantsPanel}
           onInvite={() => setShowInvite(true)}
           facilitatorId={sessionFacilitatorIdOf(session)}
           onChooseFacilitator={mayChooseFacilitator ? () => setChoosingFacilitator(true) : undefined}

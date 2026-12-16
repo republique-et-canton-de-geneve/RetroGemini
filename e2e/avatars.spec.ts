@@ -321,8 +321,8 @@ test.describe('the own name', () => {
     await expect(ownRow.getByRole('button')).toHaveCount(0);
     await expect(panelRow(facilitator, FACILITATOR)).toHaveCount(0);
 
-    // The guest's panel says it too.
-    await guest.getByRole('button', { name: 'Expand panel' }).click();
+    // The guest's panel says it too: it opens expanded for participants as
+    // well (54.0).
     await expect(panelRow(guest, 'Fran Facile')).toBeVisible({ timeout: 10_000 });
     await expect(panelRow(guest, FACILITATOR)).toHaveCount(0);
   });

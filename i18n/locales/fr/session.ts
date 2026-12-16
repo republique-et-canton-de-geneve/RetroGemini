@@ -118,6 +118,7 @@ const session: Record<keyof typeof en, string> = {
   // Ticket card
   'session.ticket.editTitle': 'Modifier',
   'session.ticket.editAria': 'Modifier la carte',
+  'session.ticket.textLabel': 'Texte de la carte',
   'session.ticket.addReaction': 'Ajouter une réaction',
   'session.ticket.delete': 'Supprimer la carte',
   'session.ticket.hidden': 'Carte masquée',

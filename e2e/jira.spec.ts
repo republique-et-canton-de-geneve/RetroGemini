@@ -735,4 +735,86 @@ test.describe('Creating actions in Jira', () => {
     await dialog.getByRole('button', { name: 'Close' }).click();
     expect(issueOf(unassignedAction)).toMatchObject({ assignee: null });
   });
+
+  // 54.0, a field report: an improvement action accepted at the ROTI comes
+  // after the Review step, where the session's actions were sent to Jira, and
+  // stayed out of Jira unless the facilitator went back to Review for it. Its
+  // row on the Close step's dark card now has the Review step's control.
+  test('a follow-up action accepted at the ROTI goes to Jira from the Close step', async ({ browser }, testInfo) => {
+    test.setTimeout(240_000);
+    const teamName = `Jira-ROTI-E2E-${STAMP}`;
+    const label = `e2e-roti-${STAMP}`;
+    const reviewAction = 'Pair on the release';
+    const rotiAction = 'Keep the retro to one hour';
+    const issueOf = (summary: string) => mock.issues({ label }).find(issue => issue.summary === summary);
+    const facilitator = await newPage(browser);
+    const participant = await newPage(browser);
+
+    await enableJira(facilitator, mock);
+    await createTeam(facilitator, teamName);
+    await dashboardTab(facilitator, 'Settings').click();
+    const settingsCard = facilitator.getByRole('region', { name: 'Jira', exact: true });
+    await expect(settingsCard.getByText('No token saved yet.')).toBeVisible({ timeout: 15_000 });
+    await settingsCard.getByLabel('Jira access token').fill(JIRA_MOCK_PAT);
+    await settingsCard.getByRole('button', { name: 'Save the token' }).click();
+    await expect(settingsCard.getByText(/^Connected to Jira as Retro Bot, set on /)).toBeVisible({ timeout: 15_000 });
+    const projectKey = settingsCard.getByLabel('Project key');
+    await projectKey.fill('PROJ');
+    await projectKey.press('Enter');
+    const issueType = settingsCard.getByLabel('Issue type');
+    await expect(issueType.locator('option', { hasText: 'Task' })).toHaveCount(1, { timeout: 10_000 });
+    await issueType.selectOption({ label: 'Task' });
+    await settingsCard.getByLabel('Labels').fill(label);
+    await settingsCard.getByRole('button', { name: 'Save the target' }).click();
+    await expect(settingsCard.getByText('Target saved')).toBeVisible({ timeout: 10_000 });
+
+    // ---- Review: the session's actions go to Jira, as a team does ---------
+    await runRetroToReview(facilitator, participant, teamName, [reviewAction]);
+    await facilitator.getByRole('button', { name: 'Create in Jira (1)' }).click();
+    const dialog = facilitator.getByRole('dialog', { name: 'Create the actions in Jira' });
+    await dialog.getByRole('button', { name: 'Create 1 issue' }).click();
+    await expect(dialog.getByText('1 issue created', { exact: true })).toBeVisible({ timeout: 20_000 });
+    await dialog.getByRole('button', { name: 'Close' }).click();
+    expect(issueOf(reviewAction)).toBeDefined();
+
+    // ---- Close: the ROTI, then a follow-up action accepted at once --------
+    await facilitator.getByRole('button', { name: 'Next: Close Retro' }).click();
+    await expect(facilitator.getByRole('heading', { name: 'Session Closed' })).toBeVisible({ timeout: 15_000 });
+    await expect(participant.getByRole('heading', { name: 'Session Closed' })).toBeVisible({ timeout: 15_000 });
+    await facilitator.getByRole('button', { name: 'Reveal Results' }).click();
+    const field = facilitator.getByPlaceholder('Propose a follow-up action from ROTI feedback...');
+    await expect(field).toBeVisible({ timeout: 10_000 });
+    await field.fill(rotiAction);
+    await facilitator.getByRole('button', { name: 'Directly Accept Action' }).click();
+
+    // Its own control, on its row: one click in project mode.
+    const create = facilitator.getByRole('button', { name: `Create in Jira, ${rotiAction}` });
+    await expect(create).toBeVisible({ timeout: 15_000 });
+    await expect(participant.getByText(rotiAction)).toBeVisible({ timeout: 15_000 });
+    await expect(participant.getByRole('button', { name: /^Create in Jira/ })).toHaveCount(0);
+    // The Close step's card, dark, with the control on it.
+    const closeCard = facilitator.getByRole('heading', { name: 'ROTI Follow-up Actions' }).locator('xpath=../../..');
+    await audit(facilitator, testInfo, 'jira-roti-follow-up', { scope: closeCard });
+    await create.click();
+
+    await expect.poll(() => issueOf(rotiAction)?.key ?? null, { timeout: 15_000 }).not.toBeNull();
+    const rotiIssue = issueOf(rotiAction)!;
+    // Said for what it is: a follow-up of the ROTI, not of a card.
+    expect(rotiIssue.description).toContain('ROTI follow');
+    expect(rotiIssue.labels).toEqual([label]);
+    // Both browsers show its key: the participant through the server's
+    // patch of the live session, without clicking anything.
+    for (const page of [facilitator, participant]) {
+      await expect(page.getByRole('link', { name: linkName(rotiIssue.key) })).toBeVisible({ timeout: 15_000 });
+    }
+    await expect(facilitator.getByRole('link', { name: linkName(rotiIssue.key) })).toBeFocused();
+    // The Review step's issue was not sent again: one issue each.
+    expect(mock.issues({ label })).toHaveLength(2);
+
+    // A reload reads the key from the team record.
+    await facilitator.reload();
+    await expect(facilitator.getByRole('heading', { name: 'Session Closed' })).toBeVisible({ timeout: 15_000 });
+    await expect(facilitator.getByRole('link', { name: linkName(rotiIssue.key) })).toBeVisible({ timeout: 15_000 });
+    await expect(facilitator.getByRole('button', { name: /^Create in Jira/ })).toHaveCount(0);
+  });
 });

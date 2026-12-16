@@ -44,7 +44,32 @@ interface Props {
   onCreated?: (results: JiraIssueResult[]) => void;
   /** After an answer saying the status the screen holds is out of date (the token was refused…). */
   onStatusStale?: () => void;
+  /**
+   * What the control is drawn on: the Review step's white rows, or the dark
+   * card of the Close step's ROTI follow-up (54.0). Its words, the link that
+   * checks Jira and the question before "Create anyway" take that surface's
+   * ink; the buttons and the key's badge carry their own fill.
+   */
+  surface?: JiraControlSurface;
 }
+
+export type JiraControlSurface = 'light' | 'dark';
+
+// The inks of what has no fill of its own, measured on each surface
+// (rotiFollowUpJira.test.tsx): slate-700 and indigo-700 on white, slate-200
+// and indigo-300 on the Close step's slate-800.
+const LOOK: Record<JiraControlSurface, { text: string; link: string; cancel: string }> = {
+  light: {
+    text: 'text-slate-700',
+    link: 'text-indigo-700 underline hover:text-indigo-900',
+    cancel: 'text-slate-600 hover:bg-slate-100'
+  },
+  dark: {
+    text: 'text-slate-200',
+    link: 'text-indigo-300 underline hover:text-white',
+    cancel: 'text-slate-200 hover:bg-slate-700 hover:text-white'
+  }
+};
 
 // What this control learned from its own requests, on top of what the action
 // carries. `key` and `uncertain` stand in until the screen re-renders with
@@ -155,9 +180,11 @@ const JiraActionControl: React.FC<Props> = ({
   team,
   session,
   onCreated,
-  onStatusStale
+  onStatusStale,
+  surface = 'light'
 }) => {
   const { t, language } = useTranslation();
+  const look = LOOK[surface];
   const baseId = useId();
   const regionId = `${baseId}-region`;
   const questionId = `${baseId}-question`;
@@ -460,7 +487,7 @@ const JiraActionControl: React.FC<Props> = ({
   const hasMessage = !!learned.message;
   const hasFollowUps = followUpLines(learned.followUps).length > 0;
   const region = (
-    <div id={regionId} role="status" className={hasMessage || hasFollowUps ? 'basis-full text-xs text-slate-700' : 'sr-only'}>
+    <div id={regionId} role="status" className={hasMessage || hasFollowUps ? `basis-full text-xs ${look.text}` : 'sr-only'}>
       {hasMessage && (
         <>
           <span>{noticeText(learned.message, t)}</span>
@@ -472,7 +499,7 @@ const JiraActionControl: React.FC<Props> = ({
           {learned.hint && <span className="mt-1 block">{noticeText(learned.hint, t)}</span>}
         </>
       )}
-      <JiraFollowUpNotes assignment={learned.followUps.assignment} placement={learned.followUps.placement} />
+      <JiraFollowUpNotes assignment={learned.followUps.assignment} placement={learned.followUps.placement} surface={surface} />
       {announcement && <span className="sr-only">{announcement}</span>}
     </div>
   );
@@ -496,14 +523,14 @@ const JiraActionControl: React.FC<Props> = ({
             target="_blank"
             rel="noopener noreferrer"
             aria-label={t('jira.action.checkLabel', { text })}
-            className="text-xs font-semibold text-indigo-700 underline hover:text-indigo-900"
+            className={`text-xs font-semibold ${look.link}`}
           >
             {t('jira.action.check')}
           </a>
         )}
         {confirming ? (
           <span className="inline-flex flex-wrap items-center gap-2">
-            <span id={questionId} className="text-xs text-slate-700">{t('jira.action.confirmForce')}</span>
+            <span id={questionId} className={`text-xs ${look.text}`}>{t('jira.action.confirmForce')}</span>
             <button
               ref={confirmRef}
               type="button"
@@ -518,7 +545,7 @@ const JiraActionControl: React.FC<Props> = ({
             <button
               type="button"
               onClick={cancelForce}
-              className="rounded-md px-2 py-0.5 text-xs font-semibold text-slate-600 hover:bg-slate-100"
+              className={`rounded-md px-2 py-0.5 text-xs font-semibold ${look.cancel}`}
             >
               {t('jira.action.cancel')}
             </button>

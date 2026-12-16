@@ -98,6 +98,7 @@ import RetroTipsPanel from './session/RetroTipsPanel';
 import OpenActionsPhase from './session/OpenActionsPhase';
 import ReviewPhase from './session/ReviewPhase';
 import ClosePhase from './session/ClosePhase';
+import type { RotiFollowUpJira } from './session/RotiFollowUpActions';
 import IcebreakerPhase from './session/IcebreakerPhase';
 import WelcomePhase from './session/WelcomePhase';
 import DiscussPhase from './session/DiscussPhase';
@@ -138,13 +139,15 @@ import { useHoldOwnStateWhileStalled } from './session/useHoldOwnStateWhileStall
 import SyncStalledBanner from './session/SyncStalledBanner';
 import SessionFacilitation from './session/SessionFacilitation';
 import { isSessionFacilitator, mayChooseSessionFacilitator, sessionFacilitatorIdOf } from '../utils/sessionFacilitator.js';
-import { jiraLinkFields, sameJiraLink, withJiraLinkFrom } from './jira/jiraLinkMerge';
+import { jiraLinkFields, mergeJiraLink, sameJiraLink, withJiraLinkFrom } from './jira/jiraLinkMerge';
 import { avatarColorClasses } from '../utils/participantColors';
 import Avatar from './common/Avatar';
 import AvatarPicker from './common/AvatarPicker';
 import AvatarDiscoveryHint from './common/AvatarDiscoveryHint';
 import { useAvatarDiscoveryHint } from './common/useAvatarDiscoveryHint';
 import { useOwnAvatar } from './session/useOwnAvatar';
+import { useParticipantsPanelCollapse } from './session/useParticipantsPanelCollapse';
+import { fitFieldToContent, useFieldFitsContent } from './session/useFieldFitsContent';
 import { useSessionJoinName } from './session/useSessionJoinName';
 import { useAiEnabled } from './session/useAiEnabled';
 import { applyRewording, newSessionAction, restoreOriginalText } from './session/actionRewording';
@@ -563,6 +566,8 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
   // and editorOpenedTextRef is the stored text the field shows while nothing
   // is typed. Left as it shows that text, the editor writes nothing.
   const editorFieldRef = useRef<HTMLTextAreaElement | null>(null);
+  // As tall as its text, as it opens and whenever its width changes (54.0).
+  const attachEditorField = useFieldFitsContent(editorFieldRef);
   const editorDraftRef = useRef<{
     ticketId: string;
     text: string | null;
@@ -817,6 +822,7 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
       const { selectionStart, selectionEnd, selectionDirection } = field;
       field.value = editedTicketText;
       field.setSelectionRange(Math.min(selectionStart, field.value.length), Math.min(selectionEnd, field.value.length), selectionDirection);
+      fitFieldToContent(field);
     }
     editorOpenedTextRef.current = editedTicketText.trim();
   }, [editingTicketId, editedTicketText]);
@@ -920,8 +926,9 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
     press.dispatching = null;
     press.leave = null;
   }, []);
-  // Local participants panel state (not synced across users)
-  const [localParticipantsPanelCollapsed, setLocalParticipantsPanelCollapsed] = useState(!isFacilitator);
+  // Local to this browser, and expanded for everyone at first, as in a health
+  // check (useParticipantsPanelCollapse).
+  const { collapsed: localParticipantsPanelCollapsed, toggle: toggleParticipantsPanel } = useParticipantsPanelCollapse();
   const [isRetroTipsOpen, setIsRetroTipsOpen] = useState(false);
 
   // Sync maxVotesInput with session changes
@@ -2103,6 +2110,27 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
   // An open board lists who is on it right now, and no one else.
   const connectedParticipants = participants.filter(p => connectedUsers.has(p.id));
   const assignableMembers = getAssignableMembers(team);
+  // The Jira control of each follow-up action accepted at Close (54.0), as
+  // the Review step draws it: the links this browser's cache holds for the
+  // retro win over none (a creation lands there before the server's patch of
+  // the live session), and a creation refreshes the screen.
+  const closeJira = (): RotiFollowUpJira => {
+    const currentTeam = dataService.getTeam(team.id) || team;
+    const recordActions = new Map(
+      (currentTeam.retrospectives.find(retro => retro.id === session.id)?.actions ?? []).map(action => [action.id, action])
+    );
+    return {
+      teamId: team.id,
+      sessionId: session.id,
+      kind: 'retro',
+      requestedBy: currentUser.name,
+      team: currentTeam,
+      session,
+      isLive,
+      linkOf: (action) => mergeJiraLink(recordActions.get(action.id)?.jira, action.jira),
+      onCreated: () => setRefreshTick(tick => tick + 1)
+    };
+  };
 
   // --- Logic ---
   const handleExit = () => {
@@ -3266,7 +3294,8 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
 
             {isEditing ? (
                  <textarea
-                    ref={editorFieldRef}
+                    ref={attachEditorField}
+                    aria-label={tr('session.ticket.textLabel')}
                     // Drawn again during the press that left it, it takes no
                     // focus: it took it from the field pressed, and closed
                     // with it at the release, so the focus fell to the page.
@@ -3307,6 +3336,7 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
                     onInput={(e) => {
                         const field = e.currentTarget;
                         editorDraftRef.current = { ticketId: t.id, text: field.value, start: field.selectionStart, end: field.selectionEnd, direction: field.selectionDirection };
+                        fitFieldToContent(field);
                     }}
                     onSelect={(e) => keepEditorSelection(e.currentTarget)}
                     // React builds no select event after a drag until the next
@@ -3340,7 +3370,9 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
                             e.currentTarget.blur();
                         }
                     }}
-                    className="w-full text-[14.5px] leading-[1.45] font-medium text-slate-900 bg-white border border-indigo-600 rounded-lg px-2 py-1 resize-none outline-hidden focus:ring-4 focus:ring-indigo-600/15"
+                    // As tall as its text from its two rows (useFieldFitsContent),
+                    // up to 60% of the screen, past which it scrolls.
+                    className="w-full max-h-[60vh] overflow-y-auto text-[14.5px] leading-[1.45] font-medium text-slate-900 bg-white border border-indigo-600 rounded-lg px-2 py-1 resize-none outline-hidden focus:ring-4 focus:ring-indigo-600/15"
                     rows={2}
                  />
             ) : (
@@ -4995,6 +5027,7 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
                   closeProposalText={newCloseProposalText}
                   setCloseProposalText={setNewCloseProposalText}
                   handleExit={handleExit}
+                  jira={closeJira()}
                 />
               )}
           </div>
@@ -5007,7 +5040,7 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
             ratingEnabled={isActionImpactRatingEnabled(dataService.getTeam(team.id) || team)}
             isCollapsed={localParticipantsPanelCollapsed}
             activityUsers={activityUsers}
-            onToggleCollapse={() => setLocalParticipantsPanelCollapsed(!localParticipantsPanelCollapsed)}
+            onToggleCollapse={toggleParticipantsPanel}
             onInvite={() => setShowInvite(true)}
             facilitatorId={sessionFacilitatorIdOf(session)}
             onChooseFacilitator={mayChooseFacilitator ? () => setChoosingFacilitator(true) : undefined}

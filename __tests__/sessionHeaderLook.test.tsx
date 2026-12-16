@@ -265,6 +265,25 @@ describe("the participants' count", () => {
     expect(within(count).getByText('0/2')).toBeInTheDocument();
   });
 
+  // The panel shows from lg, a breakpoint in rem that moves with the
+  // browser's default font (64rem is 1280px at 20px), while the window's
+  // width in pixels decided the count: expanded, in a window 1024 to 1279px
+  // wide at that font, neither the panel nor the count showed (WCAG 1.4.4),
+  // for every participant once the panel opened for everyone (54.0). The
+  // count steps aside by the panel's own breakpoint, whatever the width reads.
+  it.each([800, 1100, 1280])("steps aside by the panel's own breakpoint at %ipx while the panel is expanded", (width) => {
+    atWidth(width);
+    renderHeader(facilitator, { localParticipantsPanelCollapsed: false });
+    expect(tokens(chip())).toEqual(expect.arrayContaining(['flex', 'lg:hidden']));
+  });
+
+  it.each([800, 1280])('shows at %ipx while the panel is collapsed', (width) => {
+    atWidth(width);
+    renderHeader(facilitator, { localParticipantsPanelCollapsed: true });
+    expect(tokens(chip())).toContain('flex');
+    expect(tokens(chip())).not.toContain('lg:hidden');
+  });
+
   // Below 2xl the caption steps out of sight to leave the room to the phase
   // bar, and the icon is aria-hidden: taken out by `display: none`, the
   // caption left a screen reader the number alone, "0/2". It stays in the

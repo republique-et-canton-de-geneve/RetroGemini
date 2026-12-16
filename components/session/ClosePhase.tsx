@@ -2,7 +2,7 @@ import React from 'react';
 import { useTranslation } from '../../i18n/I18nContext';
 import { localizeDecimal } from '../../i18n/formatNumber';
 import { RetroSession, User } from '../../types';
-import RotiFollowUpActions from './RotiFollowUpActions';
+import RotiFollowUpActions, { type RotiFollowUpJira } from './RotiFollowUpActions';
 
 // The average keeps its one-decimal `toFixed` rounding, so English output is
 // unchanged; only the decimal mark follows the reader's locale ("3,5" in fr-CH).
@@ -24,6 +24,8 @@ interface Props {
   closeProposalText: string;
   setCloseProposalText: (value: string) => void;
   handleExit: () => void;
+  /** The Jira control of each accepted follow-up action (RotiFollowUpActions). */
+  jira?: RotiFollowUpJira;
 }
 
 const ClosePhase: React.FC<Props> = ({
@@ -41,7 +43,8 @@ const ClosePhase: React.FC<Props> = ({
   handleAssignAction,
   closeProposalText,
   setCloseProposalText,
-  handleExit
+  handleExit,
+  jira
 }) => {
   const { t, locale } = useTranslation();
   const myRoti = session.roti[currentUser.id];
@@ -142,6 +145,7 @@ const ClosePhase: React.FC<Props> = ({
             onAddProposal={handleAddProposal}
             onDirectAddAction={handleDirectAddAction}
             onAssignAction={handleAssignAction}
+            jira={jira}
           />
         )}
       </div>

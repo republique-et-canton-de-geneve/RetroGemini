@@ -91,6 +91,9 @@ export const BASELINE: Record<string, number> = {
   // 51.0 (*Assignees*): the dialog the one click opens for an issue Jira
   // cannot assign to its action's assignee, the count tied to Create.
   'jira-batch-dialog-assignees': 0,
+  // 54.0: the Close step's dark ROTI card, scoped, with a follow-up action
+  // accepted there and its own "Create in Jira".
+  'jira-roti-follow-up': 0,
   // e2e/admin-team-restore.spec.ts
   'admin-backup-import-card': 0,
   'admin-team-restore-dialog': 0,
@@ -141,6 +144,9 @@ export const BASELINE: Record<string, number> = {
   // dialog they hand it over with, scoped.
   'retro-facilitated-by-participant': 0,
   'session-facilitator-dialog': 0,
+  // e2e/retro-card-editor.spec.ts (54.0): a Brainstorm card open for editing,
+  // scoped, its field as tall as its text.
+  'retro-card-editor': 0,
 };
 
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
