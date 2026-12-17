@@ -62,7 +62,7 @@ Render's free web services sleep after 15 minutes without traffic and use an eph
 | Continuous improvement | Action proposals, assignees, carry-over between sessions, ROTI follow-up, reports, and team health trends |
 | Team administration | Password-protected workspaces with a mandatory recovery email, member management, invitations, favorites and recently opened teams, search, feedback hub, backup, and restore (the whole store or a single team, also from a backup file) |
 | Optional AI | OpenAI-compatible ticket grouping, an analysis of every action added to a retrospective or health check (a concrete action, one that needs more detail, or not an action, with its reason), a rewording of an action for its author or the facilitator, retrospective summaries, and cross-retrospective release analysis. Each action is sent to the LLM as soon as it is added or reworded, with its topic, what the team wrote on it and the topic's other proposals, unless the facilitator turns the analysis off for the session |
-| Optional Jira | Create the actions of a retrospective or health check as Jira issues in one click, from the Review step or the Dashboard, on Jira Data Center or Jira Cloud, each action then linked to its issue; once the team names its board and its members' Jira users, each issue also goes into the board's sprint or column and is assigned to the action's assignee |
+| Optional Jira | Create the actions of a retrospective or health check as Jira issues in one click, from the Review step, the Close step (the follow-up actions accepted after the ROTI) or the Dashboard, on Jira Data Center or Jira Cloud, each action then linked to its issue; once the team names its board and its members' Jira users, each issue also goes into the board's sprint or column and is assigned to the action's assignee |
 | Optional single sign-on | Sign in with your organization's account through any OpenID Connect provider (Keycloak, Microsoft Entra ID, Okta, Authentik, ADFS…): the teams you opened once with their password or an invitation link are listed at every later sign-in and open in one click |
 | Enterprise deployment | SQLite or PostgreSQL, multi-pod Socket.IO adapters, Redis support, rolling-update recovery, proxies, custom CAs, Kubernetes, and OpenShift |
 | Privacy | Self-hosted assets, no CDN dependency, offline and air-gapped operation, non-root container, and organization-controlled storage |
@@ -242,10 +242,11 @@ configured in Docker Compose, Kubernetes, or OpenShift.
 Teams can create their actions as Jira issues. In the Review step of a
 retrospective or health check, one click sends the session's new actions not yet
 in Jira, and the previous actions a retrospective shows are sent one at a time;
-in the Dashboard's Actions tab, one click sends every open action listed there,
-or each one on its own. Each action then shows its issue key as a link. Jira
-Data Center / Server and Jira Cloud are served by the same code. It stays off
-until it is set up in two places:
+at the Close step, the follow-up actions the team accepts after the ROTI are sent
+one at a time too; in the Dashboard's Actions tab, one click sends every open
+action listed there, or each one on its own. Each action then shows its issue key
+as a link. Jira Data Center / Server and Jira Cloud are served by the same code.
+It stays off until it is set up in two places:
 
 1. **The super administrator connects the deployment's one Jira** in the
    administration console's *Jira* card: turn it on, enter the **Jira base

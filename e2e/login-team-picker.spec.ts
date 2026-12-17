@@ -6,12 +6,14 @@ import { audit } from './helpers/axe';
  * out nothing: `__tests__/teamLoginLayout.test.tsx` pins the classes, and this
  * spec measures what they make.
  *
- * From `lg`, a list of six teams or more takes the Dashboard's width and shows
- * its teams as tiles, two per row, in DOM order. The page never scrolls on top
- * of the list, every name is whole, and each part of a team's meta line sits on
- * one line. A team's sign-in form, and every other form, keeps the narrow card.
- * A phone keeps the one column of rows, where a name takes two lines as on a
- * tile. The whole row opens its team, the star excepted.
+ * The screen is the page itself: no card frames a view, and no box inside the
+ * page scrolls, the page does, down to the last team. From `lg`, a list of six
+ * teams or more takes the Dashboard's width and shows its teams as tiles, two
+ * per row, in DOM order; every name is whole, and each part of a team's meta
+ * line sits on one line. A team's sign-in form, and every other form, keeps
+ * the narrow column. A phone keeps the one column of rows, where a name takes
+ * two lines as on a tile. The whole row opens its team, the star excepted. At
+ * 150% zoom, the first teams show at once.
  *
  * The e2e server holds every team the other specs created, so the spec types
  * its own prefix into the search and measures its teams alone. They have long
@@ -71,6 +73,16 @@ const DESKTOPS = [
   { width: 1920, height: 1080 },
 ];
 
+/**
+ * A browser zoomed to 150%, the default on some of the canton's computers: a
+ * 1920x1080 screen lays the page out at 1280 CSS pixels across, and the window
+ * leaves some 550 of them down. The list used to sit in a card capped at the
+ * window, under the brand, and only a box inside the card scrolled; under the
+ * account's panel that box was left no height at all, and no team showed
+ * (`e2e-prod/sso.spec.ts` signs in to see it).
+ */
+const ZOOMED = { width: 1280, height: 553 };
+
 test.describe.configure({ mode: 'serial' });
 
 test.beforeAll(async ({ browser }) => {
@@ -115,7 +127,7 @@ test.beforeAll(async ({ browser }) => {
 const openPicker = async (
   browser: Browser,
   viewport: { width: number; height: number },
-  device: { isMobile?: boolean; hasTouch?: boolean } = {}
+  device: { isMobile?: boolean; hasTouch?: boolean; deviceScaleFactor?: number } = {}
 ): Promise<Page> => {
   // A context a spec opens takes the project's and `test.use`'s options for
   // every one it does not pass: Playwright Test fills them in before the
@@ -185,8 +197,17 @@ const measure = (page: Page, text: string = PREFIX) =>
     };
 
     const buttons = [...document.querySelectorAll('button')].filter((button) => button.textContent?.includes(prefix));
-    const card = buttons[0]?.closest('.rounded-2xl');
-    const listBox = buttons[0]?.closest('.overflow-y-auto');
+    // The column the view takes: the main's one child.
+    const column = document.querySelector('main')?.firstElementChild;
+    // The boxes between a team and the page that scroll by themselves: the
+    // page scrolls, never a box inside it.
+    const scrollBoxes = new Set<Element>();
+    for (const button of buttons) {
+      for (let node = button.parentElement; node && node !== document.body; node = node.parentElement) {
+        const { overflowY } = getComputedStyle(node);
+        if ((overflowY === 'auto' || overflowY === 'scroll') && node.scrollHeight > node.clientHeight + 1) scrollBoxes.add(node);
+      }
+    }
     const tiles = buttons.map((button) => {
       // The tile holds the team's button and its star: the star used to be
       // inside the button, which was then the tile itself.
@@ -225,41 +246,54 @@ const measure = (page: Page, text: string = PREFIX) =>
       };
     });
     return {
-      cardWidth: card ? card.getBoundingClientRect().width : 0,
-      listBottom: listBox ? listBox.getBoundingClientRect().bottom : 0,
-      listScrolls: listBox ? listBox.scrollHeight > listBox.clientHeight + 1 : false,
-      pageScrollsDown: document.documentElement.scrollHeight > window.innerHeight,
+      columnWidth: column ? column.getBoundingClientRect().width : 0,
+      scrollBoxes: scrollBoxes.size,
       pageScrollsAcross: document.documentElement.scrollWidth > window.innerWidth,
-      innerHeight: window.innerHeight,
       tiles,
     };
   }, text) as Promise<{
-    cardWidth: number;
-    listBottom: number;
-    listScrolls: boolean;
-    pageScrollsDown: boolean;
+    columnWidth: number;
+    scrollBoxes: number;
     pageScrollsAcross: boolean;
-    innerHeight: number;
     tiles: TileGeometry[];
   }>;
 
-/** The width of the card that holds the view, whatever the view. */
-const cardWidth = (page: Page) =>
-  page.evaluate(() => {
-    const heading = document.querySelector('main h2');
-    const card = heading?.closest('.rounded-2xl');
-    return card ? card.getBoundingClientRect().width : 0;
-  });
+/**
+ * The view whose heading is `name`: the width of the column it takes, and
+ * whether a card frames it, a border or a shadow round the heading between it
+ * and the page's main.
+ */
+const viewLayout = (page: Page, name: string) =>
+  page.evaluate((headingName) => {
+    const main = document.querySelector('main');
+    const heading = [...(main?.querySelectorAll('h2') ?? [])].find((h2) => h2.textContent?.trim() === headingName);
+    let framed = false;
+    for (let node = heading?.parentElement; node && node !== main; node = node.parentElement) {
+      const style = getComputedStyle(node);
+      const bordered = ['top', 'right', 'bottom', 'left'].some((side) => parseFloat(style.getPropertyValue(`border-${side}-width`)) > 0);
+      if (bordered || style.boxShadow !== 'none') framed = true;
+    }
+    const column = main?.firstElementChild;
+    return { found: Boolean(heading), framed, columnWidth: column ? column.getBoundingClientRect().width : 0 };
+  }, name);
+
+/** The view of `name` takes a column no card frames, and that column's width. */
+const unframedColumn = async (page: Page, name: string) => {
+  const layout = await viewLayout(page, name);
+  expect(layout.found, `the heading "${name}"`).toBe(true);
+  expect(layout.framed, `a card frames "${name}"`).toBe(false);
+  return layout.columnWidth;
+};
 
 test.describe('the team picker of the login screen', () => {
   for (const viewport of DESKTOPS) {
     test(`shows a long list as two columns of whole tiles at ${viewport.width}x${viewport.height}`, async ({ browser }) => {
       const page = await openPicker(browser, viewport);
       try {
-        // The whole list of the server first: however long, the page itself
-        // never scrolls on top of it.
+        // The whole list of the server first: however long, it is the page
+        // that scrolls, never a box inside it, and nothing scrolls across.
         const unfiltered = await measure(page);
-        expect(unfiltered.pageScrollsDown, 'the page scrolls on top of the whole list').toBe(false);
+        expect(unfiltered.scrollBoxes, 'a box inside the page scrolls').toBe(0);
         expect(unfiltered.pageScrollsAcross).toBe(false);
 
         await search(page).fill(PREFIX);
@@ -268,8 +302,10 @@ test.describe('the team picker of the login screen', () => {
 
         // Every team, the favourites twice: first, then among all teams.
         expect(picker.tiles).toHaveLength(TEAMS.length + FAVORITE_INDEXES.length);
-        // The Dashboard's width (72rem), where the forms keep 28rem.
-        expect(picker.cardWidth).toBeGreaterThanOrEqual(1100);
+        // The Dashboard's width (72rem), where the forms keep 28rem, and no
+        // card round it.
+        expect(picker.columnWidth).toBeGreaterThanOrEqual(1100);
+        expect(await unframedColumn(page, 'Vos équipes')).toBe(picker.columnWidth);
         // Two columns of tiles...
         expect(new Set(picker.tiles.map((tile) => tile.left)).size).toBe(2);
         // ...read row by row, in DOM order: each tile is right of the one
@@ -288,39 +324,56 @@ test.describe('the team picker of the login screen', () => {
           expect(tile.starInPlace, `${which}: its star sits between the name and the chevron`).toBe(true);
         });
 
-        expect(picker.pageScrollsDown, 'the page scrolls on top of the list').toBe(false);
+        expect(picker.scrollBoxes, 'a box inside the page scrolls').toBe(0);
         expect(picker.pageScrollsAcross).toBe(false);
-        expect(picker.listBottom).toBeLessThanOrEqual(picker.innerHeight);
-        if (viewport.height === 800) {
-          // The list is longer than the room left: its own box scrolls, so the
-          // chain really is capped by the viewport.
-          expect(picker.listScrolls).toBe(true);
-        }
       } finally {
         await page.context().close();
       }
     });
   }
 
-  test('opens a team, and every form, in the narrow card; Back brings the wide list again', async ({ browser }) => {
+  test('at 150% zoom, shows its first teams at once, on the page itself, which scrolls to the last', async ({ browser }) => {
+    const page = await openPicker(browser, ZOOMED, { deviceScaleFactor: 1.5 });
+    try {
+      // The list's first team, the first favourite, whole and without a scroll.
+      const favorites = page.getByRole('group', { name: 'Favoris' });
+      await expect(favorites.getByRole('button', { name: TEAMS[FAVORITE_INDEXES[0]].name })).toBeInViewport({ ratio: 1 });
+      expect(await page.evaluate(() => window.scrollY)).toBe(0);
+
+      // No card round the list, and no box inside the page that scrolls: the
+      // page's own scroll reaches the last team.
+      await search(page).fill(PREFIX);
+      const last = page.getByRole('group', { name: 'Toutes les équipes' }).getByRole('button', { name: TEAMS[13].name });
+      await expect(last).toBeAttached();
+      expect((await measure(page)).scrollBoxes, 'a box inside the page scrolls').toBe(0);
+      await unframedColumn(page, 'Vos équipes');
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      await expect(last).toBeInViewport();
+    } finally {
+      await page.context().close();
+    }
+  });
+
+  test('opens a team, and every form, in the narrow column, with no card; Back brings the wide list again', async ({ browser }) => {
     const page = await openPicker(browser, { width: 1920, height: 1080 });
     try {
       await search(page).fill(PREFIX);
-      expect(await cardWidth(page)).toBeGreaterThanOrEqual(1100);
+      expect(await unframedColumn(page, 'Vos équipes')).toBeGreaterThanOrEqual(1100);
 
       await page.getByText(TEAMS[0].name, { exact: true }).click();
-      await expect(page.getByRole('heading', { name: `Connexion à ${TEAMS[0].name}` })).toBeVisible();
+      const signIn = `Connexion à ${TEAMS[0].name}`;
+      await expect(page.getByRole('heading', { name: signIn })).toBeVisible();
       await expect(page.getByLabel('Mot de passe')).toBeVisible();
-      expect(await cardWidth(page)).toBeLessThanOrEqual(448);
+      expect(await unframedColumn(page, signIn)).toBeLessThanOrEqual(448);
 
       await page.getByRole('button', { name: 'Retour' }).click();
       await expect(page.getByRole('heading', { name: 'Vos équipes' })).toBeVisible();
       await expect(page.getByRole('button', { name: TEAMS[0].name })).toBeVisible();
-      expect(await cardWidth(page)).toBeGreaterThanOrEqual(1100);
+      expect(await unframedColumn(page, 'Vos équipes')).toBeGreaterThanOrEqual(1100);
 
       await page.getByRole('button', { name: '+ Nouvelle équipe' }).click();
       await expect(page.getByRole('heading', { name: 'Créer une nouvelle équipe' })).toBeVisible();
-      expect(await cardWidth(page)).toBeLessThanOrEqual(448);
+      expect(await unframedColumn(page, 'Créer une nouvelle équipe')).toBeLessThanOrEqual(448);
     } finally {
       await page.context().close();
     }
@@ -399,7 +452,8 @@ test.describe('the team picker of the login screen', () => {
       const phone = await measure(page);
       expect(phone.tiles).toHaveLength(TEAMS.length + FAVORITE_INDEXES.length);
       expect(new Set(phone.tiles.map((tile) => tile.left)).size, 'one column').toBe(1);
-      expect(phone.cardWidth).toBeLessThanOrEqual(358);
+      expect(phone.columnWidth).toBeLessThanOrEqual(358);
+      expect(phone.scrollBoxes, 'a box inside the page scrolls').toBe(0);
       expect(phone.pageScrollsAcross).toBe(false);
       for (const tile of phone.tiles) {
         // "7 membres" never splits; the last activity breaks between its label

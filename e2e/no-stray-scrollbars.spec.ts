@@ -434,7 +434,7 @@ test.describe('a retrospective’s Discuss and Review phases', () => {
     expect(await scrollingBoxes(page)).toEqual(['the topic list']);
   });
 
-  test('Review scrolls as one page: the previous actions do not scroll on their own', async ({ page }) => {
+  test('Review scrolls as one page: neither the previous actions nor the summary scroll on their own', async ({ page }) => {
     await createTeam(page, `E2E-Review-Scroll-${Date.now()}`);
     // Ten open actions of the team: the previous actions of the next retrospective.
     await page.getByRole('button', { name: 'Actions', exact: true }).click();
@@ -459,6 +459,20 @@ test.describe('a retrospective’s Discuss and Review phases', () => {
     const box = await list.evaluate((element) => ({ height: element.scrollHeight, scrolls: element.scrollHeight > element.clientHeight }));
     expect(box.height).toBeGreaterThan(384);
     expect(box.scrolls).toBe(false);
+
+    // A summary of a few paragraphs, as the AI writes one (54.1): the field
+    // was five rows that scrolled inside themselves. It grows with the text,
+    // and neither scrolls it nor cuts it off.
+    const summary = page.getByPlaceholder('Write the retrospective report summary here...');
+    await summary.fill('The team kept its release dates, paired more often and halved the review queue. '.repeat(16));
+    const summaryBox = await summary.evaluate(async (element: HTMLTextAreaElement) => {
+      await document.fonts.ready;
+      const fiveRows = parseFloat(getComputedStyle(element).lineHeight) * 5;
+      return { scrollHeight: element.scrollHeight, clientHeight: element.clientHeight, fiveRows };
+    });
+    // Taller than its five rows and their padding (12px above and below).
+    expect(summaryBox.clientHeight).toBeGreaterThan(summaryBox.fiveRows + 24);
+    expect(summaryBox.scrollHeight).toBeLessThanOrEqual(summaryBox.clientHeight);
     expect((await scrollingBoxes(page)).filter((name) => name !== '#phase-scroller')).toEqual([]);
   });
 });

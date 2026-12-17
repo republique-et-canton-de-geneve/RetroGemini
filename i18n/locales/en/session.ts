@@ -124,6 +124,7 @@ const session = {
   // Ticket card
   'session.ticket.editTitle': 'Edit',
   'session.ticket.editAria': 'Edit ticket',
+  'session.ticket.textLabel': 'Ticket text',
   'session.ticket.addReaction': 'Add reaction',
   'session.ticket.delete': 'Delete ticket',
   'session.ticket.hidden': 'Hidden card',

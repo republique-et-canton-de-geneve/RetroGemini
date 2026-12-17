@@ -185,6 +185,28 @@ Eleven rules:
   whose card leaves the screen with no blur closes: a phase that draws no
   card stores what was typed, a card deleted takes it with it (came back with
   its card, the editor took the focus from whatever was being typed).
+  The editor fits its text (54.0, a field request: two rows and a scrollbar
+  made a long card hard to read and fix). `useFieldFitsContent`
+  (`components/session/`) sets its height to what it holds as it opens, as
+  each key is typed (`fitFieldToContent` in `onInput`), as a teammate's edit
+  fills it and when its width changes (a `ResizeObserver`, refit on the next
+  frame so the observer never loops); a scrolled column or page keeps its
+  place while it measures. Past 60% of the window's height it scrolls
+  (`max-h-[60vh]`). Having no visible label, it is named "Ticket text"
+  (`session.ticket.textLabel`) — the same editor on a guided Brainstorm card
+  and on a board's card (`cardEditorFit.test.tsx`,
+  `e2e/retro-card-editor.spec.ts`, audited by axe). Past its cap it hides
+  rows, and the card grows back by them as it closes: the double-gesture
+  tests of `e2e/retro-touch-card-controls.spec.ts` lower the cap to the
+  field's first two rows (`capEditorAtTwoRows`) to keep a layout that moves
+  under the finger, and say out loud that it moved. The hook also fits again
+  once the page's fonts are in (`document.fonts.ready`): a field measured with
+  the fallback font wraps its text again under the text font, which comes in
+  later (`font-display: swap`). The Review step's summary uses it too (54.1, a
+  field report: five rows that scrolled inside themselves), from its five rows
+  and with no cap, `overflow-hidden` and `resize-none`, the page scrolling as
+  one; a summary the AI writes or another browser sends fits as it arrives
+  (`reviewPhaseSummary.test.tsx`).
   Nothing is written: two people read one board in two orders. A group's own
   cards keep the order they were written in.
 - **The votes travel with the cards**, on a board and in the guided Group

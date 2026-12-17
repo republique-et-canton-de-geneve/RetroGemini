@@ -4,6 +4,11 @@ French translation of `CHANGELOG.md`, shown in the "What's New" list to readers
 whose interface is in French. `CHANGELOG.md` is the source; this file only
 translates the releases it already lists.
 
+## [54.0] - 2026-12-16
+
+### Added
+- Créez dans Jira, directement à l'étape Clôture, les actions de suivi que votre équipe accepte après le ROTI, sans revenir à l'étape Revue ; trouvez le panneau des participants ouvert pour tout le monde au début d'une session, comme il l'était déjà pour le facilitateur ; modifiez une carte dans un champ qui s'agrandit avec son texte, pour lire et corriger toute la carte d'un coup ; et retrouvez vos équipes sur une page de connexion qui occupe tout l'écran, sans cadre autour, les premières visibles d'emblée même lorsque votre navigateur est zoomé
+
 ## [53.0] - 2026-12-14
 
 ### Added

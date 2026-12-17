@@ -10,12 +10,16 @@ import { breakStorage } from './helpers/brokenStorage';
 /**
  * The layout of the team picker, read from its classes: jsdom lays out
  * nothing, so what a browser makes of them is measured by
- * `e2e/login-team-picker.spec.ts`. These pin which views and which lists carry
- * the wide classes, which never do, and how the meta line is built.
+ * `e2e/login-team-picker.spec.ts` (and, at 150% zoom under the account's
+ * panel, by `e2e-prod/sso.spec.ts`). These pin which views and which lists
+ * carry the wide classes, which never do, and how the meta line is built.
  *
- * From `lg`, a list of six teams or more (the search field's threshold) takes
- * the Dashboard's width and shows its teams as tiles, two per row. Every form
- * keeps the narrow column, and so do a short, loading, empty or failed list.
+ * Every view lies on the page itself: no card frames it, and the team list
+ * never scrolls in a box of its own, the page does. The product's name and
+ * the language sit in the page's top bar. From `lg`, a list of six teams or
+ * more (the search field's threshold) takes the Dashboard's width and shows its
+ * teams as tiles, two per row. Every form keeps the narrow column, and so do a
+ * short, loading, empty or failed list.
  */
 
 const mocks = vi.hoisted(() => ({
@@ -52,9 +56,9 @@ const fullTeam = {
   globalActions: [],
 } as unknown as Team;
 
-// The classes only the wide list carries, one per element of the chain. A
-// team's name is not one of them: it takes two lines in every list.
-const WIDE_ONLY = ['lg:max-w-6xl', 'lg:min-h-0', 'lg:max-h-none', 'lg:grid-cols-2', 'lg:border'];
+// The classes only the wide list carries: its column's, its frames' and its
+// tiles'. A team's name is not one of them: it takes two lines in every list.
+const WIDE_ONLY = ['lg:max-w-6xl', 'lg:grid-cols-2', 'lg:border'];
 
 const classTokens = (): Set<string> =>
   new Set(
@@ -63,15 +67,38 @@ const classTokens = (): Set<string> =>
     )
   );
 
+/** The column the view takes: the main's one child. */
+const columnOf = () => screen.getByRole('main').firstElementChild as HTMLElement;
+
+/**
+ * No card frames the view: nothing between its heading and the main draws a
+ * border, a shadow or the card's corners.
+ */
+const expectNoCard = (heading: HTMLElement) => {
+  const main = screen.getByRole('main');
+  expect(main.contains(heading)).toBe(true);
+  for (let node = heading.parentElement; node && node !== main; node = node.parentElement) {
+    const frame = node.className.split(/\s+/).filter((token) => /^(border|shadow|rounded)/.test(token));
+    expect(frame, `${node.tagName.toLowerCase()}.${node.className}`).toEqual([]);
+  }
+};
+
+/**
+ * What the view starts with: its heading, or the Back of the one view that has
+ * none (an invite link whose team could not be read).
+ */
+const viewAnchor = () => {
+  const main = screen.getByRole('main');
+  return within(main).queryAllByRole('heading', { level: 2 })[0] ?? within(main).getAllByRole('button')[0];
+};
+
 const expectNarrow = () => {
   const tokens = classTokens();
   for (const token of WIDE_ONLY) expect(tokens.has(token), token).toBe(false);
-  // The column the brand and the card share keeps the forms' width.
+  // The column keeps the forms' width, and no card frames the view.
   expect(columnOf().className.split(/\s+/)).toContain('max-w-md');
+  expectNoCard(viewAnchor());
 };
-
-/** The column that holds the brand and the one card of the view. */
-const columnOf = () => screen.getByRole('heading', { level: 1, name: 'RetroGemini' }).parentElement!.parentElement!;
 
 /** The team rows: buttons that open a team, named by it. */
 const teamButton = (name: string) => screen.getByText(name, { selector: 'span' }).closest('button')!;
@@ -92,27 +119,54 @@ beforeEach(() => {
   global.fetch = vi.fn(async () => ({ ok: true, json: async () => ({ infoMessage: '' }) })) as unknown as typeof fetch;
 });
 
+describe('the screen on the page itself', () => {
+  it('names the product, and offers the language, in the top bar of the page', async () => {
+    render(<TeamLogin onLogin={vi.fn()} />);
+    await screen.findByText('Team A');
+    const banner = screen.getByRole('banner');
+    // Above the main, not in it: one row that every view shares.
+    expect(banner.compareDocumentPosition(screen.getByRole('main')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(banner).getByRole('heading', { level: 1, name: 'RetroGemini' })).toBeTruthy();
+    expect(within(banner).getByText(/Collaborative retrospectives/)).toBeTruthy();
+    expect(within(banner).getByRole('group', { name: 'Language' })).toBeTruthy();
+    expect(within(screen.getByRole('main')).queryByRole('heading', { level: 1 })).toBeNull();
+  });
+
+  it("keeps the console's entry in the top bar, beside the language, while the list shows", async () => {
+    render(<TeamLogin onLogin={vi.fn()} onSuperAdminLogin={vi.fn()} />);
+    await screen.findByText('Team A');
+    const entry = within(screen.getByRole('banner')).getByRole('button', { name: 'Super Admin Access' });
+    // In the bar's flow: pinned to the window's corner, it lay over the teams
+    // of a list the page scrolls.
+    expect(entry.className.split(/\s+/).filter((token) => /^(fixed|absolute|sticky)$/.test(token))).toEqual([]);
+    // Before the switcher, which keeps its spot when the entry goes.
+    const switcher = within(screen.getByRole('banner')).getByRole('group', { name: 'Language' });
+    expect(entry.compareDocumentPosition(switcher) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    fireEvent.click(screen.getByText('Team A'));
+    await screen.findByLabelText('Password');
+    expect(screen.queryByRole('button', { name: 'Super Admin Access' })).toBeNull();
+  });
+});
+
 describe('the team picker of six teams or more', () => {
-  it('takes the Dashboard width from lg, and the column, card, list and list box form one chain', async () => {
+  it('takes the Dashboard width from lg, on the page itself: no card, and no box of its own that scrolls', async () => {
     render(<TeamLogin onLogin={vi.fn()} />);
     await screen.findByText('Team A');
 
+    // Narrow below lg, wide from lg, and never capped at the window.
     const column = columnOf().className.split(/\s+/);
-    // Narrow below lg, wide from lg, capped at what the viewport leaves.
-    expect(column).toEqual(expect.arrayContaining(['w-full', 'max-w-md', 'lg:max-w-6xl', 'lg:flex', 'lg:flex-col']));
-    expect(column.some((token) => token.startsWith('lg:max-h-['))).toBe(true);
+    expect(column).toEqual(expect.arrayContaining(['w-full', 'max-w-md', 'lg:max-w-6xl']));
+    expect(column.filter((token) => token.includes('max-h-'))).toEqual([]);
+    expectNoCard(screen.getByRole('heading', { name: 'Your Teams' }));
 
-    const heading = screen.getByRole('heading', { name: 'Your Teams' });
-    const listRoot = heading.parentElement!.parentElement!;
-    const card = listRoot.parentElement!;
-    expect(card.className.split(/\s+/)).toEqual(expect.arrayContaining(['lg:flex', 'lg:flex-col', 'lg:min-h-0']));
-    expect(listRoot.className.split(/\s+/)).toEqual(expect.arrayContaining(['flex', 'flex-col', 'lg:min-h-0']));
-
-    // The one item of the chain that scrolls, and the one that shrinks.
-    const listBox = screen.getByText('Team A').closest('.overflow-y-auto')!;
-    expect(listBox.className.split(/\s+/)).toEqual(
-      expect.arrayContaining(['overflow-y-auto', 'max-h-[min(26rem,52vh)]', 'lg:max-h-none'])
-    );
+    // Between a team and the main, nothing scrolls nor caps a height: at 150%
+    // zoom, under the account's panel, a capped box was left no room at all.
+    const main = screen.getByRole('main');
+    for (let node = teamButton('Team A').parentElement; node && node !== main; node = node.parentElement) {
+      const capped = node.className.split(/\s+/).filter((token) => /(^|:)(overflow-(y-)?(auto|scroll)|max-h-)/.test(token));
+      expect(capped, node.className).toEqual([]);
+    }
   });
 
   it('shows its teams as tiles in two columns from lg, in DOM order, their names on two lines', async () => {
@@ -120,8 +174,7 @@ describe('the team picker of six teams or more', () => {
     render(<TeamLogin onLogin={vi.fn()} />);
     await screen.findByText('Team A');
 
-    const listBox = screen.getByText('Team A').closest('.overflow-y-auto')!;
-    const frames = Array.from(listBox.querySelectorAll('.divide-y'));
+    const frames = Array.from(screen.getByRole('main').querySelectorAll('.divide-y'));
     // The favourites' frame and the other teams'.
     expect(frames).toHaveLength(2);
     for (const frame of frames) {
@@ -156,7 +209,7 @@ describe('the team picker of six teams or more', () => {
   });
 });
 
-describe('every other state of the screen keeps the narrow card', () => {
+describe('every other state of the screen keeps the narrow column, with no card', () => {
   it('keeps five teams or fewer in one frame, in the narrow column', async () => {
     mocks.listTeams.mockResolvedValue(teamsOf(5));
     render(<TeamLogin onLogin={vi.fn()} />);

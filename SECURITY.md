@@ -205,9 +205,10 @@ Residuals, stated rather than discovered:
   of anything the account can see, never issue content, bounded by the routes'
   per-IP limiter. Changing the stored target changes where the facilitator's
   issues go, quoted card and group context included, once their screen reads the
-  team's Jira settings again (on entering Review, on a reconnect): every
-  creation, the per-action one included, sends the target the screen last
-  read, never one saved behind its back (the batch dialog shows it). In the mode that gives each retrospective or health check
+  team's Jira settings again (on entering Review, when the Close step's ROTI
+  follow-up shows, on a reconnect): every creation, the per-action one
+  included, sends the target the screen last read, never one saved behind its
+  back (the batch dialog shows it). In the mode that gives each retrospective or health check
   a parent issue, the same credential can also create one parent issue per
   session (and one for the team dashboard), send a batch under a parent of its
   choosing anywhere the account reaches, and re-point a session's later

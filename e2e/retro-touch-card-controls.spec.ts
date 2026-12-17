@@ -1,4 +1,4 @@
-import { test, expect, devices, Browser, Page, Locator } from '@playwright/test';
+import { test, expect, devices, Browser, BrowserContext, Page, Locator } from '@playwright/test';
 import { dismissAnnouncementsIfPresent } from './helpers/announcements';
 import { waitForFiniteAnimations } from './helpers/axe';
 
@@ -607,6 +607,27 @@ test('a press in a group’s title selects its words, and drags no group', async
   }
 });
 
+/**
+ * A card's editor is as tall as its text up to 60% of the screen, past which
+ * it hides the rows of its text: closing, it grows the card back by them, and
+ * what was under the finger or the pointer moves down (54.0). A text that
+ * long would push the cards and the group these tests aim at off a phone's
+ * screen, so they lower the cap to the editor's first two rows, as the field
+ * was before 54.0, and their four-line card is such a text. Each of them says
+ * out loud that the layout moved.
+ */
+const capEditorAtTwoRows = (context: BrowserContext) => context.addInitScript(() => {
+  document.addEventListener('DOMContentLoaded', () => {
+    const style = document.createElement('style');
+    style.textContent = '[data-ticket-id] textarea { max-height: calc(2lh + 0.5rem + 2px); }';
+    document.head.appendChild(style);
+  });
+});
+
+/** The text of the card under a point, or null where no card is. */
+const cardTextAt = (page: Page, at: { x: number; y: number }) => page.evaluate(({ x, y }) =>
+  document.elementFromPoint(x, y)?.closest('[data-ticket-id]')?.textContent ?? null, at);
+
 // Review finding (pass 11 of 42.1): a double click on a word of a group's
 // title, with a card above it open for editing. The first click closed the
 // editor, the card grew back by the rows the editor hides, and the second
@@ -614,6 +635,7 @@ test('a press in a group’s title selects its words, and drags no group', async
 // nothing), its vote, its comments. jsdom lays nothing out.
 test('a double click whose first click closes an editor presses nothing the layout moved under it', async ({ browser }) => {
   const context = await browser.newContext({ locale: 'en-US', viewport: { width: 1280, height: 900 } });
+  await capEditorAtTwoRows(context);
   const page = await context.newPage();
   const sent = recordSessionWrites(page);
   try {
@@ -672,7 +694,8 @@ test('a double click whose first click closes an editor presses nothing the layo
     // A person's double click: two presses on the first word, a moment
     // apart. Playwright's own sends the second before the first has ended.
     const box = (await title.boundingBox())!;
-    await page.mouse.move(box.x + 12, box.y + box.height / 2);
+    const pointer = { x: box.x + 12, y: box.y + box.height / 2 };
+    await page.mouse.move(pointer.x, pointer.y);
     await page.mouse.down({ clickCount: 1 });
     await page.mouse.up({ clickCount: 1 });
     await page.waitForTimeout(150);
@@ -682,6 +705,8 @@ test('a double click whose first click closes an editor presses nothing the layo
 
     await expect(editor).toHaveCount(0);
     await expect(card(page, `${long} too`)).toBeVisible();
+    // The premise, said out loud: the card grew back under the pointer.
+    expect(await cardTextAt(page, pointer)).toContain(`${long} too`);
     await expect(page.locator('[data-ticket-id]')).toHaveCount(3);
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(card(page, `${long} too`).getByRole('button', { name: /^0 votes/ })).toBeVisible();
@@ -704,6 +729,7 @@ test('a double click whose first click closes an editor presses nothing the layo
 for (const { taps, gap } of [{ taps: 2, gap: 120 }, { taps: 3, gap: 300 }]) test(`${taps} taps ${gap} ms apart, the first closing an editor, do nothing the layout moved under them`, async ({ browser }) => {
   const { defaultBrowserType: _ignored, ...phone } = devices['Pixel 7'];
   const context = await browser.newContext({ ...phone, locale: 'en-US' });
+  await capEditorAtTwoRows(context);
   const page = await context.newPage();
   const sent = recordSessionWrites(page);
   try {
@@ -750,6 +776,8 @@ for (const { taps, gap } of [{ taps: 2, gap: 120 }, { taps: 3, gap: 300 }]) test
 
     await expect(editor).toHaveCount(0);
     await expect(card(page, `${long} too`)).toBeVisible();
+    // The premise, said out loud: the card that grew back is under the finger.
+    expect(await cardTextAt(page, at)).toContain(`${long} too`);
     await expect(page.locator('[data-ticket-id]')).toHaveCount(2);
     await expect(page.locator('.group-container')).toHaveCount(0);
     await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -803,6 +831,7 @@ const controlAt = (page: Page, at: { x: number; y: number }) => page.evaluate(({
 test('taps after one on a group’s title that closes an editor press nothing the layout moved under them, past the browser’s count', async ({ browser }) => {
   const { defaultBrowserType: _ignored, ...phone } = devices['Pixel 7'];
   const context = await browser.newContext({ ...phone, locale: 'en-US' });
+  await capEditorAtTwoRows(context);
   // One wide font, the one Linux falls back to, so that a run here lays the
   // board out as CI does whatever fonts the machine has: the points below are
   // measured, never assumed.

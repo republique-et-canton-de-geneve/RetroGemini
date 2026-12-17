@@ -241,8 +241,8 @@ test.describe('Accessibility baseline (audit H42)', () => {
       await audit(page, testInfo, 'retro-group');
 
       // The participant's own Group screen: their header avatar (lime), both
-      // cards with nothing hidden, and the panel collapsed, as it is for
-      // participants by default.
+      // cards with nothing hidden, and the participants panel expanded, as it
+      // opens for everyone (54.0).
       await expect(participant.getByRole('heading', { name: 'Group Ideas' })).toBeVisible({ timeout: 15_000 });
       await expect(participant.getByText('Lime idea')).toBeVisible();
       await audit(participant, testInfo, 'retro-group-participant');

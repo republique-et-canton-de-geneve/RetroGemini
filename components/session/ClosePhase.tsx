@@ -2,7 +2,7 @@ import React from 'react';
 import { useTranslation } from '../../i18n/I18nContext';
 import { localizeDecimal } from '../../i18n/formatNumber';
 import { RetroSession, User } from '../../types';
-import RotiFollowUpActions from './RotiFollowUpActions';
+import RotiFollowUpActions, { type RotiFollowUpJira } from './RotiFollowUpActions';
 
 // The average keeps its one-decimal `toFixed` rounding, so English output is
 // unchanged; only the decimal mark follows the reader's locale ("3,5" in fr-CH).
@@ -24,6 +24,8 @@ interface Props {
   closeProposalText: string;
   setCloseProposalText: (value: string) => void;
   handleExit: () => void;
+  /** The Jira control of each accepted follow-up action (RotiFollowUpActions). */
+  jira?: RotiFollowUpJira;
 }
 
 const ClosePhase: React.FC<Props> = ({
@@ -41,7 +43,8 @@ const ClosePhase: React.FC<Props> = ({
   handleAssignAction,
   closeProposalText,
   setCloseProposalText,
-  handleExit
+  handleExit,
+  jira
 }) => {
   const { t, locale } = useTranslation();
   const myRoti = session.roti[currentUser.id];
@@ -57,7 +60,11 @@ const ClosePhase: React.FC<Props> = ({
   const showVoteTypes = session.settings.showParticipantVotes ?? false;
 
   return (
-    <div className="flex flex-col h-full p-8 bg-slate-900 text-white overflow-y-auto">
+    // Scrolls on its own, so positioned: the containing block of the Jira
+    // control's `sr-only` status on an accepted follow-up action. With none,
+    // theirs was the phase's own box (#phase-scroller), which then scrolled
+    // too, a second scrollbar beside this one (__tests__/phaseScrollBoxes.test.ts).
+    <div className="relative flex flex-col h-full p-8 bg-slate-900 text-white overflow-y-auto">
       <h1 className="text-3xl font-semibold tracking-tight mb-2 text-center">{t('phases.close.title')}</h1>
       <p className="text-slate-300 mb-8 text-center">{t('phases.close.thanks')}</p>
 
@@ -142,6 +149,7 @@ const ClosePhase: React.FC<Props> = ({
             onAddProposal={handleAddProposal}
             onDirectAddAction={handleDirectAddAction}
             onAssignAction={handleAssignAction}
+            jira={jira}
           />
         )}
       </div>

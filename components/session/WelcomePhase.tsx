@@ -32,7 +32,10 @@ const WelcomePhase: React.FC<Props> = ({
   const maxVal = Math.max(...histogram, 1);
 
   return (
-    <div className="flex flex-col items-center justify-center h-full p-8 overflow-y-auto bg-slate-50">
+    // Positioned, as every phase box that scrolls on its own: nothing
+    // absolutely positioned in it scrolls the page around it
+    // (__tests__/phaseScrollBoxes.test.ts).
+    <div className="relative flex flex-col items-center justify-center h-full p-8 overflow-y-auto bg-slate-50">
       <h2 className="text-2xl font-semibold tracking-tight text-slate-900 mb-2">{t('phases.welcome.title')}</h2>
       <p className="text-slate-600 mb-8">{t('phases.welcome.question')}</p>
 

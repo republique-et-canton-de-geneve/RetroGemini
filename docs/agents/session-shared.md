@@ -51,6 +51,18 @@ change to it lands in both.**
   write race through `restoreLostInvitees`, called by **both** merges. The
   collapsed state is local to each browser in both — the health check used to
   sync it, so the facilitator collapsing the panel collapsed it for everyone.
+  Both screens hold it with `useParticipantsPanelCollapse`, which opens the
+  panel expanded for everyone (54.0, a field request): it used to open
+  expanded for the facilitator only, so a participant had to find the rail's
+  button to see who is here, who is done and who is typing
+  (`sessionFacilitatorScreens.test.tsx` → *the participants panel*). From
+  `lg`, an expanded panel means no count in the header, for a participant as
+  for the facilitator: the panel says it. The count steps aside by the
+  panel's own breakpoint (`lg:hidden` while the panel is expanded), never by
+  the window's width in pixels: `lg` is in rem, 1280px at a 20px default
+  font, and from 1024 to 1279px the old `window.innerWidth < 1024` hid both
+  the panel and the count (a review finding of 54.0, WCAG 1.4.4; → *steps
+  aside by the panel's own breakpoint*, in both header test files).
   Add a panel behaviour to the shared component, never to one session type.
   Two retro-only lines reach it through optional props the health check never
   passes, so it looks exactly as before.
@@ -147,7 +159,7 @@ change to it lands in both.**
   The collapsed rail shows the count. Neither line is a live region: other
   people's typing and votes change too often to be announced. The panel, and
   with it the typing line, the rail and the Vote phase's votes left, is drawn
-  from `lg` (1024 CSS px) up (`hidden lg:flex`, as before 43.0); below it the
+  from `lg` (64rem, 1024 CSS px at the default font) up (`hidden lg:flex`, as before 43.0); below it the
   header chip shows a count only (who is done in a guided phase, who is
   connected on an open board). At every width that count is a status, never a
   control: from `lg`, while the panel is collapsed, the panel's rail expands

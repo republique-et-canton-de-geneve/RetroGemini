@@ -267,7 +267,7 @@ describe('TeamLogin favorites', () => {
     const [favoriteC, listedC] = screen.getAllByText('Team C').map((name) => name.closest('button')!);
 
     // Favorites label, then Team C, then All Teams, then Team C again
-    const container = favoritesLabel.closest('.overflow-y-auto')!;
+    const container = screen.getByRole('main');
     const allElements = Array.from(container.querySelectorAll('*'));
     const favIdx = allElements.indexOf(favoritesLabel);
     const teamCIdx = allElements.indexOf(favoriteC);

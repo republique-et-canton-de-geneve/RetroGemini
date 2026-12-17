@@ -4,7 +4,8 @@
 
 
 Teams create their actions as Jira issues from the Review step (retrospective
-and health check render the same Jira components) and from the Dashboard's
+and health check render the same Jira components), from the Close step for a
+follow-up action accepted at the ROTI (54.0), and from the Dashboard's
 Actions tab. In the Review step one click sends the session's new actions
 (`ReviewPhase` passes `newActionsForJira`), and the previous open actions a
 retrospective shows are sent one at a time, each from its own row; the
@@ -430,8 +431,9 @@ Rules:
   one (a scope's parent can be replaced, unlike an action's issue), a mark
   never replaces a key or an earlier mark, and a `not_saved` key is not cached
   — and `settleUnknown` caches the record's `jiraParents` too. The status is
-  read on Review entry, on each reconnect and after a settings save — never
-  from `dataService` while rendering (`useJiraStatus`).
+  read on Review entry, when the Close step's ROTI follow-up shows (54.0), on
+  each reconnect and after a settings save — never from `dataService` while
+  rendering (`useJiraStatus`).
 - **Who may press is the screens' rule.** The controls show to facilitators,
   on open actions only (the server answers `closed` anyway); a reason note tied
   to an `aria-disabled` control says why a facilitator cannot create (no token,
@@ -455,6 +457,28 @@ Rules:
   parent (`parent_uncertain`, `parent_in_progress`, `parent_refused`) is said as "not sent", in its own
   words, and never as "may already be in Jira" (`jiraBatchResults`,
   `JiraActionControl`): it was not sent.
+- **An action accepted at the ROTI goes to Jira from the Close step** (54.0).
+  The Review step's batch sends the actions that exist when it is pressed, so
+  a follow-up action the team accepted at the ROTI, later, stayed out of Jira
+  unless the facilitator went back to Review. `RotiFollowUpActions`, which
+  both session types render at Close (`ClosePhase` in a retrospective, its own
+  `renderClose` in a health check), puts a `JiraActionControl` under each
+  accepted action: the Review row's control, one click in `project` mode, the
+  dialog in the sub-task modes, under the same rule of who may press. Each
+  screen hands it a `RotiFollowUpJira` — the team and session the dialog
+  previews from, and `linkOf`, which merges the link the record holds into the
+  session's copy (`mergeJiraLink`), so a key created a moment ago shows before
+  the live session carries it. The issue says where the action came from as a
+  Review row would: its content reads "Re: ROTI follow-up"
+  (`ROTI_FOLLOW_UP_LINK_ID`, `utils/jiraIssueContent.js`). The card is dark
+  (`bg-slate-800`), so the control takes `surface="dark"`: its status, the
+  "Check in Jira" link, the confirm question, its Cancel button and the
+  follow-up notes (`JiraFollowUpNotes`) switch to light inks measured on that
+  card; the buttons keep their own fills (`rotiFollowUpJira.test.tsx`). The
+  control's status region is `sr-only` while it says nothing, so the Close
+  step's box, which scrolls on its own, is `relative` in both session types
+  (54.1, *The look*): without it, the region below the fold scrolled the page
+  too, two scrollbars side by side (`phaseScrollBoxes.test.ts`).
 - **An invalid field is rose on every Jira screen.** The team-side forms
   (`JiraTeamSettings`, `JiraTargetFields`, `JiraParentField`) and the batch
   dialog's line under its target fields mark an invalid field and say what is
@@ -525,9 +549,9 @@ Residuals, stated on purpose:
   token. A personal access token (Bearer) and Cloud are not affected.
 - **A key planted on a live session's action** (a participant's write can set
   it: `actions` is not a protected field) shows as that action's link in the
-  Review step and hides its button there. No write path stores it on the
-  record, the Dashboard still offers the action, and a value that is not a key
-  renders nothing.
+  Review step, and on the Close step for an accepted ROTI follow-up, and hides
+  its button there. No write path stores it on the record, the Dashboard still
+  offers the action, and a value that is not a key renders nothing.
 - **Pods from before 41.0 and `sessionParent`.** They refuse the mode
   everywhere and create nothing (`/jira/target` and an override answer
   `invalid_jira_target`, the stored target reads as `jira_target_missing`,
@@ -615,6 +639,11 @@ that never offers a sub-task type from the route's full list),
 counted as progress), `jiraIssueContent.test.ts` (the full quote, a group's
 cards, each escaped, and the 32,767 guard: whole cards only, linear),
 `jiraMock.test.ts` (the mock refuses a description over 32,767 as Jira does),
+`rotiFollowUpJira.test.tsx` (the Close step's control in both session types,
+who sees it, and each of its states measured on the dark card), with
+`sessionJiraLinks.test.tsx` and `healthCheckReviewJira.test.tsx` for each
+screen's `linkOf` (a key a Review row created shows on the Close step before
+the live session carries it),
 `jiraIssuePreview.test.ts` and `jiraIssues.test.ts` → *the preview and the
 server agree* (a group's cards, a huge card over a cut stored context, an
 overflowing group) and *the parent preview and the server agree*, `reviewPhaseJira.test.tsx`,
@@ -652,7 +681,8 @@ dashboard's own parent and a parent named for one send, a ~300-character card
 reaching Jira whole, the Dashboard's reason note measured under its button at
 1280 and 320px, an issue placed in a Scrum sprint then in a Kanban column and
 assigned to its action's assignee, the one click that opens the dialog for an
-assignee Jira has nobody for (51.0), and the axe audit of the ten Jira
-screens. A local PostgreSQL run of several of the suites that
+assignee Jira has nobody for (51.0), a follow-up action accepted at the ROTI
+created from the Close step and its link seen by both browsers (54.0), and the
+axe audit of the eleven Jira screens. A local PostgreSQL run of several of the suites that
 read `TEST_DATABASE_URL` shares global rows between files: run it with
 `--no-file-parallelism`.
