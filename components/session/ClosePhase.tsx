@@ -60,7 +60,11 @@ const ClosePhase: React.FC<Props> = ({
   const showVoteTypes = session.settings.showParticipantVotes ?? false;
 
   return (
-    <div className="flex flex-col h-full p-8 bg-slate-900 text-white overflow-y-auto">
+    // Scrolls on its own, so positioned: the containing block of the Jira
+    // control's `sr-only` status on an accepted follow-up action. With none,
+    // theirs was the phase's own box (#phase-scroller), which then scrolled
+    // too, a second scrollbar beside this one (__tests__/phaseScrollBoxes.test.ts).
+    <div className="relative flex flex-col h-full p-8 bg-slate-900 text-white overflow-y-auto">
       <h1 className="text-3xl font-semibold tracking-tight mb-2 text-center">{t('phases.close.title')}</h1>
       <p className="text-slate-300 mb-8 text-center">{t('phases.close.thanks')}</p>
 

@@ -1058,7 +1058,11 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
           )}
         </div>
 
-        <div className="grow overflow-auto p-6">
+        {/* Positioned, as every phase box that scrolls on its own: what is
+            absolutely positioned in it (a Jira control's `sr-only` status)
+            stays in it, and never scrolls the page around it a second time
+            (__tests__/phaseScrollBoxes.test.ts). */}
+        <div className="relative grow overflow-auto p-6">
           <div className="max-w-3xl mx-auto">
             <div className="bg-indigo-50 border border-indigo-200 rounded-xl px-4 py-3 mb-6 flex items-center justify-center gap-2">
               <span className="material-symbols-outlined text-lg! leading-none text-indigo-700" aria-hidden="true">
@@ -1202,7 +1206,11 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
           )}
         </div>
 
-        <div className="grow overflow-auto p-6">
+        {/* Positioned, as every phase box that scrolls on its own: what is
+            absolutely positioned in it (a Jira control's `sr-only` status)
+            stays in it, and never scrolls the page around it a second time
+            (__tests__/phaseScrollBoxes.test.ts). */}
+        <div className="relative grow overflow-auto p-6">
           <div className="max-w-5xl mx-auto">
             {/* Radar Chart */}
             <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-6 mb-6 shadow-xs">
@@ -1577,7 +1585,11 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
           )}
         </div>
 
-        <div className="grow overflow-auto p-6">
+        {/* Positioned, as every phase box that scrolls on its own: what is
+            absolutely positioned in it (a Jira control's `sr-only` status)
+            stays in it, and never scrolls the page around it a second time
+            (__tests__/phaseScrollBoxes.test.ts). */}
+        <div className="relative grow overflow-auto p-6">
           <div className="max-w-3xl mx-auto">
             <div className="mb-4 empty:hidden">
               <JiraDiscoveryNote status={jiraStatus} isFacilitator={isFacilitator} userId={currentUser.id} />
@@ -1705,7 +1717,10 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
     const maxVal = Math.max(...histogram, 1);
 
     return (
-      <div className="flex flex-col items-center h-full p-4 sm:p-8 bg-slate-900 text-white overflow-y-auto">
+      // Positioned, as every phase box that scrolls on its own: the Jira
+      // control of an accepted follow-up action keeps its `sr-only` status in
+      // it (__tests__/phaseScrollBoxes.test.ts).
+      <div className="relative flex flex-col items-center h-full p-4 sm:p-8 bg-slate-900 text-white overflow-y-auto">
         <h1 className="text-3xl font-semibold tracking-tight mb-2 text-center">{t('healthCheck.close.title')}</h1>
         <p className="text-slate-300 mb-8 text-center">{t('healthCheck.close.thanks')}</p>
 

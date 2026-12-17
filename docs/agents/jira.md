@@ -474,7 +474,11 @@ Rules:
   (`bg-slate-800`), so the control takes `surface="dark"`: its status, the
   "Check in Jira" link, the confirm question, its Cancel button and the
   follow-up notes (`JiraFollowUpNotes`) switch to light inks measured on that
-  card; the buttons keep their own fills (`rotiFollowUpJira.test.tsx`).
+  card; the buttons keep their own fills (`rotiFollowUpJira.test.tsx`). The
+  control's status region is `sr-only` while it says nothing, so the Close
+  step's box, which scrolls on its own, is `relative` in both session types
+  (54.1, *The look*): without it, the region below the fold scrolled the page
+  too, two scrollbars side by side (`phaseScrollBoxes.test.ts`).
 - **An invalid field is rose on every Jira screen.** The team-side forms
   (`JiraTeamSettings`, `JiraTargetFields`, `JiraParentField`) and the batch
   dialog's line under its target fields mark an invalid field and say what is

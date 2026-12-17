@@ -227,10 +227,20 @@ styles*; `.drag-over` and `.scrollbar-hide` went in 45.3). Ten rules:
   (`scrollIntoView`) scrolled both, the bar out of view on every screen of the
   room: its topic list is `relative` now. Review scrolls as one page, and
   nothing in it scrolls on its own (its previous actions did, in a box of
-  24rem). `e2e/no-stray-scrollbars.spec.ts` → *a retrospective's Discuss and
-  Review phases* lists the boxes that scroll in each. Welcome and Close scroll
-  their own screens and hold no such element (Close's follow-up proposals
-  carry no number).
+  24rem, and its summary, five rows tall, until 54.1: it now fits its text,
+  *Open board*). `e2e/no-stray-scrollbars.spec.ts` → *a retrospective's
+  Discuss and Review phases* lists the boxes that scroll in each, and measures
+  the summary whole in its field. Every other phase box that scrolls on its
+  own is `relative` too, in both session types (54.1): Close was not, on the
+  ground that it held no such element, until 54.0 put a Jira control on its
+  accepted follow-up actions, whose `sr-only` status scrolled the page by the
+  rows below the fold, a second scrollbar beside Close's own (a field
+  report); the health check's Review did so since its actions had that
+  control. `__tests__/phaseScrollBoxes.test.ts` reads the class lists of
+  every retrospective phase (`components/session/*Phase.tsx`) and of each
+  phase the health check's scroller calls (`renderClose`…) with the
+  TypeScript parser, and wants each box that can scroll vertically
+  positioned, always.
 - **A strip that scrolls sideways scrolls vertically too, and clips at its
   padding box.** `overflow-x-auto` turns `overflow-y` to `auto`, so an item
   that hangs a pixel past the strip draws a classic scrollbar and is cut off:

@@ -1,5 +1,5 @@
 import { appFetch } from '../../services/publicPath';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from '../../i18n/I18nContext';
 import { createTranslator } from '../../i18n/translate';
 import { Language, toLanguage } from '../../i18n/languages';
@@ -16,6 +16,7 @@ import JiraDiscoveryNote from '../jira/JiraDiscoveryNote';
 import JiraParentLine from '../jira/JiraParentLine';
 import { mergeJiraLink, withJiraLinkFrom } from '../jira/jiraLinkMerge';
 import { useJiraStatus } from '../jira/useJiraStatus';
+import { fitFieldToContent, useFieldFitsContent } from './useFieldFitsContent';
 
 interface ActionRowProps {
   action: ActionItem;
@@ -282,6 +283,17 @@ const ReviewPhase: React.FC<Props> = ({
   // Read when the step opens (it mounts on entering Review) and on every
   // connection change; never from dataService while rendering (finding T-49).
   const { status: jiraStatus, refresh: refreshJiraStatus } = useJiraStatus(team.id, { refreshKey: isLive });
+  // The facilitator's summary is as tall as its text (54.1): five rows that
+  // scrolled inside themselves had a summary of a few paragraphs read five
+  // lines at a time, beside the page's own scrollbar (a field report).
+  const summaryFieldRef = useRef<HTMLTextAreaElement | null>(null);
+  const attachSummaryField = useFieldFitsContent(summaryFieldRef);
+  const reviewSummary = session.reviewSummary || '';
+  // A summary written by code (the AI's, or the one generated as the step
+  // opens) or typed in another browser comes with no input event here.
+  useLayoutEffect(() => {
+    if (summaryFieldRef.current) fitFieldToContent(summaryFieldRef.current);
+  }, [reviewSummary]);
 
   const handleGenerateSummary = async () => {
     setAiGenerating(true);
@@ -485,16 +497,20 @@ const ReviewPhase: React.FC<Props> = ({
           </div>
           {isFacilitator ? (
             <textarea
-              value={session.reviewSummary || ''}
+              ref={attachSummaryField}
+              value={reviewSummary}
               onChange={(event) => {
                 const summary = event.target.value;
+                fitFieldToContent(event.currentTarget);
                 updateSession((draft) => {
                   draft.reviewSummary = summary;
                 });
               }}
               placeholder={t('phases.review.summaryPlaceholder')}
+              // Its five rows at least, and as tall as its text past them,
+              // with no scrollbar of its own: the page scrolls, as one.
               rows={5}
-              className="w-full border border-slate-400 rounded-lg p-3 text-sm outline-hidden focus:border-indigo-600 focus:ring-4 focus:ring-indigo-600/15 bg-white text-slate-900 placeholder:text-slate-500 resize-y"
+              className="w-full border border-slate-400 rounded-lg p-3 text-sm outline-hidden focus:border-indigo-600 focus:ring-4 focus:ring-indigo-600/15 bg-white text-slate-900 placeholder:text-slate-500 resize-none overflow-hidden"
             />
           ) : (
             <div className="text-sm text-slate-700 whitespace-pre-wrap min-h-[90px] p-3 rounded-lg bg-slate-50 border border-slate-200">

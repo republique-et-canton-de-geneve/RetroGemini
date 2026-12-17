@@ -199,7 +199,14 @@ Eleven rules:
   rows, and the card grows back by them as it closes: the double-gesture
   tests of `e2e/retro-touch-card-controls.spec.ts` lower the cap to the
   field's first two rows (`capEditorAtTwoRows`) to keep a layout that moves
-  under the finger, and say out loud that it moved.
+  under the finger, and say out loud that it moved. The hook also fits again
+  once the page's fonts are in (`document.fonts.ready`): a field measured with
+  the fallback font wraps its text again under the text font, which comes in
+  later (`font-display: swap`). The Review step's summary uses it too (54.1, a
+  field report: five rows that scrolled inside themselves), from its five rows
+  and with no cap, `overflow-hidden` and `resize-none`, the page scrolling as
+  one; a summary the AI writes or another browser sends fits as it arrives
+  (`reviewPhaseSummary.test.tsx`).
   Nothing is written: two people read one board in two orders. A group's own
   cards keep the order they were written in.
 - **The votes travel with the cards**, on a board and in the guided Group
