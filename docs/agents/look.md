@@ -132,14 +132,22 @@ styles*; `.drag-over` and `.scrollbar-hide` went in 45.3). Ten rules:
   no colour per verb, no gradient and no control faded by an opacity, which
   `__tests__/superAdminConsoleLook.test.tsx` refuses and measures. Reuse the
   recipe of the screen you are on before writing a new one: one primary button
-  per area, a secondary or a quiet one beside it. The login screen's team list
-  is its one wide view: from `lg`, six teams or more (the search field's
-  threshold, read from every team, never from the matches) take the
-  Dashboard's width (`max-w-6xl`) as tiles in exactly two columns, in DOM
-  order (never `grid-flow-dense` nor `order-*`), in a flex chain capped at
-  the viewport so the page never scrolls on top of the list, while every form,
-  a phone and a short list keep the narrow card (`WIDE_COLUMN` and its
-  siblings; `e2e/login-team-picker.spec.ts` measures it). Its rows come in
+  per area, a secondary or a quiet one beside it. The login screen lies on
+  the page itself (54.0): a top bar drawn as the application's holds the
+  product's mark, name and tagline, the language and, while the list shows,
+  the console's quiet entry; below it, no card frames a view, and the team
+  list never scrolls in a box of its own, the page does. A card capped at the
+  window, under the brand, left the list no height at all at 150% zoom (a
+  1920x1080 screen laid out at 1280x553 CSS pixels) under the account's
+  panel, and the entry pinned to the window's corner lay over the teams of a
+  list the page scrolls (`e2e-prod/sso.spec.ts` signs in to measure the zoom,
+  `e2e/login-team-picker.spec.ts` the rest, `__tests__/teamLoginLayout.test.tsx`
+  pins the classes). The team list is its one wide view: from `lg`, six teams
+  or more (the search field's threshold, read from every team, never from the
+  matches) take the Dashboard's width (`max-w-6xl`, `WIDE_COLUMN`) as tiles in
+  exactly two columns, in DOM order (never `grid-flow-dense` nor `order-*`),
+  while every form, a phone and a short list keep the narrow column
+  (`COLUMN`). Its rows come in
   up to three groups, each under one small heading (`GROUP_HEADING`, its
   contrast measured by `__tests__/loginShellLook.test.tsx`): the favourites,
   the teams this browser opened last (53.0, `components/login/recentTeams.ts`:

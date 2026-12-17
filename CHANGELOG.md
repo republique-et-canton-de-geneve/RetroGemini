@@ -8,7 +8,7 @@ Version follows `X.Y` format where X increments for new features and Y for bug f
 ## [54.0] - 2026-12-16
 
 ### Added
-- Create in Jira, right at the Close step, the follow-up actions your team accepts after the ROTI, without going back to the Review step; find the participants panel open for everyone when a session starts, as it already was for the facilitator; and edit a card in a field that grows with its text, so you read and fix the whole card at once
+- Create in Jira, right at the Close step, the follow-up actions your team accepts after the ROTI, without going back to the Review step; find the participants panel open for everyone when a session starts, as it already was for the facilitator; edit a card in a field that grows with its text, so you read and fix the whole card at once; and find your teams on a login page that uses the whole screen, with no frame around it, its first teams in view at once even with your browser zoomed in
 
 ## [53.0] - 2026-12-14
 

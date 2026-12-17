@@ -69,13 +69,15 @@ const SUCCESS_BOX = 'flex items-start gap-2 rounded-lg border border-emerald-200
 const BOX_ICON = 'material-symbols-outlined text-lg! leading-5! shrink-0';
 // "Joining as …", which only a member-email invite link shows.
 const JOINING_AS = 'text-xs text-slate-700 bg-slate-100 border border-slate-200 rounded-lg px-3 py-2';
-// The column every view shares, and its one card: the forms keep this width
-// at every size.
+// The column every view takes, on the page itself: no card frames a view,
+// and the forms keep this width at every size. The page scrolls, never a box
+// inside it. A list capped at the window, in a card under the brand, was left
+// no height at all at 150% zoom (a 1920x1080 screen laid out at 1280x553 CSS
+// pixels) once the account's panel stood above it: `e2e-prod/sso.spec.ts`
+// and `e2e/login-team-picker.spec.ts` measure it.
 const COLUMN = 'w-full max-w-md';
-const CARD = 'bg-white border border-slate-200 rounded-2xl shadow-sm p-6 sm:p-8';
-// The team list: rows in one frame, not a wall of boxes, in a box that scrolls.
+// The team list: rows in one frame, not a wall of boxes.
 const TEAM_ROWS = 'rounded-xl border border-slate-200 divide-y divide-slate-200 overflow-hidden';
-const LIST_BOX = 'overflow-y-auto max-h-[min(26rem,52vh)]';
 // A team's name takes a second line rather than being cut, then ends in an
 // ellipsis, and a long word breaks rather than overflow: one rule for a phone's
 // rows, a short list's and the tiles. Cut on one line, a phone showed
@@ -95,19 +97,12 @@ const FAVORITE_STAR =
 // A group's heading over its rows: small and quiet, its icon decoration.
 const GROUP_HEADING = 'flex items-center gap-1.5 mb-2 text-xs font-semibold text-slate-500';
 // A list of six teams or more (the search field's threshold) uses the width
-// from `lg`: the Dashboard's (`max-w-6xl`). The column, the card, the list and
-// its box form one flex chain capped at what the viewport leaves under the top
-// bar (46px) and the main's padding (72px), so the page never scrolls on top
-// of the list; the box, the one link of the chain that scrolls, is the one that
-// shrinks. Never under 30rem: in a window that short the page scrolls instead,
-// and the box keeps a few rows.
-const WIDE_COLUMN = `${COLUMN} lg:max-w-6xl lg:flex lg:flex-col lg:max-h-[max(calc(100dvh-7.5rem),30rem)]`;
-const WIDE_CARD = `${CARD} lg:flex lg:flex-col lg:min-h-0`;
-const WIDE_LIST_BOX = `${LIST_BOX} lg:max-h-none`;
+// from `lg`: the Dashboard's (`max-w-6xl`).
+const WIDE_COLUMN = `${COLUMN} lg:max-w-6xl`;
 // Its rows become tiles, two per row, read row by row: the visual order is the
 // DOM order, which is also the tab order (WCAG 1.3.2, 2.4.3). Never
 // `grid-flow-dense` nor an `order-*`, which place a tile out of that order. Two
-// tracks, not `auto-fill`: with overlay scrollbars (macOS) a full-width card
+// tracks, not `auto-fill`: with overlay scrollbars (macOS) a full-width column
 // holds three 22rem tracks, and the names would be cut again.
 const TEAM_GRID = `${TEAM_ROWS} lg:grid lg:grid-cols-2 lg:gap-2 lg:rounded-none lg:border-0 lg:divide-y-0`;
 const TEAM_TILE = `${TEAM_ROW} lg:rounded-xl lg:border lg:border-slate-200`;
@@ -847,32 +842,53 @@ const TeamLogin: React.FC<Props> = ({ onLogin, onJoin, inviteData, onSuperAdminL
   const wideList = view === 'LIST' && searchable;
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col">
-      {/* The interface language, reachable from every view before anyone
-          logs in: a guest arriving on an invite link reads this screen first.
-          Pinned to the page's corner rather than placed in a view, so it sits
-          in the same spot on every screen. */}
-      <div className="flex justify-end px-4 pt-4 sm:px-6">
-        <LanguageSwitcher />
-      </div>
-      <main className="flex-1 flex justify-center px-4 pt-2 pb-16 sm:items-center">
-        <div className={wideList ? WIDE_COLUMN : COLUMN}>
-          {/* The product's name and mark, above the one card of the view. */}
-          <div className="flex flex-col items-center text-center mb-6">
-            <span
-              aria-hidden="true"
-              className="w-11 h-11 rounded-xl bg-indigo-600 text-white text-xl font-bold flex items-center justify-center btn-brand-glow"
-            >
-              R
-            </span>
-            <h1 className="mt-3 text-2xl font-bold tracking-tight text-slate-900">RetroGemini</h1>
-            <p className="mt-1 max-w-xs text-sm text-slate-600">{t('login.brand.tagline')}</p>
+    <div className="min-h-screen bg-white flex flex-col">
+      {/* The page's top bar, drawn as the application's: the product's mark,
+          name and tagline, and the interface language, reachable from every view
+          before anyone logs in (a guest arriving on an invite link reads this
+          screen first). In the bar rather than in a view, so the switcher sits
+          in the same spot on every screen, and the views start high on the
+          page, which a browser zoomed to 150% leaves short. */}
+      <header className="bg-white border-b border-slate-200 flex items-center justify-between gap-3 px-4 py-3 md:px-6">
+        <div className="flex items-center gap-3 min-w-0">
+          <span
+            aria-hidden="true"
+            className="w-8 h-8 shrink-0 rounded-lg bg-indigo-600 text-white text-base font-bold flex items-center justify-center btn-brand-glow"
+          >
+            R
+          </span>
+          <div className="min-w-0">
+            <h1 className="text-base font-semibold tracking-tight text-slate-900">RetroGemini</h1>
+            <p className="text-xs text-slate-600">{t('login.brand.tagline')}</p>
           </div>
-
-          <div className={wideList ? WIDE_CARD : CARD}>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          {/* The console's quiet entry, beside the language: pinned to the
+              window's corner, it lay over the teams of a list the page now
+              scrolls, a team's chevron under it on a phone. Left of the
+              switcher, which keeps its spot when the entry goes with the list. */}
+          {view === 'LIST' && onSuperAdminLogin && (
+            <button
+              onClick={() => {
+                setView('SUPER_ADMIN_LOGIN');
+                setPassword('');
+                setError(null);
+              }}
+              className="p-2 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-100 transition-colors"
+              title={t('login.superAdmin.access')}
+              aria-label={t('login.superAdmin.access')}
+            >
+              <span className="material-symbols-outlined text-xl! leading-none" aria-hidden="true">shield_person</span>
+            </button>
+          )}
+          <LanguageSwitcher />
+        </div>
+      </header>
+      <main className="flex-1 flex justify-center px-4 pt-8 pb-16 sm:px-6">
+        <div className={wideList ? WIDE_COLUMN : COLUMN}>
 
             {view === 'LIST' && (
-                <div className={wideList ? 'flex flex-col lg:min-h-0' : 'flex flex-col'}>
+                <div className="flex flex-col">
                     {/* The reset-link handler reports failures by setting `error`
                         and dropping the user back here, so this view has to
                         render it — otherwise the explanation is set into state
@@ -1075,7 +1091,7 @@ const TeamLogin: React.FC<Props> = ({ onLogin, onJoin, inviteData, onSuperAdminL
                             };
 
                             return (
-                                <div className={wideList ? WIDE_LIST_BOX : LIST_BOX}>
+                                <div>
                                     {/* In the list whenever the search field is, empty until a
                                         search matches nothing: a status region added at the
                                         moment it has something to say is not reliably announced.
@@ -1102,20 +1118,6 @@ const TeamLogin: React.FC<Props> = ({ onLogin, onJoin, inviteData, onSuperAdminL
                             );
                         })()}
                         </>
-                    )}
-                    {onSuperAdminLogin && (
-                        <button
-                            onClick={() => {
-                                setView('SUPER_ADMIN_LOGIN');
-                                setPassword('');
-                                setError(null);
-                            }}
-                            className="fixed bottom-3 right-3 p-2 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-100 transition-colors"
-                            title={t('login.superAdmin.access')}
-                            aria-label={t('login.superAdmin.access')}
-                        >
-                            <span className="material-symbols-outlined text-xl! leading-none" aria-hidden="true">shield_person</span>
-                        </button>
                     )}
                 </div>
             )}
@@ -1521,7 +1523,6 @@ const TeamLogin: React.FC<Props> = ({ onLogin, onJoin, inviteData, onSuperAdminL
                 </div>
             )}
 
-          </div>
         </div>
       </main>
     </div>

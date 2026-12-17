@@ -408,3 +408,42 @@ test('a facilitator signed in finds a colleague in the directory and invites the
 
   expect(await violations()).toEqual([]);
 });
+
+// *The login screen at 150%*: the default zoom of some of the canton's
+// computers lays a 1920x1080 screen out at 1280 CSS pixels across and leaves
+// some 550 of them down. Signed in, the account's panel stands above the team
+// list. The list used to sit in a card capped at the window, under the brand,
+// and only a box inside the card scrolled: under the panel, that box was left
+// no height at all, and no team showed. The page holds the list now, its first
+// teams in view at once, and scrolls to the last
+// (`e2e/login-team-picker.spec.ts` measures the rest of the layout).
+test('at 150% zoom, the team list shows under the account panel, and the page scrolls to its last team', async ({ browser }) => {
+  const prefix = `SSO Zoom ${STAMP}`;
+  const context = await browser.newContext({ viewport: { width: 1280, height: 553 }, deviceScaleFactor: 1.5 });
+  contexts.push(context);
+  const page = await context.newPage();
+  // Six teams or more, the search field's threshold: the long list of the report.
+  for (let index = 1; index <= 6; index += 1) {
+    const created = await page.request.post('/api/team/create', {
+      data: { name: `${prefix} ${index}`, password: PASSWORD, facilitatorEmail: 'lead@example.org' },
+    });
+    expect(created.status(), `${prefix} ${index}`).toBe(201);
+  }
+  await page.goto('/');
+  await signIn(page, 'alice');
+  await expect(page.getByRole('heading', { name: 'Signed in as Alice Martin' })).toBeVisible();
+  await expect(page.getByPlaceholder('Search teams...')).toBeVisible();
+
+  // The list's first team, whichever the server lists first, whole and
+  // without a scroll: the capped card showed the top of its first row.
+  const firstTeam = page.getByRole('button', { name: /\d+ members?|Opens with your account/ }).first();
+  await expect(firstTeam).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+
+  // The page's own scroll reaches the last of them.
+  await page.getByPlaceholder('Search teams...').fill(prefix);
+  const last = teamRow(page, `${prefix} 6`, false);
+  await expect(last).toBeAttached();
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await expect(last).toBeInViewport();
+});
