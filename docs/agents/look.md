@@ -282,6 +282,13 @@ styles*; `.drag-over` and `.scrollbar-hide` went in 45.3). Ten rules:
   `__tests__/icebreakerPhoneLayout.test.tsx` holds what jsdom can, since it
   lays nothing out: the copies' texts, their language and `aria-hidden`, and
   the phone-only classes.
+- **The dashboard's tab strip is never wider than 1104px**: the dashboard
+  stops growing at 1152px (`max-w-6xl`, `p-6`). A dashboard tab is `px-2.5`
+  with a `gap-1.5` before its label (`DashboardTabs.tsx`), so that seven
+  French tabs (about 915px) fit from 1024px and eight (about 1081px) from
+  1152px; `px-4` and `gap-2` made eight take 1193px, and the strip scroll
+  sideways at every width. A new tab is measured in French, the longer
+  labels, against that 1104px (*Insights*).
 - **What must stay on one line is one item of a row that wraps.** A row of
   the Dashboard's Actions tab (`DashboardActionsTab.tsx`) holds the done
   toggle, the action's text and its assignee, and wraps on a phone so that the

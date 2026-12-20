@@ -15,6 +15,7 @@ import TeamFeedback from './TeamFeedback';
 import { submitTeamFeedback, type FeedbackSubmitResult } from '../services/feedbackSubmission';
 import DashboardActionsTab from './dashboard/DashboardActionsTab';
 import DashboardTabs, { DashboardTab } from './dashboard/DashboardTabs';
+import InsightsTab from './dashboard/insights/InsightsTab';
 import { getSuggestedName, isDateLike } from './dashboard/dashboardUtils';
 import NameNumbersPicker from './dashboard/NameNumbersPicker';
 import { countsUpFor, nameParts, nextSessionName } from '../utils/sessionName';
@@ -2129,6 +2130,8 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
           )}
         </div>
       )}
+
+      {tab === 'INSIGHTS' && <InsightsTab team={team} />}
 
       {/* Settings Tab */}
       {tab === 'SETTINGS' && (

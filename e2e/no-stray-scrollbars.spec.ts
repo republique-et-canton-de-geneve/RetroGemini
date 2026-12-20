@@ -264,8 +264,12 @@ test.describe('the tab strips', () => {
   test('the dashboard’s tabs scroll sideways only where they do not fit, and never vertically', async ({ page }) => {
     await createTeam(page, `E2E-Scrollbars-${Date.now()}`);
     await switchToFrench(page);
-    // Its six French labels take about 880px, in a strip 960px or more wide from 1024.
-    await expectStripScrollsOnlyWhereItMust(page, 'dashboard', 6, 1024);
+    // Its seven French tabs take about 915px since they were tightened for
+    // Insights (`px-2.5`, `gap-1.5`), in a strip 976px wide at 1024 and 1104px
+    // from 1152, where the dashboard stops growing. Eight such tabs, with the
+    // team agreements' « Accords d’équipe », take about 1081px: they fit from
+    // 1152 (docs/agents/insights.md).
+    await expectStripScrollsOnlyWhereItMust(page, 'dashboard', 7, 1024);
     await expectRingInsideTheTab(page);
   });
 
