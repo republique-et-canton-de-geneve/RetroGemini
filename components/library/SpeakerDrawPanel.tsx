@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { useTranslation } from '../../i18n/I18nContext';
 import { readSpeakerDraw, remainingSpeakers } from '../../utils/speakerDraw';
+import { nextFocusableAfter } from '../common/seenOnce';
 
 /**
  * Who answers the icebreaker next (docs/agents/content-library.md), in two
@@ -20,7 +21,9 @@ import { readSpeakerDraw, remainingSpeakers } from '../../utils/speakerDraw';
  *
  * Nothing moves under the finger: the buttons keep one label and one place
  * ("Start over" holds its place, unseen, before the first draw), the line keeps
- * one height on a phone (below), and no motion follows a draw.
+ * one height on a phone (below), and no motion follows a draw. "Start over"
+ * hides once it has cleared the name: the focus it held goes to "Draw a name"
+ * (or, when nobody can be drawn, to the next control), never to the page.
  */
 
 interface StatusProps {
@@ -130,18 +133,35 @@ export const SpeakerDrawStatus: React.FC<StatusProps> = ({
 
 export const SpeakerDrawControls: React.FC<ControlsProps> = ({ draw, eligibleIds, isLive, onDraw, onStartOver }) => {
   const { t } = useTranslation();
+  const groupRef = useRef<HTMLDivElement>(null);
+  const drawRef = useRef<HTMLButtonElement>(null);
   const current = readSpeakerDraw(draw)?.currentId ?? null;
+
+  // "Start over" is hidden and disabled by the render its own write causes,
+  // which would drop the focus it holds to the page (WCAG 2.4.3,
+  // *Accessibility*): the focus goes to "Draw a name" first, or to the next
+  // control when nobody can be drawn. Only when it held the focus: a tap in
+  // Safari focuses nothing, and the focus stays where it was.
+  const startOver = (event: React.MouseEvent<HTMLButtonElement>) => {
+    const heldFocus = document.activeElement === event.currentTarget;
+    onStartOver();
+    if (!heldFocus) return;
+    const drawButton = drawRef.current;
+    const next = drawButton && !drawButton.disabled ? drawButton : groupRef.current && nextFocusableAfter(groupRef.current);
+    next?.focus();
+  };
+
   return (
     // One group, so the pair wraps together.
-    <div className="flex items-center gap-2">
-      <button type="button" onClick={onDraw} disabled={!isLive || eligibleIds.length === 0} className={DRAW_BUTTON}>
+    <div ref={groupRef} className="flex items-center gap-2">
+      <button ref={drawRef} type="button" onClick={onDraw} disabled={!isLive || eligibleIds.length === 0} className={DRAW_BUTTON}>
         <span className="material-symbols-outlined mr-2" aria-hidden="true">casino</span>
         {t('library.draw.draw')}
       </button>
       {/* Before the first draw it would clear nothing: unseen, out of reach, but in its place. */}
       <button
         type="button"
-        onClick={onStartOver}
+        onClick={startOver}
         disabled={!isLive || !current}
         aria-hidden={current ? undefined : true}
         className={`${QUIET_BUTTON}${current ? '' : ' invisible'}`}

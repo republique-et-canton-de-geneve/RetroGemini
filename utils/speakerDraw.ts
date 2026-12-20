@@ -42,6 +42,21 @@ export const readSpeakerDraw = (value: unknown): SpeakerDraw | null => {
   };
 };
 
+/**
+ * Who can be drawn at all: the session's participants connected right now and
+ * not marked as having left, the facilitator included, in the order listed.
+ * Someone connected whom the session does not list yet is not drawn: no screen
+ * could name them.
+ */
+export const drawableIds = (
+  participants: ReadonlyArray<{ id: string }>,
+  leftUsers: readonly string[] | undefined,
+  connectedUsers: ReadonlySet<string>
+): string[] => {
+  const left = new Set(leftUsers ?? []);
+  return participants.filter(person => connectedUsers.has(person.id) && !left.has(person.id)).map(person => person.id);
+};
+
 /** The people the next draw picks from: those connected who have not had a turn in this round. */
 export const remainingSpeakers = (draw: SpeakerDraw | null, eligibleIds: readonly string[]): string[] => {
   const drawn = new Set(draw?.drawnIds ?? []);

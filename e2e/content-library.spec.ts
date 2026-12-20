@@ -17,8 +17,9 @@ import { ICEBREAKER_LIBRARY } from '../i18n/content/icebreakerLibrary';
  *
  * Four new states join the axe gate at zero. The rules are held one by one in
  * `retroTemplatePicker.test.tsx`, `icebreakerCategorySelect.test.tsx`,
- * `speakerDrawPanel.test.tsx`, `speakerDraw.test.ts`, `speakerDrawMerge.test.ts`,
- * `sessionGuardRestore.test.ts` and `healthCheckModelSelect.test.tsx`.
+ * `speakerDrawPanel.test.tsx`, `speakerDraw.test.ts`, `speakerDrawSession.test.tsx`,
+ * `speakerDrawMerge.test.ts`, `sessionGuardRestore.test.ts` and
+ * `healthCheckModelSelect.test.tsx`.
  */
 
 const TEAM_NAME = `E2E-Library-${Date.now()}`;
@@ -180,9 +181,12 @@ test.describe('The content library', () => {
     await expect(participant.getByRole('heading', { name: 'Icebreaker' })).toBeVisible({ timeout: 15_000 });
     await expect(drawStatus(participant)).toHaveText(shown ?? '', { timeout: 15_000 });
 
-    // ---- Starting over names nobody, on both screens ----
-    await facilitator.getByRole('button', { name: 'Start over' }).click();
+    // ---- Starting over names nobody, on both screens; from the keyboard, the
+    // focus goes to "Draw a name" as "Start over" hides, never to the page ----
+    await facilitator.getByRole('button', { name: 'Start over' }).focus();
+    await facilitator.keyboard.press('Enter');
     await expect(drawStatus(facilitator)).toHaveText('Draws someone connected who has not had a turn yet.', { timeout: 10_000 });
+    await expect(draw).toBeFocused();
     await expect(drawStatus(participant)).toHaveText('', { timeout: 10_000 });
 
     // ---- On a phone, too, a draw leaves "Draw a name" where it was ----

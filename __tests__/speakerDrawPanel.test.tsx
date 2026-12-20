@@ -5,6 +5,7 @@ import { SpeakerDrawControls, SpeakerDrawStatus } from '../components/library/Sp
 import LanguageProvider from '../i18n/LanguageProvider';
 import type { Language } from '../i18n/languages';
 import type { SpeakerDraw } from '../types';
+import { clearSpeakerDraw } from '../utils/speakerDraw';
 
 /**
  * The Icebreaker's draw of who answers next (docs/agents/content-library.md),
@@ -118,6 +119,56 @@ describe('the facilitator’s draw', () => {
     renderPanel();
     const icon = screen.getByRole('button', { name: 'Draw a name' }).querySelector('.material-symbols-outlined');
     expect(icon).toHaveAttribute('aria-hidden', 'true');
+  });
+});
+
+/**
+ * The facilitator's buttons over a draw that "Start over" really clears, as
+ * Session.tsx writes it, so the button hides in the same render; and a control
+ * after them, as the switch to an open board is in the Icebreaker.
+ */
+const StartOverHarness: React.FC<{ initial: SpeakerDraw; eligibleIds?: string[] }> = ({ initial, eligibleIds = ['fac', 'bob', 'cy'] }) => {
+  const [draw, setDraw] = React.useState<SpeakerDraw>(initial);
+  return (
+    <LanguageProvider initialLanguage="en">
+      <SpeakerDrawControls
+        draw={draw}
+        eligibleIds={eligibleIds}
+        isLive
+        onDraw={() => {}}
+        onStartOver={() => setDraw(previous => clearSpeakerDraw(previous))}
+      />
+      <button type="button">Next control</button>
+    </LanguageProvider>
+  );
+};
+
+// "Start over" hides once it has cleared the name: the focus it held must not
+// fall to the page with it (WCAG 2.4.3, docs/agents/accessibility.md).
+describe('starting over from the keyboard', () => {
+  it('hands the focus to "Draw a name" as "Start over" goes', () => {
+    render(<StartOverHarness initial={drawn('bob', ['bob'])} />);
+    const startOver = screen.getByRole('button', { name: 'Start over' });
+    startOver.focus();
+    fireEvent.click(startOver);
+    expect(screen.getByText('Start over', { selector: 'button' })).toHaveClass('invisible');
+    expect(screen.getByRole('button', { name: 'Draw a name' })).toHaveFocus();
+  });
+
+  it('hands it to the next control when nobody can be drawn', () => {
+    render(<StartOverHarness initial={drawn('bob', ['bob'])} eligibleIds={[]} />);
+    const startOver = screen.getByRole('button', { name: 'Start over' });
+    startOver.focus();
+    fireEvent.click(startOver);
+    expect(screen.getByRole('button', { name: 'Next control' })).toHaveFocus();
+  });
+
+  it('leaves the focus where it was when "Start over" did not hold it (a tap in Safari)', () => {
+    render(<StartOverHarness initial={drawn('bob', ['bob'])} />);
+    const elsewhere = screen.getByRole('button', { name: 'Next control' });
+    elsewhere.focus();
+    fireEvent.click(screen.getByRole('button', { name: 'Start over' }));
+    expect(elsewhere).toHaveFocus();
   });
 });
 

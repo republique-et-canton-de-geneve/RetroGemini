@@ -12,11 +12,12 @@ formats are public, the wording is ours.
 
 ## Retrospective templates
 
-- **Declared once, in `i18n/content/retroTemplates.ts`**, like the twelve that
+- **Declared once, in `i18n/content/retroTemplates.ts`**, like the thirteen that
   came first: each column's id, colour tone and icon, and its titles in both
-  languages. Thirteen formats joined: Plus / Delta, WRAP, FLAP, Hopes and
-  Fears, Pre-mortem, Remember the Future, After Action Review, SWOT, Energy
-  Levels, Mountain Climb, What? So What? Now What?, Circles and Soup, Iceberg.
+  languages. Thirteen formats joined, twenty-six in all: Plus / Delta, WRAP,
+  FLAP, Hopes and Fears, Pre-mortem, Remember the Future, After Action Review,
+  SWOT, Energy Levels, Mountain Climb, What? So What? Now What?, Circles and
+  Soup, Iceberg.
   Left out as duplicates of a template already there: Anchors and Engines
   (Sailboat), Wins and Challenges, Glad/Sad/Mad with actions (Mad/Sad/Glad),
   KPT, Liked/Learned/Lacked (4Ls), I Like / I Wish / I Wonder (Rose/Thorn/Bud),
@@ -105,16 +106,19 @@ The facilitator presses "Draw a name" in the Icebreaker; everybody sees who
 was drawn. `components/library/SpeakerDrawPanel.tsx` holds its two parts, the
 line (`SpeakerDrawStatus`) and the facilitator's buttons
 (`SpeakerDrawControls`), which `components/session/IcebreakerPhase.tsx` places
-apart; `utils/speakerDraw.ts` holds the rules, and `components/Session.tsx`
-only wires them (who can be drawn, and the two writes).
+apart; `utils/speakerDraw.ts` holds the rules, who can be drawn included
+(`drawableIds`), and `components/Session.tsx` only wires them (the roster and
+the left list it holds, and the two writes).
 
 - **One optional session field, `speakerDraw`**: `{ currentId, drawnIds, round }`
   (`types.ts`). Absent until the first draw and on every session from before.
   It is data until read: `readSpeakerDraw` takes any value and returns a draw
   or null (ids deduplicated, the current one counted as drawn, at most 500
   kept, a round below 1 read as 1).
-- **Who can be drawn**: the session's participants connected right now
-  (`connectedUsers`) and not marked as having left, the facilitator included.
+- **Who can be drawn** (`drawableIds`): the session's participants connected
+  right now (`connectedUsers`) and not marked as having left, the facilitator
+  included; someone connected whom the session does not list yet is not drawn,
+  since no screen could name them.
   Nobody is drawn twice in a round; when everyone connected has had a turn, the
   next draw starts a new round, and its first name is not the one just drawn
   (unless they are alone). "Start over" names nobody and starts a new round.
@@ -128,6 +132,14 @@ only wires them (who can be drawn, and the two writes).
 - **It survives a reconnection and a pod restart** because it is session
   state: written through `updateSession`, saved with the session, sent to
   every client on join.
+- **A team merge carries it to its member** (*Merging teams*,
+  `server/services/teamMerge.js`): the person drawn and everyone who has had a
+  turn are member ids, rewritten like every other. An id that in the merged
+  team is only the other team's member names nobody, as for `facilitatorId`:
+  that member was never in the session. The draw is facilitation, not work:
+  it is one of the merge digest's `NAVIGATION_KEYS`, with the topic in focus,
+  so a name drawn in a source after the merge does not make its deletion
+  report `source_changed`.
 - **An anonymous retro names nobody, to the facilitator either.** The
   participants panel shows pseudonyms beside what each one has done: a name
   spoken in the room after "Participant 3" was drawn would tie the two. The
@@ -149,7 +161,10 @@ only wires them (who can be drawn, and the two writes).
 - **Nothing moves under the finger.** From `sm` up the card's height does not
   follow the draw, and the buttons are at its bottom; "Draw a name" keeps one
   label, and "Start over" keeps its place, unseen and out of reach, before the
-  first draw. Below `sm` the card is as tall as what it holds and centred while
+  first draw. From the keyboard, "Start over" hands the focus to "Draw a name"
+  as it hides (to the next control when nobody can be drawn), never to the page
+  (*Accessibility*): only when it held the focus, since a tap in Safari focuses
+  nothing. Below `sm` the card is as tall as what it holds and centred while
   there is room, so a line shorter after a draw moved it half a line: copies of
   every line the facilitator's status can say, never seen nor read, size its
   cell, as the question's copies size the field. `e2e/content-library.spec.ts`
@@ -173,6 +188,13 @@ only wires them (who can be drawn, and the two writes).
   and a new icebreaker question shows as text typed by the facilitator (it is
   not re-localised when the template language changes, and is not marked with
   `lang`).
+- A team merge served by a pod of the previous release carries `speakerDraw`
+  with the source's ids (in the merged retro the draw can name nobody, or count
+  someone as drawn who was not), and its digests count a draw as work. A digest
+  of one release checked by a pod of the other differs for a retro that holds
+  a draw: the deletion asks for a `source_changed` (or `merged_team_changed`)
+  acknowledgement it would not have asked, and loses nothing. A digest an old
+  pod recorded keeps asking after the rollout.
 - A pod of the previous release reads a health check of a new model as it
   reads one of a team's own models: its Jira issues are written in the team's
   usual language (its latest retrospective's) and its AI review in no
@@ -184,9 +206,14 @@ only wires them (who can be drawn, and the two writes).
 `__tests__/retroTemplatePicker.test.tsx`, `__tests__/healthCheckModels.test.ts`,
 `__tests__/healthCheckModelSelect.test.tsx`, `__tests__/icebreakerLibrary.test.ts`,
 `__tests__/icebreakerCategorySelect.test.tsx`, `__tests__/speakerDraw.test.ts`,
-`__tests__/speakerDrawPanel.test.tsx`, `__tests__/speakerDrawMerge.test.ts`,
+`__tests__/speakerDrawPanel.test.tsx` (*starting over from the keyboard*),
+`__tests__/speakerDrawSession.test.tsx` (who can be drawn, through the
+retrospective screen), `__tests__/speakerDrawMerge.test.ts`,
+`__tests__/teamMerge.test.ts` (the draw's ids follow their member, and a draw is
+not work),
 `__tests__/sessionGuardRestore.test.ts` (*protects who was drawn to answer the
 icebreaker*), `__tests__/i18nSession.test.tsx` (Random in the template
-language), and `e2e/content-library.spec.ts`, which audits four states at zero
+language, never the question on the screen), and `e2e/content-library.spec.ts`,
+which checks "Start over" from the keyboard and audits four states at zero
 (`library-new-retro-search`, `library-icebreaker-draw`,
 `library-icebreaker-draw-participant`, `library-new-healthcheck`).

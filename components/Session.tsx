@@ -110,7 +110,7 @@ import { ROTI_FOLLOW_UP_LINK_ID } from './session/retroConstants';
 import { getRetroPhaseDefaultTimerSeconds } from './session/retroTips';
 import { DEFAULT_TIMER_SECONDS, phaseTimerSeconds, resetTimer } from '../utils/sessionTimer';
 import { getRandomIcebreaker, type IcebreakerCategory } from '../i18n/content/icebreakers';
-import { clearSpeakerDraw, drawNextSpeaker } from '../utils/speakerDraw';
+import { clearSpeakerDraw, drawableIds, drawNextSpeaker } from '../utils/speakerDraw';
 import { isBuiltInColumnTitle } from '../i18n/content/retroTemplates';
 import BoardColumnNavigator from './session/BoardColumnNavigator';
 import ColumnMoveButtons from './common/ColumnMoveButtons';
@@ -2160,7 +2160,7 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
 
   // Who answers the icebreaker next (docs/agents/content-library.md): drawn by
   // the facilitator among those connected and not marked as having left.
-  const speakerDrawIds = activeParticipants.filter(p => connectedUsers.has(p.id)).map(p => p.id);
+  const speakerDrawIds = drawableIds(participants, session.leftUsers, connectedUsers);
   const icebreakerSpeakerDraw = {
       participants,
       eligibleIds: speakerDrawIds,

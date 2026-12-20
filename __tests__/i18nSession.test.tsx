@@ -361,18 +361,16 @@ describe('Session board — content follows the template language', () => {
 
   it("draws Random from the retro's template language and marks the question with it", async () => {
     const { fireEvent } = await import('@testing-library/react');
-    const { ICEBREAKER_QUESTIONS, getRandomIcebreaker } = await import('../i18n/content/icebreakers');
-    vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    const { ICEBREAKER_QUESTIONS } = await import('../i18n/content/icebreakers');
+    // The draw lands on the first question of the list, the one on the screen:
+    // Random must skip it (`except`) and give the next French one.
+    vi.spyOn(Math, 'random').mockReturnValue(0);
     renderRetro({ phase: 'ICEBREAKER', templateLanguage: 'fr', icebreakerQuestion: ICEBREAKER_QUESTIONS.fr[0] }, 'en');
 
     fireEvent.click(await screen.findByRole('button', { name: /Random/ }));
 
-    // A French question, never the one already on the screen.
-    const expected = getRandomIcebreaker('fr', () => 0.5, { except: ICEBREAKER_QUESTIONS.fr[0] });
-    expect(ICEBREAKER_QUESTIONS.fr).toContain(expected);
-    expect(expected).not.toBe(ICEBREAKER_QUESTIONS.fr[0]);
     const question = screen.getByTestId('icebreaker-question-input') as HTMLTextAreaElement;
-    await waitFor(() => expect(question.value).toBe(expected));
+    await waitFor(() => expect(question.value).toBe(ICEBREAKER_QUESTIONS.fr[1]));
     expect(question.getAttribute('lang')).toBe('fr');
   });
 

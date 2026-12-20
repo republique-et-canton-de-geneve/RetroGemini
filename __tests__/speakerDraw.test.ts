@@ -3,6 +3,7 @@ import {
   MAX_DRAWN_SPEAKERS,
   clearSpeakerDraw,
   drawNextSpeaker,
+  drawableIds,
   readSpeakerDraw,
   remainingSpeakers,
 } from '../utils/speakerDraw';
@@ -38,6 +39,27 @@ describe('reading a stored draw', () => {
     expect(readSpeakerDraw({ currentId: null, drawnIds: many, round: 1 })?.drawnIds).toHaveLength(MAX_DRAWN_SPEAKERS);
     // A current speaker the list lacks has had their turn all the same.
     expect(readSpeakerDraw({ currentId: 'zed', drawnIds: ['alice'], round: 1 })).toEqual(draw('zed', ['alice', 'zed'], 1));
+  });
+});
+
+describe('who can be drawn', () => {
+  const people = [{ id: 'fac' }, { id: 'bob' }, { id: 'cy' }, { id: 'dee' }];
+
+  it('is everyone listed who is connected and not marked as having left, in the order listed', () => {
+    // Dee closed her tab; Cy is still connected, but the facilitator marked her as having left.
+    expect(drawableIds(people, ['cy'], new Set(['cy', 'bob', 'fac']))).toEqual(['fac', 'bob']);
+  });
+
+  it('reads a retro with no one marked as having left as everyone connected', () => {
+    expect(drawableIds(people, undefined, new Set(['bob', 'dee']))).toEqual(['bob', 'dee']);
+  });
+
+  it('never draws someone connected whom the session does not list: the screens could not name them', () => {
+    expect(drawableIds([{ id: 'fac' }], [], new Set(['fac', 'stranger']))).toEqual(['fac']);
+  });
+
+  it('draws nobody when nobody listed is connected', () => {
+    expect(drawableIds(people, [], new Set())).toEqual([]);
   });
 });
 
