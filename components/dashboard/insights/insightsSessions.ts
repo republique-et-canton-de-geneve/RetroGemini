@@ -134,21 +134,36 @@ const addKeys = (ids: Set<string>, record: Record<string, unknown> | undefined) 
   for (const id of Object.keys(record ?? {})) ids.add(id);
 };
 
-/**
- * Everyone who took part in a session: in its participant list, or who rated,
- * gave a mood or a ROTI, or wrote a card. A session saved before the list
- * existed still says who was there through what they gave. Authors are only
- * counted, never named.
- */
-export const sessionParticipantCount = (session: Session): number => {
+/** The people a session of either kind lists, and those who gave its ROTI. */
+const listedOrRoti = (session: Session): Set<string> => {
   const ids = new Set<string>();
   for (const person of session.participants ?? []) if (typeof person?.id === 'string') ids.add(person.id);
   addKeys(ids, session.roti);
-  if ('ratings' in session) addKeys(ids, session.ratings);
-  if ('tickets' in session) {
-    addKeys(ids, session.happiness);
-    for (const ticket of session.tickets ?? []) if (typeof ticket?.authorId === 'string' && ticket.authorId) ids.add(ticket.authorId);
-  }
+  return ids;
+};
+
+/**
+ * Everyone who took part in a session: in its participant list, or who gave
+ * its ROTI, and in a retrospective who gave a mood or wrote a card, in a
+ * health check who rated. A session saved before the list existed still says
+ * who was there through what they gave. Authors are only counted, never
+ * named.
+ *
+ * Each kind reads its own fields, chosen by the kind and never by which
+ * fields the record holds: a session is stored as its client sent it, so a
+ * health check can carry `tickets` or `happiness` of any type, and a
+ * retrospective `ratings`, which count as absent.
+ */
+export const retroParticipantCount = (retro: RetroSession): number => {
+  const ids = listedOrRoti(retro);
+  addKeys(ids, retro.happiness);
+  for (const ticket of retro.tickets ?? []) if (typeof ticket?.authorId === 'string' && ticket.authorId) ids.add(ticket.authorId);
+  return ids.size;
+};
+
+export const healthCheckParticipantCount = (healthCheck: HealthCheckSession): number => {
+  const ids = listedOrRoti(healthCheck);
+  addKeys(ids, healthCheck.ratings);
   return ids.size;
 };
 
@@ -176,7 +191,7 @@ export const retroInsightsSession = (retro: RetroSession, index: number, now: Da
     index,
     openBoard: isOpenBoard(retro),
     inProgress: !isFinished(retro),
-    participants: sessionParticipantCount(retro),
+    participants: retroParticipantCount(retro),
     cards: retro.tickets.length,
     roti: rotiShown(retro) ? retroRotiSummary({ roti: onScale(retro.roti) }) : null,
     // The mood is averaged by the ROTI's rule: the same 1-to-5 scale, null when nobody answered.
@@ -195,7 +210,7 @@ export const healthCheckInsightsSession = (healthCheck: HealthCheckSession, inde
   index,
   openBoard: false,
   inProgress: !isFinished(healthCheck),
-  participants: sessionParticipantCount(healthCheck),
+  participants: healthCheckParticipantCount(healthCheck),
   cards: 0,
   roti: rotiShown(healthCheck) ? retroRotiSummary({ roti: onScale(healthCheck.roti) }) : null,
   mood: null,

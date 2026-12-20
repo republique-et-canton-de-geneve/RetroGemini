@@ -38,6 +38,11 @@ lists the tab. The text is the `insights.` namespace (`i18n/locales/*/insights.t
   type counts as absent, never throws. The tab renders on every dashboard
   render, so a throw here would blank the dashboard; the impact line is
   computed on the normalized copy for the same reason (see *Residuals*).
+  Each kind of session is read by its own fields, chosen by its kind and
+  never by which fields the record holds (`retroParticipantCount`,
+  `healthCheckParticipantCount`): a session is stored as its client sent it,
+  and a health check carrying a `tickets` that is no list threw while the
+  branch was chosen by `'tickets' in session`.
 - **Placed by their day.** A session's `date` is
   `new Date().toLocaleDateString()` in its creator's browser, so its form is
   that browser's locale. `readStoredDate` reads it by the convention of the
@@ -52,10 +57,12 @@ lists the tab. The text is the `insights.` namespace (`i18n/locales/*/insights.t
   An action's creation is its `createdAt`, else its session's day.
 - **The period starts on the first of a month**: on 20 December, 3 months is
   from 1 September, 6 months from 1 June. The range line says "From June 2026
-  to today". The choice is the tab's own state, 6 months first, kept while the
-  tab stays open (`useState` in `InsightsTab`; another dashboard tab unmounts
-  it). Nothing is stored: a period in the URL or the team record would be a
-  new field for one person's view.
+  to today", « Depuis juin 2026 » in French, which has no elision to make
+  before avril, août or octobre (« De avril » is not French). The choice is
+  the tab's own state, 6 months first, kept while the tab stays open
+  (`useState` in `InsightsTab`; another dashboard tab unmounts it). Nothing
+  is stored: a period in the URL or the team record would be a new field for
+  one person's view.
 - **What is held.** Guided retrospectives and health checks in the period are
   the sessions held, those in progress included (the tile says how many are in
   progress). **An open board is no meeting**: it can stay open for weeks and
@@ -80,15 +87,21 @@ lists the tab. The text is the `insights.` namespace (`i18n/locales/*/insights.t
   counts ("Over 3 sessions").
 - **Actions are a cohort.** The figures read the actions **created in the
   period** (proposals left out, an id listed twice counted once): created =
-  closed + still open, and the share closed is closed / created. "Open for more
-  than 30 days" is the cohort's open actions created more than 30 days ago.
-  The median days open is taken over the cohort's closed actions that carry
-  both `createdAt` and `closedAt` (an even count takes the mean of the two
-  middle values; a close before its creation is left out), and the tile says
-  how many it counts and how many it leaves out. For all time, an action with
+  closed + still open, and the share closed is closed / created. The median
+  days open is taken over the cohort's closed actions that carry both
+  `createdAt` and `closedAt` (an even count takes the mean of the two middle
+  values; a close before its creation is left out), and the tile says how
+  many it counts and how many it leaves out. For all time, an action with
   no date joins the cohort. The month chart counts creations by month of
   creation and closes by month of `closedAt`; a close with no date is said
-  under the chart.
+  under the chart: its creation is drawn, its closing is not.
+- **The backlog is today's, whatever the period.** "Open for more than 30
+  days" is no cohort figure: it counts every action open now whose creation
+  is more than 30 days ago, out of every action open now ("Of 3 open today,
+  whatever the period"). Read among the period's actions, it left out the
+  oldest exactly, and disagreed with the Actions tab's open list. An open
+  action with no date counts as open, never as old. A period with nothing in
+  it shows its empty state, this figure with the others.
 - **Impact** is the Retros tab's own line (`retroImpactSummaries`), guided
   retrospectives only, drawn only while the team rates its closed actions
   (`isActionImpactRatingEnabled`).
@@ -100,7 +113,9 @@ lists the tab. The text is the `insights.` namespace (`i18n/locales/*/insights.t
   cards may be French. A word counts once per card; the list is the 20 most
   frequent, by cards, then alphabetically. The stop words include the
   evaluation words that top every retrospective without naming a topic (good,
-  better, bien, mieux…); topic words (team, sprint, temps, équipe) stay.
+  better, bien, mieux…), and « ça », with « ca » as a keyboard without a
+  cedilla writes it ('ça marche', 'ça bloque'); topic words (team, sprint,
+  temps, équipe) stay.
 
 ## Figures and charts
 
@@ -125,8 +140,10 @@ lists the tab. The text is the `insights.` namespace (`i18n/locales/*/insights.t
   table" button (`aria-expanded`, `aria-controls`) opens a real table with a
   caption, column headers and the session or month heading each row. Two
   series are told apart by marker shape and dash as well as colour, with a
-  legend. An empty chart is a sentence, never an empty frame; one point says
-  that a trend needs two.
+  legend. An empty chart is a sentence, never an empty frame; a chart with one
+  point says "Only one point so far: a trend needs at least two", never that
+  the team held one session: a point is a session that shows its score (or
+  has rated actions), and many sessions can show one.
 - **No motion.** The charts follow no change of state worth animating; none is
   declared (*Motion*).
 - **Numbers** go through `insightsFormat.ts`: `localizeDecimal` and the
@@ -155,11 +172,17 @@ lists the tab. The text is the `insights.` namespace (`i18n/locales/*/insights.t
 - **A large history is computed in the browser** at each team change
   (`useMemo` on the record and the period). Hundreds of sessions are
   milliseconds; no cache is kept.
-- **Seven tabs at 1024px in French.** The dashboard's French labels take
-  about 1000px since Insights joined them, so at 1024px the tab strip (about
-  960px) scrolls sideways by about 40px, as it does on a phone; from 1280px
-  every tab fits (`e2e/no-stray-scrollbars.spec.ts`). Narrower tabs would
-  change the look of every tab, and are left to a change of their own.
+- **The dashboard's tabs, tightened.** The dashboard stops growing at
+  1152px (`max-w-6xl`, `p-6`): its tab strip is never wider than 1104px. With
+  Insights, the seven French tabs took 1013px, and the team agreements' tab
+  (another change) brings an eighth, « Accords d’équipe »: eight took 1193px,
+  so the strip would have scrolled sideways at every width. Every dashboard
+  tab is now `px-2.5` with a `gap-1.5` before its label (`DashboardTabs.tsx`):
+  seven French tabs take about 915px and fit from 1024px, eight take about
+  1081px and fit from 1152px (measured in Chromium with an eighth tab of that
+  label; the fonts are the app's own). A ninth would not fit: the strip
+  scrolls sideways then, as it does on a phone, until the tabs are rethought
+  (a menu of the rarer ones, or shorter labels).
 - **A count inside a sentence** ("1234 cards read") is `tp`'s raw count,
   without grouping, as everywhere `tp` is used; the figures themselves go
   through `Intl`.
@@ -183,3 +206,11 @@ lists the tab. The text is the `insights.` namespace (`i18n/locales/*/insights.t
 - `e2e/insights.spec.ts`: a seeded team in Chromium, the keyboard path to a
   table, and the axe audit of both states, `dashboard-insights-empty` and
   `dashboard-insights`, at zero.
+- `e2e/no-stray-scrollbars.spec.ts`: the seven French dashboard tabs fit from
+  1024px.
+- Pinned by name since review: a health check carrying `tickets` or
+  `happiness` of any type, and the participants read by kind
+  (`insightsModel.test.ts`); the backlog figure in every period
+  (`insightsModel.test.ts`); « ça » and « ca » (`insightsWords.test.ts`);
+  « Depuis avril 2026 », the table button's icon at `text-base!` (*Offline*,
+  rule 5) and the one-point note (`insightsTab.test.tsx`).

@@ -54,7 +54,7 @@ const InsightsChartCard: React.FC<Props> = ({ title, scale, summary, empty, note
             onClick={() => setTableShown((shown) => !shown)}
             className={`${GHOST_BUTTON} px-2 py-1 text-xs`}
           >
-            <span className="material-symbols-outlined text-base leading-none" aria-hidden="true">
+            <span className="material-symbols-outlined text-base! leading-none" aria-hidden="true">
               table_view
             </span>
             {tableShown ? t('insights.chart.hideTable') : t('insights.chart.showTable')}

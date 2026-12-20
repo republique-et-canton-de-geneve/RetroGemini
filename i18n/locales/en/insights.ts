@@ -46,15 +46,15 @@ const insights = {
   'insights.figure.medianLeftOut_one': '{count} closed action left out: a date is missing',
   'insights.figure.medianLeftOut_other': '{count} closed actions left out: a date is missing',
   'insights.figure.stale': 'Open for more than 30 days',
-  'insights.figure.staleDetail_one': 'Of {count} still open',
-  'insights.figure.staleDetail_other': 'Of {count} still open',
+  'insights.figure.staleDetail_one': 'Of {count} open today, whatever the period',
+  'insights.figure.staleDetail_other': 'Of {count} open today, whatever the period',
 
   'insights.trends.title': 'Trends',
   'insights.chart.aria': '{title}, chart',
   'insights.chart.showTable': 'Show as a table',
   'insights.chart.hideTable': 'Hide the table',
   'insights.chart.legend': 'Legend',
-  'insights.chart.single': 'Only one session so far: a trend needs at least two.',
+  'insights.chart.single': 'Only one point so far: a trend needs at least two.',
   'insights.chart.point': '{name}, {date}: {value}',
   'insights.chart.month': '{month}. Created: {created}. Closed: {closed}.',
 
@@ -80,8 +80,10 @@ const insights = {
   'insights.chart.actions.scale': 'Each action counts in the month it was created, and in the month it was closed',
   'insights.chart.actions.summary': 'Created: {created}. Closed: {closed}.',
   'insights.chart.actions.empty': 'No action was created or closed in this period.',
-  'insights.chart.actions.withoutDate_one': '{count} action closed before closing dates were recorded is not in this chart.',
-  'insights.chart.actions.withoutDate_other': '{count} actions closed before closing dates were recorded are not in this chart.',
+  'insights.chart.actions.withoutDate_one':
+    '{count} action was closed before closing dates were recorded: its closing is not in this chart.',
+  'insights.chart.actions.withoutDate_other':
+    '{count} actions were closed before closing dates were recorded: their closing is not in this chart.',
 
   'insights.chart.impact.title': 'Impact of closed actions per retrospective',
   'insights.chart.impact.scale': 'Average impact the team gave the actions of each retrospective, out of 3',

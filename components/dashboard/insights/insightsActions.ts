@@ -11,9 +11,13 @@ import { calendarDaysBetween, monthStarts, readTimestamp, startOfMonth } from '.
  *   for an action from before that field, the day of the session it comes
  *   from. An action with neither is counted for all time only, and the tab
  *   says how many it leaves out.
- * - "Closed", "still open" and "open for more than 30 days" are read among
- *   the actions created in the period, so the figures add up: created =
- *   closed + still open.
+ * - "Closed" and "still open" are read among the actions created in the
+ *   period, so the figures add up: created = closed + still open.
+ * - "Open for more than 30 days" is the backlog as it stands today, whatever
+ *   the period: every action open now whose creation is more than 30 days
+ *   ago, out of every action open now. Read among the period's actions, it
+ *   would leave out the oldest ones exactly, and disagree with the Actions
+ *   tab's open list. An open action with no date counts as open, never as old.
  * - The days an action stays open run from its `createdAt` to its `closedAt`,
  *   in calendar days. An action missing either (closed before closing dates
  *   were recorded, created before creation dates were) is left out, and the
@@ -28,6 +32,9 @@ export interface ActionFigures {
   /** closed / created, or null when nothing was created. */
   closedShare: number | null;
   stillOpen: number;
+  /** Every action open now, whatever the period. */
+  openNow: number;
+  /** Among them, those created more than 30 days ago. */
   openOver30Days: number;
   medianDaysOpen: number | null;
   /** How many closed actions the median is taken over. */
@@ -126,6 +133,7 @@ export const readActionFigures = (sources: ActionSources, since: number | null, 
   const inPeriod = actions.filter((action) => since == null || (action.created != null && action.created >= since));
   const closed = inPeriod.filter((action) => action.done);
   const open = inPeriod.filter((action) => !action.done);
+  const openNow = actions.filter((action) => !action.done);
 
   const daysOpen: number[] = [];
   for (const action of closed) {
@@ -140,7 +148,8 @@ export const readActionFigures = (sources: ActionSources, since: number | null, 
       closed: closed.length,
       closedShare: inPeriod.length === 0 ? null : closed.length / inPeriod.length,
       stillOpen: open.length,
-      openOver30Days: open.filter(
+      openNow: openNow.length,
+      openOver30Days: openNow.filter(
         (action) => action.created != null && calendarDaysBetween(action.created, now.getTime()) > STALE_AFTER_DAYS
       ).length,
       medianDaysOpen: median(daysOpen),

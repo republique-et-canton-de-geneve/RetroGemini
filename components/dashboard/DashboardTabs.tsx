@@ -30,14 +30,17 @@ const DashboardTabs: React.FC<Props> = ({ activeTab, onChange }) => {
     // the page's grey (slate-50), where slate-500 would read too (5.01:1). No
     // negative margin on a tab: the strip scrolls sideways, so it clips at its
     // padding box and a tab that hangs past it gives the strip a vertical
-    // scrollbar.
+    // scrollbar. A tab is `px-2.5` with a `gap-1.5` before its label, so that
+    // the French labels, the longer ones, fit beside each other: seven take
+    // about 915px, in a strip 976px wide at 1024 and 1104px from 1152, where
+    // the dashboard stops growing (e2e/no-stray-scrollbars.spec.ts).
     <div className="flex gap-1 border-b border-slate-200 mb-6 overflow-x-auto">
       {TABS.map((tab) => (
         <button
           key={tab.id}
           aria-current={activeTab === tab.id ? 'page' : undefined}
           onClick={() => onChange(tab.id)}
-          className={`dash-tab px-4 py-3 font-semibold text-sm flex items-center gap-2 rounded-t-lg transition whitespace-nowrap ${activeTab === tab.id ? 'active' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'}`}
+          className={`dash-tab px-2.5 py-3 font-semibold text-sm flex items-center gap-1.5 rounded-t-lg transition whitespace-nowrap ${activeTab === tab.id ? 'active' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'}`}
         >
           <span className="material-symbols-outlined text-xl! leading-none" aria-hidden="true">{tab.icon}</span>
           {t(tab.labelKey)}

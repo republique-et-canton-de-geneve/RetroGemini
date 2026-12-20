@@ -144,4 +144,16 @@ describe('the stop words', () => {
     for (const word of ['the', 'and', 'good', 'need', 'things']) expect(STOP_WORDS.en.has(word), word).toBe(true);
     for (const word of ['le', 'est', 'bien', 'besoin', 'choses']) expect(STOP_WORDS.fr.has(word), word).toBe(true);
   });
+
+  it('leave out « ça », and « ca » as a keyboard without a cedilla writes it, which would top every French list', () => {
+    for (const word of ['ça', 'ca']) expect(STOP_WORDS.fr.has(word), word).toBe(true);
+    const ranked = rankWords(
+      ['Ça marche bien', 'ça manque de tests', 'Le déploiement, ça bloque', 'La CI ca va', 'Les revues de code'].map((text) => ({
+        text,
+        language: 'fr' as const
+      }))
+    );
+    expect(ranked.map((entry) => entry.word)).not.toContain('ça');
+    expect(ranked.map((entry) => entry.word)).not.toContain('ca');
+  });
 });

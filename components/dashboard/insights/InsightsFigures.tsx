@@ -112,7 +112,7 @@ const InsightsFigures: React.FC<{ insights: Insights }> = ({ insights }) => {
           <Figure
             label={t('insights.figure.stale')}
             value={formatCount(actions.openOver30Days, locale)}
-            details={[tp('insights.figure.staleDetail', actions.stillOpen)]}
+            details={[tp('insights.figure.staleDetail', actions.openNow)]}
           />
         </dl>
       </section>

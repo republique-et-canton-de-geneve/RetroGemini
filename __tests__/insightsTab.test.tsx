@@ -6,7 +6,7 @@ import type { Language } from '../i18n/languages';
 import Dashboard from '../components/Dashboard';
 import InsightsTab from '../components/dashboard/insights/InsightsTab';
 import type { Team, User } from '../types';
-import { insightsTeam, NOW, sprint1, sprint10 } from './helpers/insightsFixture';
+import { insightsTeam, NOW, sprint1, sprint10, sprint12 } from './helpers/insightsFixture';
 
 /**
  * The Insights tab as a reader meets it: the period, the key figures, a chart
@@ -119,7 +119,8 @@ describe('the key figures', () => {
       'Over 2 closed actions with both dates',
       '2 closed actions left out: a date is missing'
     ]);
-    expect(figure('Open for more than 30 days')).toEqual(['1', 'Of 2 still open']);
+    // The backlog as it stands today: g1, g2 and g3 are open, g1 for more than 30 days.
+    expect(figure('Open for more than 30 days')).toEqual(['1', 'Of 3 open today, whatever the period']);
   });
 
   it('says in words that a figure cannot be computed, rather than drawing a zero', () => {
@@ -148,7 +149,19 @@ describe('the charts', () => {
     expect(screen.getByRole('img', { name: 'Participants per session, chart' })).toBeInTheDocument();
     expect(screen.getByRole('img', { name: 'Actions created and closed per month, chart' })).toBeInTheDocument();
     expect(screen.getByRole('img', { name: 'Impact of closed actions per retrospective, chart' })).toBeInTheDocument();
-    expect(screen.getByText('1 action closed before closing dates were recorded is not in this chart.')).toBeInTheDocument();
+    // Its creation is drawn; only its closing is missing.
+    expect(
+      screen.getByText('1 action was closed before closing dates were recorded: its closing is not in this chart.')
+    ).toBeInTheDocument();
+  });
+
+  it('sizes the icon of “Show as a table” with the important modifier, which beats the icon font’s own 24px', () => {
+    // docs/agents/offline.md, rule 5: a plain size class on the icon font has no effect.
+    renderTab(insightsTeam());
+    const icons = within(chartCard('ROTI per session')).getAllByText('table_view');
+    expect(icons).toHaveLength(1);
+    expect(icons[0]).toHaveClass('material-symbols-outlined', 'text-base!', 'leading-none');
+    expect(icons[0]).not.toHaveClass('text-base');
   });
 
   it('opens the numbers of a chart as a table, from a button the keyboard reaches', () => {
@@ -205,9 +218,16 @@ describe('the charts', () => {
 
   it('reads well with a single retrospective', () => {
     renderTab(insightsTeam({ retrospectives: [sprint10], healthChecks: [], globalActions: [] }));
-    expect(within(chartCard('ROTI per session')).getByText('Only one session so far: a trend needs at least two.')).toBeInTheDocument();
+    expect(within(chartCard('ROTI per session')).getByText('Only one point so far: a trend needs at least two.')).toBeInTheDocument();
     expect(within(chartCard('ROTI per session')).queryByRole('list', { name: 'Legend' })).toBeNull();
-    expect(within(chartCard('Participants per session')).getByText('Only one session so far: a trend needs at least two.')).toBeInTheDocument();
+    expect(within(chartCard('Participants per session')).getByText('Only one point so far: a trend needs at least two.')).toBeInTheDocument();
+  });
+
+  it('says a chart has one point, not that the team held one session, where only one session shows its score', () => {
+    // Two retrospectives held; only Sprint 10 shows its ROTI (Sprint 12 is in progress and has not revealed it).
+    renderTab(insightsTeam({ retrospectives: [sprint12, sprint10], healthChecks: [], globalActions: [] }));
+    expect(within(chartCard('ROTI per session')).getByText('Only one point so far: a trend needs at least two.')).toBeInTheDocument();
+    expect(screen.queryByText(/one session so far/i)).toBeNull();
   });
 
   it('says why a chart is empty instead of drawing an empty frame', () => {
@@ -250,7 +270,7 @@ describe('in French', () => {
   it('writes the tab, its figures and its charts in French, numbers the Swiss way', () => {
     renderTab(insightsTeam(), 'fr');
     expect(screen.getByRole('heading', { level: 2, name: "Tendances de l'équipe" })).toBeInTheDocument();
-    expect(screen.getByText("De juin 2026 à aujourd'hui")).toBeInTheDocument();
+    expect(screen.getByText('Depuis juin 2026')).toBeInTheDocument();
     expect(screen.getByRole('group', { name: 'Période' })).toBeInTheDocument();
     expect(figure('Participants par session')).toEqual(['3,0', 'Sur 4 sessions']);
     expect(figure('Part clôturée')).toEqual(['67%', '4 sur 6 actions créées']);
@@ -259,5 +279,17 @@ describe('in French', () => {
     expect(document.getElementById(roti.getAttribute('aria-describedby') ?? '')).toHaveTextContent('Moyenne de 4,0 sur 5 pour 3 sessions');
     expect(screen.getAllByRole('button', { name: 'Afficher sous forme de tableau' })).toHaveLength(5);
     expect(screen.getByRole('heading', { level: 3, name: "Ce dont l'équipe parle" })).toBeInTheDocument();
+  });
+
+  it.each([
+    ['avril', new Date(2026, 9, 15)],
+    ['août', new Date(2027, 1, 15)],
+    ['octobre', new Date(2027, 3, 15)]
+  ])('writes a first month that starts with a vowel, %s, with no elision to make', (month, now) => {
+    // Six months back from that day. « De avril » is not French, and « D’avril » would need a rule per month.
+    vi.setSystemTime(now);
+    renderTab(insightsTeam(), 'fr');
+    expect(screen.getByText(`Depuis ${month} 2026`)).toBeInTheDocument();
+    expect(screen.queryByText(/^De /)).toBeNull();
   });
 });

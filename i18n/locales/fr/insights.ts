@@ -9,7 +9,7 @@ import type en from '../en/insights';
 const insights: Record<keyof typeof en, string> = {
   'insights.tab': 'Tendances',
   'insights.title': "Tendances de l'équipe",
-  'insights.range.since': "De {month} à aujourd'hui",
+  'insights.range.since': 'Depuis {month}',
   'insights.range.all': "Depuis la première session de l'équipe",
   'insights.period.label': 'Période',
   'insights.period.3m': '3 mois',
@@ -52,15 +52,15 @@ const insights: Record<keyof typeof en, string> = {
   'insights.figure.medianLeftOut_one': '{count} action clôturée écartée faute de date',
   'insights.figure.medianLeftOut_other': '{count} actions clôturées écartées faute de date',
   'insights.figure.stale': 'Ouvertes depuis plus de 30 jours',
-  'insights.figure.staleDetail_one': 'Sur {count} encore ouverte',
-  'insights.figure.staleDetail_other': 'Sur {count} encore ouvertes',
+  'insights.figure.staleDetail_one': "Sur {count} ouverte aujourd'hui, quelle que soit la période",
+  'insights.figure.staleDetail_other': "Sur {count} ouvertes aujourd'hui, quelle que soit la période",
 
   'insights.trends.title': 'Évolution',
   'insights.chart.aria': '{title}, graphique',
   'insights.chart.showTable': 'Afficher sous forme de tableau',
   'insights.chart.hideTable': 'Masquer le tableau',
   'insights.chart.legend': 'Légende',
-  'insights.chart.single': "Une seule session pour l'instant\u00a0: une tendance en demande au moins deux.",
+  'insights.chart.single': "Un seul point pour l'instant\u00a0: une tendance en demande au moins deux.",
   'insights.chart.point': '{name}, {date}\u00a0: {value}',
   'insights.chart.month': '{month}. Créées\u00a0: {created}. Clôturées\u00a0: {closed}.',
 
@@ -89,9 +89,9 @@ const insights: Record<keyof typeof en, string> = {
   'insights.chart.actions.summary': 'Créées\u00a0: {created}. Clôturées\u00a0: {closed}.',
   'insights.chart.actions.empty': "Aucune action n'a été créée ni clôturée sur cette période.",
   'insights.chart.actions.withoutDate_one':
-    "{count} action clôturée avant l'enregistrement des dates de clôture n'apparaît pas dans ce graphique.",
+    "{count} action a été clôturée avant l'enregistrement des dates de clôture\u00a0: sa clôture n'apparaît pas dans ce graphique.",
   'insights.chart.actions.withoutDate_other':
-    "{count} actions clôturées avant l'enregistrement des dates de clôture n'apparaissent pas dans ce graphique.",
+    "{count} actions ont été clôturées avant l'enregistrement des dates de clôture\u00a0: leur clôture n'apparaît pas dans ce graphique.",
 
   'insights.chart.impact.title': 'Impact des actions clôturées par rétrospective',
   'insights.chart.impact.scale': "Impact moyen que l'équipe a donné aux actions de chaque rétrospective, sur 3",

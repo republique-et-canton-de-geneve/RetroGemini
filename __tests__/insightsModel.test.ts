@@ -3,14 +3,16 @@ import { computeInsights, type Insights } from '../components/dashboard/insights
 import { periodStart } from '../components/dashboard/insights/insightsPeriod';
 import {
   cardsShownToEveryone,
+  healthCheckParticipantCount,
   moodShown,
-  rotiShown,
-  sessionParticipantCount
+  retroParticipantCount,
+  rotiShown
 } from '../components/dashboard/insights/insightsSessions';
 import {
   action,
   at,
   DAY,
+  globalActions,
   healthEmpty,
   healthQ4,
   insightsTeam as team,
@@ -76,11 +78,11 @@ describe('what each session shows everyone', () => {
   });
 
   it('counts everyone who took part: listed, rated, voted a mood or a ROTI, or wrote a card', () => {
-    expect(sessionParticipantCount(sprint10)).toBe(3);
-    expect(sessionParticipantCount(healthQ4)).toBe(3);
-    expect(sessionParticipantCount(healthEmpty)).toBe(0);
+    expect(retroParticipantCount(sprint10)).toBe(3);
+    expect(healthCheckParticipantCount(healthQ4)).toBe(3);
+    expect(healthCheckParticipantCount(healthEmpty)).toBe(0);
     // A session from before the participant list: its contributions still say who was there.
-    expect(sessionParticipantCount({ ...sprint10, participants: undefined })).toBe(3);
+    expect(retroParticipantCount({ ...sprint10, participants: undefined })).toBe(3);
   });
 });
 
@@ -125,6 +127,21 @@ describe('the key figures of the last six months', () => {
   it('counts the open actions older than thirty days', () => {
     // g1, open since 1 October; g2 is five days old.
     expect(sixMonths().actions.openOver30Days).toBe(1);
+  });
+
+  it('counts every action open for more than thirty days, whatever the period, out of every action open today', () => {
+    // Open since March: older than the six months, and the oldest of the backlog.
+    const old = action({ id: 'old', createdAt: at('2026-03-01') });
+    for (const period of ['3m', '6m', '12m', 'all'] as const) {
+      const { actions } = computeInsights(team({ globalActions: [...globalActions, old] }), period, NOW);
+      // g1 (1 October) and old; g2 is five days old, and g3 has no date to age it by.
+      expect(actions.openOver30Days, period).toBe(2);
+      // g1, g2, g3 and old, proposals left out.
+      expect(actions.openNow, period).toBe(4);
+    }
+    // The cohort's own figures still add up: created = closed + still open.
+    const { actions } = computeInsights(team({ globalActions: [...globalActions, old] }), '6m', NOW);
+    expect(actions.created).toBe(actions.closed + actions.stillOpen);
   });
 });
 
@@ -327,5 +344,28 @@ describe('a team record written by anyone', () => {
     expect(() => computeInsights(broken, '6m', NOW)).not.toThrow();
     expect(() => computeInsights(broken, 'all', NOW)).not.toThrow();
     expect(() => computeInsights({ id: 't' } as unknown as Team, 'all', NOW)).not.toThrow();
+  });
+
+  it('reads a health check carrying a retrospective’s fields, of any type, without throwing', () => {
+    // A health check is stored as its client sent it (POST …/healthcheck/:id): it can carry fields it never had.
+    for (const stray of [{ tickets: {} }, { tickets: 1 }, { tickets: true }, { tickets: 'cards', happiness: 'abc' }]) {
+      const check = { id: 'hc', date: '12/1/2026', status: 'CLOSED', phase: 'CLOSE', ...stray };
+      const broken = { ...team(), healthChecks: [check] } as unknown as Team;
+      expect(() => computeInsights(broken, '6m', NOW), JSON.stringify(stray)).not.toThrow();
+    }
+  });
+
+  it('counts the participants of a session from its own kind’s fields only', () => {
+    // A health check holds no cards and no mood, a retrospective no ratings: a stray field adds nobody.
+    const strays = {
+      ...team(),
+      retrospectives: [{ ...sprint10, ratings: 'abc' }],
+      healthChecks: [{ ...healthQ4, tickets: [{ id: 'x', text: 'x', authorId: 'ghost' }], happiness: { ghost: 3 } }]
+    } as unknown as Team;
+    const { participants } = computeInsights(strays, '6m', NOW).trends;
+    expect(participants.points.map((point) => [point.sessionId, point.value])).toEqual([
+      ['sprint-10', 3],
+      ['health-q4', 3]
+    ]);
   });
 });
