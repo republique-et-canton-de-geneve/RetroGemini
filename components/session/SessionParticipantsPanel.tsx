@@ -74,6 +74,8 @@ interface Props {
   memberLine?: (member: User) => ParticipantRowLine | null;
   /** The progress line under the roster. */
   footer: React.ReactNode;
+  /** Session tools drawn in the footer (team agreements' button), shared by both session types. */
+  tools?: React.ReactNode;
   /** The panel's title, with `{count}` for the people listed who have not left, when "Participants (n)" is not what the list is. */
   headingKey?: MessageKey;
   /**
@@ -275,6 +277,7 @@ const SessionParticipantsPanel: React.FC<Props> = ({
   memberStatus,
   memberLine,
   footer,
+  tools = null,
   headingKey = 'phases.participants.title',
   isLive = true,
   rosterReceived = true,
@@ -572,6 +575,7 @@ const SessionParticipantsPanel: React.FC<Props> = ({
                 {t('phases.facilitator.choose')}
               </button>
             )}
+            {tools}
           </div>
         </>
       )}

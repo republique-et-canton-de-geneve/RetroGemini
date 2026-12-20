@@ -34,6 +34,7 @@ import {
 import { getActiveLanguage, Language, toLanguage } from '../i18n/languages';
 import { getRetroTemplatePresets } from '../i18n/content/retroTemplates';
 import { getDefaultIcebreaker, localizeIcebreaker } from '../i18n/content/icebreakers';
+import { writeTeamAgreements, type AgreementAction } from './agreementsApi';
 import {
   SESSION_REVOKED,
   clearSessionRevoked,
@@ -2744,6 +2745,10 @@ export const dataService = {
     current.members = current.members.map((member) => (member.id === memberId ? { ...member, ...stored } : member));
     return stored;
   },
+
+  // Team agreements (docs/agents/agreements.md): one route per gesture.
+  writeAgreements: (action: AgreementAction, body: Record<string, unknown>) =>
+    writeTeamAgreements(action, body, { getAuthenticatedTeam, hasTeamCredentials, postAcrossRolloutFor }),
 
   changeTeamPassword: async (teamId: string, newPassword: string, currentPassword?: string): Promise<void> => {
     // Audit H39. This is the one client-side *write* check that does not live

@@ -54,7 +54,13 @@ const PROTECTED_SESSION_FIELDS = [
   // facilitator hands it on; the team's facilitator may also take it back,
   // the one field the guard leaves them while another member facilitates
   // (`keep` below, socketHandlers.js).
-  'facilitatorId'
+  'facilitatorId',
+  // The session's copy of the team's agreements, and the facilitator's
+  // decisions on the proposals made in it (docs/agents/agreements.md). The
+  // agreement routes write both through the session compare-and-swap, the
+  // facilitator's client after them; proposals and votes stay everyone's.
+  'teamAgreements',
+  'agreementDecisions'
 ];
 
 // settings.* keys reserved to the facilitator. Retrospectives and health checks

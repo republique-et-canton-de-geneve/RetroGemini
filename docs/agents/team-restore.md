@@ -63,6 +63,10 @@ and `server/services/teamRestore.js` (pure) decides the record it writes.
   (the issue is still created); one it also holds is used as it is. Check both
   in *Settings → Jira* before sending.
 
+- **Team agreements come back with the backup**, like the templates: they are
+  the team's work, not how people get in, so `KEPT_FROM_CURRENT` does not list
+  them, and a value that is not a list is refused (`TEAM_LISTS`; see *Team
+  agreements*).
 - **The work comes back; how people get in does not.** The restored record is
   the backup's, less what `KEPT_FROM_CURRENT` keeps: its retrospectives,
   health checks, backlog, member rows, archived members, templates and

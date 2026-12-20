@@ -1271,3 +1271,73 @@ describe('zipperNewestFirst', () => {
     ).map((e: { id: string }) => e.id)).toEqual(['a1', 'b1', 'a2']);
   });
 });
+
+// Team agreements (docs/agents/agreements.md): a merged team holds the
+// agreements of both teams, each still naming the session it came from — by
+// that session's new id — and a session's proposals follow their people.
+describe('planTeamMerge — team agreements', () => {
+  const agreement = (id: string, extra: Record<string, unknown> = {}) => ({ id, text: `Agreement ${id}`, createdAt: 1, ...extra });
+
+  it('keeps both teams\' agreements, the main team\'s first, with their sources re-keyed', () => {
+    const primary = primaryTeam() as Record<string, any>;
+    primary.agreements = [
+      agreement('agr_a1', { source: { kind: 'retrospective', id: 'ra1', name: 'Retro A1', proposalId: 'p1' } }),
+      agreement('agr_a2', { archivedAt: 5 })
+    ];
+    const secondary = secondaryTeam() as Record<string, any>;
+    secondary.agreements = [
+      agreement('agr_b1', { source: { kind: 'healthcheck', id: 'hb1', name: 'Check B1' } }),
+      // The same id as one of the main team's: kept, under a new id.
+      agreement('agr_a2', { text: 'Another team, another rule' }),
+      // A session the team no longer holds: the agreement stays, naming no session.
+      agreement('agr_b3', { source: { kind: 'retrospective', id: 'gone', name: 'Old retro' } })
+    ];
+
+    const { team, report } = merge({ primary, secondary });
+
+    const newRetroId = team.retrospectives.find((r: Record<string, any>) => r.name === primary.retrospectives.find((x: Record<string, any>) => x.id === 'ra1').name && r.id !== 'ra1')?.id;
+    expect(team.agreements).toHaveLength(5);
+    expect(team.agreements[0]).toEqual(agreement('agr_a1', { source: { kind: 'retrospective', id: newRetroId, name: 'Retro A1', proposalId: 'p1' } }));
+    expect(team.agreements[1]).toEqual(agreement('agr_a2', { archivedAt: 5 }));
+    const checkId = team.healthChecks.find((h: Record<string, any>) => !['ha1', 'hb1'].includes(h.id) && h.name === secondary.healthChecks[0].name)?.id;
+    expect(team.agreements[2].source).toEqual({ kind: 'healthcheck', id: checkId, name: 'Check B1' });
+    expect(team.agreements[3].text).toBe('Another team, another rule');
+    expect(team.agreements[3].id).not.toBe('agr_a2');
+    expect(team.agreements[4].source).toEqual({ kind: 'retrospective', name: 'Old retro' });
+    expect(new Set(team.agreements.map((a: Record<string, any>) => a.id)).size).toBe(5);
+    expect(report.merged.agreements).toBe(5);
+    expect(report.unknownKeys.carried).not.toContain('agreements');
+    expect(report.unknownKeys.conflicting).not.toContain('agreements');
+  });
+
+  it('stores no list when neither team has one, and refuses a list that is not one', () => {
+    expect(merge().team.agreements).toBeUndefined();
+    const secondary = secondaryTeam() as Record<string, any>;
+    secondary.agreements = { broken: true };
+    expect(() => merge({ secondary })).toThrow(/needs repair/);
+  });
+
+  it('moves a session\'s proposals and votes with their people, and drops its stale copy of the team list', () => {
+    const secondary = secondaryTeam() as Record<string, any>;
+    secondary.retrospectives[0].agreementProposals = [
+      { id: 'p1', text: 'Cameras on', authorId: 'b-jean', createdAt: 1, votes: { 'b-jean': 'up', 'b-luc': 'down' } }
+    ];
+    secondary.retrospectives[0].teamAgreements = [agreement('agr_b1')];
+    const { team } = merge({ secondary });
+    const moved = team.retrospectives.find((r: Record<string, any>) => Array.isArray(r.agreementProposals));
+    expect(moved.agreementProposals[0].authorId).toBe('a-jean');
+    expect(moved.agreementProposals[0].votes).toEqual({ 'a-jean': 'up', 'b-luc': 'down' });
+    expect(moved.teamAgreements).toBeUndefined();
+  });
+});
+
+describe('contentDigest — team agreements', () => {
+  it('leaves the digest of a team without agreements as it was signed, and names a change to them', () => {
+    const team = primaryTeam() as Record<string, any>;
+    const before = contentDigest(team);
+    expect(contentDigest({ ...team, agreements: [] }).fingerprint).toBe(before.fingerprint);
+    const withOne = { ...team, agreements: [{ id: 'agr_1', text: 'Start on time', createdAt: 1 }] };
+    expect(contentDigest(withOne).fingerprint).not.toBe(before.fingerprint);
+    expect(describeContentChanges(withOne, before.parts)).toEqual([{ kind: 'agreements', added: true }]);
+  });
+});

@@ -6,6 +6,7 @@ import { ActionImpactVote, ActionItem, RetroSession, Team, User } from '../../ty
 import { dataService } from '../../services/dataService';
 import { ticketQuote } from '../../utils/textCut';
 import ClosedActionsRating from './ClosedActionsRating';
+import { AgreementsReminder } from './agreements/SessionAgreementLists';
 
 interface Props {
   team: Team;
@@ -203,6 +204,8 @@ const OpenActionsPhase: React.FC<Props> = ({
             })
           )}
         </div>
+
+        <AgreementsReminder session={session} teamAgreements={team.agreements} />
 
         {ratingEnabled && (
           <ClosedActionsRating

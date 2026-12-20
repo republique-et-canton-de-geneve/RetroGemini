@@ -147,6 +147,16 @@ export const BASELINE: Record<string, number> = {
   // e2e/retro-card-editor.spec.ts (54.0): a Brainstorm card open for editing,
   // scoped, its field as tall as its text.
   'retro-card-editor': 0,
+  // e2e/agreements.spec.ts: the Dashboard's team agreements, whole, in force
+  // and archived; the dialog that deletes one; the session's team agreements
+  // dialog as a participant (a proposal with its straw vote) and as its
+  // facilitator (an accepted and a rejected proposal); and the Open Actions
+  // step's reminder of the agreements, each scoped.
+  'dashboard-agreements': 0,
+  'agreements-delete-dialog': 0,
+  'session-agreements-dialog': 0,
+  'session-agreements-facilitator': 0,
+  'retro-open-actions-agreements': 0,
 };
 
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];

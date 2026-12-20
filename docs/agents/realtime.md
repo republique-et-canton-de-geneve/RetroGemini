@@ -108,6 +108,16 @@ The gate is load-bearing rather than decorative: removing it makes eight
 convergence tests fail with `clients never converged` after twenty server
 writes, the same infinite exchange the Move On bug produced.
 
+**Team agreements add three slices of the same shape** (see *Team agreements*):
+`agreementVote:<proposalId>` (a straw vote, a removal winning too),
+`agreementProposal:<id>` (an own proposal the server has not shown yet) and
+`agreementDecision:<id>` (the facilitator's accept or reject). They are claimed
+and re-applied by `components/session/agreements/agreementLedger.ts`, which
+`registerOwnRetroChanges`, `registerOwnHealthCheckChanges` and both merges
+call, and never touch anyone else's entry (`__tests__/agreementLedger.test.ts`).
+The session's copy of the team's agreements (`teamAgreements`) is not a slice:
+the server writes it through `liveSessionPatch` after every agreement write.
+
 **`closedActionsSnapshot` is the one snapshot that is *not* add-only**, and it is
 the fourth instance of the gated shape rather than a sibling of the open/history
 snapshots. Those only ever grow; this one is edited in place by the facilitator,

@@ -15,6 +15,7 @@ import TeamFeedback from './TeamFeedback';
 import { submitTeamFeedback, type FeedbackSubmitResult } from '../services/feedbackSubmission';
 import DashboardActionsTab from './dashboard/DashboardActionsTab';
 import DashboardTabs, { DashboardTab } from './dashboard/DashboardTabs';
+import DashboardAgreementsTab from './dashboard/agreements/DashboardAgreementsTab';
 import { getSuggestedName, isDateLike } from './dashboard/dashboardUtils';
 import NameNumbersPicker from './dashboard/NameNumbersPicker';
 import { countsUpFor, nameParts, nextSessionName } from '../utils/sessionName';
@@ -96,7 +97,7 @@ interface Props {
   onOpenHealthCheck: (id: string) => void;
   onRefresh: () => void;
   onDeleteTeam?: () => void;
-  initialTab?: 'ACTIONS' | 'RETROS' | 'HEALTH_CHECKS' | 'MEMBERS' | 'SETTINGS' | 'FEEDBACK';
+  initialTab?: DashboardTab;
 }
 
 const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHealthCheck, onRefresh, onDeleteTeam, initialTab = 'ACTIONS' }) => {
@@ -1493,6 +1494,7 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
 
       <DashboardTabs activeTab={tab} onChange={setTab} />
 
+      {tab === 'AGREEMENTS' && <DashboardAgreementsTab team={team} canEdit={isAdmin} />}
       {tab === 'ACTIONS' && (
         <DashboardActionsTab
           team={team}

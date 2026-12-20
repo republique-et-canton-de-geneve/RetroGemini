@@ -77,7 +77,7 @@ export type DeleteReason =
 
 /** One part of a merge source that changed since its merge. */
 export interface SourceChange {
-  kind: 'retrospective' | 'healthCheck' | 'backlog' | 'templates' | 'hcTemplates' | 'unknown';
+  kind: 'retrospective' | 'healthCheck' | 'backlog' | 'templates' | 'hcTemplates' | 'agreements' | 'unknown';
   name?: string;
   added: boolean;
 }

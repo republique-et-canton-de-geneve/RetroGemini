@@ -17,6 +17,7 @@ import JiraParentLine from '../jira/JiraParentLine';
 import { mergeJiraLink, withJiraLinkFrom } from '../jira/jiraLinkMerge';
 import { useJiraStatus } from '../jira/useJiraStatus';
 import { fitFieldToContent, useFieldFitsContent } from './useFieldFitsContent';
+import { AgreementsAcceptedHere } from './agreements/SessionAgreementLists';
 
 interface ActionRowProps {
   action: ActionItem;
@@ -596,6 +597,7 @@ const ReviewPhase: React.FC<Props> = ({
             )}
           </div>
         </div>
+        <AgreementsAcceptedHere session={session} teamAgreements={team.agreements} />
       </div>
     </div>
   );

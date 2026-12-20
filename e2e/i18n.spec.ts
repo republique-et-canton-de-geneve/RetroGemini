@@ -167,6 +167,17 @@ test.describe('headers fit in both languages', () => {
         hintOverflow: hintShown ? hint!.scrollWidth - hint!.clientWidth : null,
         pageOverflow: document.documentElement.scrollWidth - width,
         avatar: avatarShown ? inView(avatar) : null,
+        // The session tools' button (team agreements): null where not drawn.
+        // From lg, while the participants panel is expanded, the panel's
+        // footer draws it instead of the header.
+        agreements: (() => {
+          const opener = header.querySelector('[data-testid="session-agreements-button"]');
+          return opener && opener.getBoundingClientRect().width > 0 ? inView(opener) : null;
+        })(),
+        panelAgreements: (() => {
+          const opener = document.querySelector('[data-testid="session-agreements-panel-button"]');
+          return opener && opener.getBoundingClientRect().width > 0 ? inView(opener) : null;
+        })(),
         switcher: inView(header.querySelector('[data-testid="language-switcher"]')),
         logout: back ? null : inView(button('logout')),
         invite: back ? inView(button('qr_code_2')) : null,
@@ -240,6 +251,18 @@ test.describe('headers fit in both languages', () => {
           // The health check's header follows the same rule.
           if (width >= 360) expect(m.avatar, `own avatar in view, ${where}`).toBe(true);
           else if (m.avatar !== null) expect(m.avatar, `own avatar in view, ${where}`).toBe(true);
+          // The team agreements' button follows the avatar's rule
+          // (docs/agents/agreements.md). From lg, while the participants
+          // panel is expanded, the panel's footer draws it, not the header;
+          // from md to lg it steps aside while the sync chip's label says
+          // something other than "Live".
+          if (width >= 1024) {
+            expect(m.agreements, `team agreements button left to the panel, ${where}`).toBeNull();
+            expect(m.panelAgreements, `team agreements button in the participants panel, ${where}`).toBe(true);
+          } else if (width >= 768 && state === 'chip shown') {
+            expect(m.agreements, `team agreements button stepped aside for the chip, ${where}`).toBeNull();
+          } else if (width >= 360) expect(m.agreements, `team agreements button in view, ${where}`).toBe(true);
+          else if (m.agreements !== null) expect(m.agreements, `team agreements button in view, ${where}`).toBe(true);
           if (state === 'chip shown') {
             if (width >= 400) expect(m.chip, `sync chip in view, ${where}`).toBe(true);
             else expect(m.banner, `sync banner in view instead of the chip, ${where}`).toBe(true);
@@ -365,6 +388,12 @@ test.describe('headers fit in both languages', () => {
       await guest.getByRole('button', { name: 'Join Retrospective' }).click();
       await expect(guest.getByRole('heading', { name: 'Icebreaker' })).toBeVisible({ timeout: 15_000 });
       await assertPickerOpens(guest, 'retro, participant', [320, 390]);
+      // A participant's header keeps the team agreements' button at every width.
+      await guest.setViewportSize({ width: 320, height: 844 });
+      await guest.getByTestId('language-option-fr').click();
+      const narrow = await measure(guest);
+      expect(narrow.agreements, 'team agreements button in view, retro, participant at 320px (fr)').toBe(true);
+      expect(narrow.overflow, 'header overflow, retro, participant at 320px (fr)').toBe(0);
     } finally {
       await guestContext.close();
     }

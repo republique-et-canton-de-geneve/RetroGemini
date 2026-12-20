@@ -38,6 +38,8 @@ interface Props {
   viewerAvatarRef?: React.Ref<HTMLButtonElement>;
   /** The picker the viewer's avatar opens also stores their name: the button says so. */
   viewerOffersName?: boolean;
+  /** The session tools' button (team agreements), shared with the health check header. */
+  toolsButton?: React.ReactNode;
 }
 
 const SessionHeader: React.FC<Props> = ({
@@ -59,7 +61,8 @@ const SessionHeader: React.FC<Props> = ({
   onOpenAvatarPicker = () => {},
   viewerAvatarMarked = false,
   viewerAvatarRef,
-  viewerOffersName = false
+  viewerOffersName = false,
+  toolsButton = null
 }) => {
   const { t, language } = useTranslation();
   // When the bar is narrower than its phases it scrolls, and nothing would
@@ -183,6 +186,7 @@ const SessionHeader: React.FC<Props> = ({
           connection, a refused join or a stalled sync always shows. The chip
           decides that itself, since only it knows the sync health. */}
       <SessionSyncChip isLive={isLive} joinDeniedReason={joinDeniedReason} />
+      {toolsButton}
 
       {/* A count, never a control: below lg the panel is not drawn, and from
           lg the collapsed panel's rail has its own button, which the keyboard

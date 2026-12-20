@@ -1,5 +1,6 @@
 import { RetroSession, RetroSettings, HealthCheckSession, ActionItem, ActionImpactVote } from '../../types';
 import { restoreLostInvitees } from './sessionInvitees';
+import { mergeOwnAgreementChanges, registerOwnAgreementChanges } from './agreements/agreementLedger';
 import { capVotes, keepOneVotePerItem, voteBudget } from '../../utils/voteBudget';
 
 // Pure merge of an incoming authoritative session state with the local state.
@@ -385,6 +386,7 @@ const registerOwnRetroChanges = (
   pruneOwnChanges(ledger, now);
   if (!before) return;
   const claim = (key: string) => claimOwnChange(ledger, key, now);
+  registerOwnAgreementChanges(before, after, userId, claim);
 
   if (before.happiness?.[userId] !== after.happiness?.[userId]) claim(ownKey.happiness);
   if (before.roti?.[userId] !== after.roti?.[userId]) claim(ownKey.roti);
@@ -511,6 +513,7 @@ const registerOwnHealthCheckChanges = (
   pruneOwnChanges(ledger, now);
   if (!before) return;
   const claim = (key: string) => claimOwnChange(ledger, key, now);
+  registerOwnAgreementChanges(before, after, userId, claim);
 
   const beforeRatings = before.ratings?.[userId] ?? {};
   const afterRatings = after.ratings?.[userId] ?? {};
@@ -989,6 +992,11 @@ const mergeRemoteRetroSession = (
     }
   }
 
+  // --- Own team-agreement proposals, straw votes and decisions.
+  if (mergeOwnAgreementChanges(merged, prev, userId, (key, matches) => ownValueWins(ledger, key, matches, now))) {
+    divergent = true;
+  }
+
   return { merged, divergent };
 };
 
@@ -1096,6 +1104,11 @@ const mergeRemoteHealthCheckSession = (
   const restoredInvitees = restoreLostInvitees(incoming.invitedUsers, prev.invitedUsers);
   if (restoredInvitees) {
     merged.invitedUsers = restoredInvitees;
+    divergent = true;
+  }
+
+  // --- Own team-agreement proposals, straw votes and decisions.
+  if (mergeOwnAgreementChanges(merged, prev, userId, (key, matches) => ownValueWins(ledger, key, matches, now))) {
     divergent = true;
   }
 

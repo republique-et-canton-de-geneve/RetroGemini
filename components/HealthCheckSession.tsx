@@ -58,6 +58,8 @@ import { useAiEnabled } from './session/useAiEnabled';
 import { applyRewording, newSessionAction, restoreOriginalText } from './session/actionRewording';
 import { ActionCheckContext, type ActionCheckEnvironment } from './session/actionCheckContext';
 import SessionFacilitation from './session/SessionFacilitation';
+import SessionAgreements from './session/agreements/SessionAgreements';
+import { AgreementsAcceptedHere } from './session/agreements/SessionAgreementLists';
 import { isSessionFacilitator, mayChooseSessionFacilitator, sessionFacilitatorIdOf } from '../utils/sessionFacilitator.js';
 
 interface Props {
@@ -955,6 +957,8 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
             "live" chip steps aside on the narrowest phones; a lost connection,
             a refused join or a stalled sync always shows (the chip decides). */}
         <SessionSyncChip isLive={isLive} joinDeniedReason={deniedReason} />
+        <SessionAgreements session={session} sessionKind="healthcheck" teamAgreements={team.agreements} currentUserId={currentUser.id}
+          people={participants} isFacilitator={isFacilitator} isLive={isLive && !deniedReason} updateSession={updateSession} panelCollapsed={participantsPanelCollapsed} />
 
         {/* Participant progress, shown when the panel is collapsed or on
             smaller screens. A count, never a control, as in the retro header:
@@ -1695,6 +1699,7 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
                 })
               )}
             </div>
+            <AgreementsAcceptedHere session={session} teamAgreements={team.agreements} />
           </div>
         </div>
       </div>
@@ -1930,6 +1935,10 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
           onInvite={() => setShowInvite(true)}
           facilitatorId={sessionFacilitatorIdOf(session)}
           onChooseFacilitator={mayChooseFacilitator ? () => setChoosingFacilitator(true) : undefined}
+          tools={
+            <SessionAgreements session={session} sessionKind="healthcheck" teamAgreements={team.agreements} currentUserId={currentUser.id}
+              people={participants} isFacilitator={isFacilitator} isLive={isLive && !deniedReason} updateSession={updateSession} placement="panel" />
+          }
           onToggleLeft={handleToggleParticipantLeft}
           getMemberDisplay={getMemberDisplay}
           isLive={isLive}

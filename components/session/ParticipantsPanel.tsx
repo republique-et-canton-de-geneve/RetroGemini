@@ -37,6 +37,8 @@ interface Props {
   facilitatorId?: string | null;
   /** Opens "Who facilitates this session?"; omit for a viewer who may not choose. */
   onChooseFacilitator?: () => void;
+  /** Session tools drawn in the panel's footer (SessionParticipantsPanel). */
+  tools?: React.ReactNode;
   /** Facilitator marks a participant as having left the retro (or as returned) */
   onToggleLeft?: (userId: string) => void;
   // `avatarId`: the picture to draw (`sessionAvatarOf`), absent or null for initials.
@@ -60,6 +62,7 @@ const ParticipantsPanel: React.FC<Props> = ({
   onInvite,
   facilitatorId = null,
   onChooseFacilitator,
+  tools,
   onToggleLeft,
   getMemberDisplay,
   isLive,
@@ -97,6 +100,7 @@ const ParticipantsPanel: React.FC<Props> = ({
         onToggleCollapse={onToggleCollapse}
         onInvite={onInvite}
         onChooseFacilitator={onChooseFacilitator}
+        tools={tools}
         getMemberDisplay={getMemberDisplay}
       />
     );
@@ -242,6 +246,7 @@ const ParticipantsPanel: React.FC<Props> = ({
       onToggleCollapse={onToggleCollapse}
       onInvite={onInvite}
       onChooseFacilitator={onChooseFacilitator}
+      tools={tools}
       onToggleLeft={onToggleLeft}
       getMemberDisplay={getMemberDisplay}
     />
