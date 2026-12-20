@@ -11,6 +11,7 @@ import {
   withRaterVote,
   withRecordedJiraLink
 } from '../../utils/actionImpact.js';
+import { withoutDisplayFields } from '../../utils/actionState.js';
 import { INVALID_EMAIL_ERROR, RECOVERY_EMAIL_REQUIRED_ERROR, parseEmailInput } from '../../utils/emailAddress.js';
 import { getTeamInviteEpoch } from '../services/teamService.js';
 import { cleanRosterEmails } from '../services/emailMigration.js';
@@ -1217,8 +1218,10 @@ const registerTeamRoutes = ({
         // AI check stored here: the Review phase sends the live session's copy
         // of the action, its check included, and the team record keeps none
         // (proposalReviews.js → withoutCheck).
+        // Nor what a screen adds to the copy it shows (`originRetro`,
+        // `originDate`, `contextText`; utils/actionState.js).
         const fold = (stored) =>
-          withoutCheck(withRecordedJiraLink(currentTeam, stored, mergeActionImpactState(stored, action)));
+          withoutCheck(withRecordedJiraLink(currentTeam, stored, mergeActionImpactState(stored, withoutDisplayFields(action))));
 
         const globalIdx = currentTeam.globalActions.findIndex((a) => a.id === action.id);
         if (globalIdx !== -1) {

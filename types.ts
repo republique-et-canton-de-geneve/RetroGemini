@@ -118,8 +118,14 @@ export interface ActionItem {
   linkedTicketId?: string;
   proposalVotes: Record<string, 'up' | 'down' | 'neutral'>; // UserID -> Vote
   createdAt?: string; // ISO date; optional for backward compatibility with legacy actions
+  // Display only: what a screen adds to the copy of an action it shows. The
+  // team record stores neither (utils/actionState.js → withoutDisplayFields).
   originRetro?: string;
   contextText?: string;
+  // ISO date of the last change of `done`, `assigneeId` or `text`: of two
+  // copies, the newer state wins (utils/actionState.js). Absent on a change
+  // made before it was stamped.
+  stateChangedAt?: string;
   // ISO date stamped when `done` goes false -> true, cleared on re-open. Written
   // only by the granular action paths (a session blob carries no reliable
   // closing moment). Absent on every action closed before this feature shipped,
