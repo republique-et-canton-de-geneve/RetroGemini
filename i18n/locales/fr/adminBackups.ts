@@ -48,9 +48,16 @@ const adminBackups: Record<keyof typeof en, string> = {
   'adminBackups.restoreTeamLabel': 'Restaurer une seule équipe depuis cette sauvegarde',
   'adminBackups.delete': 'Supprimer',
   'adminBackups.deleteLabel': 'Supprimer la sauvegarde',
-  'adminBackups.confirm.restore':
-    'Restaurer les données de la sauvegarde «\u00a0{name}\u00a0»\u202f?\n\nUn instantané sera créé automatiquement avant la restauration.',
-  'adminBackups.confirm.delete': 'Supprimer la sauvegarde «\u00a0{name}\u00a0»\u202f?',
+  'adminBackups.restoreDialog.title': 'Restaurer la sauvegarde «\u00a0{name}\u00a0»\u202f?',
+  'adminBackups.restoreDialog.body':
+    'Chaque équipe, ses sessions et ses paramètres, ainsi que chaque session en cours, sont remplacés par le contenu de cette sauvegarde.',
+  'adminBackups.restoreDialog.snapshot':
+    'Un instantané protégé des données actuelles est pris d’abord\u00a0: il reste dans cette liste jusqu’à ce que vous le supprimiez.',
+  'adminBackups.restoreDialog.confirm': 'Restaurer cette sauvegarde',
+  'adminBackups.deleteDialog.title': 'Supprimer la sauvegarde «\u00a0{name}\u00a0»\u202f?',
+  'adminBackups.deleteDialog.body':
+    'Elle est supprimée définitivement\u00a0: elle ne pourra plus être téléchargée ni restaurée.',
+  'adminBackups.deleteDialog.confirm': 'Supprimer cette sauvegarde',
 
   // Notices
   'adminBackups.notice.inProgress': 'Une sauvegarde est déjà en cours. Veuillez patienter.',

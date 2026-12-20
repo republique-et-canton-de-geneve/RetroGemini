@@ -5,7 +5,10 @@ import type en from '../en/adminLogs';
 const adminLogs: Record<keyof typeof en, string> = {
   'adminLogs.heading': 'Journaux du serveur',
   'adminLogs.clear': 'Effacer les journaux',
-  'adminLogs.confirmClear': 'Voulez-vous vraiment effacer tous les journaux du serveur\u202f?',
+  'adminLogs.clearDialog.title': 'Effacer tous les journaux du serveur\u202f?',
+  'adminLogs.clearDialog.body':
+    'Les entrées listées ici sont supprimées et ne pourront plus être affichées. Le journal d’audit garde une trace de leur effacement.',
+  'adminLogs.clearDialog.confirm': 'Effacer les journaux',
   'adminLogs.cleared': 'Journaux du serveur effacés',
   'adminLogs.notice.loadFailed': 'Les journaux du serveur n’ont pas pu être chargés. Réessayez.',
   'adminLogs.notice.clearFailed': 'Les journaux du serveur n’ont pas pu être effacés. Réessayez.',

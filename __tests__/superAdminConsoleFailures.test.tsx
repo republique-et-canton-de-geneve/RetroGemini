@@ -2,7 +2,7 @@ import React from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import SuperAdmin from '../components/SuperAdmin';
-import type { BackupEntry, ServerLogEntry } from '../types';
+import type { BackupEntry, ServerLogEntry, TeamFeedback } from '../types';
 
 /**
  * What the console shows when an answer is not the one it asked for.
@@ -17,6 +17,16 @@ import type { BackupEntry, ServerLogEntry } from '../types';
  *    did not move, with nothing said.
  *  - The whole-store restore from a file started on the click, with no
  *    confirmation of what it replaces, unlike every other restore.
+ *  - Clearing the logs, restoring or deleting a stored backup and deleting a
+ *    feedback asked with the browser's `confirm()`: a prompt in the browser's
+ *    language, with "OK" for a button, outside the axe audit, and silenced
+ *    for the visit by its "prevent additional dialogs" box. They ask in a
+ *    dialog of the page now (components/admin/ConsoleConfirmation.tsx).
+ *  - Deleting a feedback its team had deleted meanwhile said "Failed to
+ *    delete feedback", and the card stayed: the route answered 200 then, and
+ *    404 now, which the console reads as for an update.
+ *  - The page's error banner, where every row action says why it failed, had
+ *    no live role: a screen reader heard nothing.
  */
 
 type Reply = { status?: number; body?: unknown; raw?: boolean };
@@ -46,6 +56,22 @@ const backup = (overrides: Partial<BackupEntry> = {}): BackupEntry => ({
 });
 
 const BACKUP_CONFIG = { enabled: true, intervalHours: 24, maxCount: 7, onStartup: true };
+
+const feedback = (overrides: Partial<TeamFeedback> = {}): TeamFeedback => ({
+  id: 'feedback-1',
+  teamId: 'team-1',
+  teamName: 'Alpha',
+  type: 'bug',
+  title: 'The timer stops',
+  description: 'It stops at zero.',
+  submittedBy: 'u1',
+  submittedByName: 'Alice',
+  submittedAt: '2026-11-01T10:00:00.000Z',
+  isRead: true,
+  status: 'pending',
+  comments: [],
+  ...overrides
+});
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -180,8 +206,7 @@ describe('the Logs tab', () => {
     expect(screen.queryByText('every level')).toBeNull();
   });
 
-  it('says when the logs cannot be cleared', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
+  it('says when the logs cannot be cleared, in the live region of the page', async () => {
     replies['/api/super-admin/logs'] = { body: { logs: [log('log-1', 'kept entry')] } };
     replies['/api/super-admin/clear-logs'] = { status: 500, body: { error: 'failed_to_clear' } };
     await renderConsole();
@@ -189,8 +214,11 @@ describe('the Logs tab', () => {
     await screen.findByText('kept entry');
 
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Clear Logs/ })); });
+    const dialog = screen.getByRole('dialog', { name: 'Clear all server logs?' });
+    await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'Clear the logs' })); });
 
-    expect(await screen.findByText('The server logs could not be cleared. Try again.')).toBeInTheDocument();
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('The server logs could not be cleared. Try again.');
     expect(screen.getByText('kept entry')).toBeInTheDocument();
   });
 });
@@ -207,13 +235,14 @@ describe('the Backups tab', () => {
   });
 
   it('says when a backup cannot be deleted', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
     replies['/api/super-admin/backups/delete'] = { status: 500, body: { error: 'delete_failed' } };
     await renderConsole();
     await openTab(/^Backups/);
 
     const remove = await screen.findByRole('button', { name: 'Delete backup' });
     await act(async () => { fireEvent.click(remove); });
+    const dialog = screen.getByRole('dialog', { name: 'Delete the backup "Before the migration"?' });
+    await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'Delete this backup' })); });
 
     expect(await screen.findByText('Failed to delete backup')).toBeInTheDocument();
   });
@@ -270,5 +299,146 @@ describe('the whole-store restore from a file', () => {
     await waitFor(() => expect(requests.some((r) => r.url === '/api/super-admin/restore')).toBe(true));
     expect(await screen.findByText(/Backup restored/)).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
+describe('the confirmations of the tabs', () => {
+  // None of them asks the browser any more.
+  let nativeConfirm: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    nativeConfirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+  });
+  afterEach(() => {
+    expect(nativeConfirm).not.toHaveBeenCalled();
+  });
+
+  const sentTo = (url: string) => requests.filter((r) => r.url === url);
+
+  it('clears the logs only from the dialog, and sends nothing on Cancel', async () => {
+    replies['/api/super-admin/logs'] = { body: { logs: [log('log-1', 'an entry')] } };
+    replies['/api/super-admin/clear-logs'] = { body: { success: true } };
+    await renderConsole();
+    await openTab(/^Server Logs/);
+    await screen.findByText('an entry');
+
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Clear Logs/ })); });
+    let dialog = screen.getByRole('dialog', { name: 'Clear all server logs?' });
+    expect(within(dialog).getByText(/The audit trail keeps a record that they were cleared/)).toBeInTheDocument();
+    await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' })); });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(sentTo('/api/super-admin/clear-logs')).toHaveLength(0);
+
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Clear Logs/ })); });
+    dialog = screen.getByRole('dialog', { name: 'Clear all server logs?' });
+    await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'Clear the logs' })); });
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await waitFor(() => expect(sentTo('/api/super-admin/clear-logs')).toHaveLength(1));
+    // Said in the status region of the page, mounted before it was needed.
+    expect((await screen.findByText('Server logs cleared')).closest('[role="status"]')).not.toBeNull();
+    expect(screen.queryByText('an entry')).toBeNull();
+  });
+
+  it('restores a stored backup only from the dialog, which names it and the snapshot taken first', async () => {
+    replies['/api/super-admin/backups/restore'] = { body: { success: true } };
+    await renderConsole();
+    await openTab(/^Backups/);
+
+    const restore = await screen.findByRole('button', { name: 'Restore backup' });
+    await act(async () => { fireEvent.click(restore); });
+    let dialog = screen.getByRole('dialog', { name: 'Restore the backup "Before the migration"?' });
+    expect(within(dialog).getByText(/Every team, its sessions and its settings, and every session in progress/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/A protected snapshot of the current data is taken first/)).toBeInTheDocument();
+    await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' })); });
+    expect(sentTo('/api/super-admin/backups/restore')).toHaveLength(0);
+
+    await act(async () => { fireEvent.click(restore); });
+    dialog = screen.getByRole('dialog', { name: 'Restore the backup "Before the migration"?' });
+    await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'Restore this backup' })); });
+
+    await waitFor(() => expect(sentTo('/api/super-admin/backups/restore')).toHaveLength(1));
+    expect(sentTo('/api/super-admin/backups/restore')[0].body).toMatchObject({ backupId: 'backup-1' });
+    expect(await screen.findByText('Data restored successfully')).toBeInTheDocument();
+  });
+
+  it('names a backup with no label by its date when it asks to restore it, and by its file when it asks to delete it', async () => {
+    replies['/api/super-admin/backups/list'] = { body: { backups: [backup({ label: undefined })], config: BACKUP_CONFIG } };
+    await renderConsole();
+    await openTab(/^Backups/);
+
+    await act(async () => { fireEvent.click(await screen.findByRole('button', { name: 'Restore backup' })); });
+    const date = new Date('2026-11-01T10:00:00.000Z').toLocaleString('en');
+    expect(screen.getByRole('dialog', { name: `Restore the backup "${date}"?` })).toBeInTheDocument();
+    await act(async () => { fireEvent.keyDown(document, { key: 'Escape' }); });
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Delete backup' })); });
+    expect(screen.getByRole('dialog', { name: 'Delete the backup "manual.json.gz"?' })).toBeInTheDocument();
+  });
+
+  it('deletes a stored backup only from the dialog', async () => {
+    replies['/api/super-admin/backups/delete'] = { body: { success: true } };
+    await renderConsole();
+    await openTab(/^Backups/);
+
+    await act(async () => { fireEvent.click(await screen.findByRole('button', { name: 'Delete backup' })); });
+    const dialog = screen.getByRole('dialog', { name: 'Delete the backup "Before the migration"?' });
+    expect(within(dialog).getByText('It is deleted for good: it can no longer be downloaded or restored.')).toBeInTheDocument();
+    expect(sentTo('/api/super-admin/backups/delete')).toHaveLength(0);
+    await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'Delete this backup' })); });
+
+    await waitFor(() => expect(sentTo('/api/super-admin/backups/delete')).toHaveLength(1));
+    expect(sentTo('/api/super-admin/backups/delete')[0].body).toMatchObject({ backupId: 'backup-1' });
+    expect(await screen.findByText('Backup deleted')).toBeInTheDocument();
+  });
+
+  it('deletes a feedback only from the dialog, which names its team and its title', async () => {
+    let listed = [feedback()];
+    replies['/api/super-admin/feedbacks'] = () => ({ body: { feedbacks: listed } });
+    replies['/api/super-admin/feedbacks/delete'] = () => {
+      listed = [];
+      return { body: { success: true } };
+    };
+    await renderConsole();
+    await openTab(/^Feedback/);
+
+    const remove = await screen.findByRole('button', { name: 'Delete' });
+    await act(async () => { fireEvent.click(remove); });
+    let dialog = screen.getByRole('dialog', { name: 'Delete this feedback from "Alpha"?' });
+    expect(within(dialog).getByText('"The timer stops" is deleted for good, with its comments and images.')).toBeInTheDocument();
+    await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' })); });
+    expect(sentTo('/api/super-admin/feedbacks/delete')).toHaveLength(0);
+
+    await act(async () => { fireEvent.click(remove); });
+    dialog = screen.getByRole('dialog', { name: 'Delete this feedback from "Alpha"?' });
+    await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'Delete this feedback' })); });
+
+    await waitFor(() => expect(sentTo('/api/super-admin/feedbacks/delete')).toHaveLength(1));
+    expect(sentTo('/api/super-admin/feedbacks/delete')[0].body).toMatchObject({ teamId: 'team-1', feedbackId: 'feedback-1' });
+    expect(await screen.findByText('Feedback deleted successfully')).toBeInTheDocument();
+    expect(screen.queryByText('The timer stops')).toBeNull();
+  });
+
+  it('reads the list again and says why when the feedback was deleted meanwhile', async () => {
+    let listed = [feedback()];
+    replies['/api/super-admin/feedbacks'] = () => ({ body: { feedbacks: listed } });
+    replies['/api/super-admin/feedbacks/delete'] = () => {
+      // Its team deleted it while the console was open.
+      listed = [];
+      return { status: 404, body: { error: 'feedback_not_found' } };
+    };
+    await renderConsole();
+    await openTab(/^Feedback/);
+
+    await act(async () => { fireEvent.click(await screen.findByRole('button', { name: 'Delete' })); });
+    const dialog = screen.getByRole('dialog', { name: 'Delete this feedback from "Alpha"?' });
+    const reads = sentTo('/api/super-admin/feedbacks').length;
+    await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'Delete this feedback' })); });
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('That feedback no longer exists — its team deleted it.');
+    expect(sentTo('/api/super-admin/feedbacks').length).toBe(reads + 1);
+    expect(screen.queryByText('The timer stops')).toBeNull();
+    expect(screen.queryByText('Failed to delete feedback')).toBeNull();
   });
 });

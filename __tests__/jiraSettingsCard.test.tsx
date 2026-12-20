@@ -1,6 +1,6 @@
 import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import JiraSettingsCard from '../components/admin/JiraSettingsCard';
 import { deferred, installJiraFetch, ok, refused, type RouteAnswer, type RouteHandler } from './helpers/jiraClientFetch';
 import { orphanLabels } from './helpers/formLabels';
@@ -10,7 +10,8 @@ import { orphanLabels } from './helpers/formLabels';
  * tested without saving, and saved in its canonical spelling. Changing the
  * address voids every team's token (a token is only ever sent to the address
  * it was checked against), so the card warns beside the field and asks before
- * saving (finding U-7). Driven against the super-admin routes of contracts §3.
+ * saving (finding U-7), in a dialog of the page (ConsoleConfirmDialog), never
+ * the browser's prompt. Driven against the super-admin routes of contracts §3.
  */
 
 const STORED = { enabled: true, baseUrl: 'https://jira.example.org', allowSelfSignedCerts: false };
@@ -36,6 +37,8 @@ const saveButton = () => screen.getByRole('button', { name: 'Save the Jira setti
 // Save stays unavailable until the stored settings are in.
 const loaded = () => waitFor(() => expect(saveButton()).not.toHaveAttribute('aria-disabled'));
 const LOAD_FAILED = 'The Jira settings could not be read. Nothing was changed; try again.';
+const addressDialog = () => screen.getByRole('dialog', { name: 'Change the Jira address?' });
+const confirmAddress = () => fireEvent.click(within(addressDialog()).getByRole('button', { name: 'Change the address' }));
 
 describe('JiraSettingsCard', () => {
   afterEach(() => {
@@ -67,11 +70,10 @@ describe('JiraSettingsCard', () => {
     fireEvent.click(screen.getByRole('switch', { name: 'Allow self-signed certificates' }));
     // A first address voids no token: nothing to warn about.
     expect(screen.queryByText(/Changing the address makes every team/)).toBeNull();
-    const confirm = vi.spyOn(window, 'confirm');
 
     fireEvent.click(screen.getByRole('button', { name: 'Save the Jira settings' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
     expect(await screen.findByText('Jira settings saved')).toBeInTheDocument();
-    expect(confirm).not.toHaveBeenCalled();
     expect(routes.callsTo('/update-jira-settings')[0].body).toEqual({
       sessionToken: 'admin-token',
       enabled: true,
@@ -88,13 +90,24 @@ describe('JiraSettingsCard', () => {
     fireEvent.change(baseUrlField(), { target: { value: 'https://jira2.example.org' } });
     expect(describedBy(baseUrlField())).toContain('Changing the address makes every team enter its Jira token again');
 
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+    const nativeConfirm = vi.spyOn(window, 'confirm');
     fireEvent.click(screen.getByRole('button', { name: 'Save the Jira settings' }));
-    expect(confirm).toHaveBeenCalledWith('Change the Jira address? Every team will have to enter its Jira token again.');
+    expect(within(addressDialog()).getByText('Every team will have to enter its Jira token again.')).toBeInTheDocument();
+    fireEvent.click(within(addressDialog()).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(routes.callsTo('/update-jira-settings')).toHaveLength(0);
+
+    // Escape cancels too.
+    fireEvent.click(screen.getByRole('button', { name: 'Save the Jira settings' }));
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
     expect(routes.callsTo('/update-jira-settings')).toHaveLength(0);
 
     fireEvent.click(screen.getByRole('button', { name: 'Save the Jira settings' }));
+    confirmAddress();
+    expect(screen.queryByRole('dialog')).toBeNull();
     expect(await screen.findByText('Jira settings saved')).toBeInTheDocument();
+    expect(nativeConfirm).not.toHaveBeenCalled();
     expect(routes.callsTo('/update-jira-settings')).toHaveLength(1);
     // Saved: the address is the stored one now, so the warning goes.
     expect(describedBy(baseUrlField())).not.toContain('Changing the address');
@@ -103,13 +116,12 @@ describe('JiraSettingsCard', () => {
   it('does not take another spelling of the same address for a change', async () => {
     setup({ '/api/super-admin/update-jira-settings': () => ok(STORED) });
     await waitFor(() => expect(baseUrlField()).toHaveValue('https://jira.example.org'));
-    const confirm = vi.spyOn(window, 'confirm');
 
     fireEvent.change(baseUrlField(), { target: { value: 'HTTPS://Jira.Example.org/' } });
     expect(screen.queryByText(/Changing the address makes every team/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Save the Jira settings' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
     expect(await screen.findByText('Jira settings saved')).toBeInTheDocument();
-    expect(confirm).not.toHaveBeenCalled();
   });
 
   it('keeps what the admin typed when the stored settings arrive after it', async () => {
@@ -132,11 +144,12 @@ describe('JiraSettingsCard', () => {
   it('refuses an address the shared rule refuses, before asking the server', async () => {
     const routes = setup();
     await waitFor(() => expect(baseUrlField()).toHaveValue('https://jira.example.org'));
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
 
     fireEvent.change(baseUrlField(), { target: { value: 'http://jira.example.org' } });
     saveButton().focus();
     fireEvent.click(saveButton());
+    // Refused before anything is asked.
+    expect(screen.queryByRole('dialog')).toBeNull();
 
     expect(baseUrlField()).toHaveAttribute('aria-invalid', 'true');
     expect(describedBy(baseUrlField())).toContain('starting with https://');
@@ -273,10 +286,10 @@ describe('JiraSettingsCard', () => {
     // client accepts.
     setup({ '/api/super-admin/update-jira-settings': () => refused(400, 'invalid_jira_base_url') });
     await loaded();
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
     fireEvent.change(baseUrlField(), { target: { value: 'https://jira.internal.example.org' } });
     saveButton().focus();
     fireEvent.click(saveButton());
+    confirmAddress();
 
     await waitFor(() => expect(baseUrlField()).toHaveAttribute('aria-invalid', 'true'));
     expect(describedBy(baseUrlField())).toContain('Enter the address Jira opens at');
@@ -291,16 +304,18 @@ describe('JiraSettingsCard', () => {
     const routes = setup({ '/api/super-admin/update-jira-settings': () => answer.promise });
     await loaded();
     fireEvent.change(baseUrlField(), { target: { value: 'https://jira2.example.org' } });
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
 
     const save = saveButton();
     fireEvent.click(save);
+    confirmAddress();
+    // Pressed again while it saves: nothing is asked, nothing is sent.
     fireEvent.click(save);
+    fireEvent.click(save);
+    expect(screen.queryByRole('dialog')).toBeNull();
     await act(async () => {
       answer.resolve(ok({ ...STORED, baseUrl: 'https://jira2.example.org' }));
     });
     expect(await screen.findByText('Jira settings saved')).toBeInTheDocument();
-    expect(confirm).toHaveBeenCalledTimes(1);
     expect(routes.callsTo('/update-jira-settings')).toHaveLength(1);
   });
 

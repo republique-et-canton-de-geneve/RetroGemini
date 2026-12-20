@@ -7,7 +7,11 @@
 const adminLogs = {
   'adminLogs.heading': 'Server Logs',
   'adminLogs.clear': 'Clear Logs',
-  'adminLogs.confirmClear': 'Are you sure you want to clear all server logs?',
+  // The confirmation "Clear Logs" asks for (components/admin/ConsoleConfirmation.tsx).
+  'adminLogs.clearDialog.title': 'Clear all server logs?',
+  'adminLogs.clearDialog.body':
+    'The entries listed here are removed and cannot be shown again. The audit trail keeps a record that they were cleared.',
+  'adminLogs.clearDialog.confirm': 'Clear the logs',
   'adminLogs.cleared': 'Server logs cleared',
   'adminLogs.notice.loadFailed': 'The server logs could not be loaded. Try again.',
   'adminLogs.notice.clearFailed': 'The server logs could not be cleared. Try again.',

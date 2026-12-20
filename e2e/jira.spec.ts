@@ -192,11 +192,7 @@ test.describe('Creating actions in Jira', () => {
   const newPage = async (browser: Browser) => {
     const context = await browser.newContext();
     contexts.push(context);
-    const page = await context.newPage();
-    // Changing a saved Jira address asks first (`window.confirm`); a run that
-    // died before its afterAll leaves another mock's address behind.
-    page.on('dialog', dialog => { void dialog.accept(); });
-    return page;
+    return context.newPage();
   };
 
   test.beforeAll(async () => {
@@ -241,7 +237,13 @@ test.describe('Creating actions in Jira', () => {
     // the mock's address tested), so the card is measured here, on its own.
     await audit(facilitator, testInfo, 'jira-console-card', { scope: consoleCard });
     await consoleCard.getByRole('button', { name: 'Save the Jira settings' }).click();
-    await expect(consoleCard.getByText('Jira settings saved')).toBeVisible({ timeout: 10_000 });
+    // Changing a saved address asks first, in a dialog of the page: a run that
+    // died before its afterAll leaves another mock's address behind.
+    const saved = consoleCard.getByText('Jira settings saved');
+    const addressDialog = facilitator.getByRole('dialog', { name: 'Change the Jira address?' });
+    await expect(saved.or(addressDialog).first()).toBeVisible({ timeout: 10_000 });
+    if (await addressDialog.count()) await addressDialog.getByRole('button', { name: 'Change the address' }).click();
+    await expect(saved).toBeVisible({ timeout: 10_000 });
     await facilitator.getByRole('button', { name: 'Exit Admin Mode' }).click();
     await expect(facilitator.getByRole('heading', { name: 'Your Teams' })).toBeVisible({ timeout: 10_000 });
 

@@ -14,6 +14,14 @@ export const ADMIN_CARD_TITLE = 'text-lg font-bold tracking-tight text-slate-900
 export const ADMIN_SETTING_TITLE = 'text-sm font-semibold text-slate-900 flex items-center gap-2';
 export const ADMIN_SUBTITLE_ICON = 'material-symbols-outlined text-slate-500 text-lg! leading-none';
 
+/**
+ * A button that cannot act yet, or is busy with its own request: aria-disabled,
+ * never disabled, so the keyboard stays on it, and drawn in colours of its own,
+ * never faded. The info message and notification cards use it; the Jira and AI
+ * cards spell the same classes themselves.
+ */
+export const ADMIN_BUSY_BUTTON = 'aria-disabled:bg-slate-200 aria-disabled:text-slate-600 aria-disabled:shadow-none aria-disabled:border-slate-200';
+
 /** A header cell of a console table, on the table's slate-50 head. */
 export const TEAM_HEADER_CELL = 'px-4 py-3 text-sm font-semibold text-slate-700 whitespace-nowrap';
 

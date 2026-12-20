@@ -27,6 +27,9 @@ const admin = {
   'admin.info.save': 'Save Message',
   'admin.info.saveFailed': 'Failed to save info message',
   'admin.info.saved': 'Info message updated successfully',
+  // The stored banner could not be read: Save waits for it (InfoMessageCard).
+  'admin.info.loadFailed': 'The info message could not be read. Nothing was changed; try again.',
+  'admin.info.retry': 'Try again',
 
   // Feedback notifications
   'admin.notifications.title': 'Feedback Notifications',
@@ -46,6 +49,9 @@ const admin = {
   'admin.notifications.newTeamEnabled': 'New team notifications enabled',
   'admin.notifications.newTeamDisabled': 'New team notifications disabled',
   'admin.notifications.newTeamFailed': 'Failed to update notification setting',
+  // The stored settings could not be read: the card waits for them (AdminNotificationsCard).
+  'admin.notifications.loadFailed': 'The notification settings could not be read. Nothing was changed; try again.',
+  'admin.notifications.retry': 'Try again',
 
   // AI assistant
   'admin.ai.title': 'AI Assistant',
@@ -119,7 +125,10 @@ const admin = {
   'admin.jira.retry': 'Try again',
   'admin.jira.addressChangeWarning':
     'Changing the address makes every team enter its Jira token again: a token is only ever sent to the address it was checked against.',
-  'admin.jira.addressChangeConfirm': 'Change the Jira address? Every team will have to enter its Jira token again.',
+  // The confirmation Save asks for when the address changes (JiraSettingsCard).
+  'admin.jira.addressDialog.title': 'Change the Jira address?',
+  'admin.jira.addressDialog.body': 'Every team will have to enter its Jira token again.',
+  'admin.jira.addressDialog.confirm': 'Change the address',
   'admin.jira.testSucceeded': 'Jira answered: version {version}, {deployment}.',
   'admin.jira.deployment.Cloud': 'Jira Cloud',
   'admin.jira.deployment.Server': 'Jira Data Center or Server',

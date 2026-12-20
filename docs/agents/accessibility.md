@@ -192,6 +192,54 @@ taps on two cards land at two places, as on a real board),
 (a real browser, on a phone and a computer: a double click on a card's Delete,
 a double tap half a second apart on its Comments, the steady pace).
 
+**The console confirms in the page, never with the browser's `confirm()`.**
+Clearing the logs, restoring or deleting a stored backup, deleting a feedback
+and saving another Jira address asked with `confirm()` until 2026-12-20: a
+prompt in the browser's language rather than the interface's, buttons named
+"OK" and "Cancel" whatever they did, out of reach of the axe audit, and,
+once its "prevent this page from creating additional dialogs" box was ticked,
+answering "no" unseen for the rest of the visit. Each is a
+`components/admin/ConsoleConfirmDialog.tsx` now (a `ModalDialog` on the
+dialog frame, laid out as `StoreRestoreConfirmDialog`): named by its
+question, which names what it acts on; what the action does and cannot undo
+said before the buttons; Cancel first, taking the keyboard; Escape and the
+backdrop cancel; the confirm button named by what it does. The page holds the
+open one as data (`components/admin/ConsoleConfirmation.tsx`), so its words
+follow the language switcher. The confirm button ignores a click the browser
+counts as the next of a double click (`detail > 1`), the double-gesture rule
+for the one button that cannot be undone: `confirm()` took no click from the
+page, but this dialog opens under the pointer, and on a phone its confirm
+button can sit where the row's Delete was. The console mounts no
+double-gesture guard of its own (the session screens' is a window listener
+with stated costs); stated residuals: Firefox for Android counts every tap as
+a first, so a double tap there is not caught, and a second click landing on
+the backdrop cancels the dialog it opened. Guarded by
+`__tests__/consoleConfirmDialog.test.tsx`,
+`__tests__/superAdminConsoleFailures.test.tsx` → *the confirmations of the
+tabs*, `__tests__/jiraSettingsCard.test.tsx` and
+`__tests__/i18nSuperAdmin.test.tsx` (the French dialogs, and no `confirm()`
+call); audited by `e2e/admin-console-accessibility.spec.ts`, each dialog
+scoped, the keyboard checked on Cancel. Three `confirm()`/`alert()` calls
+remain on the team's feedback board (`components/TeamFeedback.tsx`), counted
+by the lint budget's `no-alert`.
+
+**The console says how its actions went in live regions.** Every row action
+and settings save says its failure in the page's error banner and its success
+in the page's confirmation banner (`SuperAdmin.tsx`), which had no role: a
+screen reader heard nothing, the focus staying on the button pressed. The
+error banner is `role="alert"`, announced as it appears; the confirmation
+lands in a `role="status"` region mounted with the page, which a screen
+reader is already watching when the text arrives. The info message and
+notification cards (`components/admin/InfoMessageCard.tsx`,
+`AdminNotificationsCard.tsx`) say a read that failed in a status region of
+their own with "Try again", as the Jira and AI cards do
+(`components/admin/useSettingsRead.ts`): nothing they would save is
+available meanwhile (Save `aria-disabled` and described by that line, the
+switch disabled), and the switch says that no address is set only once the
+settings say so. Guarded by `__tests__/superAdminConsoleFailures.test.tsx`
+and `__tests__/superAdminSettingsRead.test.tsx`; audited by
+`admin-console-settings-read-failed`.
+
 **A control shown on hover is shown on focus, and never hidden where nothing
 hovers.** A card's edit, delete and first-comment controls were `opacity-0`
 until the pointer hovered the card: a keyboard user tabbed onto a control

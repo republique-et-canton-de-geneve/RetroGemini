@@ -50,9 +50,16 @@ const adminBackups = {
   'adminBackups.restoreTeamLabel': 'Restore one team from this backup',
   'adminBackups.delete': 'Delete',
   'adminBackups.deleteLabel': 'Delete backup',
-  'adminBackups.confirm.restore':
-    'Restore data from backup "{name}"?\n\nA pre-restore snapshot will be created automatically before restoring.',
-  'adminBackups.confirm.delete': 'Delete backup "{name}"?',
+  // The confirmations a row's Restore and Delete ask for (components/admin/ConsoleConfirmation.tsx).
+  'adminBackups.restoreDialog.title': 'Restore the backup "{name}"?',
+  'adminBackups.restoreDialog.body':
+    'Every team, its sessions and its settings, and every session in progress, are replaced by the content of this backup.',
+  'adminBackups.restoreDialog.snapshot':
+    'A protected snapshot of the current data is taken first: it stays in this list until you delete it.',
+  'adminBackups.restoreDialog.confirm': 'Restore this backup',
+  'adminBackups.deleteDialog.title': 'Delete the backup "{name}"?',
+  'adminBackups.deleteDialog.body': 'It is deleted for good: it can no longer be downloaded or restored.',
+  'adminBackups.deleteDialog.confirm': 'Delete this backup',
 
   // Notices
   'adminBackups.notice.inProgress': 'A backup is already in progress. Please wait.',
