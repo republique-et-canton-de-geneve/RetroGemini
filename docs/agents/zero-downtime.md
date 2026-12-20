@@ -41,6 +41,12 @@ dropped; the member named sees the participant screen on it until they
 reload, and the team's facilitator still sees the controls, whose changes the
 server puts back.
 
+The icebreaker's name draw (*Content library*, `content-library.md`) adds one
+optional session field, `speakerDraw`. A pod of the previous release does not
+protect it, so during the rollout a participant's write that pod serves can
+change who was drawn; a client of the previous release ignores the field and
+keeps it in its writes, so it is never dropped. Both end with the last old pod.
+
 ### Architecture for High Availability
 - **Multi-pod support**: Use Redis or PostgreSQL Socket.IO adapter for cross-pod communication
 - **Session persistence**: All session state is saved to database on every update

@@ -39,13 +39,12 @@ import { Notice, noticeText } from '../i18n/notice';
 import { translateErrorMessage } from '../i18n/errorMessages';
 import { Language, LANGUAGE_NATIVE_NAMES, SUPPORTED_LANGUAGES } from '../i18n/languages';
 import {
-  RETRO_TEMPLATES,
   getCustomTemplateStarterColumns,
   getDefaultRetroName,
-  getRetroTemplateColumns,
-  getRetroTemplateWords,
   initialTemplateLanguage
 } from '../i18n/content/retroTemplates';
+import RetroTemplatePicker from './library/RetroTemplatePicker';
+import HealthCheckModelSelect from './library/HealthCheckModelSelect';
 import { effectiveSessionStatus } from '../utils/sessionStatus';
 import { isOpenBoard } from '../utils/openBoard';
 import { avatarColorClasses } from '../utils/participantColors';
@@ -918,22 +917,8 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
                         </div>
                         </div>
 
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-80 overflow-y-auto p-0.5 pr-2" lang={templateLanguage}>
-                            {RETRO_TEMPLATES.map(template => {
-                                const words = getRetroTemplateWords(template.id, templateLanguage);
-                                return (
-                                    <button
-                                        key={template.id}
-                                        onClick={() => handleStartRetro(getRetroTemplateColumns(template.id, templateLanguage))}
-                                        className="p-4 bg-white border border-slate-200 rounded-xl shadow-xs hover:border-indigo-600 hover:bg-indigo-50 hover:shadow-md transition text-left group"
-                                        data-testid={`retro-template-${template.id}`}
-                                    >
-                                        <div className="font-semibold text-slate-900 mb-1 group-hover:text-indigo-700">{words.name}</div>
-                                        <p className="text-xs text-slate-600">{words.description}</p>
-                                    </button>
-                                );
-                            })}
-                        </div>
+                        {/* Searchable, sorted by kind (docs/agents/content-library.md). */}
+                        <RetroTemplatePicker templateLanguage={templateLanguage} onPick={handleStartRetro} />
 
                         {team.customTemplates.length > 0 && (
                             <div>
@@ -1111,21 +1096,8 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
                 />
               </div>
 
-              <div>
-                <label htmlFor="healthcheck-template" className={`${FIELD_LABEL} mb-1.5`}>{t('dashboard.newHealthCheck.template')}</label>
-                <select
-                  id="healthcheck-template"
-                  value={selectedTemplateId}
-                  onChange={(e) => setSelectedTemplateId(e.target.value)}
-                  className={FIELD}
-                >
-                  {healthCheckTemplates.map(tpl => (
-                    <option key={tpl.id} value={tpl.id}>
-                      {tp('dashboard.newHealthCheck.templateOption', tpl.dimensions.length, { name: tpl.name })}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              {/* Grouped by language, with the chosen model described (docs/agents/content-library.md). */}
+              <HealthCheckModelSelect templates={healthCheckTemplates} value={selectedTemplateId} onChange={setSelectedTemplateId} />
 
               <SessionFacilitatorField
                 id="new-healthcheck-facilitator"

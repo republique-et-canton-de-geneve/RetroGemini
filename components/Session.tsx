@@ -109,7 +109,8 @@ import AiGroupSuggestionsModal, { AiSuggestedGroup } from './session/AiGroupSugg
 import { ROTI_FOLLOW_UP_LINK_ID } from './session/retroConstants';
 import { getRetroPhaseDefaultTimerSeconds } from './session/retroTips';
 import { DEFAULT_TIMER_SECONDS, phaseTimerSeconds, resetTimer } from '../utils/sessionTimer';
-import { getRandomIcebreaker } from '../i18n/content/icebreakers';
+import { getRandomIcebreaker, type IcebreakerCategory } from '../i18n/content/icebreakers';
+import { clearSpeakerDraw, drawableIds, drawNextSpeaker } from '../utils/speakerDraw';
 import { isBuiltInColumnTitle } from '../i18n/content/retroTemplates';
 import BoardColumnNavigator from './session/BoardColumnNavigator';
 import ColumnMoveButtons from './common/ColumnMoveButtons';
@@ -2149,11 +2150,23 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
       onExit();
   };
 
-  const handleRandomIcebreaker = () => {
+  const handleRandomIcebreaker = (category: IcebreakerCategory | null = null) => {
       // The question is session content: it is drawn in the retro's template
-      // language, not in the facilitator's interface language.
-      const random = getRandomIcebreaker(contentLanguage);
+      // language, not in the facilitator's interface language. Never the one
+      // on the screen again, from the facilitator's category if they chose one.
+      const random = getRandomIcebreaker(contentLanguage, Math.random, { category, except: session.icebreakerQuestion });
       updateSession(s => s.icebreakerQuestion = random);
+  };
+
+  // Who answers the icebreaker next (docs/agents/content-library.md): drawn by
+  // the facilitator among those connected and not marked as having left.
+  const speakerDrawIds = drawableIds(participants, session.leftUsers, connectedUsers);
+  const icebreakerSpeakerDraw = {
+      participants,
+      eligibleIds: speakerDrawIds,
+      currentUserId: currentUser.id,
+      onDraw: () => updateSession(s => { s.speakerDraw = drawNextSpeaker(s.speakerDraw, speakerDrawIds) ?? undefined; }),
+      onStartOver: () => updateSession(s => { s.speakerDraw = clearSpeakerDraw(s.speakerDraw); }),
   };
 
   // Facilitator marks a participant as having left the retro (or as returned).
@@ -4907,6 +4920,7 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
                   // Where a facilitator who chose the wrong type lands first.
                   onSwitchToOpenBoard={maySwitchBoardType ? switchToOpenBoard : undefined}
                   isLive={isLive}
+                  speakerDraw={icebreakerSpeakerDraw}
                 />
               )}
               {session.phase === 'WELCOME' && (

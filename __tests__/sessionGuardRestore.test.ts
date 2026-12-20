@@ -163,6 +163,17 @@ describe('restoreProtectedFields', () => {
     expect(PROTECTED_SESSION_FIELDS).toContain('nameIncrements');
   });
 
+  // The facilitator draws who answers the icebreaker (utils/speakerDraw.ts): a
+  // participant who could write it would put another name on every screen, or
+  // skip their own turn.
+  it('protects who was drawn to answer the icebreaker', () => {
+    expect(PROTECTED_SESSION_FIELDS).toContain('speakerDraw');
+    const auth = { ...authoritative(), speakerDraw: { currentId: 'fac1', drawnIds: ['fac1'], round: 1 } };
+    const incoming = { ...structuredClone(auth), speakerDraw: { currentId: 'par1', drawnIds: ['fac1', 'par1'], round: 1 } };
+    const result = restoreProtectedFields(incoming, auth);
+    expect('blob' in result && result.blob.speakerDraw).toEqual(auth.speakerDraw);
+  });
+
   it('restores every facilitator-only setting and keeps the timer runtime fields', () => {
     for (const field of PROTECTED_SETTINGS_FIELDS) {
       const auth = authoritative();

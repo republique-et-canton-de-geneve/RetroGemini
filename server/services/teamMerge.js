@@ -198,6 +198,8 @@ const REVISION_KEYS = new Set(['_rev', '_updatedAt']);
 // read as "changed since the merge" after the first look. Turning a retro into
 // an open board and back is a phase change too: `guidedPhase` only says where
 // the board resumes (utils/openBoard.ts), and the cards it holds still count.
+// Who answers the icebreaker (`speakerDraw`, utils/speakerDraw.ts) is
+// facilitation, as the topic in focus is: a name drawn holds no work.
 const NAVIGATION_KEYS = new Set([
   'participants',
   'leftUsers',
@@ -209,6 +211,7 @@ const NAVIGATION_KEYS = new Set([
   'name',
   'discussionFocusId',
   'discussionNextTopicVotes',
+  'speakerDraw',
   'finishedUsers',
   'autoFinishedUsers'
 ]);
@@ -430,6 +433,20 @@ const createRewriter = ({ userIds, actionIds, retroIds, templateIds, foreignIds 
     }
     if (entry.happiness !== undefined) next.happiness = userKeys(entry.happiness, `${where}.happiness`);
     if (entry.autoFinishedUsers !== undefined) next.autoFinishedUsers = userList(entry.autoFinishedUsers);
+    // Who answers the icebreaker (utils/speakerDraw.ts): the person drawn and
+    // everyone who has had a turn follow their member. An id this source no
+    // longer lists, which in the merged team is the other source's member,
+    // names nobody, as for `facilitatorId`: that member was never in the
+    // session. A draw that is not one is carried as it is; the screens read
+    // it as none.
+    if (isPlainObject(entry.speakerDraw)) {
+      const { currentId, drawnIds } = entry.speakerDraw;
+      next.speakerDraw = {
+        ...entry.speakerDraw,
+        currentId: foreignIds.has(currentId) ? null : user(currentId),
+        drawnIds: Array.isArray(drawnIds) ? userList(drawnIds.filter((id) => !foreignIds.has(id))) : drawnIds
+      };
+    }
     return next;
   };
 

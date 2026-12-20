@@ -30,6 +30,7 @@ import loginEn from './locales/en/login';
 import phasesEn from './locales/en/phases';
 import sessionEn from './locales/en/session';
 import sharedEn from './locales/en/shared';
+import libraryEn from './locales/en/library';
 import templatesEn from './locales/en/templates';
 import adminFr from './locales/fr/admin';
 import adminTeamsFr from './locales/fr/adminTeams';
@@ -52,6 +53,7 @@ import loginFr from './locales/fr/login';
 import phasesFr from './locales/fr/phases';
 import sessionFr from './locales/fr/session';
 import sharedFr from './locales/fr/shared';
+import libraryFr from './locales/fr/library';
 import templatesFr from './locales/fr/templates';
 
 /** Namespace name -> [English, French]. The name is also every key's prefix. */
@@ -77,6 +79,7 @@ export const NAMESPACES = {
   phases: [phasesEn, phasesFr],
   session: [sessionEn, sessionFr],
   shared: [sharedEn, sharedFr],
+  library: [libraryEn, libraryFr],
   templates: [templatesEn, templatesFr],
 } as const;
 
@@ -102,6 +105,7 @@ export const en = {
   ...phasesEn,
   ...sessionEn,
   ...sharedEn,
+  ...libraryEn,
   ...templatesEn,
 };
 
@@ -130,5 +134,6 @@ export const fr: Messages = {
   ...phasesFr,
   ...sessionFr,
   ...sharedFr,
+  ...libraryFr,
   ...templatesFr,
 };

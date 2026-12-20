@@ -522,6 +522,20 @@ export interface RevisionStamped {
   _updatedAt?: string;
 }
 
+/**
+ * Who the facilitator drew to answer the icebreaker (utils/speakerDraw.ts).
+ * Ids of the session's participants; the screens show names, or none in an
+ * anonymous retro (docs/agents/content-library.md).
+ */
+export interface SpeakerDraw {
+  /** Who answers now; null once the facilitator starts over. */
+  currentId: string | null;
+  /** Everyone drawn in this round, in order, the current one included. */
+  drawnIds: string[];
+  /** Counts from 1; a new round, or starting over, moves it on. */
+  round: number;
+}
+
 export interface RetroSession extends RevisionStamped {
   id: string;
   teamId: string;
@@ -552,6 +566,11 @@ export interface RetroSession extends RevisionStamped {
   discussionFocusId?: string | null;
   discussionNextTopicVotes?: Record<string, string[]>; // topic ID -> array of user IDs who voted next
   icebreakerQuestion: string;
+  // Who answers the icebreaker next, drawn by the facilitator
+  // (utils/speakerDraw.ts, docs/agents/content-library.md). Optional and
+  // additive: a retro from before it has none. Facilitator-only
+  // (server/services/sessionGuard.js).
+  speakerDraw?: SpeakerDraw;
   columns: Column[];
   // Language the facilitator chose for the template when starting the retro —
   // independent of anyone's interface language. Column titles and the default

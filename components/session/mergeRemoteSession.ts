@@ -1,6 +1,7 @@
 import { RetroSession, RetroSettings, HealthCheckSession, ActionItem, ActionImpactVote } from '../../types';
 import { restoreLostInvitees } from './sessionInvitees';
 import { capVotes, keepOneVotePerItem, voteBudget } from '../../utils/voteBudget';
+import { readSpeakerDraw } from '../../utils/speakerDraw';
 
 // Pure merge of an incoming authoritative session state with the local state.
 //
@@ -147,6 +148,7 @@ const ownKey = {
   closedActionsSnapshot: 'closedActionsSnapshot',
   columnOrder: 'columnOrder',
   reviewSummary: 'reviewSummary',
+  speakerDraw: 'speakerDraw',
   setting: (name: string) => `setting:${name}`
 } as const;
 
@@ -171,6 +173,7 @@ const FACILITATOR_ONLY_KEYS: readonly string[] = [
   ownKey.closedActionsSnapshot,
   ownKey.columnOrder,
   ownKey.reviewSummary,
+  ownKey.speakerDraw,
   ...CLAIMED_SETTINGS.map(key => ownKey.setting(key))
 ];
 
@@ -184,6 +187,10 @@ const settingOf = (settings: RetroSettings, key: ClaimedSetting): unknown => {
 // No summary and an empty one say the same thing: a retro saved before the
 // Review step has none.
 const reviewSummaryOf = (session: Pick<RetroSession, 'reviewSummary'>): string => session.reviewSummary ?? '';
+
+// Who answers the icebreaker, as every screen reads it (utils/speakerDraw.ts):
+// none and a malformed one say the same thing.
+const speakerDrawOf = (session: Pick<RetroSession, 'speakerDraw'>): string => JSON.stringify(readSpeakerDraw(session.speakerDraw));
 
 // An incoming state the server stamped before the one this screen holds: a
 // broadcast that arrived after a newer heal or acknowledgement. Only when both
@@ -469,6 +476,13 @@ const registerOwnRetroChanges = (
   // field back when anyone else writes it.
   if (isFacilitator && reviewSummaryOf(before) !== reviewSummaryOf(after)) {
     claim(ownKey.reviewSummary);
+  }
+
+  // The facilitator's draw of who answers the icebreaker, one click each: two
+  // draws within one round trip are two writes from one revision, and the
+  // heal of the second took that turn back. Claimed for the summary's reason.
+  if (isFacilitator && speakerDrawOf(before) !== speakerDrawOf(after)) {
+    claim(ownKey.speakerDraw);
   }
 
   // The facilitator's settings, one click each: two clicks within one round
@@ -970,6 +984,16 @@ const mergeRemoteRetroSession = (
     divergent = true;
   } else if (isOlderState(incoming, prev)) {
     merged.reviewSummary = prev.reviewSummary;
+  }
+
+  // --- The draw of who answers the icebreaker, exactly as the summary: the
+  // facilitator's own draw while it is unconfirmed, and never from a state
+  // older than the one on screen.
+  if (ownValueWins(ledger, ownKey.speakerDraw, speakerDrawOf(prev) === speakerDrawOf(incoming), now)) {
+    merged.speakerDraw = prev.speakerDraw;
+    divergent = true;
+  } else if (isOlderState(incoming, prev)) {
+    merged.speakerDraw = prev.speakerDraw;
   }
 
   // --- The facilitator's own settings worked out above. A setting that takes

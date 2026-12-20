@@ -35,11 +35,12 @@ the colours of what the audit cannot open (last row).
 | axe-core, a card's editor | The same rules on a Brainstorm card open for editing (54.0), audited on its own: the field named "Ticket text", as tall as the card's text from its two rows (up to 60% of the screen, past which it scrolls), with no scrollbar of its own. The same spec measures that it grows and shrinks with what is typed, and fits again when its width changes, the keyboard still in it. `__tests__/cardEditorFit.test.tsx` holds the measure | `e2e/retro-card-editor.spec.ts` |
 | axe-core, the AI check of an action | The same rules on a participant's Discuss screen, the whole page, with the AI check of each action (49.0), served by the suite's own stand-in for the AI on 127.0.0.1: each proposal's verdict said in words ("AI: not an action", "AI: needs more detail", "AI: concrete action"), its icon hidden from assistive technology, a button with `aria-expanded` that opens its reason in a status, open; and the author's rewordings open, a region named after the proposal, each choice a "Use" button named after its text. The same spec checks on the facilitator's screen that Escape closes the reason with the focus on its button. `__tests__/actionCheckRows.test.tsx` measures every text of the check on each row that draws it, light and dark | `e2e/action-check.spec.ts` |
 | axe-core, sharing a session's results | The same rules on what downloads, prints and mails the summary of a session, audited on their own in four states: "Share the results" on a retrospective's Review step, a region named by its heading with three buttons that say what they do ("Download Markdown", "Download CSV", "Print or save as PDF"), their icons hidden from assistive technology; the same region on the Close step's dark screen, with "Send by e-mail" for the facilitator of a server that can mail; the e-mail dialog, named by its title, the members who have an address as checkboxes in a group named "Recipients", each named "name (address)", all ticked, no field to type an address in, and what the sending did said in a status region; and the dashboard's "Download or share" dialog of a closed retrospective, opened by an icon button named "Download or share" and the session's name, where the e-mail form takes the dialog's place with the focus on its title, and gives it back to "Send by e-mail". The same spec checks that the print view prints alone, dark on white, while the page around it does not. `__tests__/sessionExportLook.test.tsx` measures every text of the region on both screens and of the dialog | `e2e/export-share.spec.ts` |
+| axe-core, the content library | The same rules on four states of the content library (docs/agents/content-library.md): the "Start New Retrospective" dialog with a search typed, audited on its own: the field named "Find a template", described by the status line under it, which says in words how many templates match ("1 template matches.") or that none does, and the templates sorted under headings by kind, each a button holding its name, its description and its columns; the facilitator's Icebreaker with a name drawn, the whole page: the "Draw a name" button, its "Start over", the status line that names who answers next and how many are left to draw, and the field that picks the category of the "Random" question, named "Question category"; a participant's Icebreaker, the whole page, its status line naming who was drawn ("Your turn to answer!" on the screen of the person drawn); and the "Start Health Check" dialog with a built-in model chosen, audited on its own: the models grouped by language, the team's own last, the chosen model's description and dimensions under the field, which they describe. The same spec checks that Escape empties the search before it closes anything, that Tab and Enter start a template, that a draw leaves "Draw a name" where it was, on a computer and on a phone, that "Start over" pressed from the keyboard hands the focus to "Draw a name" as it hides, and that a reload keeps who was drawn | `e2e/content-library.spec.ts` |
 | `eslint-plugin-jsx-a11y` | Accessibility rules across the whole React tree, inside the repository's two-way lint budget | `eslint.config.js`, `scripts/lint.mjs` |
 | Measured colour pairs, in the unit suites | What a screen paints, measured with axe-core's own colour engine against the colours the build actually ships: Tailwind's palette and then the application's own theme tokens (`index.css`), a translucent background blended over the one behind it, and a colour the helper cannot name (an arbitrary value, a gradient, an opacity) refused rather than guessed. Each token's job is stated as a pair (muted text, a control's edge, the brand on its tints, the initials of each person's tone); a card's colours are measured for hundreds of column colours, the facilitator's and random ones; every field's edge in `components/` is read from the source and measured against its fill. This is the layer that reaches what the e2e audit never opens: a hover, a tooltip, a state only one kind of link shows | `__tests__/helpers/tailwindTheme.ts`, `__tests__/lookTokens.test.ts`, `__tests__/cardTones.test.ts`, `__tests__/fieldEdgeContrast.test.ts`, `__tests__/participantColors.test.ts` and the `*Look.test.tsx` suites |
 
 **Current measurement (2026-12-20): zero serious or critical axe violations
-on every audited state — 62 in all: sixteen in the main flows, eight console
+on every audited state — 66 in all: sixteen in the main flows, eight console
 states, the console's AI card in three states and four console dialogs,
 eleven Jira screens, the backup import card,
 the open board and its settings dialog, the avatar picker, the avatar hint in
@@ -48,9 +49,11 @@ with single sign-on in four states (signed out, signed in, a linked team
 starred, and back from a cancelled automatic sign-in), the Discuss screen with
 the AI check of an action, the invitation dialog with the company
 directory, a retrospective a participant facilitates with the dialog
-that hands it over, a card's editor, and the four states that share a
+that hands it over, a card's editor, the four states that share a
 session's results (its region on the Review and Close steps, the e-mail
-dialog and the dashboard's dialog).** The main
+dialog and the dashboard's dialog), and the content library in four states
+(the template search, the Icebreaker's draw on the facilitator's and a
+participant's screen, and the health check model's description).** The main
 screens have been at zero since 2026-08-25 (nine then, ten now),
 the Jira screens since 2026-10-20 (five, seven since 41.0, nine since 50.0, ten since 51.0, eleven since 54.0), the import card
 since 41.0, the four multi-participant states and the console since
@@ -64,8 +67,9 @@ Discuss screen with the AI check of an action since it joined (49.0), and the
 login screen's two newer states, the invitation dialog with the company
 directory and the two states of a session's own facilitator since they
 joined (51.0), a card's editor since it joined (54.0), the AI card's
-three states with a key saved since they joined (2026-12-20), and the four
-states that share a session's results since they joined. The cap
+three states with a key saved since they joined (2026-12-20), the four
+states that share a session's results since they joined, and the content
+library's four states since they joined. The cap
 for every state is one table, `BASELINE` in `e2e/helpers/axe.ts`, and each
 `color-contrast` finding is printed with its colour pairs and ratios, so a fix
 can be checked against the surface it lands on. The lint budget carries 11 accessibility warnings (recounted 2026-11-23, four fewer since the participants count of both session headers became a plain count), listed by
