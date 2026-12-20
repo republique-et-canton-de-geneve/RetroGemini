@@ -56,14 +56,15 @@ const createMockDataStore = () => {
 };
 
 // The double's session credential says which door it came through, as the
-// real token's `via` claim does.
-const tokenFor = (teamId: string, via: string) => `session|${via}|${teamId}`;
+// real token's `via` claim does, and for single sign-on the link's `role`.
+const tokenFor = (teamId: string, via: string, role = 'none') => `session|${via}|${teamId}|${role}`;
 const createMockTokenService = () => ({
-  createSessionToken: (teamId: string, _visitorId: unknown, options: { via?: string } = {}) => tokenFor(teamId, options.via ?? 'none'),
+  createSessionToken: (teamId: string, _visitorId: unknown, options: { via?: string; role?: string } = {}) =>
+    tokenFor(teamId, options.via ?? 'none', options.role ?? 'none'),
   validateSessionToken: (token: string) => {
     if (typeof token !== 'string' || !token.startsWith('session|')) return null;
-    const [, via, teamId] = token.split('|');
-    return { teamId, visitorId: null, via: via === 'none' ? null : via };
+    const [, via, teamId, role] = token.split('|');
+    return { teamId, visitorId: null, via: via === 'none' ? null : via, role: role === 'none' ? null : role };
   },
   invalidateSessionToken: () => {},
   createInviteCredential: (teamId: string, epoch: number) => `invite-${teamId}-${epoch}`,
@@ -156,6 +157,20 @@ describe('the team agreement routes', () => {
     expect((await write('add', { text: 'Four' }, asFacilitator('none'))).status).toBe(403);
     expect((await write('add', { text: 'Five' }, {})).status).toBe(401);
     expect(stored().agreements?.map((a) => a.text)).toEqual(['One', 'Two']);
+  });
+
+  it("tells a single sign-on participant's token from the facilitator's", async () => {
+    const asSso = (role?: string) => ({ sessionToken: tokenFor(teamId, 'sso', role) });
+    expect((await write('add', { text: 'Facilitator link' }, asSso('facilitator'))).status).toBe(200);
+    // A token of the release before names no role: it keeps its meaning,
+    // the facilitator seat, until it expires.
+    expect((await write('add', { text: 'Older token' }, asSso())).status).toBe(200);
+    const participant = await write('add', { text: 'Participant link' }, asSso('participant'));
+    expect(participant.status).toBe(403);
+    expect(await participant.json()).toEqual({ error: 'agreements_forbidden' });
+    // Like an invitation link: the session's named facilitator adds from it.
+    expect((await write('add', { text: 'Named', actorId: 'p1', sessionId: 'retro-1' }, asSso('participant'))).status).toBe(200);
+    expect(stored().agreements?.map((a) => a.text)).toEqual(['Facilitator link', 'Older token', 'Named']);
   });
 
   it('lets the member a session names as its facilitator add from that session, with an invitation link', async () => {

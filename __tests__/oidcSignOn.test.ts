@@ -408,7 +408,14 @@ describe('single sign-on on', () => {
     const opened = await entered.json();
     expect(opened).toMatchObject({ role: 'facilitator', memberId: null, team: { id: team.id, name: 'Platform' } });
     expect(opened.team.passwordHash).toBeUndefined();
-    expect(app.tokenService.validateSessionToken(opened.sessionToken)).toMatchObject({ teamId: team.id, via: 'sso' });
+    expect(app.tokenService.validateSessionToken(opened.sessionToken)).toMatchObject({ teamId: team.id, via: 'sso', role: 'facilitator' });
+    // The facilitator seat: it writes the team's agreements.
+    const agreement = await fetch(`${app.origin}/api/team/${team.id}/agreements/add`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sessionToken: opened.sessionToken, text: 'Start on time' })
+    });
+    expect(agreement.status).toBe(200);
     // The token it answers is a team session token like a login's.
     const read = await fetch(`${app.origin}/api/team/${team.id}`, {
       method: 'POST',
@@ -448,6 +455,16 @@ describe('single sign-on on', () => {
 
     const entered = await (await postJson(bob, `${app.origin}/api/auth/oidc/enter`, { teamId: team.id })).json();
     expect(entered).toMatchObject({ role: 'participant', memberId: 'member-bob' });
+    // A participant's link opens no facilitator seat: the token says so, and
+    // the team's agreements stay the facilitator's.
+    expect(app.tokenService.validateSessionToken(entered.sessionToken)).toMatchObject({ teamId: team.id, via: 'sso', role: 'participant' });
+    const agreement = await fetch(`${app.origin}/api/team/${team.id}/agreements/add`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sessionToken: entered.sessionToken, text: 'No meetings on Friday' })
+    });
+    expect(agreement.status).toBe(403);
+    expect(await agreement.json()).toEqual({ error: 'agreements_forbidden' });
 
     // A token of another team proves nothing about this one.
     const other = await createTeam(app, 'Other');
