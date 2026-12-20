@@ -5,9 +5,11 @@ import {
   isPasswordLongEnough
 } from '../utils/passwordPolicy.js';
 import { INVALID_EMAIL_ERROR, parseEmailInput } from '../utils/emailAddress.js';
-import { Team, TeamFeedback, ActiveSession, ServerLogEntry, BackupEntry, BackupLimits, AiSettings } from '../types';
+import { INFO_MESSAGE_MAX_LENGTH } from '../utils/infoMessage.js';
+import { Team, TeamFeedback, ActiveSession, ServerLogEntry, BackupEntry, BackupLimits } from '../types';
 import ModalDialog from './common/ModalDialog';
 import JiraSettingsCard from './admin/JiraSettingsCard';
+import AiSettingsCard from './admin/AiSettingsCard';
 import LanguageSwitcher from './common/LanguageSwitcher';
 import ImageGallery from './common/ImageGallery';
 import { useTranslation } from '../i18n/I18nContext';
@@ -177,16 +179,6 @@ const SuperAdmin: React.FC<Props> = ({ sessionToken, onExit }) => {
   const [notifyNewTeam, setNotifyNewTeam] = useState(false);
   const [notifyNewTeamSaving, setNotifyNewTeamSaving] = useState(false);
 
-  // AI / LLM settings
-  const [aiEnabled, setAiEnabled] = useState(false);
-  const [aiApiUrl, setAiApiUrl] = useState('');
-  const [aiApiKey, setAiApiKey] = useState('');
-  const [aiModel, setAiModel] = useState('');
-  const [aiAllowSelfSignedCerts, setAiAllowSelfSignedCerts] = useState(false);
-  const [aiSaving, setAiSaving] = useState(false);
-  const [aiTesting, setAiTesting] = useState(false);
-  const [aiTestResult, setAiTestResult] = useState<{ success: boolean; notice: Notice } | null>(null);
-
   // Live sessions monitoring
   const [activeSessions, setActiveSessions] = useState<ActiveSession[]>([]);
   // The last poll got no list. Shown instead of the empty state, which says
@@ -251,7 +243,6 @@ const SuperAdmin: React.FC<Props> = ({ sessionToken, onExit }) => {
     loadFeedbacks();
     loadInfoMessage();
     loadAdminEmail();
-    loadAiSettings();
   }, []);
 
   useEffect(() => () => {
@@ -425,98 +416,6 @@ const SuperAdmin: React.FC<Props> = ({ sessionToken, onExit }) => {
       setError(noticeFromError(err, { key: 'admin.notifications.newTeamFailed' }));
     } finally {
       setNotifyNewTeamSaving(false);
-    }
-  };
-
-  const loadAiSettings = async () => {
-    try {
-      const response = await appFetch('/api/super-admin/ai-settings', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sessionToken })
-      });
-      if (response.ok) {
-        const data = await response.json();
-        const ai: AiSettings = data.ai || { enabled: false, apiUrl: '' };
-        setAiEnabled(ai.enabled);
-        setAiApiUrl(ai.apiUrl || '');
-        setAiApiKey(ai.apiKey || '');
-        setAiModel(ai.model || '');
-        setAiAllowSelfSignedCerts(!!ai.allowSelfSignedCerts);
-      }
-    } catch (err) {
-      console.error('Failed to load AI settings', err);
-    }
-  };
-
-  const handleSaveAiSettings = async () => {
-    setError(null);
-    setSuccessMessage(null);
-    setAiSaving(true);
-    setAiTestResult(null);
-
-    try {
-      const response = await appFetch('/api/super-admin/update-ai-settings', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sessionToken, enabled: aiEnabled, apiUrl: aiApiUrl, apiKey: aiApiKey, model: aiModel, allowSelfSignedCerts: aiAllowSelfSignedCerts })
-      });
-
-      if (!response.ok) {
-        if (response.status === 401) {
-          throw new NoticeError({ key: 'admin.notice.sessionExpired' });
-        }
-        const rateLimitMessage = await getRateLimitMessage(response);
-        if (rateLimitMessage) {
-          throw new NoticeError(rateLimitMessage);
-        }
-        throw new NoticeError({ key: 'admin.ai.saveFailed' });
-      }
-
-      setSuccessMessage({ key: 'admin.ai.saved' });
-      setTimeout(() => setSuccessMessage(null), 3000);
-    } catch (err) {
-      setError(noticeFromError(err, { key: 'admin.ai.saveFailed' }));
-    } finally {
-      setAiSaving(false);
-    }
-  };
-
-  const handleTestAi = async () => {
-    setAiTesting(true);
-    setAiTestResult(null);
-
-    try {
-      const response = await appFetch('/api/super-admin/test-ai', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          sessionToken,
-          apiUrl: aiApiUrl,
-          apiKey: aiApiKey,
-          model: aiModel,
-          allowSelfSignedCerts: aiAllowSelfSignedCerts
-        })
-      });
-
-      const data = await response.json();
-
-      if (response.ok) {
-        setAiTestResult({ success: true, notice: { key: 'admin.ai.testSucceeded', params: { response: String(data.response) } } });
-      } else if (data.message) {
-        // The server's own detail (an upstream error) is shown as it came.
-        setAiTestResult({ success: false, notice: { raw: data.message } });
-      } else if (data.error === 'failed_to_save') {
-        // The route saves the form first and stops when that fails, so the
-        // endpoint was never called: "connection failed" would be wrong.
-        setAiTestResult({ success: false, notice: { key: 'admin.ai.saveFailed' } });
-      } else {
-        setAiTestResult({ success: false, notice: { key: 'errors.connectionFailed' } });
-      }
-    } catch (err) {
-      setAiTestResult({ success: false, notice: noticeFromError(err, { key: 'errors.connectionFailed' }) });
-    } finally {
-      setAiTesting(false);
     }
   };
 
@@ -1435,6 +1334,7 @@ const SuperAdmin: React.FC<Props> = ({ sessionToken, onExit }) => {
               <textarea
                 value={infoMessage}
                 onChange={(e) => setInfoMessage(e.target.value)}
+                maxLength={INFO_MESSAGE_MAX_LENGTH}
                 placeholder={t('admin.info.placeholder')}
                 className={`${FIELD} text-sm resize-none h-24`}
               />
@@ -1541,150 +1441,8 @@ const SuperAdmin: React.FC<Props> = ({ sessionToken, onExit }) => {
           </div>
         </div>
 
-        {/* AI / LLM Configuration */}
-        <div className={`${CARD} p-6 mb-6`}>
-          <div className="flex flex-col gap-4">
-            <div className="flex items-center justify-between gap-4">
-              <div>
-                <h2 className={ADMIN_CARD_TITLE}>
-                  <span className={SETTING_ICON} aria-hidden="true">smart_toy</span>
-                  {t('admin.ai.title')}
-                </h2>
-                <p className="text-sm text-slate-500 mt-1">
-                  {t('admin.ai.description')}
-                </p>
-              </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={aiEnabled}
-                aria-label={t('admin.ai.title')}
-                onClick={async () => {
-                  const newEnabled = !aiEnabled;
-                  setAiEnabled(newEnabled);
-                  if (!newEnabled) {
-                    try {
-                      await appFetch('/api/super-admin/update-ai-settings', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ sessionToken, enabled: false, apiUrl: aiApiUrl, apiKey: aiApiKey, model: aiModel, allowSelfSignedCerts: aiAllowSelfSignedCerts })
-                      });
-                    } catch { /* ignore */ }
-                  }
-                }}
-                className={adminSwitchTrack(aiEnabled)}
-              >
-                <span className={adminSwitchKnob(aiEnabled)} />
-              </button>
-            </div>
-
-            {aiEnabled && (
-              <div className="flex flex-col gap-3 border-t border-slate-200 pt-4">
-                <div className="flex flex-col gap-2">
-                  <label htmlFor="ai-api-url" className={FIELD_LABEL}>{t('admin.ai.apiUrlLabel')} <span className="text-rose-700">*</span></label>
-                  <input
-                    id="ai-api-url"
-                    type="url"
-                    value={aiApiUrl}
-                    onChange={(e) => setAiApiUrl(e.target.value)}
-                    placeholder={t('admin.ai.apiUrlPlaceholder')}
-                    className={`${FIELD} text-sm`}
-                  />
-                  <p className="text-xs text-slate-500">
-                    {t('admin.ai.apiUrlHint')}
-                  </p>
-                </div>
-
-                <div className="flex flex-col gap-2">
-                  <label htmlFor="ai-api-key" className={FIELD_LABEL}>{t('admin.ai.apiKeyLabel')}</label>
-                  <input
-                    id="ai-api-key"
-                    type="password"
-                    value={aiApiKey}
-                    onChange={(e) => setAiApiKey(e.target.value)}
-                    placeholder={t('admin.ai.apiKeyPlaceholder')}
-                    className={`${FIELD} text-sm`}
-                  />
-                  <p className="text-xs text-slate-500">
-                    {t('admin.ai.apiKeyHint')}
-                  </p>
-                </div>
-
-                <div className="flex flex-col gap-2">
-                  <label htmlFor="ai-model" className={FIELD_LABEL}>{t('admin.ai.modelLabel')}</label>
-                  <input
-                    id="ai-model"
-                    type="text"
-                    value={aiModel}
-                    onChange={(e) => setAiModel(e.target.value)}
-                    placeholder={t('admin.ai.modelPlaceholder')}
-                    className={`${FIELD} text-sm`}
-                  />
-                  <p className="text-xs text-slate-500">
-                    {t('admin.ai.modelHint')}
-                  </p>
-                </div>
-
-                <div className="flex items-center justify-between border-t border-slate-200 pt-3">
-                  <div>
-                    <h3 className={ADMIN_SETTING_TITLE}>
-                      <span className={ADMIN_SUBTITLE_ICON} aria-hidden="true">verified_user</span>
-                      {t('admin.ai.selfSignedTitle')}
-                    </h3>
-                    <p id="admin-ai-self-signed-description" className="text-xs text-slate-500 mt-1">
-                      {t('admin.ai.selfSignedDescription')}
-                    </p>
-                  </div>
-                  {/* Described, as Jira's own self-signed switch is: the console
-                      draws two of that name. */}
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={aiAllowSelfSignedCerts}
-                    aria-label={t('admin.ai.selfSignedTitle')}
-                    aria-describedby="admin-ai-self-signed-description"
-                    onClick={() => setAiAllowSelfSignedCerts(!aiAllowSelfSignedCerts)}
-                    className={adminSwitchTrack(aiAllowSelfSignedCerts)}
-                  >
-                    <span className={adminSwitchKnob(aiAllowSelfSignedCerts)} />
-                  </button>
-                </div>
-
-                <div className="flex items-center justify-end gap-3 pt-2">
-                  <button
-                    onClick={handleTestAi}
-                    disabled={aiTesting || !aiApiUrl}
-                    className={`${SECONDARY_BUTTON} px-4 py-2 text-sm`}
-                  >
-                    <span className="material-symbols-outlined text-lg! leading-none" aria-hidden="true">
-                      {aiTesting ? 'sync' : 'science'}
-                    </span>
-                    {aiTesting ? t('admin.ai.testing') : t('admin.ai.test')}
-                  </button>
-                  <button
-                    onClick={handleSaveAiSettings}
-                    disabled={aiSaving || !aiApiUrl}
-                    className={`${PRIMARY_BUTTON} px-4 py-2 text-sm`}
-                  >
-                    <span className="material-symbols-outlined text-lg! leading-none" aria-hidden="true">
-                      {aiSaving ? 'sync' : 'save'}
-                    </span>
-                    {aiSaving ? t('admin.saving') : t('admin.ai.save')}
-                  </button>
-                </div>
-
-                {aiTestResult && (
-                  <div className={`p-3 rounded-lg text-sm ${aiTestResult.success ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-rose-50 text-rose-800 border border-rose-200'}`}>
-                    <span className="material-symbols-outlined text-base mr-1 align-middle" aria-hidden="true">
-                      {aiTestResult.success ? 'check_circle' : 'error'}
-                    </span>
-                    {noticeText(aiTestResult.notice, t)}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-        </div>
+        {/* The AI assistant: the endpoint, its write-only key, the model. */}
+        <AiSettingsCard sessionToken={sessionToken} />
 
         {/* The deployment's one Jira connection (spec §1), beside the AI
             settings it follows: an address and the TLS option, no secret. */}

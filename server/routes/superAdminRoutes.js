@@ -13,6 +13,17 @@ import { cutCodeUnits } from '../../utils/textCut.js';
 import { migrateLegacyPasswords } from '../services/passwordMigration.js';
 import { healStoredEmails } from '../services/emailMigration.js';
 import { INVALID_EMAIL_ERROR, parseEmailInput } from '../../utils/emailAddress.js';
+import { INVALID_INFO_MESSAGE_ERROR, parseInfoMessage } from '../../utils/infoMessage.js';
+import {
+  AI_API_KEY_REQUIRED_ERROR,
+  AI_MODEL_MAX_LENGTH,
+  INVALID_AI_API_KEY_ERROR,
+  INVALID_AI_API_URL_ERROR,
+  aiApiOrigin,
+  parseAiApiKey,
+  parseAiApiUrl
+} from '../../utils/aiSettings.js';
+import { BACKUP_LABEL_MAX_LENGTH, cleanBackupLabel } from '../services/backupLabel.js';
 import { getTeamInviteEpoch } from '../services/teamService.js';
 import { claimTeamNameKey, nameHeldByAnotherRecord, releaseTeamNameKey, releaseTeamNameKeys } from '../services/teamNameIndex.js';
 import { SECURITY_ACTIONS, NO_OP_SECURITY_EVENTS } from '../services/securityEvents.js';
@@ -27,6 +38,48 @@ import { archiveShapeProblem } from '../services/archiveShape.js';
 import { registerJiraAdminRoutes } from './jiraRoutes.js';
 import { createRestoreGate, RESTORE_IN_PROGRESS_ERROR } from '../services/restoreGate.js';
 import { createRepeatCoalescer } from '../services/logCoalescer.js';
+
+// The statuses of a feedback (`TeamFeedback.status` in types.ts).
+const FEEDBACK_STATUSES = new Set(['pending', 'in_progress', 'resolved', 'rejected']);
+
+// What `/feedbacks/update` may change: the read flag and the status, the two
+// things the console sets, with their own types — or `null`. The route used to
+// `Object.assign` the body's `updates` into the stored feedback, so a caller
+// holding the credential could rewrite its title, its team, its comments, give
+// it a status the notification mail cannot name, or a `__proto__` (JSON.parse
+// makes that an own key, and Object.assign calls its setter). A fresh object
+// carries only the checked values.
+const feedbackChangeFrom = (updates) => {
+  if (!updates || typeof updates !== 'object' || Array.isArray(updates)) return null;
+  const keys = Object.keys(updates);
+  if (keys.length === 0) return null;
+  const change = {};
+  for (const key of keys) {
+    const value = updates[key];
+    if (key === 'isRead' && typeof value === 'boolean') change.isRead = value;
+    else if (key === 'status' && FEEDBACK_STATUSES.has(value)) change.status = value;
+    else return null;
+  }
+  return change;
+};
+
+// A label the operator typed (`/backups/create`, `/backups/update`):
+// `{ ok: true, label }` — `null` for none, which absent, null and blank mean —
+// or `{ ok: false }`. The routes passed the body's value through, so an object
+// reached the SQL driver (a 500 on SQLite, JSON text on PostgreSQL) and a
+// megabyte of text the Backups table. Text of at most 100 characters is kept,
+// cleaned as an imported file's name is (`backupLabel.js`), the column's one
+// rule. The console's field has the same `maxLength`.
+const parseBackupLabel = (value) => {
+  if (value === undefined || value === null) return { ok: true, label: null };
+  if (typeof value !== 'string') return { ok: false };
+  // A code point is at most two code units: the cheap bound first.
+  const trimmed = value.trim();
+  if (trimmed.length > BACKUP_LABEL_MAX_LENGTH * 2 || Array.from(trimmed).length > BACKUP_LABEL_MAX_LENGTH) {
+    return { ok: false };
+  }
+  return { ok: true, label: cleanBackupLabel(trimmed) };
+};
 
 const registerSuperAdminRoutes = ({
   app,
@@ -413,6 +466,11 @@ const registerSuperAdminRoutes = ({
       return res.status(400).json({ error: 'missing_feedback_data' });
     }
 
+    const change = feedbackChangeFrom(updates);
+    if (!change) {
+      return res.status(400).json({ error: 'invalid_feedback_update' });
+    }
+
     try {
       let statusChanged = false;
       let oldStatus = null;
@@ -438,17 +496,17 @@ const registerSuperAdminRoutes = ({
             applied = !!fb;
             if (!fb) return null;
 
-            if (updates.status && updates.status !== fb.status) {
+            if (change.status && change.status !== fb.status) {
               statusChanged = true;
               oldStatus = fb.status;
-              newStatus = updates.status;
+              newStatus = change.status;
               feedbackTitle = fb.title;
               feedbackType = fb.type;
               teamEmail = t.facilitatorEmail;
               teamName = t.name;
             }
 
-            Object.assign(fb, updates);
+            Object.assign(fb, change);
             if (!fb.teamName) fb.teamName = t.name;
             if (!fb.teamId) fb.teamId = t.id;
             return t;
@@ -467,16 +525,16 @@ const registerSuperAdminRoutes = ({
           applied = !!feedback;
           if (!feedback) return null;
 
-          if (updates.status && updates.status !== feedback.status) {
+          if (change.status && change.status !== feedback.status) {
             statusChanged = true;
             oldStatus = feedback.status;
-            newStatus = updates.status;
+            newStatus = change.status;
             feedbackTitle = feedback.title;
             feedbackType = feedback.type;
             teamName = feedback.teamName;
           }
 
-          Object.assign(feedback, updates);
+          Object.assign(feedback, change);
           if (!feedback.teamName) feedback.teamName = 'Deleted Team';
           if (!feedback.teamId) feedback.teamId = teamId;
           return meta;
@@ -574,6 +632,10 @@ This notification was sent because your feedback status was updated in RetroGemi
 
       const team = await dataStore.loadTeam(teamId);
       let found = false;
+      // Whether a feedback was removed, from its team or from the orphans: the
+      // audit row says what happened, and an id that matched nothing is not a
+      // deletion. Assigned in the meta updater, which may run again.
+      let deletedFrom = null;
 
       if (team && team.teamFeedbacks) {
         const feedback = team.teamFeedbacks.find((f) => f.id === feedbackId);
@@ -584,7 +646,9 @@ This notification was sent because your feedback status was updated in RetroGemi
           teamEmail = team.facilitatorEmail;
           teamName = team.name;
           const deleteResult = await dataStore.atomicTeamUpdate(teamId, (t) => {
+            const before = (t.teamFeedbacks || []).length;
             t.teamFeedbacks = (t.teamFeedbacks || []).filter((f) => f.id !== feedbackId);
+            deletedFrom = t.teamFeedbacks.length < before ? 'team' : null;
             return t;
           });
 
@@ -596,14 +660,28 @@ This notification was sent because your feedback status was updated in RetroGemi
 
       if (!found) {
         await dataStore.atomicMetaUpdate((meta) => {
+          deletedFrom = null;
           if (!Array.isArray(meta.orphanedFeedbacks)) return null;
           const feedback = meta.orphanedFeedbacks.find((f) => f.id === feedbackId);
           if (!feedback) return null;
+          deletedFrom = 'orphaned';
           feedbackTitle = feedback.title;
           feedbackType = feedback.type;
           teamName = feedback.teamName;
           meta.orphanedFeedbacks = meta.orphanedFeedbacks.filter((f) => f.id !== feedbackId);
           return meta;
+        });
+      }
+
+      if (deletedFrom) {
+        // A team's report, its comments and its screenshots, gone for good:
+        // no backup is taken first.
+        await securityEvents.record(req, {
+          action: SECURITY_ACTIONS.FEEDBACK_DELETE,
+          actor: 'super-admin',
+          outcome: 'success',
+          target: feedbackId,
+          detail: { teamId, from: deletedFrom }
         });
       }
 
@@ -738,6 +816,17 @@ This notification was sent from RetroGemini.
       if (!stored) {
         return res.status(404).json({ error: 'feedback_not_found' });
       }
+
+      // Text written into a team's record in the administrator's name, and
+      // mailed to the team's address. The text stays on the feedback; the row
+      // names the comment.
+      await securityEvents.record(req, {
+        action: SECURITY_ACTIONS.FEEDBACK_COMMENT,
+        actor: 'super-admin',
+        outcome: 'success',
+        target: feedbackId,
+        detail: { teamId, commentId, length: newComment.content.length }
+      });
 
       if (feedbackTitle && teamEmail && mailerService.smtpEnabled && mailerService.mailer) {
         const typeLabel = feedbackType === 'bug' ? 'Bug Report' : 'Feature Request';
@@ -1121,8 +1210,13 @@ This notification was sent from RetroGemini.
       return res.status(401).json({ error: 'unauthorized' });
     }
 
+    const parsedLabel = parseBackupLabel((req.body || {}).label);
+    if (!parsedLabel.ok) {
+      return res.status(400).json({ error: 'invalid_backup_label' });
+    }
+    const label = parsedLabel.label;
+
     try {
-      const { label } = req.body || {};
       // Two different refusals: another backup is running (retry later), or
       // the store could not be read whole (a corrupt row: the pod log and the
       // Logs tab name it). Answering 409 for both read "a backup is already in
@@ -1331,14 +1425,38 @@ This notification was sent from RetroGemini.
         return res.status(400).json({ error: 'missing_backup_id' });
       }
 
+      // A label (text, or null/blank to remove it) and the protection (a
+      // boolean), each only when sent, and at least one of them. Anything else
+      // used to be stored as it came: `protected: "no"` protected a backup, and
+      // an update with neither field answered `backup_not_found`.
       const updates = {};
-      if (label !== undefined) updates.label = label;
-      if (isProtected !== undefined) updates.protected = isProtected;
+      if (label !== undefined) {
+        const parsedLabel = parseBackupLabel(label);
+        if (!parsedLabel.ok) return res.status(400).json({ error: 'invalid_backup_label' });
+        updates.label = parsedLabel.label;
+      }
+      if (isProtected !== undefined) {
+        if (typeof isProtected !== 'boolean') return res.status(400).json({ error: 'invalid_backup_update' });
+        updates.protected = isProtected;
+      }
+      if (Object.keys(updates).length === 0) {
+        return res.status(400).json({ error: 'invalid_backup_update' });
+      }
 
       const entry = await backupService.updateBackup(backupId, updates);
       if (!entry) {
         return res.status(404).json({ error: 'backup_not_found' });
       }
+      // Unprotecting hands a backup to the retention purge, and a protected
+      // snapshot (the one a restore or a deletion takes first) can be the only
+      // copy of what it replaced. The label is the operator's text.
+      await securityEvents.record(req, {
+        action: SECURITY_ACTIONS.BACKUP_UPDATE,
+        actor: 'super-admin',
+        outcome: 'success',
+        target: backupId,
+        detail: updates
+      });
       res.json({ success: true, backup: entry });
     } catch (err) {
       console.error('[Server] Failed to update backup', err);
@@ -1347,17 +1465,33 @@ This notification was sent from RetroGemini.
   });
 
   app.post('/api/super-admin/info-message', superAdminActionLimiter, async (req, res) => {
-    const { infoMessage } = req.body || {};
-
     if (!tokenService.validateSuperAdminAuth(req.body)) {
       return res.status(401).json({ error: 'unauthorized' });
     }
+
+    // Shown to every visitor, anonymous ones included: a string of bounded
+    // length, or nothing (utils/infoMessage.js).
+    const parsed = parseInfoMessage((req.body || {}).infoMessage);
+    if (!parsed.ok) {
+      return res.status(400).json({ error: INVALID_INFO_MESSAGE_ERROR });
+    }
+    const infoMessage = parsed.message;
 
     try {
       // Each settings writer changes its own key under the row lock; the
       // update's strict read makes a failed read a 500, never an erase of the
       // settings beside this one.
-      await dataStore.updateGlobalSettings((settings) => ({ ...settings, infoMessage: infoMessage || '' }));
+      await dataStore.updateGlobalSettings((settings) => ({ ...settings, infoMessage }));
+      // Text in the deployment's name on the login screen of every visitor:
+      // the one place a credential holder can speak to everyone, a password
+      // phishing included. The banner is overwritten by the next one, so the
+      // row keeps its beginning; it is no secret.
+      await securityEvents.record(req, {
+        action: SECURITY_ACTIONS.INFO_MESSAGE_UPDATE,
+        actor: 'super-admin',
+        outcome: 'success',
+        detail: { cleared: !infoMessage, length: infoMessage.length, excerpt: cutCodeUnits(infoMessage, 200) }
+      });
       res.json({ success: true });
     } catch (err) {
       console.error('[Server] Failed to update info message', err);
@@ -1396,6 +1530,15 @@ This notification was sent from RetroGemini.
 
     try {
       await dataStore.updateGlobalSettings((settings) => ({ ...settings, adminEmail: parsedAdminEmail.email ?? '' }));
+      // Where every feedback — its text and its screenshots — and every
+      // new-team notification is mailed. Recorded as a team's recovery address
+      // is: whether it was cleared, never the address.
+      await securityEvents.record(req, {
+        action: SECURITY_ACTIONS.ADMIN_EMAIL_CHANGE,
+        actor: 'super-admin',
+        outcome: 'success',
+        detail: { cleared: !parsedAdminEmail.email }
+      });
       res.json({ success: true });
     } catch (err) {
       console.error('[Server] Failed to update admin email', err);
@@ -1411,6 +1554,14 @@ This notification was sent from RetroGemini.
     try {
       const { notifyNewTeam } = req.body || {};
       await dataStore.updateGlobalSettings((settings) => ({ ...settings, notifyNewTeam: !!notifyNewTeam }));
+      // The mail that tells the administrator a team was created: turning it
+      // off removes a signal, as clearing the log viewer removes evidence.
+      await securityEvents.record(req, {
+        action: SECURITY_ACTIONS.NEW_TEAM_NOTIFICATION_CHANGE,
+        actor: 'super-admin',
+        outcome: 'success',
+        detail: { enabled: !!notifyNewTeam }
+      });
       res.json({ success: true });
     } catch (err) {
       console.error('[Server] Failed to update notify new team setting', err);
@@ -1576,6 +1727,131 @@ This notification was sent from RetroGemini.
   });
 
   // ===================== AI / LLM Configuration =====================
+  //
+  // The key is write-only (docs/agents/api.md): no answer carries it, and
+  // `apiKeySet` says whether one is stored. Three routes save:
+  //
+  //  - `/ai-settings/save`, this release's console's: each field it carries
+  //    is set and each one it leaves out is kept. `apiKey` absent keeps the key,
+  //    `null` removes it, a key replaces it. A pod of the previous release
+  //    answers it with Express's HTML 404, which the console retries across
+  //    the rollout: no previous-release code ever runs one of its saves.
+  //  - `/update-ai-settings` and `/test-ai` with an `apiUrl`, the previous
+  //    console's, which replace the settings whole. A blank key there used to
+  //    erase the stored one, and a console that read the settings from this
+  //    pod has no key to send back: on this pod a blank key keeps it.
+  //
+  // On all three, a key is never kept for another server than the one it was
+  // saved for (utils/aiSettings.js): the console's route refuses the change
+  // (`ai_api_key_required`) and asks for the key again; the previous console's
+  // routes drop the key, which is what its empty field shows.
+
+  // What the console may read of the settings.
+  const publicAiSettings = (ai) => {
+    const stored = ai && typeof ai === 'object' ? ai : {};
+    return {
+      enabled: stored.enabled === true,
+      apiUrl: typeof stored.apiUrl === 'string' ? stored.apiUrl : '',
+      ...(typeof stored.model === 'string' && stored.model ? { model: stored.model } : {}),
+      allowSelfSignedCerts: stored.allowSelfSignedCerts === true,
+      apiKeySet: typeof stored.apiKey === 'string' && stored.apiKey !== ''
+    };
+  };
+
+  // A model name: `''` for none (absent, null or blank), the trimmed text, or
+  // `null` when it is not text or too long to be a name.
+  const parseAiModel = (value) => {
+    if (value === undefined || value === null) return '';
+    if (typeof value !== 'string') return null;
+    const trimmed = value.trim();
+    return trimmed.length > AI_MODEL_MAX_LENGTH ? null : trimmed;
+  };
+
+  /**
+   * Writes the AI settings under the row lock. `change` holds the fields to
+   * set (an absent one is kept) and `apiKey`: `undefined` keeps the key,
+   * `null` removes it, a string replaces it. `keyElsewhere` says what becomes
+   * of a kept key when the address moves to another server: `'refuse'` or
+   * `'drop'`. Answers `{ ai, keyChange }` or `{ error }`; recording the change
+   * is the caller's.
+   */
+  const writeAiSettings = async (change, keyElsewhere) => {
+    let refusal = null;
+    let keyChange = 'none';
+    const stored = await dataStore.updateGlobalSettings((settings) => {
+      refusal = null;
+      const current = settings.ai && typeof settings.ai === 'object' ? settings.ai : {};
+      const currentKey = typeof current.apiKey === 'string' && current.apiKey ? current.apiKey : undefined;
+      const currentUrl = typeof current.apiUrl === 'string' ? current.apiUrl : '';
+      const next = {
+        enabled: change.enabled ?? current.enabled === true,
+        apiUrl: change.apiUrl ?? currentUrl,
+        apiKey: currentKey,
+        model: (change.model ?? (typeof current.model === 'string' ? current.model : '')) || undefined,
+        allowSelfSignedCerts: change.allowSelfSignedCerts ?? current.allowSelfSignedCerts === true
+      };
+      if (next.enabled && !next.apiUrl) {
+        refusal = INVALID_AI_API_URL_ERROR;
+        return null;
+      }
+      if (change.apiKey === null) {
+        next.apiKey = undefined;
+        keyChange = currentKey ? 'removed' : 'none';
+      } else if (typeof change.apiKey === 'string') {
+        next.apiKey = change.apiKey;
+        keyChange = currentKey ? 'replaced' : 'set';
+      } else if (currentKey && aiApiOrigin(next.apiUrl) !== aiApiOrigin(currentUrl)) {
+        if (keyElsewhere === 'refuse') {
+          refusal = AI_API_KEY_REQUIRED_ERROR;
+          return null;
+        }
+        next.apiKey = undefined;
+        keyChange = 'dropped';
+      } else {
+        keyChange = currentKey ? 'kept' : 'none';
+      }
+      // Absent rather than undefined, as the store's JSON writes them.
+      if (next.apiKey === undefined) delete next.apiKey;
+      if (next.model === undefined) delete next.model;
+      return { ...settings, ai: next };
+    });
+    if (refusal) return { error: refusal };
+    return { ai: stored.ai, keyChange };
+  };
+
+  // After a save: this pod reads the AI switch again, and the row says where
+  // retrospective content is now sent — never the key, which is not passed.
+  const afterAiSave = async (req, { ai, keyChange }, route) => {
+    proposalReviews.forgetAiSwitch();
+    logService.addServerLog('info', 'server', `AI settings updated (enabled: ${ai.enabled})`);
+    await securityEvents.record(req, {
+      action: SECURITY_ACTIONS.AI_SETTINGS_UPDATE,
+      actor: 'super-admin',
+      outcome: 'success',
+      detail: {
+        enabled: ai.enabled,
+        apiUrl: ai.apiUrl,
+        model: ai.model || null,
+        allowSelfSignedCerts: ai.allowSelfSignedCerts,
+        keyChange,
+        route
+      }
+    });
+  };
+
+  // The previous console's body, which replaces the settings whole: what to
+  // write, or `{ error }`. A blank key keeps the stored one (see above).
+  const legacyAiChange = (body, enabled) => {
+    const { apiUrl, apiKey, model, allowSelfSignedCerts } = body || {};
+    const url = parseAiApiUrl(apiUrl);
+    if (url === null) return { error: INVALID_AI_API_URL_ERROR };
+    const name = parseAiModel(model);
+    if (name === null) return { error: 'invalid_ai_settings' };
+    const blankKey = apiKey === undefined || apiKey === null || (typeof apiKey === 'string' && !apiKey.trim());
+    const key = blankKey ? undefined : parseAiApiKey(apiKey);
+    if (key === null) return { error: INVALID_AI_API_KEY_ERROR };
+    return { change: { enabled, apiUrl: url, apiKey: key, model: name, allowSelfSignedCerts: !!allowSelfSignedCerts } };
+  };
 
   app.post('/api/super-admin/ai-settings', superAdminReadLimiter, async (req, res) => {
     if (!tokenService.validateSuperAdminAuth(req.body)) {
@@ -1584,11 +1860,49 @@ This notification was sent from RetroGemini.
 
     try {
       const settings = await dataStore.loadGlobalSettings();
-      const ai = settings.ai || { enabled: false, apiUrl: '' };
-      res.json({ ai });
+      res.json({ ai: publicAiSettings(settings.ai) });
     } catch (err) {
       console.error('[Server] Failed to load AI settings', err);
       res.status(500).json({ error: 'failed_to_load' });
+    }
+  });
+
+  app.post('/api/super-admin/ai-settings/save', superAdminActionLimiter, async (req, res) => {
+    if (!tokenService.validateSuperAdminAuth(req.body)) {
+      return res.status(401).json({ error: 'unauthorized' });
+    }
+
+    const { enabled, apiUrl, apiKey, model, allowSelfSignedCerts } = req.body || {};
+    const change = {};
+    if (enabled !== undefined) {
+      if (typeof enabled !== 'boolean') return res.status(400).json({ error: 'invalid_ai_settings' });
+      change.enabled = enabled;
+    }
+    if (allowSelfSignedCerts !== undefined) {
+      if (typeof allowSelfSignedCerts !== 'boolean') return res.status(400).json({ error: 'invalid_ai_settings' });
+      change.allowSelfSignedCerts = allowSelfSignedCerts;
+    }
+    if (apiUrl !== undefined) {
+      change.apiUrl = parseAiApiUrl(apiUrl);
+      if (change.apiUrl === null) return res.status(400).json({ error: INVALID_AI_API_URL_ERROR });
+    }
+    if (model !== undefined) {
+      change.model = parseAiModel(model);
+      if (change.model === null) return res.status(400).json({ error: 'invalid_ai_settings' });
+    }
+    if (apiKey !== undefined) {
+      change.apiKey = apiKey === null ? null : parseAiApiKey(apiKey);
+      if (change.apiKey === null && apiKey !== null) return res.status(400).json({ error: INVALID_AI_API_KEY_ERROR });
+    }
+
+    try {
+      const saved = await writeAiSettings(change, 'refuse');
+      if (saved.error) return res.status(400).json({ error: saved.error });
+      await afterAiSave(req, saved, 'save');
+      res.json({ success: true, ai: publicAiSettings(saved.ai) });
+    } catch (err) {
+      console.error('[Server] Failed to save the AI settings', err);
+      res.status(500).json({ error: 'failed_to_save' });
     }
   });
 
@@ -1597,32 +1911,13 @@ This notification was sent from RetroGemini.
       return res.status(401).json({ error: 'unauthorized' });
     }
 
+    const legacy = legacyAiChange(req.body, !!(req.body || {}).enabled);
+    if (legacy.error) return res.status(400).json({ error: legacy.error });
+
     try {
-      const { enabled, apiUrl, apiKey, model, allowSelfSignedCerts } = req.body || {};
-      const ai = {
-        enabled: !!enabled,
-        apiUrl: (apiUrl || '').trim(),
-        apiKey: (apiKey || '').trim() || undefined,
-        model: (model || '').trim() || undefined,
-        allowSelfSignedCerts: !!allowSelfSignedCerts
-      };
-      await dataStore.updateGlobalSettings((settings) => ({ ...settings, ai }));
-      proposalReviews.forgetAiSwitch();
-      logService.addServerLog('info', 'server', `AI settings updated (enabled: ${ai.enabled})`);
-      // The endpoint retrospective content is sent to. `detail` records where
-      // it now points, never the credential — `securityEvents` redacts, and
-      // the key is deliberately not passed in the first place.
-      await securityEvents.record(req, {
-        action: SECURITY_ACTIONS.AI_SETTINGS_UPDATE,
-        actor: 'super-admin',
-        outcome: 'success',
-        detail: {
-          enabled: ai.enabled,
-          apiUrl: ai.apiUrl,
-          model: ai.model || null,
-          allowSelfSignedCerts: ai.allowSelfSignedCerts
-        }
-      });
+      const saved = await writeAiSettings(legacy.change, 'drop');
+      if (saved.error) return res.status(400).json({ error: saved.error });
+      await afterAiSave(req, saved, 'update-ai-settings');
       res.json({ success: true });
     } catch (err) {
       console.error('[Server] Failed to update AI settings', err);
@@ -1635,21 +1930,19 @@ This notification was sent from RetroGemini.
       return res.status(401).json({ error: 'unauthorized' });
     }
 
-    // Auto-save current form values so the test uses the latest config. A
-    // save that fails ends here, as on the other settings routes: testing
-    // anyway would test the configuration the admin just tried to replace.
-    const { apiUrl, apiKey, model, allowSelfSignedCerts } = req.body || {};
-    if (apiUrl) {
+    // The previous release's console sends its form, which is saved first
+    // (AI on) so the test uses it; this release's console saves through
+    // `/ai-settings/save` and sends the credential alone, which tests the
+    // stored configuration. A save that fails or is refused ends here, as on
+    // the other settings routes: testing anyway would test the configuration
+    // the admin just tried to replace.
+    if ((req.body || {}).apiUrl) {
+      const legacy = legacyAiChange(req.body, true);
+      if (legacy.error) return res.status(400).json({ error: legacy.error });
       try {
-        const ai = {
-          enabled: true,
-          apiUrl: apiUrl.trim(),
-          apiKey: (apiKey || '').trim() || undefined,
-          model: (model || '').trim() || undefined,
-          allowSelfSignedCerts: !!allowSelfSignedCerts
-        };
-        await dataStore.updateGlobalSettings((settings) => ({ ...settings, ai }));
-        proposalReviews.forgetAiSwitch();
+        const saved = await writeAiSettings(legacy.change, 'drop');
+        if (saved.error) return res.status(400).json({ error: saved.error });
+        await afterAiSave(req, saved, 'test-ai');
       } catch (err) {
         console.error('[Server] Failed to save the AI settings before testing them', err);
         return res.status(500).json({ error: 'failed_to_save' });

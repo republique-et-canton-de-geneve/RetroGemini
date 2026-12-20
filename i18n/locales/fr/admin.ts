@@ -68,6 +68,24 @@ const admin: Record<keyof typeof en, string> = {
   'admin.ai.saveFailed': 'L’enregistrement des paramètres d’IA a échoué',
   'admin.ai.saved': 'Paramètres d’IA mis à jour',
   'admin.ai.testSucceeded': 'Connexion réussie. Réponse\u00a0: «\u00a0{response}\u00a0»',
+  'admin.ai.loadFailed': 'Les paramètres d’IA n’ont pas pu être lus. Rien n’a été modifié\u202f; réessayez.',
+  'admin.ai.retry': 'Réessayer',
+  'admin.ai.keySaved': 'Une clé est enregistrée. Elle n’est plus jamais affichée.',
+  'admin.ai.replaceKey': 'Remplacer la clé',
+  'admin.ai.removeKey': 'Supprimer la clé',
+  'admin.ai.keepKey': 'Conserver la clé enregistrée',
+  'admin.ai.keyReplaceHint': 'La nouvelle clé remplace celle qui est enregistrée lorsque vous enregistrez les paramètres.',
+  'admin.ai.keyRemoveHint': 'La clé enregistrée est supprimée lorsque vous enregistrez les paramètres.',
+  'admin.ai.keyMovedWarning':
+    'L’adresse désigne maintenant un autre serveur, et la clé enregistrée n’est jamais envoyée à un autre serveur\u00a0: saisissez la clé de ce serveur, ou supprimez celle qui est enregistrée.',
+  'admin.ai.urlInvalid':
+    'Saisissez l’URL de base de l’API, qui commence par http:// ou https://, sans espace, sans nom d’utilisateur ni mot de passe, et sans chaîne de requête ni fragment.',
+  'admin.ai.keyInvalid': 'Une clé ne contient que des caractères visibles, sans espace.',
+  'admin.ai.keyEmpty': 'Saisissez la nouvelle clé, ou conservez celle qui est enregistrée.',
+  'admin.ai.keyRequired':
+    'La clé enregistrée appartient à un autre serveur. Saisissez la clé de cette adresse, ou supprimez la clé enregistrée.',
+  'admin.ai.serverUpdating':
+    'Le serveur est en cours de mise à jour et ne peut pas encore enregistrer les paramètres d’IA. Rien n’a été modifié\u202f; réessayez dans un instant.',
 
   'admin.jira.title': 'Jira',
   'admin.jira.description':

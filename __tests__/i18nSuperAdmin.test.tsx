@@ -163,6 +163,10 @@ const routes = (): Record<string, Reply> => ({
   '/api/info-message': { status: 200, body: { infoMessage: '' } },
   '/api/super-admin/admin-email': { status: 200, body: { adminEmail: 'ops@example.com', notifyNewTeam: false } },
   '/api/super-admin/ai-settings': { status: 200, body: { ai: { enabled: true, apiUrl: 'https://llm.internal/v1' } } },
+  '/api/super-admin/ai-settings/save': {
+    status: 200,
+    body: { success: true, ai: { enabled: true, apiUrl: 'https://llm.internal/v1', allowSelfSignedCerts: false, apiKeySet: false } }
+  },
   '/api/super-admin/active-sessions': { status: 200, body: { sessions } },
   '/api/super-admin/logs': { status: 200, body: { logs } },
   '/api/super-admin/backups/list': {
@@ -362,7 +366,7 @@ describe('the super-admin console in French', () => {
     // the endpoint was never called, so "connection failed" would send the
     // admin looking at the LLM URL, a proxy or a certificate for nothing.
     overrides = {
-      '/api/super-admin/test-ai': { status: 500, body: { error: 'failed_to_save' } }
+      '/api/super-admin/ai-settings/save': { status: 500, body: { error: 'failed_to_save' } }
     };
     await renderConsole();
 
@@ -370,6 +374,8 @@ describe('the super-admin console in French', () => {
     fireEvent.click(screen.getByRole('button', { name: /Tester la connexion/ }));
     await waitFor(() => expect(screen.getByText('L’enregistrement des paramètres d’IA a échoué')).toBeTruthy());
     expect(screen.queryByText('La connexion a échoué')).toBeNull();
+    const calls = (global.fetch as unknown as { mock: { calls: [string][] } }).mock.calls;
+    expect(calls.some(([url]) => url === '/api/super-admin/test-ai')).toBe(false);
 
     fireEvent.click(screen.getByTestId('language-option-en'));
 
