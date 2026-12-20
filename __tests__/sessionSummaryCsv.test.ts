@@ -50,11 +50,36 @@ describe('one CSV field', () => {
     expect(csvCell('+1+2')).toBe("'+1+2");
     expect(csvCell('-2+3')).toBe("'-2+3");
     expect(csvCell('@SUM(A1)')).toBe("'@SUM(A1)");
-    expect(csvCell('\t=1')).toBe("'\t=1");
-    expect(csvCell('\r=1')).toBe('"\'\r=1"');
+    // A tab or a carriage return in front cannot hide one: the apostrophe goes
+    // right before the formula character, and the field is quoted.
+    expect(csvCell('\t=1')).toBe('"\t\'=1"');
+    expect(csvCell('\r=1')).toBe('"\r\'=1"');
     // A control character cannot hide one: it is dropped first.
     expect(csvCell('\u0001=1')).toBe("'=1");
     expect(csvCell('a=1')).toBe('a=1');
+  });
+
+  it('is quoted when it holds a semicolon or a tab, where other readers cut', () => {
+    expect(csvCell('a;b')).toBe('"a;b"');
+    expect(csvCell('a\tb')).toBe('"a\tb"');
+  });
+
+  it('defuses a formula behind a semicolon, a tab or a line break, where a reader may start a cell', () => {
+    // Excel set to a ";" list separator (French and Swiss settings) cuts at
+    // every ";", its text import at tabs, and neither reads a quote that does
+    // not open the record, so a line break inside a field ends the record.
+    expect(csvCell("Tests ok;=cmd|' /C calc'!A0")).toBe("\"Tests ok;'=cmd|' /C calc'!A0\"");
+    expect(csvCell('Plus;-2+3')).toBe("\"Plus;'-2+3\"");
+    expect(csvCell('a\t@SUM(A1)')).toBe("\"a\t'@SUM(A1)\"");
+    expect(csvCell('Line one\n+1')).toBe("\"Line one\n'+1\"");
+    expect(csvCell('Old\r-1')).toBe("\"Old\r'-1\"");
+    // Behind spaces or quotes, which a reader may trim or read as an empty
+    // quoted value.
+    expect(csvCell('Ok; =1')).toBe("\"Ok; '=1\"");
+    expect(csvCell('Ok;"=1')).toBe("\"Ok;\"\"'=1\"");
+    expect(csvCell(';;=1')).toBe("\";;'=1\"");
+    // Anywhere else, a formula character is text.
+    expect(csvCell('a-b;c=d, e+f')).toBe('"a-b;c=d, e+f"');
   });
 });
 
@@ -194,5 +219,82 @@ describe("the team's actions as CSV", () => {
   it('reads an unreadable creation date as none', () => {
     const rows = parseCsv(teamActionsCsv({ globalActions: [{ id: 'g', text: 'x', createdAt: 'yesterday', done: false }] }, en));
     expect(rows[1][3]).toBe('');
+  });
+});
+
+describe('no reader gets a formula, wherever it cuts the file', () => {
+  // A formula character after a semicolon, a tab, a line break, spaces or a
+  // quote: what a participant could hide in any text a file carries.
+  const PAYLOADS = [
+    "Tests ok;=cmd|' /C calc'!A0",
+    'Plus;-2+3',
+    'Tab\t@SUM(A1)',
+    'Line one\n=HYPERLINK("https://evil.example","x")',
+    'Old Mac\r+1+2',
+    'Spaced;  -1',
+    'Quoted;"=1+1'
+  ];
+  const FORMULA = /^[\s"]*[=+\-@]/;
+
+  // Every text of each file holds the payload: names, titles, cards, groups,
+  // topics, actions, assignees, comments, the Review summary, the origins.
+  const files = (payload: string) => {
+    const people = { name: payload, members: [{ id: 'ada', name: payload }] };
+    const retroFile = summaryToCsv(buildRetroSummary({
+      name: payload,
+      date: payload,
+      participants: [{ id: 'ada', name: payload }],
+      columns: [{ id: 'c1', title: payload }, { id: 'c2', title: payload }],
+      settings: { isAnonymous: false, revealRoti: true, revealHappiness: true },
+      tickets: [
+        { id: 't1', colId: 'c1', text: payload, groupId: 'g1', votes: ['ada'], originColId: 'c2' },
+        { id: 't2', colId: 'c1', text: payload, groupId: null, votes: ['ada'] }
+      ],
+      groups: [{ id: 'g1', title: payload, colId: 'c1', votes: ['ada'] }],
+      actions: [
+        { id: 'a1', text: payload, assigneeId: 'ada', done: false, type: 'new', linkedTicketId: 't2' },
+        { id: 'a2', text: payload, assigneeId: null, done: true, type: 'new', linkedTicketId: 'g1' }
+      ],
+      roti: { ada: 4 },
+      happiness: { ada: 3 },
+      reviewSummary: `${payload}\n${payload}`
+    }, people), fr);
+    const healthCheckFile = summaryToCsv(buildHealthCheckSummary({
+      name: payload,
+      date: payload,
+      templateName: payload,
+      settings: { isAnonymous: false, revealRoti: true },
+      participants: [{ id: 'ada', name: payload }],
+      dimensions: [{ id: 'd1', name: payload }],
+      ratings: { ada: { d1: { rating: 3, comment: payload } } },
+      roti: { ada: 4 },
+      actions: [{ id: 'a', text: payload, assigneeId: 'ada', done: false, type: 'new', linkedTicketId: 'd1' }]
+    }, people), en);
+    const actionsFile = teamActionsCsv({
+      ...people,
+      globalActions: [{ id: 'g', text: payload, assigneeId: 'ada', done: false, type: 'new' }],
+      retrospectives: [{ name: payload, actions: [{ id: 'r', text: payload, assigneeId: 'ada', done: true, type: 'new' }] }],
+      healthChecks: [{ name: payload, actions: [{ id: 'h', text: payload, assigneeId: null, done: false, type: 'new' }] }]
+    }, fr);
+    return [retroFile, healthCheckFile, actionsFile];
+  };
+
+  it('starts no field with one, read as RFC 4180, and keeps every record as wide', () => {
+    for (const payload of PAYLOADS) {
+      for (const file of files(payload)) {
+        const rows = parseCsv(file);
+        expect(new Set(rows.map((row) => row.length)).size).toBe(1);
+        expect(rows.flat().filter((cell) => FORMULA.test(cell))).toEqual([]);
+      }
+    }
+  });
+
+  it('starts no piece with one, cut at every semicolon, tab and line break with the quotes unread', () => {
+    for (const payload of PAYLOADS) {
+      for (const file of files(payload)) {
+        const pieces = file.slice(CSV_BOM.length).split(/[;\t\r\n]/);
+        expect(pieces.filter((piece) => FORMULA.test(piece))).toEqual([]);
+      }
+    }
   });
 });

@@ -475,8 +475,12 @@ export const buildHealthCheckSummary = (session, team) => {
     templateName: textOf(record.templateName),
     roti: settings.revealRoti === true ? scoreOf(record.roti, left) : null,
     dimensions,
-    actions: decided.map((action) =>
-      summaryAction(action, names, { topic: dimensionNames.get(action.linkedTicketId) ?? null })
-    )
+    // A ROTI follow-up carries the retrospective's link id
+    // (HealthCheckSession's ROTI step) and is flagged as there.
+    actions: decided.map((action) => {
+      const rotiFollowUp = action.linkedTicketId === ROTI_FOLLOW_UP_LINK_ID;
+      const topic = rotiFollowUp ? null : dimensionNames.get(action.linkedTicketId) ?? null;
+      return summaryAction(action, names, { topic, rotiFollowUp });
+    })
   };
 };

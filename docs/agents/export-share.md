@@ -68,6 +68,9 @@ Where they are:
   people marked as gone, as the screens count), and the Review summary. A
   health check's: name, date, template, each dimension with its average, the
   count of each rating, its comments and its actions, the actions, the ROTI.
+  An action decided on the ROTI (both Close screens link it to
+  `ROTI_FOLLOW_UP_LINK_ID`) is labelled "ROTI follow-up" in place of a topic,
+  in both session types.
 - **Priority and due date are read, never required.** `priority`
   (`'high' | 'medium' | 'low'`) and `dueDate` (a real `YYYY-MM-DD`) are read
   from the action when they are there and valid, and left out otherwise.
@@ -75,12 +78,19 @@ Where they are:
   open emphasis, code, links, tables or HTML, an entity, and a line that would
   start a heading, a quote, a list or a rule. Line breaks inside a card become
   spaces; the Review summary keeps its paragraphs and lines.
-- **CSV**: RFC 4180 (CRLF, a field with `"`, `,` or a line break quoted, `"`
-  doubled), a UTF-8 byte-order mark so Excel reads the accents, every row as
-  wide as the widest. A cell that starts with `=`, `+`, `-`, `@`, a tab or a
-  carriage return gets a leading `'`: a spreadsheet never runs a card's text as
-  a formula. Control characters are removed first, so they cannot hide one.
-  The summary is one sheet of sections separated by an empty row.
+- **CSV**: RFC 4180 (CRLF, a field with `"`, `,`, a line break, `;` or a tab
+  quoted, `"` doubled), a UTF-8 byte-order mark so Excel reads the accents,
+  every row as wide as the widest. A spreadsheet never runs a text as a
+  formula: an `=`, `+`, `-` or `@` where some reader starts a cell gets an
+  apostrophe right before it. That is the start of a field, and also after a
+  `;` (Excel with a `;` list separator cuts there), a tab (Excel's text
+  import) or a line break (neither of those reads a quote that does not open
+  the record), even behind spaces or quotes, which a reader may trim. A comma
+  is not such a place: a field with one is quoted, and every reader that cuts
+  at commas reads that quote. The price: a line of a multi-line text that
+  starts with `-` (a list in the Review summary) reads `'-` in the file.
+  Control characters are removed first, so they cannot hide one. The summary
+  is one sheet of sections separated by an empty row.
 - **Numbers** are written with one decimal and the reader's decimal mark
   ("4,5 / 5" in French), as the Close screens write them.
 - **File names**: `<session name>_<date>.<extension>`, whitespace as `-`,
@@ -134,10 +144,13 @@ Nothing is half-written either way.
 
 ## Stated residuals
 
-- **A French CSV in Excel.** The file is comma-separated, and Excel set to a
-  list separator of `;` (French and Swiss settings) opens it in one column
-  unless it is imported through *Data → From text*. LibreOffice, Numbers and
-  Google Sheets read it as it is. A `;` file would break every other reader.
+- **A French CSV in Excel.** The file is comma-separated. Excel set to a list
+  separator of `;` (French and Swiss settings) opens each record in its first
+  column, and cuts it again at a `;` or a line break inside a text, so those
+  rows read out of shape; the formula rule covers what follows each cut.
+  *Data → From text*, with the comma as separator, reads it whole.
+  LibreOffice, Numbers and Google Sheets read it as it is. A `;` file would
+  break every other reader.
 - **The date is the one the session stores**, written by the browser that
   created it (`toLocaleDateString()`), so "12/20/2026" or "20.12.2026"
   depending on that browser; the file name carries it with `-` for `/`.
@@ -156,12 +169,15 @@ Nothing is half-written either way.
 ## Tests that guard it
 
 - `__tests__/sessionSummary.test.ts`: what each summary holds, readiness, the
-  anonymity promise, the optional action fields, the board and Discuss orders
-  restated against the screens' own helpers.
+  anonymity promise, the optional action fields, a ROTI follow-up flagged in
+  both session types, the board and Discuss orders restated against the
+  screens' own helpers.
 - `__tests__/sessionSummaryDocument.test.ts`: the blocks, the Markdown and its
   escaping, the plain text, the localized numbers.
 - `__tests__/sessionSummaryCsv.test.ts`: RFC 4180 read back by a parser, the
-  formula guard, the byte-order mark, the team's actions.
+  formula guard (each file, a payload in every text, read as RFC 4180 and cut
+  at every `;`, tab and line break with its quotes unread), the byte-order
+  mark, the team's actions.
 - `__tests__/exportFileName.test.ts`, `__tests__/sessionSummaryLabels.test.ts`
   (the drift between the two copies of the words).
 - `__tests__/sessionSummaryRoutes.test.ts`: every refusal and its order, never a

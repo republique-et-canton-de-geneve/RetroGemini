@@ -302,6 +302,17 @@ describe('the summary of a health check', () => {
     expect(buildHealthCheckSummary(healthCheck({ settings: { isAnonymous: false, revealRoti: false } }), team).roti).toBeNull();
   });
 
+  it('flags an action decided on the ROTI as a retrospective does', () => {
+    // HealthCheckSession writes it with the retrospective's link id.
+    const followUp = { id: 'r1', text: 'Shorter sessions', assigneeId: null, done: false, type: 'new', linkedTicketId: ROTI_FOLLOW_UP_LINK_ID, proposalVotes: {} };
+    const summary = buildHealthCheckSummary(healthCheck({ actions: [followUp] } as Partial<HealthCheckSession>), team);
+    expect(summary.actions).toEqual([
+      { text: 'Shorter sessions', assignee: null, assigneeMissing: false, done: false, priority: null, dueDate: null, topic: null, rotiFollowUp: true }
+    ]);
+    expect(summary.dimensions.map((dimension) => dimension.actions)).toEqual([[], []]);
+    expect(summary.actions).toEqual(buildRetroSummary(retro({ actions: [followUp] } as Partial<RetroSession>), team).actions);
+  });
+
   it('never carries a rater, whatever the settings', () => {
     const text = JSON.stringify(buildHealthCheckSummary(healthCheck({ settings: { isAnonymous: false, revealRoti: true } }), team));
     expect(text).not.toContain('"ada"');

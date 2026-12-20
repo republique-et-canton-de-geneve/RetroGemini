@@ -16,20 +16,28 @@ import {
  * ## The file
  *
  * RFC 4180: fields separated by commas, records by CR LF, a field quoted when
- * it holds a quote, a comma or a line break, its quotes doubled. Every record
- * has as many fields as the widest one, so a summary's sections (its fields,
- * the board, the topics, the actions) sit one under the other, separated by an
- * empty record. The file opens with a UTF-8 byte order mark, without which a
- * spreadsheet reads "Équipe" as "Ã‰quipe".
+ * it holds a quote, a comma, a line break, a semicolon or a tab, its quotes
+ * doubled (RFC 4180 lets any field be quoted; the last two are where other
+ * readers cut). Every record has as many fields as the widest one, so a
+ * summary's sections (its fields, the board, the topics, the actions) sit one
+ * under the other, separated by an empty record. The file opens with a UTF-8
+ * byte order mark, without which a spreadsheet reads "Équipe" as "Ã‰quipe".
  *
  * ## No formula from a participant
  *
- * A spreadsheet runs a cell that starts with `=`, `+`, `-` or `@` as a formula
- * (and a tab or a carriage return can hide that start), so a card reading
- * `=HYPERLINK(...)` would act in the reader's spreadsheet. Such a cell is
- * written with a leading apostrophe, which spreadsheets read as "text".
- * Control characters other than the line breaks are dropped first, so none can
- * hide a formula behind it.
+ * A spreadsheet runs a cell that starts with `=`, `+`, `-` or `@` as a formula,
+ * so a card reading `=HYPERLINK(...)` would act in the reader's spreadsheet.
+ * A cell does not start only where a field does: Excel set to a `;` list
+ * separator (French and Swiss settings) cuts a record at every `;`, its text
+ * import cuts at tabs, and neither reads a quote that does not open the
+ * record, so a line break inside a field ends the record for them. So a
+ * formula character at the start of the field, or after a `;`, a tab or a
+ * line break inside it, with nothing but spaces or quotes in between (which a
+ * reader may trim, or read as an empty quoted value), gets an apostrophe right
+ * before it, which spreadsheets read as "text". A comma is no such place:
+ * a field that holds one is quoted, and every reader that cuts at commas
+ * reads a quote that opens a field. Control characters other than the line
+ * breaks and the tab are dropped first, so none can hide a formula behind it.
  */
 
 /** @typedef {import('./sessionSummary.js').SessionSummary} SessionSummary */
@@ -40,19 +48,23 @@ export const CSV_BOM = '\uFEFF';
 
 // eslint-disable-next-line no-control-regex -- control characters are exactly what is being removed
 const CONTROL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;
-const FORMULA_START = /^[=+\-@\t\r]/;
-const NEEDS_QUOTES = /[",\r\n]/;
+// Where a cell may start (the field's start, or a `;`, a tab or a line break),
+// then spaces (white space but those breaks, so a run of breaks is read in
+// linear time) or quotes, then a formula character, which is not consumed.
+const FORMULA_AT_CELL_START = /(^|[;\t\r\n])((?:[^\S\t\r\n]|")*)(?=[=+\-@])/g;
+const NEEDS_QUOTES = /[",;\t\r\n]/;
 
 /**
- * One field, safe for a spreadsheet and quoted as RFC 4180 asks.
+ * One field, safe for a spreadsheet whatever it cuts at, and quoted as
+ * RFC 4180 asks.
  *
  * @param {unknown} value
  * @returns {string}
  */
 export const csvCell = (value) => {
-  let text = value === null || value === undefined ? '' : String(value).replace(CONTROL, '');
-  if (FORMULA_START.test(text)) text = `'${text}`;
-  return NEEDS_QUOTES.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  const text = value === null || value === undefined ? '' : String(value).replace(CONTROL, '');
+  const defused = text.replace(FORMULA_AT_CELL_START, (_match, start, between) => `${start}${between}'`);
+  return NEEDS_QUOTES.test(defused) ? `"${defused.replace(/"/g, '""')}"` : defused;
 };
 
 /**
