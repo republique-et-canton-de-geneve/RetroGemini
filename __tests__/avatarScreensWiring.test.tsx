@@ -631,11 +631,11 @@ describe.each<Kind>(['retro', 'health check'])('avatars on the %s screen', (kind
       expect(JSON.parse(localStorage.getItem(HINT_KEY) ?? 'null')).toEqual(['me']);
     });
 
-    it("takes the opener's width: from 360px for a facilitator, at every width for a participant", () => {
+    it("takes the opener's width: from 440px for a facilitator, at every width for a participant", () => {
       renderScreen(kind, team(undefined), sessionOf(kind), fran);
       const classes = (element: Element) => element.className.split(/\s+/);
-      expect(classes(screen.getByRole('note', { name: HINT }))).toEqual(expect.arrayContaining(['hidden', 'min-[360px]:flex']));
-      expect(classes(opener())).toEqual(expect.arrayContaining(['hidden', 'min-[360px]:flex']));
+      expect(classes(screen.getByRole('note', { name: HINT }))).toEqual(expect.arrayContaining(['hidden', 'min-[440px]:flex']));
+      expect(classes(opener())).toEqual(expect.arrayContaining(['hidden', 'min-[440px]:flex']));
       cleanup();
       renderScreen(kind, team(undefined), sessionOf(kind));
       expect(classes(screen.getByRole('note', { name: HINT }))).not.toContain('hidden');

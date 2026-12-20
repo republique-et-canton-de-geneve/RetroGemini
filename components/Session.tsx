@@ -4838,7 +4838,7 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
         <AvatarDiscoveryHint
           user={currentUser}
           hint={avatarHint}
-          visibilityClass={isFacilitator ? 'hidden min-[360px]:flex' : 'flex'}
+          visibilityClass={isFacilitator ? 'hidden min-[440px]:flex' : 'flex'}
         />
         {isRetroTipsOpen && (
           <RetroTipsPanel

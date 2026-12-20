@@ -11,6 +11,8 @@
  * here: an older or hand-edited record must never break a screen.
  */
 
+import { cutCodeUnits } from './textCut.js';
+
 /** One agreement is one sentence a team can read aloud; the input shows the same limit. */
 export const AGREEMENT_TEXT_MAX_LENGTH = 280;
 
@@ -34,10 +36,25 @@ export const AGREEMENT_SOURCE_KINDS = Object.freeze(['retrospective', 'healthche
 
 const ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 
-// eslint-disable-next-line no-control-regex -- control characters are exactly what is removed
-const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f]/g;
-
 const isPlainObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+
+/**
+ * Text as one stored line: a control character becomes a space, half a
+ * character (a lone surrogate) is dropped, every run of whitespace is one
+ * space, and the ends are trimmed. PostgreSQL's `::jsonb` refuses the escapes
+ * Node writes for a NUL and for a lone surrogate, and one such row fails every
+ * read that projects the team records (docs/agents/data-persistence.md).
+ */
+const oneLine = (value) => {
+  let kept = '';
+  // By code point: a pair of surrogates comes out whole, a lone one alone.
+  for (const character of value) {
+    const codePoint = character.codePointAt(0);
+    if (codePoint <= 0x1f || codePoint === 0x7f) kept += ' ';
+    else if (codePoint < 0xd800 || codePoint > 0xdfff) kept += character;
+  }
+  return kept.replace(/\s+/g, ' ').trim();
+};
 
 /** An agreement, proposal or session id as stored and sent: short and url-safe. */
 export const isAgreementId = (value) => typeof value === 'string' && ID_PATTERN.test(value);
@@ -45,18 +62,30 @@ export const isAgreementId = (value) => typeof value === 'string' && ID_PATTERN.
 export const isAgreementVote = (value) => AGREEMENT_VOTES.includes(value);
 
 /**
- * The text as stored: control characters removed, every run of whitespace one
- * space (an agreement is one line), trimmed, at most the limit.
+ * The text as stored: control characters and half characters removed, every
+ * run of whitespace one space (an agreement is one line), trimmed, at most the
+ * limit.
  *
  * @returns {{ ok: true, text: string } | { ok: false, reason: 'empty' | 'too_long' }}
  */
 export const cleanAgreementText = (value) => {
   if (typeof value !== 'string') return { ok: false, reason: 'empty' };
-  const text = value.replace(CONTROL_CHARACTERS, ' ').replace(/\s+/g, ' ').trim();
+  const text = oneLine(value);
   if (!text) return { ok: false, reason: 'empty' };
   if (text.length > AGREEMENT_TEXT_MAX_LENGTH) return { ok: false, reason: 'too_long' };
   return { ok: true, text };
 };
+
+/**
+ * The name of the session an agreement came from, as the agreement keeps it:
+ * cleaned as the text is, then cut at `AGREEMENT_SOURCE_NAME_MAX_LENGTH`
+ * without ever halving an emoji (a session's name has no limit of its own).
+ * Anything but text is no name.
+ *
+ * @returns {string}
+ */
+export const cleanAgreementSourceName = (value) =>
+  (typeof value === 'string' ? cutCodeUnits(oneLine(value), AGREEMENT_SOURCE_NAME_MAX_LENGTH).trim() : '');
 
 const isAgreement = (value) =>
   isPlainObject(value) && isAgreementId(value.id) && typeof value.text === 'string' && value.text.length > 0

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import SessionAgreements from '../components/session/agreements/SessionAgreements';
+import ProposalActionRow from '../components/session/ProposalActionRow';
 import { AgreementsAcceptedHere, AgreementsReminder } from '../components/session/agreements/SessionAgreementLists';
 import { dataService } from '../services/dataService';
 import type { SessionAgreementFields, TeamAgreement } from '../types';
@@ -18,19 +19,19 @@ vi.mock('../services/dataService', () => ({
 }));
 const write = vi.mocked(dataService.writeAgreements);
 
-type Session = SessionAgreementFields & { id: string; name: string };
+type Session = SessionAgreementFields & { id: string; name: string; settings?: { isAnonymous?: boolean } };
 const agreement = (id: string, extra: Partial<TeamAgreement> = {}): TeamAgreement => ({ id, text: `Rule ${id}`, createdAt: 1, ...extra });
 const people = [{ id: 'fac', name: 'Fatima' }, { id: 'ana', name: 'Ana' }];
 
 // A session held in state, written through the same updater shape both
 // session screens pass down; `sent` keeps every state written.
-const Harness: React.FC<{ initial: Session; userId: string; facilitator: boolean; sent: Session[]; placement?: 'header' | 'panel'; live?: boolean }> = ({ initial, userId, facilitator, sent, placement, live = true }) => {
+const Harness: React.FC<{ initial: Session; userId: string; facilitator: boolean; sent: Session[]; placement?: 'header' | 'panel'; live?: boolean; kind?: 'retrospective' | 'healthcheck' }> = ({ initial, userId, facilitator, sent, placement, live = true, kind = 'retrospective' }) => {
   const [session, setSession] = useState<Session>(initial);
   return (
     <SessionAgreements
       placement={placement}
       session={session}
-      sessionKind="retrospective"
+      sessionKind={kind}
       teamAgreements={[agreement('team-copy')]}
       currentUserId={userId}
       people={people}
@@ -76,6 +77,49 @@ describe('team agreements in a session', () => {
     expect(within(dialog).getByText('Rule team-copy')).toBeInTheDocument();
   });
 
+  // The facilitator accepts, rejects and adds from the dialog: below 360px
+  // their header hid the button and nothing else opened it there, while the
+  // participants panel draws its own only from lg. The facilitator's count
+  // and avatar give way instead (SessionHeader, e2e/i18n.spec.ts at 320px).
+  it.each([true, false])("draws the header's button at every width, facilitator %s", (facilitator) => {
+    render(<Harness initial={{ id: 's1', name: 'Sprint 12' }} userId={facilitator ? 'fac' : 'ana'} facilitator={facilitator} sent={[]} />);
+    const tokens = screen.getByTestId('session-agreements-button').className.split(/\s+/);
+    expect(tokens).toContain('flex');
+    expect(tokens).not.toContain('hidden');
+    expect(tokens.filter((token) => /^min-\[\d+px\]:/.test(token))).toEqual([]);
+  });
+
+  // The straw vote is the action proposal's vote control, not a copy of it
+  // that drifts: the copy drew its icons at 14px where the action proposal's
+  // are 24px. Only the group's name, which a list of proposals needs, is its own.
+  it("draws the action proposal's vote control for the straw vote", () => {
+    const votes = { fac: 'up', ana: 'down' } as const;
+    render(<Harness initial={{ id: 's1', name: 'Sprint 12', agreementProposals: [{ id: 'p1', text: 'Cameras on', authorId: 'ana', createdAt: 1, votes }] }} userId="ana" facilitator={false} sent={[]} />);
+    const straw = within(open()).getByRole('group', { name: 'Straw vote on “Cameras on”' }).cloneNode(true) as HTMLElement;
+    straw.removeAttribute('role');
+    straw.removeAttribute('aria-label');
+    const { container } = render(
+      <ProposalActionRow
+        proposal={{ id: 'a1', text: 'Cameras on', assigneeId: null, done: false, type: 'proposal', proposalVotes: votes }}
+        participants={[{ id: 'fac', name: 'Fatima', color: 'bg-indigo-500', role: 'facilitator' }, { id: 'ana', name: 'Ana', color: 'bg-rose-500', role: 'participant' }]}
+        currentUserId="ana"
+        isFacilitator={false}
+        isEditing={false}
+        editText=""
+        onEditTextChange={vi.fn()}
+        onStartEdit={vi.fn()}
+        onSaveEdit={vi.fn()}
+        onCancelEdit={vi.fn()}
+        onVote={vi.fn()}
+        onAccept={vi.fn()}
+        onDelete={vi.fn()}
+        showVoteTypes={false}
+      />
+    );
+    const actionBox = [...container.querySelectorAll('button')].find((button) => button.textContent?.includes('thumb_up'))!.parentElement!;
+    expect(straw.outerHTML).toBe(actionBox.outerHTML);
+  });
+
   it("steps the header's button aside from md to lg while the sync chip says the viewer is not live", () => {
     // The chip's label takes its room there (e2e/i18n.spec.ts measures it).
     const { unmount } = render(<Harness initial={{ id: 's1', name: 'Sprint 12' }} userId="fac" facilitator sent={[]} live={false} />);
@@ -105,6 +149,29 @@ describe('team agreements in a session', () => {
     expect(within(dialog).getByRole('button', { name: '1 vote for' })).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(within(dialog).getByRole('button', { name: '1 vote for' }));
     expect(sent.at(-1)!.agreementProposals![0].votes).toEqual({});
+  });
+
+  // An anonymous session stays anonymous on screen (docs/agents/agreements.md):
+  // nobody, the facilitator included, reads who proposed an agreement, in a
+  // retrospective as in a health check.
+  it.each(['retrospective', 'healthcheck'] as const)('never says who proposed an agreement in an anonymous %s', (kind) => {
+    const initial: Session = {
+      id: 's1',
+      name: 'Sprint 12',
+      settings: { isAnonymous: true },
+      agreementProposals: [{ id: 'p1', text: 'Cameras on', authorId: 'ana', createdAt: 2 }]
+    };
+    for (const facilitator of [true, false]) {
+      const { unmount } = render(<Harness initial={initial} kind={kind} userId={facilitator ? 'fac' : 'ana'} facilitator={facilitator} sent={[]} />);
+      const dialog = open();
+      expect(within(dialog).getByText('Cameras on')).toBeInTheDocument();
+      expect(within(dialog).queryByText(/Proposed by/)).not.toBeInTheDocument();
+      expect(within(dialog).queryByText(/Ana/)).not.toBeInTheDocument();
+      unmount();
+    }
+    // The same proposal names its author once the session is not anonymous.
+    render(<Harness initial={{ ...initial, settings: { isAnonymous: false } }} kind={kind} userId="fac" facilitator sent={[]} />);
+    expect(within(open()).getByText('Proposed by Ana')).toBeInTheDocument();
   });
 
   it('lets the facilitator accept a proposal through the route, which joins the team list and records the decision', async () => {

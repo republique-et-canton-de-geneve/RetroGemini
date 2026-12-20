@@ -126,6 +126,62 @@ describe('agreement proposals and votes in the own-change ledger', () => {
     expect(merged.agreementDecisions).toEqual({ p1: { status: 'rejected' } });
   });
 
+  // The decisions are facilitator-only (sessionGuard.js): handed on or taken
+  // back, the role is gone, and the server puts the field back whenever this
+  // user writes it. A claim kept past it re-sent the refused value at every
+  // heal, and under the sync-stall hold it never expired (realtime.md).
+  it('drops the decision claims once this user no longer facilitates, in a retrospective', () => {
+    const before = retro({ agreementProposals: [proposal('p1')] });
+    const after = retro({ agreementProposals: [proposal('p1')], agreementDecisions: { p1: { status: 'rejected' } } });
+    const ledger: OwnChangeLedger = new Map();
+    registerOwnRetroChanges(ledger, before, after, ME, NOW, { isFacilitator: true });
+    expect(ledger.has('agreementDecision:p1')).toBe(true);
+
+    const handedOn = retro({ agreementProposals: [proposal('p1')], facilitatorId: OTHER });
+    const { merged, divergent } = mergeRemoteRetroSession(
+      handedOn,
+      after,
+      { ...retroCtx(ledger), facilitates: () => false },
+      noPending()
+    );
+    expect(divergent).toBe(false);
+    expect(merged.agreementDecisions).toBeUndefined();
+    expect([...ledger.keys()].filter((key) => key.startsWith('agreementDecision:'))).toEqual([]);
+  });
+
+  it('drops the decision claims once this user no longer facilitates, in a health check', () => {
+    const before = check({ agreementProposals: [proposal('p1')] });
+    const after = check({ agreementProposals: [proposal('p1')], agreementDecisions: { p1: { status: 'rejected' } } });
+    const ledger: OwnChangeLedger = new Map();
+    registerOwnHealthCheckChanges(ledger, before, after, ME, NOW);
+    expect(ledger.has('agreementDecision:p1')).toBe(true);
+
+    const { merged, divergent } = mergeRemoteHealthCheckSession(
+      check({ agreementProposals: [proposal('p1')] }),
+      after,
+      { currentUserId: ME, ownChanges: ledger, now: NOW + 10, facilitates: () => false },
+      noPending()
+    );
+    expect(divergent).toBe(false);
+    expect(merged.agreementDecisions).toBeUndefined();
+    expect([...ledger.keys()].filter((key) => key.startsWith('agreementDecision:'))).toEqual([]);
+  });
+
+  it("keeps the facilitator's own votes and proposals when the role ends: only the decisions go", () => {
+    const before = check({ agreementProposals: [proposal('p1')] });
+    const after = check({ agreementProposals: [proposal('p1', { votes: { [ME]: 'up' } })], agreementDecisions: { p1: { status: 'rejected' } } });
+    const ledger: OwnChangeLedger = new Map();
+    registerOwnHealthCheckChanges(ledger, before, after, ME, NOW);
+    const { merged } = mergeRemoteHealthCheckSession(
+      check({ agreementProposals: [proposal('p1')] }),
+      after,
+      { currentUserId: ME, ownChanges: ledger, now: NOW + 10, facilitates: () => false },
+      noPending()
+    );
+    expect(merged.agreementProposals?.[0].votes).toEqual({ [ME]: 'up' });
+    expect(merged.agreementDecisions).toBeUndefined();
+  });
+
   it('works the same in a health check', () => {
     const before = check({ agreementProposals: [proposal('p1')] });
     const after = check({ agreementProposals: [proposal('p1', { votes: { [ME]: 'neutral' } })] });

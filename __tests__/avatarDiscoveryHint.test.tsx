@@ -406,9 +406,9 @@ describe('the avatar hint', () => {
     expect(tokens(screen.getByRole('note'))).toContain('flex');
     expect(tokens(screen.getByRole('note'))).not.toContain('hidden');
     cleanup();
-    // A facilitator's opener shows from 360px in a session.
-    render(<Harness user={bob} visibilityClass="hidden min-[360px]:flex" />);
-    expect(tokens(screen.getByRole('note'))).toEqual(expect.arrayContaining(['hidden', 'min-[360px]:flex']));
+    // A facilitator's opener shows from 440px in a session.
+    render(<Harness user={bob} visibilityClass="hidden min-[440px]:flex" />);
+    expect(tokens(screen.getByRole('note'))).toEqual(expect.arrayContaining(['hidden', 'min-[440px]:flex']));
     expect(tokens(screen.getByRole('note'))).not.toContain('flex');
   });
 

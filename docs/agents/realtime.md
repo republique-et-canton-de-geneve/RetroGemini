@@ -115,6 +115,10 @@ writes, the same infinite exchange the Move On bug produced.
 and re-applied by `components/session/agreements/agreementLedger.ts`, which
 `registerOwnRetroChanges`, `registerOwnHealthCheckChanges` and both merges
 call, and never touch anyone else's entry (`__tests__/agreementLedger.test.ts`).
+The decision slices are facilitator-only, so both merges drop them when the
+viewer stops facilitating (`dropAgreementDecisionClaims`), as the retro merge
+drops `FACILITATOR_ONLY_KEYS`: the health check's merge learns the role through
+its context's `facilitates`.
 The session's copy of the team's agreements (`teamAgreements`) is not a slice:
 the server writes it through `liveSessionPatch` after every agreement write.
 

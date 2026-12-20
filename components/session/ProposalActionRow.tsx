@@ -5,6 +5,7 @@ import ProposalNumber from './ProposalNumber';
 import { participantColorClass } from '../../utils/participantColors';
 import { PRESS_KEY_ATTRIBUTE } from './doubleGestureGuard';
 import ProposalCheck from './ProposalCheck';
+import ProposalVoteButtons from './ProposalVoteButtons';
 
 /**
  * A colour of the look at `alpha` of its strength, over whatever lies behind.
@@ -249,7 +250,7 @@ const ProposalActionRow: React.FC<Props> = ({
   leftUserIds,
   number
 }) => {
-  const { t, tp } = useTranslation();
+  const { t } = useTranslation();
   const upVotes = Object.values(proposal.proposalVotes || {}).filter((vote) => vote === 'up').length;
   const neutralVotes = Object.values(proposal.proposalVotes || {}).filter((vote) => vote === 'neutral').length;
   const downVotes = Object.values(proposal.proposalVotes || {}).filter((vote) => vote === 'down').length;
@@ -280,22 +281,6 @@ const ProposalActionRow: React.FC<Props> = ({
   const deleteButtonClass = isDark
     ? 'text-slate-300 hover:text-rose-300 rounded-md transition'
     : 'text-slate-500 hover:text-rose-700 rounded-md transition';
-  // `bg-slate-100 rounded-lg` stays on the light box: the e2e flows find the
-  // vote buttons inside it.
-  const voteBoxClass = isDark
-    ? 'flex bg-slate-900/80 border border-slate-700 rounded-lg p-1 space-x-1'
-    : 'flex bg-slate-100 rounded-lg p-1 space-x-1';
-  const upVoteClass = myVote === 'up'
-    ? (isDark ? 'bg-emerald-900/70 text-emerald-300 shadow-xs' : 'bg-emerald-100 text-emerald-800 shadow-xs')
-    : (isDark ? 'hover:bg-slate-800 text-slate-200' : 'hover:bg-white text-slate-600');
-  // The chosen neutral needs a fill of its own: white, the hover of every
-  // unchosen button, read 1.16:1 on the box and could not be told apart.
-  const neutralVoteClass = myVote === 'neutral'
-    ? (isDark ? 'bg-slate-700 text-slate-100 shadow-xs' : 'bg-slate-600 text-white shadow-xs')
-    : (isDark ? 'hover:bg-slate-800 text-slate-200' : 'hover:bg-white text-slate-600');
-  const downVoteClass = myVote === 'down'
-    ? (isDark ? 'bg-rose-900/70 text-rose-300 shadow-xs' : 'bg-rose-100 text-rose-800 shadow-xs')
-    : (isDark ? 'hover:bg-slate-800 text-slate-200' : 'hover:bg-white text-slate-600');
   const pendingBadgeClass = isDark
     ? 'bg-amber-900/40 text-amber-300 border border-amber-500/60'
     : 'bg-amber-50 text-amber-800 border border-amber-300';
@@ -395,39 +380,12 @@ const ProposalActionRow: React.FC<Props> = ({
                   {t('phases.proposal.voteNeeded')}
                 </span>
               )}
-              <div className={voteBoxClass}>
-                {/* Each vote is named in words, the count it shows first: its
-                    content is an icon and a number, and the icon's ligature
-                    read as a name said "thumb_up 2", or "remove" for a
-                    neutral vote. */}
-                <button
-                  onClick={() => onVote('up')}
-                  aria-pressed={myVote === 'up'}
-                  aria-label={upVotes > 0 ? tp('phases.proposal.votesFor', upVotes) : t('phases.proposal.voteFor')}
-                  className={`px-2 py-1 rounded-md flex items-center transition ${upVoteClass}`}
-                >
-                  <span className="material-symbols-outlined text-sm mr-1" aria-hidden="true">thumb_up</span>
-                  <span className="text-xs font-semibold tabular-nums">{upVotes > 0 ? upVotes : ''}</span>
-                </button>
-                <button
-                  onClick={() => onVote('neutral')}
-                  aria-pressed={myVote === 'neutral'}
-                  aria-label={neutralVotes > 0 ? tp('phases.proposal.votesNeutral', neutralVotes) : t('phases.proposal.voteNeutral')}
-                  className={`px-2 py-1 rounded-md flex items-center transition ${neutralVoteClass}`}
-                >
-                  <span className="material-symbols-outlined text-sm mr-1" aria-hidden="true">remove</span>
-                  <span className="text-xs font-semibold tabular-nums">{neutralVotes > 0 ? neutralVotes : ''}</span>
-                </button>
-                <button
-                  onClick={() => onVote('down')}
-                  aria-pressed={myVote === 'down'}
-                  aria-label={downVotes > 0 ? tp('phases.proposal.votesAgainst', downVotes) : t('phases.proposal.voteAgainst')}
-                  className={`px-2 py-1 rounded-md flex items-center transition ${downVoteClass}`}
-                >
-                  <span className="material-symbols-outlined text-sm mr-1" aria-hidden="true">thumb_down</span>
-                  <span className="text-xs font-semibold tabular-nums">{downVotes > 0 ? downVotes : ''}</span>
-                </button>
-              </div>
+              <ProposalVoteButtons
+                counts={{ up: upVotes, neutral: neutralVotes, down: downVotes }}
+                myVote={myVote}
+                onVote={onVote}
+                surface={surface}
+              />
               <VoteStatusTooltip
                 proposalVotes={proposal.proposalVotes || {}}
                 participants={participants}

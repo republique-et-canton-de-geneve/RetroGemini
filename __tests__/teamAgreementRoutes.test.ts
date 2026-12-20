@@ -3,8 +3,11 @@ import express from 'express';
 import type { AddressInfo } from 'net';
 import { createTeamService } from '../server/services/teamService.js';
 import { registerTeamRoutes } from '../server/routes/teamRoutes.js';
-import { AGREEMENTS_MAX_ACTIVE, AGREEMENT_TEXT_MAX_LENGTH } from '../utils/agreements.js';
+import { AGREEMENTS_MAX_ACTIVE, AGREEMENT_SOURCE_NAME_MAX_LENGTH, AGREEMENT_TEXT_MAX_LENGTH } from '../utils/agreements.js';
 import { createTeamAuthStateDouble } from './helpers/teamAuthStateDouble';
+
+// Half a surrogate pair, which PostgreSQL's `::jsonb` refuses.
+const LONE_SURROGATE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
 
 /**
  * The team's agreements are written by their own routes only (AGENTS.md,
@@ -166,12 +169,60 @@ describe('the team agreement routes', () => {
     expect((await write('archive', { agreementId: agreement.id, actorId: 'p1' }, asFacilitator('invite'))).status).toBe(403);
   });
 
+  it("lets the session's named facilitator only add: editing, archiving, restoring and deleting stay the facilitator seat's", async () => {
+    // The member a session names may hold an invitation link, and the record's
+    // entry naming them is written by any team token: from a session, they add
+    // what the session decided, and change nothing the team already holds.
+    const { agreement } = await (await write('add', { text: 'Keep it short' })).json();
+    const fromSession = { actorId: 'p1', sessionId: 'retro-1' };
+    for (const [action, body] of [
+      ['edit', { agreementId: agreement.id, text: 'Changed' }],
+      ['archive', { agreementId: agreement.id }],
+      ['restore', { agreementId: agreement.id }],
+      ['delete', { agreementId: agreement.id }]
+    ] as const) {
+      const refused = await write(action, { ...body, ...fromSession }, asFacilitator('invite'));
+      expect(refused.status, action).toBe(403);
+      expect(await refused.json(), action).toEqual({ error: 'agreements_forbidden' });
+    }
+    expect(stored().agreements).toEqual([agreement]);
+    // The seat still does all of it.
+    expect((await write('archive', { agreementId: agreement.id })).status).toBe(200);
+    expect((await write('restore', { agreementId: agreement.id })).status).toBe(200);
+    expect((await write('delete', { agreementId: agreement.id })).status).toBe(200);
+  });
+
   it('remembers the health check an agreement comes from, and the session a new one names when the record lacks it', async () => {
     const fromCheck = await (await write('add', { text: 'Ask for help early', sessionId: 'hc-1' })).json();
     expect(fromCheck.agreement.source).toEqual({ kind: 'healthcheck', id: 'hc-1', name: 'Health Q3' });
     const unsaved = await (await write('add', { text: 'Timebox', sessionId: 'retro-new', sessionKind: 'retrospective', sessionName: 'Fresh' })).json();
     expect(unsaved.agreement.source).toEqual({ kind: 'retrospective', id: 'retro-new', name: 'Fresh' });
     expect((await write('add', { text: 'x', sessionId: 'retro-new', sessionKind: 'party' })).status).toBe(400);
+  });
+
+  // PostgreSQL's ::jsonb refuses a lone surrogate and a NUL escape, and one
+  // such row fails every read that projects the records (the login picker for
+  // every team): nothing an agreement stores may hold either
+  // (docs/agents/data-persistence.md, utils/textCut.js).
+  it('stores the source session name cut whole and cleaned, and never half an emoji in the text', async () => {
+    const longName = `${'n'.repeat(AGREEMENT_SOURCE_NAME_MAX_LENGTH - 1)}\ud83d\ude00 and the rest`;
+    stored().retrospectives.push({ id: 'retro-long', teamId, name: longName, status: 'IN_PROGRESS' });
+    const fromLong = await (await write('add', { text: 'Long names happen', sessionId: 'retro-long' })).json();
+    expect(fromLong.agreement.source.name).toBe('n'.repeat(AGREEMENT_SOURCE_NAME_MAX_LENGTH - 1));
+
+    const unsaved = await (await write('add', {
+      text: 'Half \ud83d an emoji',
+      sessionId: 'retro-unsaved',
+      sessionKind: 'retrospective',
+      sessionName: 'Fresh\u0000 start\ud83d'
+    })).json();
+    expect(unsaved.agreement.source.name).toBe('Fresh start');
+    expect(unsaved.agreement.text).toBe('Half an emoji');
+
+    const record = JSON.stringify(stored().agreements);
+    expect(record.includes('\\u0000'), 'a NUL escape stored').toBe(false);
+    expect(/\\ud[89ab][0-9a-f]{2}(?!\\ud[c-f])/i.test(record), 'a lone surrogate stored').toBe(false);
+    expect(stored().agreements?.some((entry) => LONE_SURROGATE.test(entry.text) || LONE_SURROGATE.test(String(entry.source?.name ?? '')))).toBe(false);
   });
 
   it('accepts a proposal once, however often it is sent, and records the decision in the session', async () => {
@@ -196,6 +247,17 @@ describe('the team agreement routes', () => {
     expect(sessions).toEqual(['hc-1', 'retro-1']);
     const call = liveSessionPatch.mock.calls[0][0] as PatchArgs;
     expect(call.mutate({ id: call.sessionId, teamAgreements: agreements })).toBeNull();
+  });
+
+  it('tells the newest health check in progress, whatever retrospectives a record still holds in progress', async () => {
+    // Both lists are newest first. Ten retrospectives left in progress (never
+    // closed) must not take every place a running health check needs.
+    for (let i = 0; i < 10; i++) stored().retrospectives.unshift({ id: `stale-${i}`, teamId, name: `Old ${i}`, status: 'IN_PROGRESS' });
+    await write('add', { text: 'Ask early' });
+    await settle();
+    const told = liveSessionPatch.mock.calls.map(([args]) => (args as PatchArgs).sessionId);
+    expect(told).toContain('hc-1');
+    expect(told).toContain('stale-9');
   });
 
   it('edits, archives, restores and deletes', async () => {

@@ -1,6 +1,6 @@
 import { RetroSession, RetroSettings, HealthCheckSession, ActionItem, ActionImpactVote } from '../../types';
 import { restoreLostInvitees } from './sessionInvitees';
-import { mergeOwnAgreementChanges, registerOwnAgreementChanges } from './agreements/agreementLedger';
+import { dropAgreementDecisionClaims, mergeOwnAgreementChanges, registerOwnAgreementChanges } from './agreements/agreementLedger';
 import { capVotes, keepOneVotePerItem, voteBudget } from '../../utils/voteBudget';
 
 // Pure merge of an incoming authoritative session state with the local state.
@@ -649,6 +649,7 @@ const mergeRemoteRetroSession = (
   // arrive after it.
   if (ctx.facilitates && !ctx.facilitates(isOlderState(incoming, prev) ? prev : incoming)) {
     for (const key of FACILITATOR_ONLY_KEYS) ledger.delete(key);
+    dropAgreementDecisionClaims(ledger);
   }
 
   // --- Icebreaker question being edited by the facilitator (local-only draft;
@@ -1004,6 +1005,9 @@ export interface HealthCheckMergeContext {
   currentUserId: string;
   // See RetroMergeContext.ownChanges — same gate, same reason.
   ownChanges: OwnChangeLedger;
+  // See RetroMergeContext.facilitates: the team agreements' decisions are the
+  // health check's facilitator-only slices.
+  facilitates?: (session: HealthCheckSession) => boolean;
   now?: number;
 }
 
@@ -1029,6 +1033,11 @@ const mergeRemoteHealthCheckSession = (
   const ledger = ctx.ownChanges;
   let divergent = false;
   const merged: HealthCheckSession = { ...incoming };
+
+  // --- The facilitator-only slices end with the role, as in the retro merge.
+  if (ctx.facilitates && !ctx.facilitates(isOlderState(incoming, prev) ? prev : incoming)) {
+    dropAgreementDecisionClaims(ledger);
+  }
 
   // --- Own ratings, one claim per dimension: rating a second dimension must
   // not re-assert a first one the other browser has since changed.

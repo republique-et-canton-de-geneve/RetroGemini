@@ -122,6 +122,12 @@ test.describe('template language', () => {
  */
 test.describe('headers fit in both languages', () => {
   const WIDTHS = [320, 390, 768, 1024, 1280];
+  // The headers are also measured where a facilitator's gets one more control
+  // back, at the narrowest width of each step, where it has the least room:
+  // their count from 360px, the sync chip from 400px and their avatar from
+  // 440px. The team agreements' button had pushed the header 17px over at
+  // 360px and 15px at 400px, unmeasured between 320 and 390px.
+  const HEADER_WIDTHS = [320, 360, 390, 400, 440, 768, 1024, 1280];
 
   // The fonts are awaited first (AGENTS.md, *Headers are measured*): a header measured in the
   // fallback font before Geist arrives says nothing about the one people see.
@@ -158,7 +164,7 @@ test.describe('headers fit in both languages', () => {
       const avatarShown = !!avatar && avatar.getBoundingClientRect().width > 0;
       // The one-time avatar hint, a band right under the header for whoever
       // never chose an avatar: null where it is not drawn (a facilitator's
-      // in a session below 360px, with their avatar).
+      // in a session below 440px, with their avatar).
       const hint = document.querySelector('[data-avatar-hint]');
       const hintShown = !!hint && hint.getBoundingClientRect().height > 0;
       return {
@@ -177,6 +183,12 @@ test.describe('headers fit in both languages', () => {
         panelAgreements: (() => {
           const opener = document.querySelector('[data-testid="session-agreements-panel-button"]');
           return opener && opener.getBoundingClientRect().width > 0 ? inView(opener) : null;
+        })(),
+        // The participants' count, found by its icon: null where not drawn.
+        count: (() => {
+          const chip = [...header.querySelectorAll('span.material-symbols-outlined')]
+            .find(s => s.textContent?.trim() === 'groups')?.parentElement;
+          return chip && chip.getBoundingClientRect().width > 0 ? inView(chip) : null;
         })(),
         switcher: inView(header.querySelector('[data-testid="language-switcher"]')),
         logout: back ? null : inView(button('logout')),
@@ -216,7 +228,7 @@ test.describe('headers fit in both languages', () => {
     screen: 'dashboard' | 'retro' | 'open board' | 'health check',
     state: 'live' | 'chip shown' = 'live'
   ) => {
-    for (const width of WIDTHS) {
+    for (const width of HEADER_WIDTHS) {
       await page.setViewportSize({ width, height: 900 });
       // French first: the page is in English, so each click is a real switch
       // and re-renders the header at this width.
@@ -246,23 +258,25 @@ test.describe('headers fit in both languages', () => {
           expect(m.invite, `invite in view, ${where}`).toBe(true);
           expect(m.timer, `timer play button in view, ${where}`).toBe(true);
           expect(m.backTappable, `back arrow is what a tap hits, ${where}`).toBe(true);
-          // A facilitator's header shows their avatar from 360px (AGENTS.md, *Avatars*;
+          // A facilitator's header shows their avatar from 440px (AGENTS.md, *Avatars*;
           // a participant's at every width), and wherever it is drawn it fits.
           // The health check's header follows the same rule.
-          if (width >= 360) expect(m.avatar, `own avatar in view, ${where}`).toBe(true);
-          else if (m.avatar !== null) expect(m.avatar, `own avatar in view, ${where}`).toBe(true);
-          // The team agreements' button follows the avatar's rule
-          // (docs/agents/agreements.md). From lg, while the participants
-          // panel is expanded, the panel's footer draws it, not the header;
-          // from md to lg it steps aside while the sync chip's label says
-          // something other than "Live".
+          if (width >= 440) expect(m.avatar, `own avatar in view, ${where}`).toBe(true);
+          else expect(m.avatar, `own avatar left to the Dashboard below 440px, ${where}`).toBeNull();
+          // The team agreements' button shows at every width, the facilitator's
+          // only way to that dialog below lg (docs/agents/agreements.md). From
+          // lg, while the participants panel is expanded, the panel's footer
+          // draws it, not the header; from md to lg it steps aside while the
+          // sync chip's label says something other than "Live".
           if (width >= 1024) {
             expect(m.agreements, `team agreements button left to the panel, ${where}`).toBeNull();
             expect(m.panelAgreements, `team agreements button in the participants panel, ${where}`).toBe(true);
           } else if (width >= 768 && state === 'chip shown') {
             expect(m.agreements, `team agreements button stepped aside for the chip, ${where}`).toBeNull();
-          } else if (width >= 360) expect(m.agreements, `team agreements button in view, ${where}`).toBe(true);
-          else if (m.agreements !== null) expect(m.agreements, `team agreements button in view, ${where}`).toBe(true);
+          } else expect(m.agreements, `team agreements button in view, ${where}`).toBe(true);
+          // Below 360px the facilitator's count gives way to that button.
+          if (width < 360) expect(m.count, `participants' count left out below 360px, ${where}`).toBeNull();
+          else if (width < 1024) expect(m.count, `participants' count in view, ${where}`).toBe(true);
           if (state === 'chip shown') {
             if (width >= 400) expect(m.chip, `sync chip in view, ${where}`).toBe(true);
             else expect(m.banner, `sync banner in view instead of the chip, ${where}`).toBe(true);
@@ -331,6 +345,22 @@ test.describe('headers fit in both languages', () => {
     await page.setViewportSize({ width: 1280, height: 900 });
   };
 
+  // The facilitator accepts, rejects and adds agreements in the session tools
+  // dialog: on the narrowest phone too, its button is what a tap reaches, the
+  // dialog opens with the field that adds one, and Escape gives the focus back.
+  const assertAgreementsOpenOnTheNarrowestPhone = async (page: Page, where: string) => {
+    await page.setViewportSize({ width: 320, height: 700 });
+    const opener = page.getByTestId('session-agreements-button');
+    await opener.click();
+    const dialog = page.getByRole('dialog', { name: 'Team agreements' });
+    await expect(dialog, `team agreements dialog opens, ${where} at 320px`).toBeVisible();
+    await expect(dialog.getByRole('textbox', { name: 'Add an agreement' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(opener).toBeFocused();
+    await page.setViewportSize({ width: 1280, height: 900 });
+  };
+
   // The viewer's own avatar opens the avatar picker (AGENTS.md, *Avatars*): asserted in
   // French, the longer language, where a phone has the least room.
   const assertPickerOpens = async (page: Page, where: string, widths: readonly number[]) => {
@@ -363,8 +393,8 @@ test.describe('headers fit in both languages', () => {
     await page.getByRole('button', { name: 'New Retrospective' }).click();
     await page.getByTestId('retro-template-start_stop_continue').click();
     await expect(page.getByTestId('icebreaker-question-input')).toBeVisible({ timeout: 10_000 });
-    // A facilitator's header shows the avatar from 360px.
-    await assertPickerOpens(page, 'retro, facilitator', [390]);
+    // A facilitator's header shows the avatar from 440px.
+    await assertPickerOpens(page, 'retro, facilitator', [440]);
 
     await page.locator('button[title="Invite / Join"]').click();
     await page.getByRole('button', { name: 'CODE & LINK' }).click();
@@ -426,6 +456,7 @@ test.describe('headers fit in both languages', () => {
 
     await assertEveryWidth(page, 'retro');
     await assertEveryWidthWithChipShown(page, 'retro');
+    await assertAgreementsOpenOnTheNarrowestPhone(page, 'retro, facilitator');
 
     // The bars under the header with the most on them: the facilitator's
     // settings, the switch to an open board and Next Phase.
@@ -452,6 +483,7 @@ test.describe('headers fit in both languages', () => {
 
     await assertEveryWidth(page, 'health check');
     await assertEveryWidthWithChipShown(page, 'health check');
+    await assertAgreementsOpenOnTheNarrowestPhone(page, 'health check, facilitator');
   });
 
   test('the administration console header keeps its controls on screen', async ({ page }) => {

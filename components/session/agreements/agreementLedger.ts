@@ -26,6 +26,20 @@ const sameDecision = (a: AgreementDecision | undefined, b: AgreementDecision | u
 const voteOf = (proposal: AgreementProposal | undefined, userId: string) =>
   (proposal && isPlainObject(proposal.votes) ? proposal.votes[userId] : undefined);
 
+/**
+ * Drops the decision claims: the merges call it once the viewer no longer
+ * facilitates the session (handed on or taken back, 51.0). Decisions are
+ * facilitator-only (sessionGuard.js) and the server puts them back whenever
+ * this user writes them, so a claim kept past the role re-sent the refused
+ * value at every heal — and, under the sync-stall hold, never expired. The
+ * viewer's own votes and proposals are everyone's to write and stay claimed.
+ */
+export const dropAgreementDecisionClaims = (ledger: Map<string, unknown>) => {
+  for (const key of [...ledger.keys()]) {
+    if (key.startsWith('agreementDecision:')) ledger.delete(key);
+  }
+};
+
 /** Claims the agreement slices one local change touched. */
 export const registerOwnAgreementChanges = (
   before: SessionAgreementFields,

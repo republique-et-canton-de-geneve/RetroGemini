@@ -467,7 +467,7 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
         const { merged, divergent } = mergeRemoteHealthCheckSession(
           normalizedSession,
           prevSession,
-          { currentUserId: currentUser.id, ownChanges: ownChangesRef.current },
+          { currentUserId: currentUser.id, ownChanges: ownChangesRef.current, facilitates: state => isSessionFacilitator(state, currentUser) },
           pendingCreationsRef.current
         );
         if (divergent) {
@@ -964,8 +964,9 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
             smaller screens. A count, never a control, as in the retro header:
             below lg the panel is not drawn, and from lg its rail has its own
             button. Expanded, the panel shows from lg (in rem), and the count
-            steps aside by that same breakpoint, as in the retro header. */}
-        <div className={`${participantsPanelCollapsed ? 'flex' : 'flex lg:hidden'} items-center gap-0.5 sm:gap-1 h-8 rounded-full border border-slate-200 bg-white px-1.5 sm:px-2.5`}>
+            steps aside by that same breakpoint, as in the retro header. Below
+            360px a facilitator's gives way to the agreements' button, as there. */}
+        <div className={`${isFacilitator ? 'hidden min-[360px]:flex' : 'flex'}${participantsPanelCollapsed ? '' : ' lg:hidden'} items-center gap-0.5 sm:gap-1 h-8 rounded-full border border-slate-200 bg-white px-1.5 sm:px-2.5`}>
           <span className="material-symbols-outlined text-lg! leading-none text-slate-600" aria-hidden="true">groups</span>
           <span className="text-xs font-semibold tabular-nums text-slate-700">
             {session.phase === 'SURVEY'
@@ -1009,13 +1010,13 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
         </div>
         {/* The viewer's own avatar opens the avatar picker, by the retro
             header's rule (AGENTS.md, *Avatars*): at every width for a participant,
-            from 360px for a facilitator, whose header also carries the
-            invite button and play. */}
+            from 440px for a facilitator, whose header also carries the
+            invite button, play and the agreements' button. */}
         <ViewerAvatarButton
           user={currentUser}
           avatarId={ownAvatar.avatarIdOf(currentUser.id)}
           onClick={ownAvatar.openPicker}
-          visibilityClass={isFacilitator ? 'hidden min-[360px]:flex' : 'flex'}
+          visibilityClass={isFacilitator ? 'hidden min-[440px]:flex' : 'flex'}
           marked={avatarHint.shown}
           ref={avatarHint.openerRef}
           offersName={!!onRename}
@@ -1896,7 +1897,7 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
       <AvatarDiscoveryHint
         user={currentUser}
         hint={avatarHint}
-        visibilityClass={isFacilitator ? 'hidden min-[360px]:flex' : 'flex'}
+        visibilityClass={isFacilitator ? 'hidden min-[440px]:flex' : 'flex'}
       />
       {showInvite && (
         <InviteModal

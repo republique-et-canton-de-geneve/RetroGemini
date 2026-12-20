@@ -1,9 +1,9 @@
 import React, { useId, useState } from 'react';
 import { useTranslation } from '../../../i18n/I18nContext';
 import type { AgreementProposal, AgreementVote, TeamAgreement } from '../../../types';
-import { AGREEMENT_TEXT_MAX_LENGTH } from '../../../utils/agreements.js';
+import { AGREEMENT_TEXT_MAX_LENGTH, agreementTally } from '../../../utils/agreements.js';
 import { CHIP, ERROR_NOTICE, FIELD, FIELD_LABEL, PRIMARY_BUTTON, SECTION_LABEL } from '../../dashboard/dashboardLook';
-import AgreementVoteBox from './AgreementVoteBox';
+import ProposalVoteButtons from '../ProposalVoteButtons';
 
 /**
  * The team agreements tool of a session (docs/agents/agreements.md): the
@@ -19,7 +19,8 @@ interface Props {
   proposals: AgreementProposal[];
   stateOf: (proposalId: string) => ProposalState;
   currentUserId: string;
-  nameOf: (userId: string) => string;
+  /** Who proposed it, by name; absent in an anonymous session, where nobody reads it. */
+  nameOf?: (userId: string) => string;
   isFacilitator: boolean;
   isLive: boolean;
   busy: boolean;
@@ -131,14 +132,17 @@ const AgreementsPanel: React.FC<Props> = ({
                       <p className={`text-sm wrap-break-word ${state === 'rejected' ? 'line-through text-slate-600' : 'text-slate-900 font-medium'}`}>
                         {proposal.text}
                       </p>
-                      <p className="text-xs text-slate-600 mt-0.5">{t('agreements.session.proposedBy', { name: nameOf(proposal.authorId) })}</p>
+                      {nameOf && (
+                        <p className="text-xs text-slate-600 mt-0.5">{t('agreements.session.proposedBy', { name: nameOf(proposal.authorId) })}</p>
+                      )}
                     </div>
                     <span className={`${CHIP} ${STATE_CHIP[state]}`}>{stateLabel[state]}</span>
                   </div>
                   {state === 'open' && (
                     <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-                      <AgreementVoteBox
-                        votes={proposal.votes}
+                      {/* The action proposal's own three buttons, wording and look. */}
+                      <ProposalVoteButtons
+                        counts={agreementTally(proposal.votes)}
                         myVote={myVote}
                         label={t('agreements.session.voteGroup', { text: proposal.text })}
                         disabled={!isLive}

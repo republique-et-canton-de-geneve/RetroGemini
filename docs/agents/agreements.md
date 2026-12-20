@@ -13,7 +13,8 @@ team again by every later session.
 | The routes, the only writers of the team's list | `server/routes/teamAgreementRoutes.js` (registered from `registerTeamRoutes`) |
 | The client calls | `services/agreementsApi.ts`, through `dataService.writeAgreements` |
 | The Dashboard's Agreements tab (after Actions) | `components/dashboard/agreements/` |
-| The session button, the tools dialog, the panel, the vote control, the lists in the steps | `components/session/agreements/` |
+| The session button, the tools dialog, the panel, the lists in the steps | `components/session/agreements/` |
+| The straw vote: the action proposals' own vote control | `components/session/ProposalVoteButtons.tsx` |
 | The own-change ledger slices | `components/session/agreements/agreementLedger.ts`, called from `mergeRemoteSession.ts` |
 | The types | the end of `types.ts` (`TeamAgreement`, `AgreementProposal`, `SessionAgreementFields`) |
 | The strings | `i18n/locales/{en,fr}/agreements.ts` |
@@ -25,6 +26,9 @@ team again by every later session.
   is `{ kind: 'retrospective' | 'healthcheck', id?, name, proposalId? }`, the
   session it came from as it was named then (and the proposal, when it was
   one). A text is one line of at most 280 characters (`cleanAgreementText`);
+  a source's name one line of at most 200 (`cleanAgreementSourceName`), cut
+  whole: half an emoji, a lone surrogate or a control character would make
+  PostgreSQL's `::jsonb` refuse the whole team record;
   at most 50 agreements are in force and 200 stored, because every session in
   progress carries a copy of the ones in force.
 - **A session holds three optional fields**, the same in a retrospective and a
@@ -58,20 +62,27 @@ team again by every later session.
   (`OWNED_LIST_FIELDS`); the routes that persist a whole session never touch
   team-level fields; the team merge and the one-team restore handle it
   explicitly (below).
-- **Who may call them.** The facilitator seat: the team password, or a session
-  token minted by the password or by single sign-on (`via` `team-password` or
-  `sso`). With an invitation link, only the member the session names as its
-  facilitator (51.0), from that session: the request names `sessionId` and the
-  actor, the record's entry for that session must name the actor as its
-  `facilitatorId`, and the actor must be on the roster. An invitation link
-  never acts for the team's own facilitator. Anyone else is answered
-  `403 agreements_forbidden`, and the screens say "Only the facilitator can
-  change the team's agreements".
+- **Who may call them** (`mayWriteAgreements`). The facilitator seat takes
+  every action: the team password, or a session token minted by the password
+  or by single sign-on (`via` `team-password` or `sso`). With an invitation
+  link, the member the session names as its facilitator (51.0) only **adds**,
+  from that session (an agreement of their own or a proposal they accept): the
+  request names `sessionId` and the actor, the record's entry for that session
+  must name the actor as its `facilitatorId`, and the actor must be on the
+  roster. Editing, archiving, restoring and deleting stay the seat's: that
+  entry is written by any team token (the routes that persist a session store
+  a new entry as the client sends it), so it proves less than the seat does,
+  and the list it would open is the whole team's, past sessions' agreements
+  included. An invitation link never acts for the team's own facilitator.
+  Anyone else is answered `403 agreements_forbidden`, and the screens say
+  "Only the facilitator can change the team's agreements".
 - **Not a privileged action** (*Audit trail*): an agreement is team content,
   like a template, an action or a member's name. No security event.
 - **After each write, best-effort**, the route gives the new list
-  (`teamAgreements`) to the session the request named and to up to ten of the
-  team's sessions in progress, through `liveSessionPatch`; an acceptance also
+  (`teamAgreements`) to the session the request named and to the newest ten
+  in progress of each kind (`sessionsToTell`: counted together, ten
+  retrospectives a record still held in progress took every place before a
+  running health check), through `liveSessionPatch`; an acceptance also
   writes its decision into the session it came from. So a participant sees an
   agreement the facilitator adds on the Dashboard during a live session, and
   sees a proposal accepted the moment it is. The facilitator's own client then
@@ -89,8 +100,14 @@ team again by every later session.
   once and placed by `SessionHeader` through its `toolsButton` slot and by the
   health check's header): an icon, its label from 2xl like the tips button's.
   Where it is drawn is measured by the header-fit checks of `e2e/i18n.spec.ts`:
-  - at every width for a participant, from 360px for a facilitator, like the
-    viewer's avatar (below it the facilitator's header has no room);
+  - at every width, for everyone: the facilitator accepts, rejects and adds
+    in its dialog, and below lg nothing else opens it. A facilitator's header
+    also carries the invite button and the timer's play, so there their
+    participants' count gives way below 360px and their own avatar below
+    440px (*Avatars*; the Dashboard's top bar offers it at every width). The
+    check measures 320, 360, 400 and 440px, the narrowest width of each step,
+    where it has the least room (13px to spare at 360px in DejaVu Sans), and
+    opens the dialog at 320px;
   - from lg, while the participants panel is expanded, the panel's footer
     draws it instead, full width and labelled (`placement="panel"`, through
     `SessionParticipantsPanel`'s `tools` slot): the phase bar needs the
@@ -107,12 +124,13 @@ team again by every later session.
   parking lot, polls and kudos are meant to join it as tabs.
 - The panel (`AgreementsPanel`): the agreements in force; a field to **add**
   (the facilitator) or **propose** (anyone else); the proposals, each with who
-  proposed it, its state in words (waiting, accepted, rejected), the straw
-  vote (`AgreementVoteBox`: the action proposal's three buttons, its wording
-  and look, each named with its count and `aria-pressed`, the same choice again
-  taking the vote back) and, for the facilitator, Accept and Reject (named
-  after the proposal). Offline, proposing and voting wait, and the panel says
-  so.
+  proposed it (never in an anonymous session, for anyone, the facilitator
+  included: `isAnonymousSession`), its state in words (waiting, accepted,
+  rejected), the straw vote (`ProposalVoteButtons`, the action proposals' own
+  control, named as a group: its three buttons, wording and look, each named
+  with its count and `aria-pressed`, the same choice again taking the vote
+  back) and, for the facilitator, Accept and Reject (named after the
+  proposal). Offline, proposing and voting wait, and the panel says so.
 - **The steps.** A retrospective's Open Actions step shows the agreements in
   force under the actions, as a reminder to read them again
   (`AgreementsReminder`); its Review step, and a health check's review, list
@@ -128,10 +146,13 @@ vote (`agreementVote:<proposalId>`), per own new proposal
 single `updateSession` choke point of both screens; `mergeOwnAgreementChanges`
 re-applies a claimed slice over a broadcast that lacks it (a withdrawn vote
 included), until the server agrees or the claim expires, and never touches
-anyone else's entries. The decision claims are not cleared when the role ends
-(unlike `FACILITATOR_ONLY_KEYS`): the server restores the field for a
-non-facilitator, so a stale claim only re-sends a value that is put back, for
-at most the claim's lifetime.
+anyone else's entries. The decision claims end with the role, as
+`FACILITATOR_ONLY_KEYS` do (`dropAgreementDecisionClaims`, in the merge of
+both session types): the server refuses the field from a non-facilitator, so a
+kept claim re-sent a refused value, and while sync is stalled the hold that
+keeps a refused write's claims alive (`holdOwnStateWhileRefused`) never let it
+expire. The viewer's own votes and proposals are everyone's to write and stay
+claimed.
 
 ## Merge, restore, backups
 
@@ -185,14 +206,25 @@ All fields are new and optional; none changes meaning.
 ## Stated residuals (not only during a rollout)
 
 - Identity is self-asserted (decision D2): a participant holding an invitation
-  link can claim the id of the member a session names as its facilitator and
-  write agreements from that session, as they could drive the session itself.
-  A participant who signed in with single sign-on holds an `sso` token like
-  the facilitator's, so the routes cannot tell them apart (*Single sign-on*).
-- A facilitator's write already in flight when an agreement route answers can
-  carry the previous copy of the list into the session for a moment; the next
-  agreement write, or a reload, puts it right. The team's list is never
-  affected.
+  link can claim the id of the member a session names as its facilitator, or
+  name themselves in a session entry they write, and add agreements from that
+  session, as they could drive the session itself; they cannot change or
+  delete one. A participant who signed in with single sign-on holds an `sso`
+  token like the facilitator's (`/api/oidc/enter` mints it for any linked
+  member, a participant link included), so the routes cannot tell them apart
+  (*Single sign-on*); the other team routes do not tell the door apart at all.
+- The session's copy can stay **one write behind**. Two agreement writes close
+  together (two facilitator seats, the Dashboard in another tab) each patch
+  their own answered list into the sessions in progress, and the facilitator's
+  client writes the list it was answered: whichever lands last wins, the older
+  list included, and a patch that meets a conflict is retried after the other
+  has landed. A reload does not put it right (the copy is part of the
+  session); the next agreement write does. The team's list, which the
+  Dashboard shows, is never affected. Ordering the copies needs a revision
+  that increases with each write whatever pod makes it: a stamp stored on the
+  team record and kept by `/update`, the team merge and the one-team restore,
+  and a facilitator-only session field; a clock alone inverts under the
+  skew between pods.
 - A closed session keeps the copy it had when it closed: revisiting it later
   shows the agreements as they were then, including one archived since.
 - The Dashboard has a seventh tab: in French its labels take about 1040px, so
@@ -207,20 +239,27 @@ All fields are new and optional; none changes meaning.
 - `__tests__/agreementsRules.test.ts` — the shared rules.
 - `__tests__/teamAgreementRoutes.test.ts` — the credential rule (password,
   `team-password` and `sso` tokens; an invitation link refused unless it is the
-  session's named facilitator), validation, the limits, each route, the
-  idempotent acceptance, the live patch of the sessions in progress, and
+  session's named facilitator, and then for adding only), validation, the
+  limits, each route, the idempotent acceptance, the source name cut whole and
+  cleaned, the live patch of the sessions in progress (a running health check
+  told whatever retrospectives a record still holds in progress), and
   `/update` ignoring the list.
 - `__tests__/agreementSessionGuard.test.ts` — the two facilitator-only session
   fields.
 - `__tests__/agreementLedger.test.ts` — own votes, proposals and decisions
-  through a healed snapshot, in both session types.
+  through a healed snapshot, in both session types, and the decision claims
+  dropped when the role ends.
 - `__tests__/teamMerge.test.ts` (*team agreements*), `__tests__/teamRestore.test.ts`,
   `__tests__/archiveContract.test.ts`.
 - `__tests__/agreementsApi.test.ts` — the client: the route's refusals final,
   anything else retried across a rollout, the answered list in the cache.
 - `__tests__/dashboardAgreementsTab.test.tsx`, `__tests__/sessionAgreements.test.tsx`
-  (the dialog, proposals, votes, decisions, the panel's button and the
-  header's step aside); the Dashboard's tab count in
+  (the dialog, proposals, votes, decisions, nobody named in an anonymous
+  session of either type, the straw vote drawn by the action proposals'
+  control, the header's button at every width, the panel's button and the
+  header's step aside); the facilitator's count and avatar in
+  `__tests__/sessionHeaderLook.test.tsx`, `__tests__/healthCheckLook.test.tsx`
+  and `__tests__/avatarScreensWiring.test.tsx`; the Dashboard's tab count in
   `__tests__/currentItemState.test.tsx` and `__tests__/dashboardLook.test.tsx`.
 - `e2e/agreements.spec.ts` — the Dashboard tab, a retrospective with a
   participant (propose, vote, accept, reject, add, the Open Actions reminder,
@@ -228,7 +267,9 @@ All fields are new and optional; none changes meaning.
   (`dashboard-agreements`, `agreements-delete-dialog`,
   `session-agreements-dialog`, `session-agreements-facilitator`,
   `retro-open-actions-agreements`). The header-fit checks of `e2e/i18n.spec.ts`
-  measure the headers with the new button: in view where it is drawn, left to
-  the participants panel from lg, stepped aside for the sync chip from md to lg,
-  and in a participant's header at 320px; `e2e/no-stray-scrollbars.spec.ts`
-  measures the seven tabs' strip.
+  measure the headers with the new button: in view at every width below lg,
+  left to the participants panel from lg, stepped aside for the sync chip from
+  md to lg, the facilitator's count from 360px and avatar from 440px, a
+  participant's header at 320px, and the dialog opened by a facilitator at
+  320px in both session types; `e2e/no-stray-scrollbars.spec.ts` measures the
+  seven tabs' strip and the facilitator's avatar band from 440px.

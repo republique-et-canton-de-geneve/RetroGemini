@@ -1,8 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import {
+  AGREEMENT_SOURCE_NAME_MAX_LENGTH,
   AGREEMENT_TEXT_MAX_LENGTH,
   agreementsAcceptedIn,
   agreementTally,
+  cleanAgreementSourceName,
   cleanAgreementText,
   isAgreementId,
   isAgreementVote,
@@ -12,6 +14,9 @@ import {
   sessionAgreementMirror,
   shownAgreements
 } from '../utils/agreements.js';
+
+// Half a surrogate pair, which PostgreSQL's `::jsonb` refuses.
+const LONE_SURROGATE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
 
 /**
  * The rules the agreement routes and the screens share (AGENTS.md, *Team
@@ -35,6 +40,39 @@ describe('cleanAgreementText', () => {
 
   it('drops control characters rather than storing them', () => {
     expect(cleanAgreementText('Be\u0000 kind\u0007')).toEqual({ ok: true, text: 'Be kind' });
+  });
+
+  // PostgreSQL's ::jsonb refuses the escape Node writes for half an emoji
+  // (docs/agents/data-persistence.md): a lone surrogate is never stored, a
+  // whole emoji always is.
+  it('drops half an emoji and keeps a whole one', () => {
+    const cleaned = cleanAgreementText('Ship \ud83d it \ude00 \ud83d\ude00');
+    expect(cleaned).toEqual({ ok: true, text: 'Ship it \ud83d\ude00' });
+    expect(cleaned.ok && LONE_SURROGATE.test(cleaned.text)).toBe(false);
+  });
+});
+
+describe('cleanAgreementSourceName', () => {
+  // A session's name has no length limit of its own: the agreement keeps it
+  // cut, and a cut never halves an emoji (utils/textCut.js).
+  it('cuts a long name without ever halving an emoji', () => {
+    const name = `${'a'.repeat(AGREEMENT_SOURCE_NAME_MAX_LENGTH - 1)}\ud83d\ude00 and more`;
+    const kept = cleanAgreementSourceName(name);
+    expect(kept).toBe('a'.repeat(AGREEMENT_SOURCE_NAME_MAX_LENGTH - 1));
+    expect(LONE_SURROGATE.test(kept)).toBe(false);
+  });
+
+  it('keeps a whole emoji that fits, and the wording', () => {
+    expect(cleanAgreementSourceName('  Sprint\t12 \ud83d\ude80 ')).toBe('Sprint 12 \ud83d\ude80');
+  });
+
+  it('drops control characters and half an emoji, as the text rule does', () => {
+    expect(cleanAgreementSourceName('Sprint\u0000 12\ud83d')).toBe('Sprint 12');
+  });
+
+  it('reads anything but text as no name', () => {
+    expect(cleanAgreementSourceName(undefined)).toBe('');
+    expect(cleanAgreementSourceName(42)).toBe('');
   });
 });
 

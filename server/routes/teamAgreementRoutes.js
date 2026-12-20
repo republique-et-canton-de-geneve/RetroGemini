@@ -4,7 +4,7 @@ import {
   AGREEMENTS_MAX_ACTIVE,
   AGREEMENTS_MAX_STORED,
   AGREEMENT_SOURCE_KINDS,
-  AGREEMENT_SOURCE_NAME_MAX_LENGTH,
+  cleanAgreementSourceName,
   cleanAgreementText,
   isAgreementId,
   readAgreements,
@@ -19,22 +19,25 @@ import { NO_OP_LIVE_SESSION_PATCH } from '../services/liveSessionRename.js';
  *
  * Each write is one `atomicUpdateTeam`, decided against the record as it is
  * under the lock. Who may write: the facilitator seat — the team password, or
- * a session token minted by the password or by single sign-on — and, from one
- * session, the member that session names as its facilitator (51.0), who may
- * hold an invitation link. An invitation link never acts for the team's own
- * facilitator. Not a privileged action (docs/agents/audit-trail.md): an
- * agreement is team content, like a template or an action.
+ * a session token minted by the password or by single sign-on — takes every
+ * action; the member a session names as its facilitator (51.0), who may hold
+ * an invitation link, only adds, from that session. An invitation link never
+ * acts for the team's own facilitator. Not a privileged action
+ * (docs/agents/audit-trail.md): an agreement is team content, like a template
+ * or an action.
  *
- * After answering, best-effort, every session in progress is given the new
- * list (`teamAgreements`), through the session compare-and-swap, so everyone in
- * it sees the change at once; an acceptance also records the decision on the
- * proposal it came from (`agreementDecisions`). Both are facilitator-only
- * session fields (sessionGuard.js).
+ * After answering, best-effort, the session the request named and the newest
+ * in progress of each kind are given the new list (`teamAgreements`), through
+ * the session compare-and-swap, so everyone in them sees the change at once;
+ * an acceptance also records the decision on the proposal it came from
+ * (`agreementDecisions`). Both are facilitator-only session fields
+ * (sessionGuard.js). Two writes close together can leave a session's copy one
+ * write behind (docs/agents/agreements.md, *Stated residuals*).
  */
 
 const SESSION_ID_MAX_LENGTH = 128;
 // A team runs a few sessions at a time; a record holding more in progress is
-// stale, and telling the newest ones is enough.
+// stale, and telling the newest ones of each kind is enough.
 const LIVE_SESSIONS_TOLD = 10;
 
 const isSessionId = (value) => typeof value === 'string' && value.length > 0 && value.length <= SESSION_ID_MAX_LENGTH;
@@ -55,11 +58,17 @@ const sessionEntryOf = (team, sessionId) => {
 };
 
 /**
- * Whether this caller may change the team's agreements, decided from the
- * record under the lock. `credential` is the door the caller came through.
+ * Whether this caller may take `action` on the team's agreements, decided
+ * from the record under the lock. `credential` is the door the caller came
+ * through. The facilitator seat takes every action. The member a session
+ * names as its facilitator only adds, from that session: the entry naming
+ * them is written by any team token (the session persist routes), so the
+ * agreements the team already holds are never theirs to change, archive,
+ * restore or delete.
  */
-const mayWriteAgreements = ({ team, credential, actorId, sessionId }) => {
+const mayWriteAgreements = ({ action, team, credential, actorId, sessionId }) => {
   if (FACILITATOR_SEATS.has(credential)) return true;
+  if (action !== 'add') return false;
   if (!isSessionId(sessionId) || typeof actorId !== 'string' || !actorId) return false;
   const onRoster = (Array.isArray(team.members) ? team.members : []).some((member) => member?.id === actorId);
   const session = sessionEntryOf(team, sessionId);
@@ -71,7 +80,9 @@ const sourceOf = (team, input) => {
   const found = sessionEntryOf(team, input.sessionId);
   const kind = found ? found.kind : input.sessionKind;
   const rawName = found && typeof found.entry.name === 'string' ? found.entry.name : input.sessionName;
-  const name = typeof rawName === 'string' ? rawName.trim().slice(0, AGREEMENT_SOURCE_NAME_MAX_LENGTH) : '';
+  // Cleaned and cut whole, the record's name as the client's: a lone surrogate
+  // or a NUL would make PostgreSQL's ::jsonb refuse the team row.
+  const name = cleanAgreementSourceName(rawName);
   return {
     kind,
     id: input.sessionId,
@@ -188,16 +199,25 @@ const withAgreements = (session, agreements, decision) => {
   };
 };
 
-/** The sessions to tell: the one the write came from, and the newest in progress. */
+/**
+ * The sessions to tell: the one the write came from, and the newest in
+ * progress of each kind, up to `LIVE_SESSIONS_TOLD` each. Each list is newest
+ * first; counted together, retrospectives a record still holds in progress
+ * (never closed) took every place before any health check.
+ */
 const sessionsToTell = (team, sessionId) => {
   const ids = [];
   if (isSessionId(sessionId)) ids.push(sessionId);
   for (const list of ['retrospectives', 'healthChecks']) {
+    let told = 0;
     for (const entry of Array.isArray(team[list]) ? team[list] : []) {
-      if (isPlainObject(entry) && entry.status === 'IN_PROGRESS' && isSessionId(entry.id) && !ids.includes(entry.id)) ids.push(entry.id);
+      if (told >= LIVE_SESSIONS_TOLD) break;
+      if (!isPlainObject(entry) || entry.status !== 'IN_PROGRESS' || !isSessionId(entry.id)) continue;
+      told += 1;
+      if (!ids.includes(entry.id)) ids.push(entry.id);
     }
   }
-  return ids.slice(0, LIVE_SESSIONS_TOLD + 1);
+  return ids;
 };
 
 const registerTeamAgreementRoutes = ({
@@ -243,7 +263,7 @@ const registerTeamAgreementRoutes = ({
           outcome = null;
           refusal = null;
           team = currentTeam;
-          if (!mayWriteAgreements({ team: currentTeam, credential, actorId, sessionId })) {
+          if (!mayWriteAgreements({ action, team: currentTeam, credential, actorId, sessionId })) {
             refusal = 'agreements_forbidden';
             return null;
           }

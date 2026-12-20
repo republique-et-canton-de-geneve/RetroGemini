@@ -93,13 +93,18 @@ const QUESTIONS: ReadonlyArray<readonly [string, string]> = [
   ['the French pets question', frenchQuestion('Avez-vous des animaux')],
 ];
 
-/** Phones short and tall: an iPhone SE (320 × 568, 375 × 667), a small Android, and two common ones. */
+/**
+ * Phones short and tall: an iPhone SE (320 × 568, 375 × 667), a small Android,
+ * two common ones, and the widest iPhone, where a facilitator's avatar band
+ * starts (from 440px, with their avatar).
+ */
 const PHONES = [
   { width: 320, height: 568 },
   { width: 360, height: 640 },
   { width: 375, height: 667 },
   { width: 390, height: 844 },
   { width: 414, height: 896 },
+  { width: 440, height: 956 },
 ];
 
 /**
@@ -305,9 +310,9 @@ test.describe('a retrospective’s first phases on a phone', () => {
       if ((await question.inputValue()) !== text) await question.fill(text);
     };
     // Under the one-time avatar band first (a facilitator's is drawn from
-    // 360px, with their avatar), then once it is put away.
-    await expectEveryQuestionToFit(page, 'the facilitator', type, (width) => width >= 360);
-    await page.setViewportSize({ width: 390, height: 844 });
+    // 440px, with their avatar), then once it is put away.
+    await expectEveryQuestionToFit(page, 'the facilitator', type, (width) => width >= 440);
+    await page.setViewportSize({ width: 440, height: 956 });
     await page.getByRole('note', { name: AVATAR_BAND_FR }).getByRole('button', { name: 'Compris', exact: true }).click();
     await expect(page.locator('[data-avatar-hint]')).toHaveCount(0);
     await expectEveryQuestionToFit(page, 'the facilitator', type, () => false);

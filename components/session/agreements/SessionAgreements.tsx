@@ -15,6 +15,7 @@ import { randomId } from '../../../utils/randomId';
 import AgreementsPanel from './AgreementsPanel';
 import SessionToolsDialog from './SessionToolsDialog';
 import { useSyncHealth } from '../useSyncHealth';
+import { isAnonymousSession } from '../sessionAvatars';
 
 /**
  * Team agreements in a retrospective and in a health check, written once
@@ -31,7 +32,8 @@ import { useSyncHealth } from '../useSyncHealth';
  * through a healed snapshot. Rejecting is the facilitator's session write.
  */
 
-type AgreementSession = SessionAgreementFields & { id: string; name: string };
+// Both stored session types keep the anonymity flag under `settings`.
+type AgreementSession = SessionAgreementFields & { id: string; name: string; settings?: { readonly isAnonymous?: boolean } | null };
 
 interface Props<S extends AgreementSession> {
   session: S;
@@ -82,7 +84,11 @@ function SessionAgreements<S extends AgreementSession>({
 
   const agreements = shownAgreements(session, teamAgreements) as TeamAgreement[];
   const proposals = readAgreementProposals(session.agreementProposals) as AgreementProposal[];
-  const nameOf = (userId: string) => people.find((person) => person.id === userId)?.name ?? t('agreements.session.someone');
+  // An anonymous session stays anonymous on screen, as its cards do: nobody,
+  // the facilitator included, reads who proposed an agreement there.
+  const nameOf = isAnonymousSession(session)
+    ? undefined
+    : (userId: string) => people.find((person) => person.id === userId)?.name ?? t('agreements.session.someone');
 
   const sayFailure = (result: AgreementWriteResult) => {
     const reason = 'error' in result ? result.error : 'failed';
@@ -167,15 +173,17 @@ function SessionAgreements<S extends AgreementSession>({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        // At every width for a participant, from 360px for a facilitator, as
-        // the viewer's avatar: below it their header, which also carries the
-        // invite button and the timer's play, has no room (e2e/i18n.spec.ts).
+        // At every width, for everyone: the facilitator accepts, rejects and
+        // adds from the dialog, and below lg nothing else opens it. In a
+        // facilitator's header, which also carries invite and the timer's
+        // play, their count gives way below 360px and their avatar below 440px
+        // instead (SessionHeader; e2e/i18n.spec.ts opens it at 320px).
         // From lg, while the participants panel is expanded, the panel draws it.
         // From md to lg the chip's label, when it says something other than
         // "Live", takes the room this button has: the button steps aside until
         // the chip is back to "Live", as the phase bar gives way from lg, and
         // nothing can be written meanwhile anyway.
-        className={`${BUTTON} ${isFacilitator ? 'hidden min-[360px]:flex' : 'flex'} ${chipNews ? 'md:max-lg:hidden' : ''} ${panelCollapsed ? '' : 'lg:hidden'}`}
+        className={`${BUTTON} flex ${chipNews ? 'md:max-lg:hidden' : ''} ${panelCollapsed ? '' : 'lg:hidden'}`}
         aria-label={t('agreements.session.button')}
         title={t('agreements.session.button')}
         aria-haspopup="dialog"
