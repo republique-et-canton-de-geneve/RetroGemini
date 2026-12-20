@@ -37,7 +37,7 @@ interface Props {
   user: User;
   /** What `useAvatarDiscoveryHint` decided, its two gestures, and the opener. */
   hint: Pick<AvatarHint, 'shown' | 'choose' | 'dismiss' | 'openerRef'>;
-  /** The opener's visibility class (a facilitator's, in a session: from 360px). */
+  /** The opener's visibility class (a facilitator's, in a session: from 440px). */
   visibilityClass?: string;
 }
 

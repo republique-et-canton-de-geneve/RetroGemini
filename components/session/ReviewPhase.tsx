@@ -18,6 +18,7 @@ import { mergeJiraLink, withJiraLinkFrom } from '../jira/jiraLinkMerge';
 import { useJiraStatus } from '../jira/useJiraStatus';
 import { fitFieldToContent, useFieldFitsContent } from './useFieldFitsContent';
 import SessionExportPanel from '../sessionExport/SessionExportPanel';
+import { AgreementsAcceptedHere } from './agreements/SessionAgreementLists';
 
 interface ActionRowProps {
   action: ActionItem;
@@ -597,6 +598,7 @@ const ReviewPhase: React.FC<Props> = ({
             )}
           </div>
         </div>
+        <AgreementsAcceptedHere session={session} teamAgreements={team.agreements} />
         <SessionExportPanel kind="retrospective" session={session} team={currentTeam} currentUser={currentUser} isFacilitator={isFacilitator} />
       </div>
     </div>

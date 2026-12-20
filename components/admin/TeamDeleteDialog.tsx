@@ -58,7 +58,8 @@ const CHANGE_KEYS: Record<string, { changed: MessageKey; added: MessageKey }> = 
 const LIST_CHANGE_KEYS: Record<string, MessageKey> = {
   backlog: 'adminTeamMerge.change.backlog',
   templates: 'adminTeamMerge.change.templates',
-  hcTemplates: 'adminTeamMerge.change.hcTemplates'
+  hcTemplates: 'adminTeamMerge.change.hcTemplates',
+  agreements: 'agreements.mergeChange'
 };
 
 const describeChange = (change: SourceChange, t: Translator): string => {

@@ -375,6 +375,21 @@ change to it lands in both.**
     `dashboardSessionFacilitator.test.tsx` (the creation dialogs) and
     `e2e/session-facilitator.spec.ts` (two browsers: the hand-over, the member
     named moving the phase, the take-back; axe on both new states).
+- **One team agreements tool** — `components/session/agreements/` (see
+  *Team agreements*). `SessionAgreements` draws the header's "Team agreements"
+  button and the session tools dialog it opens, in both headers (the retro's
+  through `SessionHeader`'s `toolsButton` slot): at every width, for
+  everyone, a facilitator's count giving way below 360px and their avatar
+  below 440px; from lg, while the participants panel is expanded, in the
+  panel's footer
+  (`SessionParticipantsPanel`'s `tools` slot) instead; and from md to lg it
+  steps aside while the sync chip's label says something other than "Live".
+  The straw vote is the action proposals' own control
+  (`components/session/ProposalVoteButtons.tsx`, which `ProposalActionRow`
+  draws too). `AgreementsReminder` (a retrospective's Open Actions step) and
+  `AgreementsAcceptedHere` (a retrospective's Review step, a health check's
+  review) list them. The dialog takes a list of tools and becomes tabs when it
+  holds more than one: the next shared session tools join it there.
 - **One timer** — `utils/sessionTimer.ts` (the rules, pure and
   coverage-gated), `components/session/useSessionTimer.ts` (the countdown, the
   expiry write, the alarm, the editor) and `components/session/SessionTimer.tsx`

@@ -322,7 +322,8 @@ describe('the Dashboard’s screens, measured', () => {
   it('lays its tabs on a strip that scrolls sideways, with no negative margin to scroll it vertically', () => {
     renderDashboard(buildTeam(), 'RETROS');
     const tabs = [...document.querySelectorAll('.dash-tab')];
-    expect(tabs).toHaveLength(7);
+    // Actions, Agreements, Retrospectives, Health Checks, Insights, Members, Settings, Feedback Hub.
+    expect(tabs).toHaveLength(8);
     // The strip scrolls sideways on a phone, so it clips at its padding box
     // and scrolls vertically too: the `-mb-px` each tab carried gave it a
     // scrollbar for one pixel at every width (e2e/no-stray-scrollbars.spec.ts).

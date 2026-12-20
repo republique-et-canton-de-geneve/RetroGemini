@@ -257,4 +257,18 @@ describe('the backup archive contract', () => {
     await store.savePersistedData(archive, { mode: 'replace' });
     expect((await store.loadTeam('t1')).memberAvatars).toEqual(archived);
   });
+
+  // The team's working agreements (docs/agents/agreements.md) are team work:
+  // carried with the record, and put back by a whole-store restore.
+  it('carries the team agreements, and the whole-store restore puts them back', async () => {
+    const agreements = [{ id: 'agr_1', text: 'Start on time', createdAt: 1, source: { kind: 'retrospective', id: 'r1', name: 'Sprint 12' } }];
+    await store.saveTeam('t1', { ...makeTeam('t1', 'Equipe Bilan'), agreements });
+    await store.saveTeamIndex(new Map([['equipe bilan', 't1']]));
+    const archive = JSON.parse(JSON.stringify(await store.loadPersistedData()));
+    expect(archive.teams[0].agreements).toEqual(agreements);
+
+    await store.saveTeam('t1', { ...makeTeam('t1', 'Equipe Bilan'), agreements: [] });
+    await store.savePersistedData(archive, { mode: 'replace' });
+    expect((await store.loadTeam('t1')).agreements).toEqual(agreements);
+  });
 });

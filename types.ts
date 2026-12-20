@@ -536,7 +536,7 @@ export interface SpeakerDraw {
   round: number;
 }
 
-export interface RetroSession extends RevisionStamped {
+export interface RetroSession extends RevisionStamped, SessionAgreementFields {
   id: string;
   teamId: string;
   name: string;
@@ -644,6 +644,8 @@ export interface Team {
   // Health checks
   healthChecks?: HealthCheckSession[];
   customHealthCheckTemplates?: HealthCheckTemplate[];
+  // Working agreements, written by their own routes only (docs/agents/agreements.md).
+  agreements?: TeamAgreement[];
   lastConnectionDate?: string;
   // No `teamFeedbacks`: the record stores them, but the server leaves them out
   // of every team answer and the Feedback Hub reads `/api/feedbacks/all`. The
@@ -740,7 +742,7 @@ export interface HealthCheckSettings extends Partial<SessionTimerSettings> {
   aiActionReview?: boolean;
 }
 
-export interface HealthCheckSession extends RevisionStamped {
+export interface HealthCheckSession extends RevisionStamped, SessionAgreementFields {
   id: string;
   teamId: string;
   name: string;
@@ -874,4 +876,50 @@ export interface BackupEntry {
   sizeBytes: number;
   teamCount: number;
   protected: boolean;
+}
+
+// --- Team agreements (docs/agents/agreements.md; rules in utils/agreements.js).
+
+/** The session an agreement came from, as it was named then. */
+export interface TeamAgreementSource {
+  kind: 'retrospective' | 'healthcheck';
+  /** Absent once the team no longer holds the session (a merge). */
+  id?: string;
+  name: string;
+  /** The proposal it was accepted from, when it was one. */
+  proposalId?: string;
+}
+
+/** One working agreement of a team. The team record's list is the truth. */
+export interface TeamAgreement {
+  id: string;
+  text: string;
+  createdAt: number;
+  updatedAt?: number;
+  /** Set when the team retired it; it is listed apart and no longer shown in sessions. */
+  archivedAt?: number;
+  source?: TeamAgreementSource;
+}
+
+export type AgreementVote = 'up' | 'neutral' | 'down';
+
+/** An agreement someone proposed in a session, with everyone's straw vote. */
+export interface AgreementProposal {
+  id: string;
+  text: string;
+  authorId: string;
+  createdAt: number;
+  votes?: Record<string, AgreementVote>;
+}
+
+export type AgreementDecision = { status: 'accepted'; agreementId: string } | { status: 'rejected' };
+
+/** What a retrospective and a health check both hold about agreements. All optional: older clients and pods know none of them. */
+export interface SessionAgreementFields {
+  /** Anyone adds their own proposal and their own vote. */
+  agreementProposals?: AgreementProposal[];
+  /** Facilitator-only (sessionGuard.js): the decision on each proposal, by proposal id. */
+  agreementDecisions?: Record<string, AgreementDecision>;
+  /** Facilitator-only: the session's copy of the team's agreements, kept by the server. */
+  teamAgreements?: TeamAgreement[];
 }

@@ -225,9 +225,11 @@ describe('the header is the retrospective header', () => {
     expect(actual.chip).toBeDefined();
   });
 
-  it("shows the viewer's avatar at every width for a participant, from 360px for a facilitator", () => {
+  // As in the retrospective's header: the facilitator's also carries invite,
+  // play and the agreements' button, which shows at every width.
+  it("shows the viewer's avatar at every width for a participant, from 440px for a facilitator", () => {
     renderSession(createSession(), facilitator);
-    expect(document.querySelector('[data-viewer-avatar]')?.className).toContain('hidden min-[360px]:flex');
+    expect(document.querySelector('[data-viewer-avatar]')?.className).toContain('hidden min-[440px]:flex');
     cleanup();
     renderSession(createSession(), alice);
     const avatar = document.querySelector('[data-viewer-avatar]') as HTMLElement;
@@ -592,6 +594,21 @@ describe("the participants' count in the header", () => {
     expect(chip().className.split(/\s+/)).toEqual(expect.arrayContaining(['flex', 'lg:hidden']));
     collapsePanel();
     expect(chip().className.split(/\s+/)).not.toContain('lg:hidden');
+  });
+
+  // As in the retrospective's header (sessionHeaderLook.test.tsx): below
+  // 360px a facilitator's count gives way to the agreements' button, the only
+  // way to their dialog there; a participant's shows at every width.
+  it('gives way below 360px for a facilitator, and shows at every width for a participant', () => {
+    renderSession(createSession(), facilitator);
+    collapsePanel();
+    expect(chip().className.split(/\s+/)).toEqual(expect.arrayContaining(['hidden', 'min-[360px]:flex']));
+    expect(chip().className.split(/\s+/)).not.toContain('flex');
+    cleanup();
+    renderSession(createSession(), alice);
+    collapsePanel();
+    expect(chip().className.split(/\s+/)).toContain('flex');
+    expect(chip().className.split(/\s+/)).not.toContain('hidden');
   });
 
   // As in the retrospective's header (sessionHeaderLook.test.tsx): below 2xl

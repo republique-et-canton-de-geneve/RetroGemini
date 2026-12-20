@@ -265,6 +265,9 @@ const contentDigest = (team) => {
   add('backlog', asArray(team?.globalActions));
   add('templates', asArray(team?.customTemplates));
   add('hcTemplates', asArray(team?.customHealthCheckTemplates));
+  // Only when there are some, so the digest of a team without any — every
+  // team signed before agreements existed — is what it was.
+  if (asArray(team?.agreements).length > 0) add('agreements', asArray(team.agreements));
   return { fingerprint: hash(parts), parts };
 };
 
@@ -393,6 +396,19 @@ const createRewriter = ({ userIds, actionIds, retroIds, templateIds, foreignIds 
     if (entry.actions !== undefined) next.actions = rewriteActions(entry.actions, `${where}.actions`);
     if (entry.roti !== undefined) next.roti = userKeys(entry.roti, `${where}.roti`);
     if (entry.finishedUsers !== undefined) next.finishedUsers = userList(entry.finishedUsers);
+    // Team agreements proposed in the session: each follows its author, each
+    // straw vote its voter. The session's copy of the team's list is a view
+    // of one source; the merged team's sessions read the merged list instead.
+    if (Array.isArray(entry.agreementProposals)) {
+      next.agreementProposals = entry.agreementProposals.map((proposal, index) => {
+        if (!isPlainObject(proposal)) return proposal;
+        const moved = { ...proposal };
+        if ('authorId' in proposal) moved.authorId = user(proposal.authorId);
+        if (proposal.votes !== undefined) moved.votes = userKeys(proposal.votes, `${where}.agreementProposals[${index}].votes`);
+        return moved;
+      });
+    }
+    delete next.teamAgreements;
     // Who runs the session (51.0): the role follows its member, so a unified
     // member keeps it and a re-minted one never hands it to the main team's
     // holder of the old id. A role left to an id this source no longer lists,
@@ -820,6 +836,9 @@ const KNOWN_TEAM_KEYS = new Set([
   // And each member's Jira user, keyed by member id the same way
   // (`mergedJiraUsers`).
   'jiraUsers',
+  // Known so both teams' lists are kept, each agreement naming the session it
+  // came from by that session's new id (`mergedAgreements`).
+  'agreements',
   '_rev',
   '_updatedAt'
 ]);
@@ -879,6 +898,43 @@ const mergedJiraParents = (sources) => {
   }
   if (backlog !== undefined) entries.push(['backlog', structuredClone(backlog)]);
   return entries.length > 0 ? Object.fromEntries(entries) : null;
+};
+
+/**
+ * Both sources' team agreements, the main team's first, each in its own
+ * order. An agreement that names a session of its team names it by the merged
+ * team's id for that session (`retroIds`, `checkIds`); one whose session the
+ * team no longer holds keeps the session's kind and name and names no id. An
+ * id the main team already uses is minted again: nothing is overwritten. A
+ * malformed entry is carried as it is.
+ *
+ * @returns {object[] | null} null when neither team has a list
+ */
+const mergedAgreements = (sources, mintId) => {
+  if (sources.every((source) => source.team.agreements === undefined || source.team.agreements === null)) return null;
+  const taken = new Set();
+  const out = [];
+  for (const source of sources) {
+    for (const original of asArray(source.team.agreements)) {
+      if (!isPlainObject(original)) {
+        out.push(structuredClone(original));
+        continue;
+      }
+      const entry = structuredClone(original);
+      if (typeof entry.id === 'string') {
+        while (taken.has(entry.id)) entry.id = `agr_${mintId()}`;
+        taken.add(entry.id);
+      }
+      if (isPlainObject(entry.source) && typeof entry.source.id === 'string') {
+        const ids = entry.source.kind === 'healthcheck' ? source.checkIds : source.retroIds;
+        const newId = ids.get(entry.source.id);
+        if (newId !== undefined) entry.source.id = newId;
+        else delete entry.source.id;
+      }
+      out.push(entry);
+    }
+  }
+  return out;
 };
 
 /**
@@ -970,6 +1026,7 @@ const countsOf = (team) => ({
   globalActions: asArray(team.globalActions).length,
   customTemplates: asArray(team.customTemplates).length,
   customHealthCheckTemplates: asArray(team.customHealthCheckTemplates).length,
+  agreements: asArray(team.agreements).length,
   feedbacks: asArray(team.teamFeedbacks).length
 });
 
@@ -1001,6 +1058,7 @@ const COLLECTION_FIELDS = [
   'globalActions',
   'customTemplates',
   'customHealthCheckTemplates',
+  'agreements',
   'teamFeedbacks'
 ];
 
@@ -1132,6 +1190,7 @@ const planTeamMerge = ({
   const jiraParents = mergedJiraParents(sources);
   const memberAvatars = mergedMemberAvatars(primary, secondary, memberPlan.userIds);
   const jiraUsers = mergedJiraUsers(primary, secondary, memberPlan.userIds);
+  const agreements = mergedAgreements(sources, mintId);
   const lastConnectionDate = laterDate(primary.lastConnectionDate, secondary.lastConnectionDate);
   const noticeDismissedAt = earlierDate(primary.actionImpactNoticeDismissedAt, secondary.actionImpactNoticeDismissedAt);
   const ratingDisabled = primary.actionImpactRatingEnabled === false || secondary.actionImpactRatingEnabled === false;
@@ -1174,6 +1233,7 @@ const planTeamMerge = ({
     ...(jiraParents ? { jiraParents } : {}),
     ...(memberAvatars ? { memberAvatars } : {}),
     ...(jiraUsers ? { jiraUsers } : {}),
+    ...(agreements ? { agreements } : {}),
     mergedFrom: [provenance(a), provenance(b)]
   });
 
@@ -1236,6 +1296,7 @@ const assertMergeInvariants = ({ team, primary, secondary, memberPlan }) => {
   expectSum('retrospectives');
   expectSum('healthChecks');
   expectSum('globalActions');
+  if (team.agreements !== undefined) expectSum('agreements');
 
   const roster = [...team.members, ...team.archivedMembers];
   const expectedRoster =

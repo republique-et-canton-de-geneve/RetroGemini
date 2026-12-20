@@ -93,13 +93,18 @@ const QUESTIONS: ReadonlyArray<readonly [string, string]> = [
   ['the French pets question', frenchQuestion('Avez-vous des animaux')],
 ];
 
-/** Phones short and tall: an iPhone SE (320 × 568, 375 × 667), a small Android, and two common ones. */
+/**
+ * Phones short and tall: an iPhone SE (320 × 568, 375 × 667), a small Android,
+ * two common ones, and the widest iPhone, where a facilitator's avatar band
+ * starts (from 440px, with their avatar).
+ */
 const PHONES = [
   { width: 320, height: 568 },
   { width: 360, height: 640 },
   { width: 375, height: 667 },
   { width: 390, height: 844 },
   { width: 414, height: 896 },
+  { width: 440, height: 956 },
 ];
 
 /**
@@ -264,12 +269,12 @@ test.describe('the tab strips', () => {
   test('the dashboard’s tabs scroll sideways only where they do not fit, and never vertically', async ({ page }) => {
     await createTeam(page, `E2E-Scrollbars-${Date.now()}`);
     await switchToFrench(page);
-    // Its seven French tabs take about 915px since they were tightened for
-    // Insights (`px-2.5`, `gap-1.5`), in a strip 976px wide at 1024 and 1104px
-    // from 1152, where the dashboard stops growing. Eight such tabs, with the
-    // team agreements' « Accords d’équipe », take about 1081px: they fit from
-    // 1152 (docs/agents/insights.md).
-    await expectStripScrollsOnlyWhereItMust(page, 'dashboard', 7, 1024);
+    // Its eight French tabs, with Insights and the team agreements' « Accords
+    // d’équipe », take about 1081px since they were tightened for Insights
+    // (`px-2.5`, `gap-1.5`), in a strip 976px wide at 1024 and 1104px from
+    // 1152, where the dashboard stops growing: they fit from 1152, the first
+    // width this spec measures above it being 1280 (docs/agents/insights.md).
+    await expectStripScrollsOnlyWhereItMust(page, 'dashboard', 8, 1280);
     await expectRingInsideTheTab(page);
   });
 
@@ -307,9 +312,9 @@ test.describe('a retrospective’s first phases on a phone', () => {
       if ((await question.inputValue()) !== text) await question.fill(text);
     };
     // Under the one-time avatar band first (a facilitator's is drawn from
-    // 360px, with their avatar), then once it is put away.
-    await expectEveryQuestionToFit(page, 'the facilitator', type, (width) => width >= 360);
-    await page.setViewportSize({ width: 390, height: 844 });
+    // 440px, with their avatar), then once it is put away.
+    await expectEveryQuestionToFit(page, 'the facilitator', type, (width) => width >= 440);
+    await page.setViewportSize({ width: 440, height: 956 });
     await page.getByRole('note', { name: AVATAR_BAND_FR }).getByRole('button', { name: 'Compris', exact: true }).click();
     await expect(page.locator('[data-avatar-hint]')).toHaveCount(0);
     await expectEveryQuestionToFit(page, 'the facilitator', type, () => false);

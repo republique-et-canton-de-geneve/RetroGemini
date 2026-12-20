@@ -94,6 +94,9 @@ const TEAM_LISTS = Object.freeze([
   'archivedMembers',
   'customTemplates',
   'customHealthCheckTemplates',
+  // The team's working agreements (docs/agents/agreements.md): its work, so
+  // they come back with the backup like the templates.
+  'agreements',
   'teamFeedbacks'
 ]);
 

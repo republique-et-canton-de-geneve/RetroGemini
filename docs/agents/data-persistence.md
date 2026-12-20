@@ -142,6 +142,14 @@ displayName }` (Cloud), never an email: sent to clients, written by
 `/jira/users` alone, ignored by `/update`, kept from the current record by a
 single-team restore and re-keyed by a merge like `memberAvatars`.
 
+`agreements` is the team's list of working agreements (see *Team agreements*):
+written by the five `/agreements/*` routes alone, ignored by `/update`
+(`OWNED_LIST_FIELDS`), sent to clients as stored, brought back by a
+single-team restore with the rest of the team's work, and kept whole (both
+teams' lists) by a merge. A session holds a copy of it (`teamAgreements`), the
+proposals made in it (`agreementProposals`) and the facilitator's decisions
+(`agreementDecisions`); the copy is a view, the team's list is the truth.
+
 `memberAvatars` maps each member id to that member's avatar choice,
 `{ id: <avatar id> | null, at: <server ms> }`, written by `/member/avatar`
 alone and ignored by `/update`. It is a top-level key, not a field of the

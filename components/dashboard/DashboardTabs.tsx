@@ -2,7 +2,7 @@ import React from 'react';
 import { useTranslation } from '../../i18n/I18nContext';
 import type { MessageKey } from '../../i18n/translate';
 
-export type DashboardTab = 'ACTIONS' | 'RETROS' | 'HEALTH_CHECKS' | 'INSIGHTS' | 'MEMBERS' | 'SETTINGS' | 'FEEDBACK';
+export type DashboardTab = 'ACTIONS' | 'AGREEMENTS' | 'RETROS' | 'HEALTH_CHECKS' | 'INSIGHTS' | 'MEMBERS' | 'SETTINGS' | 'FEEDBACK';
 
 interface Props {
   activeTab: DashboardTab;
@@ -13,6 +13,7 @@ interface Props {
 // language is known, so the label is translated at render time.
 const TABS: { id: DashboardTab; labelKey: MessageKey; icon: string }[] = [
   { id: 'ACTIONS', labelKey: 'dashboard.tabs.ACTIONS', icon: 'check_circle' },
+  { id: 'AGREEMENTS', labelKey: 'agreements.tab', icon: 'handshake' },
   { id: 'RETROS', labelKey: 'dashboard.tabs.RETROS', icon: 'history' },
   { id: 'HEALTH_CHECKS', labelKey: 'dashboard.tabs.HEALTH_CHECKS', icon: 'monitoring' },
   { id: 'INSIGHTS', labelKey: 'insights.tab', icon: 'insights' },

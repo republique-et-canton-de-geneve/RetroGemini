@@ -207,9 +207,10 @@ Rules:
   `e2e/avatars.spec.ts` the name seen from another browser and its absence
   in an anonymous session.
 - **The opener is where the viewer's avatar is**: both session headers (every
-  width for a participant, from 360px for a facilitator, whose header also
-  carries invite and play) and the dashboard's top bar (every width), measured
-  by the header-fit spec. The picker writes one choice at a time, keeps the
+  width for a participant, from 440px for a facilitator, whose header also
+  carries invite, play and the team agreements' button, which shows at every
+  width; 360px until the agreements came) and the dashboard's top bar (every
+  width), measured by the header-fit spec. The picker writes one choice at a time, keeps the
   latest pick made during a write (dropped only when it is the choice that
   write just stored, a double click; written whatever it is after a refusal),
   shows a choice only once it is stored, and keeps its error on screen when
@@ -267,7 +268,7 @@ Rules:
     band would promise a picture nobody sees); the credential is not revoked
     or the join refused (the picker could not save); and the member id is not
     on its seen list. It takes the opener's visibility class, so there is no
-    band without an opener (a facilitator's, in a session, from 360px).
+    band without an opener (a facilitator's, in a session, from 440px).
   - **Once gone, gone for the mount**: a choice arriving, the session turning
     anonymous, a blocked credential, the picker opening or "Got it" take it
     away, and nothing brings it back while the screen lasts. Its going moves

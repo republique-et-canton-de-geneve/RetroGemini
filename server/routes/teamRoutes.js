@@ -34,6 +34,7 @@ import { registerJiraTeamRoutes } from './jiraRoutes.js';
 import { registerTeamAvatarRoutes } from './teamAvatarRoutes.js';
 import { keepRenamedNames, registerTeamMemberNameRoutes, storedMemberRows } from './teamMemberNameRoutes.js';
 import { registerSessionSummaryRoutes } from './sessionSummaryRoutes.js';
+import { registerTeamAgreementRoutes } from './teamAgreementRoutes.js';
 
 // The team-record lists that only their own granular routes may change. See
 // the `/update` handler for why a whole-list write is refused. The feedbacks
@@ -43,7 +44,9 @@ const OWNED_LIST_FIELDS = [
   'retrospectives',
   'healthChecks',
   'globalActions',
-  'teamFeedbacks'
+  'teamFeedbacks',
+  // The team's working agreements (`teamAgreementRoutes.js`).
+  'agreements'
 ];
 
 // The template lists are owned by `teamTemplateRoutes.js` as well, but the
@@ -234,6 +237,7 @@ const registerTeamRoutes = ({
   registerTeamAvatarRoutes({ app, authenticateTeam, atomicUpdateTeam, liveSessionPatch });
   registerTeamMemberNameRoutes({ app, authenticateTeam, atomicUpdateTeam, liveSessionPatch });
   registerSessionSummaryRoutes({ app, dataStore, authenticateTeam, mailerService, securityEvents });
+  registerTeamAgreementRoutes({ app, authenticateTeam, atomicUpdateTeam, tokenService, liveSessionPatch });
 
   // The team's Jira status, token, target, issue types and issue creation
   // (`jiraRoutes.js`). Registered here rather than from `server.js`, so they

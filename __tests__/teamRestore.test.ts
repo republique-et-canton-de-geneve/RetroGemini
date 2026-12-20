@@ -392,3 +392,27 @@ describe('helpers', () => {
     expect(restoredSessionEntry(team, 'nope')).toBeNull();
   });
 });
+
+// Team agreements (docs/agents/agreements.md) are the team's work: they come
+// back with the backup, like its templates, and a list that is not one is
+// refused rather than dropped.
+describe('planTeamRestore — team agreements', () => {
+  const kept = [{ id: 'agr_1', text: 'Start on time', createdAt: 1 }];
+
+  it('brings the backup\'s agreements back, over the current ones', () => {
+    const { team } = plan({
+      archived: { ...archivedTeam(), agreements: kept },
+      current: { ...currentTeam(), agreements: [{ id: 'agr_2', text: 'Added later', createdAt: 2 }] }
+    });
+    expect(team.agreements).toEqual(kept);
+  });
+
+  it('refuses an agreements value that is not a list, naming it', () => {
+    try {
+      plan({ archived: { ...archivedTeam(), agreements: { broken: true } } });
+      expect.unreachable();
+    } catch (err) {
+      expect((err as TeamRestoreError).details).toEqual({ fields: ['agreements'] });
+    }
+  });
+});

@@ -1,5 +1,6 @@
 import { RetroSession, RetroSettings, HealthCheckSession, ActionItem, ActionImpactVote } from '../../types';
 import { restoreLostInvitees } from './sessionInvitees';
+import { dropAgreementDecisionClaims, mergeOwnAgreementChanges, registerOwnAgreementChanges } from './agreements/agreementLedger';
 import { capVotes, keepOneVotePerItem, voteBudget } from '../../utils/voteBudget';
 import { readSpeakerDraw } from '../../utils/speakerDraw';
 
@@ -392,6 +393,7 @@ const registerOwnRetroChanges = (
   pruneOwnChanges(ledger, now);
   if (!before) return;
   const claim = (key: string) => claimOwnChange(ledger, key, now);
+  registerOwnAgreementChanges(before, after, userId, claim);
 
   if (before.happiness?.[userId] !== after.happiness?.[userId]) claim(ownKey.happiness);
   if (before.roti?.[userId] !== after.roti?.[userId]) claim(ownKey.roti);
@@ -525,6 +527,7 @@ const registerOwnHealthCheckChanges = (
   pruneOwnChanges(ledger, now);
   if (!before) return;
   const claim = (key: string) => claimOwnChange(ledger, key, now);
+  registerOwnAgreementChanges(before, after, userId, claim);
 
   const beforeRatings = before.ratings?.[userId] ?? {};
   const afterRatings = after.ratings?.[userId] ?? {};
@@ -660,6 +663,7 @@ const mergeRemoteRetroSession = (
   // arrive after it.
   if (ctx.facilitates && !ctx.facilitates(isOlderState(incoming, prev) ? prev : incoming)) {
     for (const key of FACILITATOR_ONLY_KEYS) ledger.delete(key);
+    dropAgreementDecisionClaims(ledger);
   }
 
   // --- Icebreaker question being edited by the facilitator (local-only draft;
@@ -1013,6 +1017,11 @@ const mergeRemoteRetroSession = (
     }
   }
 
+  // --- Own team-agreement proposals, straw votes and decisions.
+  if (mergeOwnAgreementChanges(merged, prev, userId, (key, matches) => ownValueWins(ledger, key, matches, now))) {
+    divergent = true;
+  }
+
   return { merged, divergent };
 };
 
@@ -1020,6 +1029,9 @@ export interface HealthCheckMergeContext {
   currentUserId: string;
   // See RetroMergeContext.ownChanges — same gate, same reason.
   ownChanges: OwnChangeLedger;
+  // See RetroMergeContext.facilitates: the team agreements' decisions are the
+  // health check's facilitator-only slices.
+  facilitates?: (session: HealthCheckSession) => boolean;
   now?: number;
 }
 
@@ -1045,6 +1057,11 @@ const mergeRemoteHealthCheckSession = (
   const ledger = ctx.ownChanges;
   let divergent = false;
   const merged: HealthCheckSession = { ...incoming };
+
+  // --- The facilitator-only slices end with the role, as in the retro merge.
+  if (ctx.facilitates && !ctx.facilitates(isOlderState(incoming, prev) ? prev : incoming)) {
+    dropAgreementDecisionClaims(ledger);
+  }
 
   // --- Own ratings, one claim per dimension: rating a second dimension must
   // not re-assert a first one the other browser has since changed.
@@ -1120,6 +1137,11 @@ const mergeRemoteHealthCheckSession = (
   const restoredInvitees = restoreLostInvitees(incoming.invitedUsers, prev.invitedUsers);
   if (restoredInvitees) {
     merged.invitedUsers = restoredInvitees;
+    divergent = true;
+  }
+
+  // --- Own team-agreement proposals, straw votes and decisions.
+  if (mergeOwnAgreementChanges(merged, prev, userId, (key, matches) => ownValueWins(ledger, key, matches, now))) {
     divergent = true;
   }
 

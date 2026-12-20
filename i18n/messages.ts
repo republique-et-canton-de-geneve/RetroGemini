@@ -17,6 +17,7 @@ import adminLogsEn from './locales/en/adminLogs';
 import adminBackupsEn from './locales/en/adminBackups';
 import adminTeamMergeEn from './locales/en/adminTeamMerge';
 import appEn from './locales/en/app';
+import agreementsEn from './locales/en/agreements';
 import avatarsEn from './locales/en/avatars';
 import commonEn from './locales/en/common';
 import dashboardEn from './locales/en/dashboard';
@@ -41,6 +42,7 @@ import adminLogsFr from './locales/fr/adminLogs';
 import adminBackupsFr from './locales/fr/adminBackups';
 import adminTeamMergeFr from './locales/fr/adminTeamMerge';
 import appFr from './locales/fr/app';
+import agreementsFr from './locales/fr/agreements';
 import avatarsFr from './locales/fr/avatars';
 import commonFr from './locales/fr/common';
 import dashboardFr from './locales/fr/dashboard';
@@ -68,6 +70,7 @@ export const NAMESPACES = {
   adminBackups: [adminBackupsEn, adminBackupsFr],
   adminTeamMerge: [adminTeamMergeEn, adminTeamMergeFr],
   app: [appEn, appFr],
+  agreements: [agreementsEn, agreementsFr],
   avatars: [avatarsEn, avatarsFr],
   common: [commonEn, commonFr],
   dashboard: [dashboardEn, dashboardFr],
@@ -95,6 +98,7 @@ export const en = {
   ...adminBackupsEn,
   ...adminTeamMergeEn,
   ...appEn,
+  ...agreementsEn,
   ...avatarsEn,
   ...commonEn,
   ...dashboardEn,
@@ -125,6 +129,7 @@ export const fr: Messages = {
   ...adminBackupsFr,
   ...adminTeamMergeFr,
   ...appFr,
+  ...agreementsFr,
   ...avatarsFr,
   ...commonFr,
   ...dashboardFr,

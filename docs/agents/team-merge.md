@@ -101,6 +101,16 @@ Rules that look like details and are not:
   never decides anything. Without a stable `SESSION_TOKEN_SECRET` the signatures
   die with the process: every source deletion then asks for an acknowledgement
   (`merge_unverified`) and the feedbacks are orphaned, which is safe.
+- **Team agreements: both lists, every session re-keyed.** The merged team
+  holds the agreements of both teams, the main team's first
+  (`mergedAgreements`): an agreement that names a session of its team names it
+  by the merged team's new id for it, one whose session is gone keeps its kind
+  and name without an id, and an id the main team already uses is minted
+  again. A session's proposals follow their authors and voters through the
+  member map; its copy of the team's list (`teamAgreements`) is dropped. A
+  list that is not one refuses the merge (`COLLECTION_FIELDS`). The digest has
+  an `agreements` part only when the team holds some, so every provenance
+  signed before them still matches (see *Team agreements*).
 - **Jira: links travel, the token does not.** An action's `jira` is
   record-owned like `done` (`RECORD_OWNED_ACTION_FIELDS`), the merged team takes
   the primary's `jiraTarget` by the unknown-key rule, and `jiraClaims` and

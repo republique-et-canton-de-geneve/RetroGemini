@@ -175,13 +175,17 @@ describe("the viewer's own avatar", () => {
     expect(visibilityChain(avatar)).not.toContain('hidden');
   });
 
-  it('shows for a facilitator from 360px, whose header also carries invite and play', () => {
+  // A facilitator's header also carries invite, play and the agreements'
+  // button, which shows at every width: below 440px the avatar, a personal
+  // choice the Dashboard's top bar offers at every width, leaves them the room
+  // (e2e/i18n.spec.ts measures 360, 400 and 440px).
+  it('shows for a facilitator from 440px, whose header also carries invite, play and the agreements', () => {
     renderHeader(facilitator);
     const avatar = screen.getByRole('button', { name: /^FR, Fran Martin, choose my avatar$/ });
     const chain = visibilityChain(avatar);
     expect(chain).toContain('hidden');
-    expect(chain.some((token) => token.startsWith('min-[360px]:'))).toBe(true);
-    // Nothing wider than 360px hides it again.
+    expect(chain.some((token) => token.startsWith('min-[440px]:'))).toBe(true);
+    // Nothing wider than 440px hides it again.
     expect(chain.filter((token) => /^\w+:hidden$/.test(token) || /^min-\[\d+px\]:hidden$/.test(token))).toEqual([]);
   });
 
@@ -274,14 +278,31 @@ describe("the participants' count", () => {
   it.each([800, 1100, 1280])("steps aside by the panel's own breakpoint at %ipx while the panel is expanded", (width) => {
     atWidth(width);
     renderHeader(facilitator, { localParticipantsPanelCollapsed: false });
+    expect(tokens(chip())).toEqual(expect.arrayContaining(['min-[360px]:flex', 'lg:hidden']));
+    cleanup();
+    renderHeader(alice, { localParticipantsPanelCollapsed: false });
     expect(tokens(chip())).toEqual(expect.arrayContaining(['flex', 'lg:hidden']));
   });
 
   it.each([800, 1280])('shows at %ipx while the panel is collapsed', (width) => {
     atWidth(width);
     renderHeader(facilitator, { localParticipantsPanelCollapsed: true });
-    expect(tokens(chip())).toContain('flex');
+    expect(tokens(chip())).toContain('min-[360px]:flex');
     expect(tokens(chip())).not.toContain('lg:hidden');
+  });
+
+  // A facilitator's header also carries invite, play and the agreements'
+  // button, which shows at every width: below 360px their count gives way, a
+  // figure where the button is the only way to the dialog (e2e/i18n.spec.ts
+  // opens it at 320px). A participant's header has the room for both.
+  it('gives way below 360px for a facilitator, and shows at every width for a participant', () => {
+    renderHeader(facilitator, { localParticipantsPanelCollapsed: true });
+    expect(tokens(chip())).toEqual(expect.arrayContaining(['hidden', 'min-[360px]:flex']));
+    expect(tokens(chip())).not.toContain('flex');
+    cleanup();
+    renderHeader(alice, { localParticipantsPanelCollapsed: true });
+    expect(tokens(chip())).toContain('flex');
+    expect(tokens(chip())).not.toContain('hidden');
   });
 
   // Below 2xl the caption steps out of sight to leave the room to the phase
