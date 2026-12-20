@@ -73,8 +73,9 @@ no row behind it. The decision for each, kept beside its action in
 - `feedback.delete` — a team's feedback removed with its comments and
   screenshots, no backup taken. Target the feedback id, detail the team and
   where it was (`from`: the team's record or the orphaned feedbacks). Recorded
-  only when a feedback was deleted: an id that matched nothing still answers
-  `200`, as before, and records nothing.
+  only when a feedback was deleted: an id that matched nothing, or a feedback
+  its team deleted between the route's read and its write, answers
+  `404 feedback_not_found` and records nothing (it answered `200`).
 
 **Not recorded: a feedback's read flag and status** (`feedbacks/update`). They
 are workflow flags the console sets back with one click, and the status mail's

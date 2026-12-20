@@ -32,9 +32,12 @@ import { postJson, request } from './helpers/routeTestServer';
  *    including when the comment belongs to another team and the updater refuses
  *    it on purpose.
  *
- * `/api/super-admin/feedbacks/delete` is deliberately **not** in this list: its
- * updater filters unconditionally and never aborts, so its success is honest.
- * It is left alone rather than restructured to match a pattern.
+ * `/api/super-admin/feedbacks/delete` joined them later. Its updater filters
+ * unconditionally and never aborts, so it was left out as honest: but it
+ * answered `200` for an id that matched nothing, the team's deletion between
+ * the read and the write included, and then mailed the team, from that read,
+ * that the administrator had deleted its feedback. It answers `404` now, as
+ * the team's own delete does, and mails only for a deletion it made.
  *
  * `atomicUpdateFailureHandling.test.ts` pins the other half of the contract — a
  * store-level no-op stays a success. What must not stay a success is a write
@@ -246,6 +249,58 @@ describe('a feedback write that found no target is never reported as success', (
 
       expect(res.status).toBe(200);
       expect(dataStore.team.teamFeedbacks[0].status).toBe('resolved');
+    });
+  });
+
+  describe('POST /api/super-admin/feedbacks/delete', () => {
+    const body = {
+      sessionToken: VALID_TOKEN,
+      teamId: 'team-2',
+      feedbackId: 'fb-1'
+    };
+
+    it('answers 404 when the team deletes the feedback between the read and the write, and mails nothing', async () => {
+      const { app, sendMail } = buildSuperAdminApp({
+        teamFeedbacks: [liveFeedback()],
+        vanishBeforeWrite: true
+      });
+
+      const res = await request(app, '/api/super-admin/feedbacks/delete', postJson(body));
+
+      expect(res.status).toBe(404);
+      expect(await res.json()).toEqual({ error: 'feedback_not_found' });
+      // The mail was built from the read: it told the team that the
+      // administrator had deleted the feedback the team had just deleted.
+      expect(sendMail).not.toHaveBeenCalled();
+    });
+
+    it('answers 404 when the feedback exists nowhere at all', async () => {
+      const { app, sendMail } = buildSuperAdminApp();
+
+      const res = await request(app, '/api/super-admin/feedbacks/delete', postJson(body));
+
+      expect(res.status).toBe(404);
+      expect(sendMail).not.toHaveBeenCalled();
+    });
+
+    it('still deletes a live feedback and tells the team', async () => {
+      const { app, sendMail } = buildSuperAdminApp({ teamFeedbacks: [liveFeedback()] });
+
+      const res = await request(app, '/api/super-admin/feedbacks/delete', postJson(body));
+
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ success: true });
+      expect(sendMail).toHaveBeenCalledTimes(1);
+    });
+
+    it('still deletes an orphaned feedback', async () => {
+      const orphan = { ...liveFeedback(), teamId: undefined };
+      const { app, dataStore } = buildSuperAdminApp({ orphanedFeedbacks: [orphan] });
+
+      const res = await request(app, '/api/super-admin/feedbacks/delete', postJson(body));
+
+      expect(res.status).toBe(200);
+      expect(dataStore.state.meta.orphanedFeedbacks).toEqual([]);
     });
   });
 

@@ -631,7 +631,8 @@ describe('H45 — every privileged route records a security event', () => {
     });
 
     events().length = 0;
-    await post('/api/super-admin/feedbacks/delete', { password: SUPER_ADMIN_PASSWORD, teamId: TEAM_ID, feedbackId: 'fb-1' });
+    const again = await post('/api/super-admin/feedbacks/delete', { password: SUPER_ADMIN_PASSWORD, teamId: TEAM_ID, feedbackId: 'fb-1' });
+    expect(again.status).toBe(404);
     expect(eventFor(SECURITY_ACTIONS.FEEDBACK_DELETE)).toBeUndefined();
   });
 
