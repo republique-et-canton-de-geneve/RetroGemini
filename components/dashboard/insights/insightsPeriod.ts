@@ -1,4 +1,4 @@
-import { readStoredDate } from './insightsDates';
+import { readStoredDate } from '../storedDate';
 
 /**
  * The periods the Insights tab reads, and how it reads the dates a team

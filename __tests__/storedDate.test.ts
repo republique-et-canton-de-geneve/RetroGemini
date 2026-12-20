@@ -1,14 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { readStoredDate } from '../components/dashboard/insights/insightsDates';
+import { readStoredDate } from '../components/dashboard/storedDate';
 import { readTimestamp } from '../components/dashboard/insights/insightsPeriod';
 
 /**
  * A session's `date` is `new Date().toLocaleDateString()` in the creator's
- * browser, so its form is the browser's own locale. V8's `Date.parse`, which
- * `actionSorting.ts → parseDate` tries first, reads the Swiss "10.01.2026"
- * (10 January) as 1 October: in Geneva, where most browsers write dots, a
- * session of the 1st to the 12th of a month would land on the wrong month.
- * The Insights tab reads each form the way its locales write it.
+ * browser, so its form is the browser's own locale. V8's `Date.parse` reads
+ * the Swiss "10.01.2026" (10 January) as 1 October: in Geneva, where most
+ * browsers write dots, a session of the 1st to the 12th of a month would land
+ * on the wrong month. `readStoredDate` reads each form the way its locales
+ * write it, for every screen that orders, groups or charts a stored date: the
+ * Actions tab's sort, the Retros tab's impact line and the Insights tab.
  */
 
 const day = (year: number, month: number, date: number) => new Date(year, month - 1, date).getTime();
@@ -44,6 +45,22 @@ describe('a day as a browser wrote it', () => {
     expect(readStoredDate('10.13.2026')).toBeNull();
     expect(readStoredDate('')).toBeNull();
     expect(readStoredDate('soon')).toBeNull();
+  });
+
+  it('reads text that only looks like a date as nothing, not as a day of 2001', () => {
+    // `Date.parse` reads "Sprint 3" as 1 March 2001 and "1.2.3" as 2 January
+    // 2003. No browser writes a day without its four-digit year.
+    expect(readStoredDate('Sprint 3')).toBeNull();
+    expect(readStoredDate('1.2.3')).toBeNull();
+    expect(readStoredDate('Sprint 2026')).toBeNull();
+    expect(readStoredDate('10.01.26')).toBeNull();
+  });
+
+  it('reads anything that is not text as nothing, and never throws', () => {
+    for (const value of [undefined, null, 0, 1767999600000, NaN, true, {}, [], ['10.01.2026'], { toString: () => '1/1/2026' }]) {
+      expect(() => readStoredDate(value), String(value)).not.toThrow();
+      expect(readStoredDate(value), String(value)).toBeNull();
+    }
   });
 });
 
