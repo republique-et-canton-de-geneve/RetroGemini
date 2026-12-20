@@ -94,6 +94,21 @@ describe('the copies of an action', () => {
     expect(saves.at(-1)?.healthCheck.actions[0].assigneeId).toBe('admin-1');
   });
 
+  // The persist routes judge facilitator-only changes by who saves
+  // (server/services/persistedSessionGuard.js): each save names its member.
+  it('names the member who saves a session, retrospective or health check', async () => {
+    const team = await signedIn();
+    const retro = dataService.createSession(team.id, 'Sprint 1', []);
+    const check = dataService.createHealthCheckSession(team.id, 'Health', 'team_health_en');
+    await flush();
+    calls = [];
+    dataService.updateSession(team.id, { ...retro, phase: 'VOTE' }, { actorId: 'admin-1' });
+    dataService.updateHealthCheckSession(team.id, { ...check, phase: 'DISCUSS' }, { actorId: 'admin-1' });
+    await flush();
+    expect(persisted(new RegExp(`/retrospective/${retro.id}$`)).at(-1)).toMatchObject({ actorId: 'admin-1', retrospective: { phase: 'VOTE' } });
+    expect(persisted(new RegExp(`/healthcheck/${check.id}$`)).at(-1)).toMatchObject({ actorId: 'admin-1', healthCheck: { phase: 'DISCUSS' } });
+  });
+
   it('stores no display field of a copy the Dashboard writes back, and stamps the change', async () => {
     const team = await signedIn();
     const action = dataService.addGlobalAction(team.id, 'Fix the build', null);

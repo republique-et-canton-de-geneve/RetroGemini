@@ -356,7 +356,7 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
       // Declare the own-data slices this write changed before it goes out —
       // see the same call in Session.tsx.
       registerOwnHealthCheckChanges(ownChangesRef.current, baseSession, newSession, currentUser.id);
-      dataService.updateHealthCheckSession(team.id, newSession);
+      dataService.updateHealthCheckSession(team.id, newSession, { actorId: currentUser.id });
       dataService.persistParticipants(team.id, newSession.participants);
       syncService.updateSession(newSession);
 

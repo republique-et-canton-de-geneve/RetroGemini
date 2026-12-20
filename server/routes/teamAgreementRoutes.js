@@ -1,5 +1,6 @@
 import { randomBytes } from 'crypto';
 import { rateLimit } from 'express-rate-limit';
+import { credentialOf, opensFacilitatorSeat } from '../services/facilitatorSeat.js';
 import {
   AGREEMENTS_MAX_ACTIVE,
   AGREEMENTS_MAX_STORED,
@@ -46,18 +47,6 @@ const isPlainObject = (value) => value !== null && typeof value === 'object' && 
 
 const newAgreementId = () => `agr_${randomBytes(9).toString('base64url')}`;
 
-// The credentials that open the team's facilitator seat. A token minted before
-// 47.0 names none (`null`) and has expired since. A single sign-on token opens
-// it when its link is the facilitator's: one whose `role` claim says
-// `participant` is read as `sso-participant`, which opens no seat (an `sso`
-// token without the claim, from the release before, keeps the seat).
-const FACILITATOR_SEATS = new Set(['team-password', 'sso']);
-
-/** The door a session token came through, as `mayWriteAgreements` reads it. */
-const credentialOfToken = (claims) => {
-  if (!claims?.via) return null;
-  return claims.via === 'sso' && claims.role === 'participant' ? 'sso-participant' : claims.via;
-};
 
 const sessionEntryOf = (team, sessionId) => {
   for (const [list, kind] of [['retrospectives', 'retrospective'], ['healthChecks', 'healthcheck']]) {
@@ -77,7 +66,9 @@ const sessionEntryOf = (team, sessionId) => {
  * restore or delete.
  */
 const mayWriteAgreements = ({ action, team, credential, actorId, sessionId }) => {
-  if (FACILITATOR_SEATS.has(credential)) return true;
+  // The facilitator seat (server/services/facilitatorSeat.js): the password,
+  // or a token it or a facilitator's single sign-on link minted.
+  if (opensFacilitatorSeat(credential)) return true;
   if (action !== 'add') return false;
   if (!isSessionId(sessionId) || typeof actorId !== 'string' || !actorId) return false;
   const onRoster = (Array.isArray(team.members) ? team.members : []).some((member) => member?.id === actorId);
@@ -261,9 +252,7 @@ const registerTeamAgreementRoutes = ({
         const read = plan.read(body);
         if (read.error) return res.status(STATUS_OF[read.error]).json({ error: read.error });
 
-        const credential = via === 'team-password'
-          ? 'team-password'
-          : credentialOfToken(tokenService?.validateSessionToken?.(sessionToken));
+        const credential = credentialOf({ authVia: via, sessionToken, tokenService });
 
         let outcome = null;
         let refusal = null;

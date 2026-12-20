@@ -12,6 +12,8 @@ import {
   withRecordedJiraLink
 } from '../../utils/actionImpact.js';
 import { withoutDisplayFields } from '../../utils/actionState.js';
+import { guardPersistedSession, hasSessionShape } from '../services/persistedSessionGuard.js';
+import { credentialOf, opensFacilitatorSeat } from '../services/facilitatorSeat.js';
 import { INVALID_EMAIL_ERROR, RECOVERY_EMAIL_REQUIRED_ERROR, parseEmailInput } from '../../utils/emailAddress.js';
 import { getTeamInviteEpoch } from '../services/teamService.js';
 import { cleanRosterEmails } from '../services/emailMigration.js';
@@ -861,12 +863,26 @@ const registerTeamRoutes = ({
     }
   });
 
+  // The live session of this team a persist is judged against, or null: none,
+  // or another team's. A read failure throws (`strict`), and the save is
+  // answered 503 rather than judged against the record's older copy.
+  const liveSessionOf = async (teamId, sessionId) => {
+    if (typeof dataStore.loadSessionState !== 'function') return null;
+    const row = await dataStore.loadSessionState(sessionId, { strict: true });
+    return row && row.teamId === teamId ? row : null;
+  };
+
+  // What a session persist may store, decided under the lock: the shape, the
+  // facilitator-only fields and the revision (persistedSessionGuard.js).
+  const persistedSession = ({ incoming, stored, live, currentTeam, actorId, seat }) =>
+    guardPersistedSession({ incoming, stored: stored ?? null, live, team: currentTeam, actorId, seat });
+
   app.post('/api/team/:teamId/retrospective/:retroId', teamWriteLimiter, async (req, res) => {
     try {
       const { teamId, retroId } = req.params;
-      const { password, sessionToken, retrospective } = req.body || {};
+      const { password, sessionToken, retrospective, actorId } = req.body || {};
 
-      const { error } = await authenticateTeam(teamId, password, sessionToken, { needsTeam: false });
+      const { error, via } = await authenticateTeam(teamId, password, sessionToken, { needsTeam: false });
 
       if (error) {
         return res.status(401).json({ error });
@@ -875,21 +891,40 @@ const registerTeamRoutes = ({
       if (!retrospective) {
         return res.status(400).json({ error: 'missing_retrospective' });
       }
+      if (!hasSessionShape(retrospective)) {
+        return res.status(400).json({ error: 'invalid_session' });
+      }
 
+      const seat = opensFacilitatorSeat(credentialOf({ authVia: via, sessionToken, tokenService }));
+      let live;
+      try {
+        live = await liveSessionOf(teamId, retroId);
+      } catch (readErr) {
+        console.warn('[Server] Could not read the live retrospective a persist is judged against', readErr);
+        return res.status(503).json({ error: 'session_read_failed' });
+      }
+
+      let refusal = null;
       const result = await atomicUpdateTeam(teamId, (currentTeam) => {
+        refusal = null;
         if (!currentTeam.retrospectives) currentTeam.retrospectives = [];
 
         const idx = currentTeam.retrospectives.findIndex((r) => r.id === retroId);
+        const guarded = persistedSession({ incoming: retrospective, stored: currentTeam.retrospectives[idx], live, currentTeam, actorId, seat });
+        if (guarded.error) {
+          refusal = guarded.error;
+          return null;
+        }
         if (idx !== -1) {
           // Rev guard: this HTTP persist is the second way a stale client blob
           // can clobber a live retro. If the incoming copy was built on an
           // older session revision than the one already stored — or carries
           // no revision at all over a stored copy that has one — keep the
           // stored copy (skip the write). See isStalePersist.
-          if (isStalePersist(currentTeam.retrospectives[idx], retrospective)) {
+          if (isStalePersist(currentTeam.retrospectives[idx], guarded.blob)) {
             return null;
           }
-          const merged = keepStoredName({ ...retrospective, id: retroId, teamId }, currentTeam.retrospectives[idx]);
+          const merged = keepStoredName({ ...guarded.blob, id: retroId, teamId }, currentTeam.retrospectives[idx]);
           // Closed-action guard, shared with the health-check handler and the
           // client (utils/actionImpact.js): closing, rating, deferring and
           // creating in Jira all go through granular routes that do NOT advance
@@ -899,7 +934,7 @@ const registerTeamRoutes = ({
           currentTeam.retrospectives[idx] = merged;
         } else {
           // Nothing stored to compare with: every Jira link on it was planted.
-          const created = { ...retrospective, id: retroId, teamId };
+          const created = { ...guarded.blob, id: retroId, teamId };
           if (Array.isArray(created.actions)) created.actions = newSessionActions(created.actions);
           currentTeam.retrospectives.unshift(created);
         }
@@ -909,6 +944,9 @@ const registerTeamRoutes = ({
 
       if (!result.success) {
         return res.status(500).json({ error: result.error });
+      }
+      if (refusal) {
+        return res.status(400).json({ error: refusal });
       }
 
       res.json({ success: true });
@@ -921,9 +959,9 @@ const registerTeamRoutes = ({
   app.post('/api/team/:teamId/healthcheck/:hcId', teamWriteLimiter, async (req, res) => {
     try {
       const { teamId, hcId } = req.params;
-      const { password, sessionToken, healthCheck } = req.body || {};
+      const { password, sessionToken, healthCheck, actorId } = req.body || {};
 
-      const { error } = await authenticateTeam(teamId, password, sessionToken, { needsTeam: false });
+      const { error, via } = await authenticateTeam(teamId, password, sessionToken, { needsTeam: false });
 
       if (error) {
         return res.status(401).json({ error });
@@ -932,15 +970,34 @@ const registerTeamRoutes = ({
       if (!healthCheck) {
         return res.status(400).json({ error: 'missing_healthcheck' });
       }
+      if (!hasSessionShape(healthCheck)) {
+        return res.status(400).json({ error: 'invalid_session' });
+      }
 
+      const seat = opensFacilitatorSeat(credentialOf({ authVia: via, sessionToken, tokenService }));
+      let live;
+      try {
+        live = await liveSessionOf(teamId, hcId);
+      } catch (readErr) {
+        console.warn('[Server] Could not read the live health check a persist is judged against', readErr);
+        return res.status(503).json({ error: 'session_read_failed' });
+      }
+
+      let refusal = null;
       const result = await atomicUpdateTeam(teamId, (currentTeam) => {
+        refusal = null;
         if (!currentTeam.healthChecks) currentTeam.healthChecks = [];
 
         const idx = currentTeam.healthChecks.findIndex((h) => h.id === hcId);
+        const guarded = persistedSession({ incoming: healthCheck, stored: currentTeam.healthChecks[idx], live, currentTeam, actorId, seat });
+        if (guarded.error) {
+          refusal = guarded.error;
+          return null;
+        }
         if (idx !== -1) {
           // Rev guard (see the retrospective handler): drop a stale HTTP persist
           // so an out-of-date client blob can't overwrite a newer health check.
-          if (isStalePersist(currentTeam.healthChecks[idx], healthCheck)) {
+          if (isStalePersist(currentTeam.healthChecks[idx], guarded.blob)) {
             return null;
           }
           // Same guard as the retrospective handler. Health-check actions can
@@ -948,12 +1005,12 @@ const registerTeamRoutes = ({
           // this path replaced the whole session, so a stale blob erased their
           // done state, closing date, ratings and deferral with nothing
           // reporting a problem.
-          const mergedHealthCheck = keepStoredName({ ...healthCheck, id: hcId, teamId }, currentTeam.healthChecks[idx]);
+          const mergedHealthCheck = keepStoredName({ ...guarded.blob, id: hcId, teamId }, currentTeam.healthChecks[idx]);
           mergedHealthCheck.actions = guardPersistedActions(currentTeam.healthChecks[idx]?.actions, mergedHealthCheck.actions);
           currentTeam.healthChecks[idx] = mergedHealthCheck;
         } else {
           // Nothing stored to compare with: every Jira link on it was planted.
-          const created = { ...healthCheck, id: hcId, teamId };
+          const created = { ...guarded.blob, id: hcId, teamId };
           if (Array.isArray(created.actions)) created.actions = newSessionActions(created.actions);
           currentTeam.healthChecks.unshift(created);
         }
@@ -963,6 +1020,9 @@ const registerTeamRoutes = ({
 
       if (!result.success) {
         return res.status(500).json({ error: result.error });
+      }
+      if (refusal) {
+        return res.status(400).json({ error: refusal });
       }
 
       res.json({ success: true });

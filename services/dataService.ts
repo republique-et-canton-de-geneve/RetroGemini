@@ -565,11 +565,15 @@ const apiCall = async <T>(
 /**
  * Persist a retrospective to the server (granular update)
  */
-const persistRetrospective = async (teamId: string, retro: RetroSession): Promise<void> => {
+// `actorId`: the member saving, which the route judges facilitator-only
+// changes by (persistedSessionGuard.js, docs/agents/data-persistence.md →
+// *Session persists*). Absent, the credential decides.
+const persistRetrospective = async (teamId: string, retro: RetroSession, actorId?: string): Promise<void> => {
   if (!hasTeamCredentials()) return;
 
   const { error } = await apiCall(`/api/team/${teamId}/retrospective/${retro.id}`, {
-    retrospective: retro
+    retrospective: retro,
+    ...(actorId ? { actorId } : {})
   });
 
   if (error) {
@@ -580,11 +584,12 @@ const persistRetrospective = async (teamId: string, retro: RetroSession): Promis
 /**
  * Persist a health check to the server (granular update)
  */
-const persistHealthCheck = async (teamId: string, healthCheck: HealthCheckSession): Promise<void> => {
+const persistHealthCheck = async (teamId: string, healthCheck: HealthCheckSession, actorId?: string): Promise<void> => {
   if (!hasTeamCredentials()) return;
 
   const { error } = await apiCall(`/api/team/${teamId}/healthcheck/${healthCheck.id}`, {
-    healthCheck
+    healthCheck,
+    ...(actorId ? { actorId } : {})
   });
 
   if (error) {
@@ -1490,7 +1495,7 @@ export const dataService = {
     return session;
   },
 
-  updateSession: (teamId: string, session: RetroSession) => {
+  updateSession: (teamId: string, session: RetroSession, { actorId }: { actorId?: string } = {}) => {
     const team = getAuthenticatedTeam();
     if (!team || team.id !== teamId) return;
     const idx = team.retrospectives.findIndex(r => r.id === session.id);
@@ -1501,7 +1506,7 @@ export const dataService = {
       // action back to open. See reconcileRetroActionState.
       session = reconcileRetroActionState(team.retrospectives[idx], session);
       team.retrospectives[idx] = session;
-      queueSessionSave(`retrospective:${session.id}`, () => persistRetrospective(teamId, session));
+      queueSessionSave(`retrospective:${session.id}`, () => persistRetrospective(teamId, session, actorId));
     }
     absorbSessionImpactVotes(team, session);
   },
@@ -2429,7 +2434,7 @@ export const dataService = {
     return session;
   },
 
-  updateHealthCheckSession: (teamId: string, session: HealthCheckSession) => {
+  updateHealthCheckSession: (teamId: string, session: HealthCheckSession, { actorId }: { actorId?: string } = {}) => {
     const team = getAuthenticatedTeam();
     if (!team || team.id !== teamId) return;
 
@@ -2460,7 +2465,7 @@ export const dataService = {
       // and the loop above carries `done`/`assigneeId` but nothing else.
       session = reconcileHealthCheckActionState(team.healthChecks[idx], session);
       team.healthChecks[idx] = session;
-      queueSessionSave(`healthcheck:${session.id}`, () => persistHealthCheck(teamId, session));
+      queueSessionSave(`healthcheck:${session.id}`, () => persistHealthCheck(teamId, session, actorId));
     }
   },
 

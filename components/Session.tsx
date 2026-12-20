@@ -1647,7 +1647,7 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
     stampOwnAvatarEntry(newSession, team, currentUser.id);
     stampSessionActionChanges(baseSession, newSession);
     claimOwnChanges(updaterBase, newSession);
-    dataService.updateSession(team.id, newSession);
+    dataService.updateSession(team.id, newSession, { actorId: currentUser.id });
     dataService.persistParticipants(team.id, newSession.participants);
     setSession(newSession);
     // Sync to other clients via WebSocket
@@ -2135,7 +2135,7 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
       // earlier phase — which is where "View Summary" plus a click back through
       // the phases left it, putting a finished retro back in progress.
       leaving.status = effectiveSessionStatus(leaving);
-      dataService.updateSession(team.id, leaving);
+      dataService.updateSession(team.id, leaving, { actorId: currentUser.id });
       onExit();
   };
 
