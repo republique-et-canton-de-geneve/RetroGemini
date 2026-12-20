@@ -2,7 +2,7 @@ import type { ActionItem, HealthCheckSession, RetroSession } from '../../../type
 import { isLanguage } from '../../../i18n/languages';
 import { cardsVisibleToEveryone, isOpenBoard } from '../../../utils/openBoard';
 import { effectiveSessionStatus } from '../../../utils/sessionStatus';
-import { retroRotiSummary, type RetroRotiSummary, ROTI_MAX } from '../retroRoti';
+import { retroRotiSummary, type RetroRotiSummary, ROTI_MAX, rotiShown } from '../retroRoti';
 import type { CardText } from './insightsWords';
 import { readTimestamp, startOfDay } from './insightsPeriod';
 
@@ -108,9 +108,8 @@ export const readHealthCheck = (value: unknown): HealthCheckSession | null => {
 
 const isFinished = (session: Pick<Session, 'status' | 'phase'>) => effectiveSessionStatus(session) === 'CLOSED';
 
-/** Whether a session's ROTI is shown: revealed by its facilitator, or the session is finished. */
-export const rotiShown = (session: Pick<Session, 'status' | 'phase' | 'settings'>): boolean =>
-  isFinished(session) || session.settings?.revealRoti === true;
+/** Whether a session's ROTI is shown: revealed by its facilitator, or the session is finished (the Retros tab's rule too). */
+export { rotiShown };
 
 /** Whether a retrospective's opening mood is shown: revealed by its facilitator, or the retrospective is finished. */
 export const moodShown = (retro: Pick<RetroSession, 'status' | 'phase' | 'settings'>): boolean =>

@@ -23,7 +23,7 @@ import { countsUpFor, nameParts, nextSessionName } from '../utils/sessionName';
 import { localizeDecimal } from '../i18n/formatNumber';
 import { sortActionsByClosure, sortActionsByRecency } from './dashboard/actionSorting';
 import { retroImpactSummaries } from './dashboard/actionImpact';
-import { ROTI_MAX, retroRotiSummary } from './dashboard/retroRoti';
+import { ROTI_MAX, retroRotiSummary, rotiShown } from './dashboard/retroRoti';
 import StarRating from './common/StarRating';
 import { isActionImpactRatingEnabled } from './session/closedActionsForRating';
 import SessionFacilitatorField from './dashboard/SessionFacilitatorField';
@@ -1573,9 +1573,10 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
                                     damning verdict when the truth is that nobody
                                     has answered yet. The rating round is one retro
                                     behind by design, so a fresh retro is blank for
-                                    a sprint. */}
+                                    a sprint. The ROTI waits for its reveal, or the
+                                    end of the session, as the Insights tab does. */}
                                 {(() => {
-                                    const roti = retroRotiSummary(retro);
+                                    const roti = rotiShown(retro) ? retroRotiSummary(retro) : null;
                                     const rotiAverage = roti ? localizeDecimal(String(roti.average), locale) : '';
                                     const summary = retroImpactByRetro?.get(retro.id) ?? null;
                                     if (!roti && !summary) return null;

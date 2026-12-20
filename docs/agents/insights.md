@@ -71,7 +71,9 @@ lists the tab. The text is the `insights.` namespace (`i18n/locales/*/insights.t
   actions, and it stays out of the participants, the cards per retrospective
   and every per-session trend.
 - **Shown, never more.** A ROTI is read once revealed (`settings.revealRoti`)
-  or once the session is finished; a mood once revealed
+  or once the session is finished (`rotiShown`, `components/dashboard/retroRoti.ts`,
+  which the Retros tab's card follows too: it used to show a retrospective's
+  ROTI in progress as soon as one person had answered); a mood once revealed
   (`settings.revealHappiness`) or finished; a card's text once everyone could
   read it (`cardsVisibleToEveryone` for a board; a guided retrospective from
   Group on, or finished). A card nobody else saw yet counts in the number of

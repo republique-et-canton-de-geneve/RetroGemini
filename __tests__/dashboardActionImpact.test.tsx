@@ -324,6 +324,34 @@ describe('Dashboard - scores on actions and retro cards', () => {
     expect(screen.queryByTestId('retro-impact-summary')).toBeNull();
   });
 
+  // The Insights tab shows a ROTI once the facilitator reveals it or the
+  // session is over; the Retros tab's card showed it as soon as one person
+  // had answered, so the room could read it before the reveal.
+  it('shows the ROTI of a retrospective in progress only once it is revealed', () => {
+    const inProgress = (revealRoti: boolean) => retro({
+      id: 'r1',
+      status: 'IN_PROGRESS',
+      phase: 'REVIEW',
+      roti: { u1: 4, u2: 2 },
+      settings: { ...retro().settings, revealRoti }
+    });
+
+    const hidden = renderDashboard(buildTeam({ retrospectives: [inProgress(false)] }));
+    expect(screen.queryByTestId('retro-roti-summary')).toBeNull();
+    expect(screen.queryByTestId('retro-scores')).toBeNull();
+    hidden.unmount();
+
+    const revealed = renderDashboard(buildTeam({ retrospectives: [inProgress(true)] }));
+    expect(screen.getByTestId('retro-roti-summary').textContent).toContain('3/5');
+    revealed.unmount();
+
+    // A finished retrospective shows it, revealed or not.
+    renderDashboard(buildTeam({
+      retrospectives: [retro({ id: 'r1', roti: { u1: 5 }, settings: { ...retro().settings, revealRoti: false } })]
+    }));
+    expect(screen.getByTestId('retro-roti-summary').textContent).toContain('5/5');
+  });
+
   it('shows the impact alone when nobody answered the ROTI', () => {
     const team = buildTeam({
       retrospectives: [
