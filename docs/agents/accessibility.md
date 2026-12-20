@@ -273,6 +273,23 @@ row that draws it, light and dark (an accepted row's green tint, the ROTI
 follow-up's dark rows), and `e2e/action-check.spec.ts` audits the Discuss
 screen with the reason and the rewordings open (`discuss-action-check`).
 
+**A button that waits says why, and keeps its place** (the board options,
+*Session-shared* → *Vote options*). While "Must cast all votes" holds a
+participant's "I'm Finished" back, the button stays in the tab order with
+`aria-disabled` (never `disabled`, which drops it from the keyboard and from
+the screen reader's list of buttons), a press of it does nothing, and its
+reason is a visible line beside it ("Place your 3 remaining votes to finish")
+that is also its `aria-describedby`: read with the button, seen without it.
+The other new states follow the rules above: the reset's confirmation is a
+`ModalDialog` whose focus starts on the safe choice ("Keep the votes"); the
+topics the facilitator sets aside are said by a heading and a chip in words,
+never by a fading; each search field is named ("Search the cards", "Search
+the topics"), cleared by Escape, and its count is said by a `role="status"`
+that is always in the page. `__tests__/sessionBoardOptions.test.tsx` and
+`__tests__/discussBoardOptions.test.tsx` hold them, and
+`e2e/board-options.spec.ts` audits the three states (`retro-vote-must-cast-all`,
+`retro-vote-reset-dialog`, `retro-discuss-set-aside`).
+
 **An icon is not a name, and `title` does not rescue it (audit H52).** A button
 whose only content is `<span className="material-symbols-outlined">delete</span>`
 is announced as **"delete"**: in the accessible-name algorithm a button's content

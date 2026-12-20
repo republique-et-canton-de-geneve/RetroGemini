@@ -512,7 +512,9 @@ reconnection and a pod restart with nothing to sync
 (`discussTopicNumber.test.tsx`; two browsers number alike in
 `e2e/retro-discuss-my-votes.spec.ts`). The same function orders the list and
 picks the topic Discuss opens on, so topic 1 is always the one in focus when
-the phase starts (`sessionOpenBoard.test.tsx` pins it on the way back from an
+the phase starts (among the topics the facilitator keeps, *What gets
+discussed* below: topic 1 whenever it has a vote, none when every topic is set
+aside) (`sessionOpenBoard.test.tsx` pins it on the way back from an
 open board that grouped the topic under discussion: *expands the most voted
 topic instead when the board grouped the one under discussion*). The badge is a
 rounded square in the brand colour, read "Topic N" (the digit itself is
@@ -521,3 +523,147 @@ of a proposal inside the open topic. The health check's Discuss is
 deliberately unnumbered: its rows are its template's dimensions, each named by
 a word or two and drawn on the radar above, so there is no long title to name
 by a number. Number them only if a team asks, and then through the same badge.
+
+## A retrospective's board options
+
+Three options of the retrospective's board, written once: the rules in
+`utils/voteOptions.ts`, `utils/discussScope.ts` and `utils/topicSearch.ts`
+(coverage-gated), the controls in `components/session/boardOptions/` and
+`components/session/BoardSearch.tsx`, their strings in the `boardOptions`
+namespace. A health check has no cards, no votes and no board, so none of
+them applies there: its Discuss lists every dimension of its template.
+
+### Vote options
+
+- **"Must cast all votes"** (`settings.mustCastAllVotes`, optional, absent
+  meaning off). A checkbox of the facilitator's Vote bar, beside the other vote
+  settings, so it is set as they are: as the Vote step opens, before anyone
+  votes, and at any moment during it. While it is on and the votes are
+  limited, a participant's "I'm Finished" waits until every one of their votes
+  is placed (`votesToPlaceBeforeFinishing`, from the number
+  `votesLeftToPlace` already gives the bar). It stays in the tab order with
+  `aria-disabled`, a press of it (pointer or keyboard) does nothing, and the
+  reason is said in words beside it ("Place your 3 remaining votes to
+  finish", "Place your last vote to finish"), tied to it by
+  `aria-describedby`. Its muted fill is the one of a vote spent for good,
+  and the axe audit of the bar measures it in this state. With unlimited votes there is no "all", so the option does
+  nothing, and the checkbox stays as left for when the votes are limited
+  again. The last vote placed finishes its voter on its own, as a spent budget
+  always did: the option's whole effect is that nobody finishes early. A
+  participant already finished with votes left when it is turned on is
+  un-finished by their own client, as when the number is raised (the
+  auto-finish effect of `Session.tsx`). Not enforced by the server: the vote
+  rules (the budget, one vote per item) are the client's
+  (`utils/voteBudget.ts`) and the server never judged a finished mark; the
+  setting itself is facilitator-only (`sessionGuard.js`). The open board has
+  no "I'm Finished", so the option is not in its settings dialog.
+- **"Reset votes"** (`resetAllVotes`, `ResetVotesControl`). A command of the
+  facilitator's Vote bar and of the open board's settings dialog (its votes
+  fieldset), behind a `ModalDialog` confirmation that says how many votes it
+  takes back; the focus starts on "Keep the votes", and Escape keeps them.
+  Confirmed, one `updateSession` write takes back every vote on every card and
+  group, clears `finishedUsers` and `autoFinishedUsers`, and moves
+  `session.voteRound` on by one. The guided confirmation adds that nobody is
+  marked finished any more; a board has no such mark to name. Only the
+  facilitator is offered it, a screen rule: the server attributes no vote, so
+  it cannot refuse a blob with fewer votes (*Real-time Events*). No security
+  event: it is a session write over the socket, as every vote is, not a
+  privileged HTTP route.
+- **`voteRound`** (optional, absent meaning 0, read through `voteRoundOf`,
+  facilitator-only in `sessionGuard.js`) is how every client tells a reset
+  from a lost race: the facilitator's client re-applies its own reset until
+  the server holds its round, and every other client, seeing the round move,
+  takes the server's votes and drops its unconfirmed finished mark
+  (*Real-time Events*, the ninth instance of the own-change ledger).
+
+### What gets discussed
+
+`settings.discussScope` (`'all'`, `'voted'` or `'top'`, absent meaning all,
+the behaviour before the option) and `settings.discussTopCount` (the N of
+`'top'`, kept only with it), read and written through `utils/discussScope.ts`:
+`readDiscussScope` reads an unknown or broken value as all, `writeDiscussScope`
+drops a count left from an earlier choice. Both are facilitator-only
+(`sessionGuard.js`). A select of the facilitator's Discuss bar, "Topics to
+discuss": All, With votes, The N most voted (N among 1, 2, 3, 4, 5, 10, 15,
+20; a stored N outside the list is offered too, so the select shows it).
+
+- **The selection** (`selectDiscussedTopics`, `discussSelection` in
+  `discussTopics.ts`): with votes keeps every topic with a vote; the N most
+  voted keeps exactly N of those, by votes, equal votes broken by the Discuss
+  order, so every client keeps the same N; fewer topics with votes than N
+  keeps them all. The order of the list does not change.
+- **Set aside, in words, nothing hidden.** A topic left out stays on the list,
+  after the discussed ones, under a heading ("2 topics set aside"), with a
+  "Set aside" chip (a word and an icon, never a fading). It keeps its number
+  (`TopicNumber`), so "topic 4" still names one card, and the facilitator can
+  still open it: the choice orders the conversation, it forbids none. With no
+  vote anywhere, with votes or the N most voted sets every topic aside, and a
+  notice says why.
+- **Entering Discuss** (`setPhase`) focuses the first topic kept (topic 1
+  whenever it has a vote), or none when every topic is set aside; a focus
+  already held on the way back from the open board is kept, as before.
+- **The open board has no Discuss step**, so the option is not in its
+  settings dialog; a board turned back into a guided retro honours it when the
+  facilitator reaches Discuss.
+
+### Searching a board
+
+`BoardSearch` is the open board's search field and its status (*The open
+board* → *The sort and the search*), moved out of `BoardViewControls` and
+drawn by every board bar: the open board's, the guided Brainstorm, Group and
+Vote bars, with the same strings ("Search the cards", "1 result"), and the
+Discuss bar for its topics ("Search the topics"). It belongs to the person
+looking, and nothing of it is written to the session. Escape clears it (and
+does not reach the board, where it would put a held card down); its status is
+always in the page, polite, and visually hidden while there is no search.
+
+- **The guided bars filter as the open board does** (`filterBoardEntries`),
+  through what the reader may read: in Brainstorm the cards their reader can
+  read (`canReadCard`), in Group and Vote every card, as those phases show
+  every card. The entries kept in view (a held card, a card being edited or
+  written, a group whose title was focused) are the board's rules. The order
+  stays the phase's own: the sort is the open board's alone.
+- **Each phase starts with no search** (a layout effect on the phase, before
+  paint): carried from Vote into Discuss, or from a board into a guided
+  phase, it would hide cards there that nobody asked to hide.
+- **A card written during a search stays in view**, uncounted, until the
+  search changes (`keepWrittenCardInSearch`, through `searchKeptTicketIds`).
+  It used to leave its writer's screen as it was added, one of the open
+  board's stated residuals, which this closes on every board.
+- **The Discuss step's own search** (`topicMatchesSearch`): a topic is found
+  by its title or, for a group, by the text of any of its cards; the topic in
+  focus stays in view, uncounted; the set-aside heading shows only when a
+  topic set aside is found. Local to `DiscussPhase`, gone with the phase.
+
+Stated residuals:
+
+- **During a rolling update, an older client ignores the three settings**: its
+  participants can finish with votes left, and its Discuss lists every topic,
+  with no heading, and opens on topic 1. It keeps the fields as they are (a
+  client writes back the whole session it holds), so nothing is erased. An
+  older pod does not protect them: until every pod runs this release, a
+  participant's blob that changes them is not put back.
+- **An older client does not know `voteRound`**: a vote or a finished mark of
+  its own still unconfirmed when the facilitator resets is re-sent once, as a
+  lost write, and comes back after the reset, until its claim expires.
+- **The reset's confirmation counts the votes the facilitator's screen
+  holds**: a vote placed while the dialog is open is counted as it arrives,
+  and one still in flight when "Reset the votes" is pressed is taken back by
+  the reset's own re-application (it lands before the round, or is refused
+  after it).
+
+The guards: `__tests__/voteOptions.test.ts`, `discussScope.test.ts`,
+`topicSearch.test.ts` (the rules), `voteResetMerge.test.ts` (the ledger:
+the claim, the re-application, the confirmation, never below the server's
+round, the expiry and the role handed on, a teammate dropping their own vote
+and mark, an ordinary race still re-sent, the settings claimed),
+`sessionGuardRestore.test.ts` (*protects the board options and the round of a
+vote reset*), `sessionBoardOptions.test.tsx` (the checkbox, the waiting
+button and its words, the reset's dialog and its one write, the open board's
+reset, the guided search in each phase, its clearing at a phase change, the
+focus on entering Discuss), `discussBoardOptions.test.tsx` (the select, the
+heading and the chips, the numbers kept, the topic search, French),
+`sessionOpenBoard.test.tsx` (the search cleared at a phase change) and
+`e2e/board-options.spec.ts` (two browsers: the setting and the reset reaching
+the participant, the topics set aside, both searches, and the axe audit of
+the three new states).

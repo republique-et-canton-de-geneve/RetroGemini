@@ -47,6 +47,18 @@ protect it, so during the rollout a participant's write that pod serves can
 change who was drawn; a client of the previous release ignores the field and
 keeps it in its writes, so it is never dropped. Both end with the last old pod.
 
+A retrospective's board options (*Session-shared*, `session-shared.md` → *A
+retrospective's board options*) add three optional settings
+(`mustCastAllVotes`, `discussScope`, `discussTopCount`) and one optional
+session field (`voteRound`), each absent meaning today's behaviour. A pod of
+the previous release does not protect them, so during the rollout a
+participant's write that pod serves can change them. A client of the previous
+release ignores them and keeps them in its writes, so none is dropped: its
+participants can finish with votes left, its Discuss lists every topic, and a
+vote or finished mark of its own still unconfirmed when the facilitator resets
+the votes is re-sent once and comes back. All end with the last old pod and
+the last reload.
+
 ### Architecture for High Availability
 - **Multi-pod support**: Use Redis or PostgreSQL Socket.IO adapter for cross-pod communication
 - **Session persistence**: All session state is saved to database on every update

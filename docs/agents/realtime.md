@@ -182,7 +182,9 @@ character per batch until this slice existed. Three rules:
 
 **The facilitator's settings are the seventh instance, claimed by role like
 the summary** (`setting:<name>`: anonymity, hidden cards, the colour, voting
-off, the hidden count, unlimited votes, the number, one vote per item). Two
+off, the hidden count, unlimited votes, the number, one vote per item, and the
+board options' "Must cast all votes" and choice of the topics discussed,
+read through their defaults so an unset choice and "all" are one value). Two
 clicks in the open board's settings dialog or the Vote bar within one round
 trip are two writes from one revision: the server kept the first and healed
 the second away, so the second setting reverted — and three presses of the
@@ -213,8 +215,37 @@ malformed stored value and its tidied form are one value; and, like the
 summary, a state older than the one on screen never takes the draw back.
 `__tests__/speakerDrawMerge.test.ts` holds the three rules.
 
+**The facilitator's reset of everyone's votes is the ninth instance, claimed
+by role, and the first that changes everyone's data** (`voteRound`,
+`components/session/boardOptions/voteResetLedger.ts`, *Session-shared* →
+*Vote options*). The reset is one write from one revision: a teammate's vote
+landing first had it refused, and the heal put every vote back, since the
+facilitator's client claims none of the teammates' votes. So the reset moves
+a counter, `session.voteRound` (facilitator-only in `sessionGuard.js`), and
+that is what is claimed:
+
+- **Only the facilitator's client claims it**, when its own write moved the
+  round (`registerOwnVoteReset`), and it ends with the role
+  (`FACILITATOR_ONLY_KEYS`).
+- **While the claim lives, the reset is re-applied whole** onto the incoming
+  state (`mergeOwnVoteReset`: every vote, every finished mark, the round put
+  back to the facilitator's), and re-sent. A state at the claimed round or
+  past it settles the claim: the round is never taken back below the
+  server's.
+- **Every other client reads a moved round as votes taken back on purpose**
+  (`voteRoundMoved`): its merge takes the server's votes, as when the vote
+  model tightens, and drops its own finished claim, as a phase change does.
+  Without it, a teammate's unconfirmed vote or finished mark looked like a
+  lost write of theirs and came back, re-sent, after the reset.
+
+`__tests__/voteResetMerge.test.ts` holds the rules, an ordinary lost vote
+still re-sent between two resets included. A client from before the round
+does not read it, so its unconfirmed claims may be re-sent once after a reset
+(*Session-shared*, the stated residuals).
+
 **The facilitator-only slices end with the role (51.0).** The settings, the
-review summary, the icebreaker's draw, the column order and the closed-action round are re-asserted
+review summary, the icebreaker's draw, the column order, the closed-action round and
+the vote round of a reset are re-asserted
 only while this user still facilitates the session: `mergeRemoteRetroSession`
 drops those claims when the incoming state no longer makes them its
 facilitator — the role handed on, or taken back by the team's facilitator

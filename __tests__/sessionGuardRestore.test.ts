@@ -174,6 +174,31 @@ describe('restoreProtectedFields', () => {
     expect('blob' in result && result.blob.speakerDraw).toEqual(auth.speakerDraw);
   });
 
+  // The board options (utils/voteOptions.ts, utils/discussScope.ts): whether
+  // "I'm finished" waits for every vote, and which topics Discuss takes up,
+  // are the facilitator's call. A participant who could write them would
+  // finish with votes in hand, or choose what the room discusses. The vote
+  // round says that everyone's votes were reset: a participant who could move
+  // it would make every screen drop its own unconfirmed votes.
+  it('protects the board options and the round of a vote reset', () => {
+    expect(PROTECTED_SETTINGS_FIELDS).toEqual(expect.arrayContaining(['mustCastAllVotes', 'discussScope', 'discussTopCount']));
+    expect(PROTECTED_SESSION_FIELDS).toContain('voteRound');
+    const auth: Blob = {
+      ...authoritative(),
+      voteRound: 2,
+      settings: { ...(authoritative().settings as Blob), mustCastAllVotes: true, discussScope: 'top', discussTopCount: 3 },
+    };
+    const incoming = structuredClone(auth);
+    incoming.voteRound = 3;
+    incoming.settings = { ...(auth.settings as Blob), mustCastAllVotes: false, discussScope: 'all' };
+    delete (incoming.settings as Blob).discussTopCount;
+
+    const result = restoreProtectedFields(incoming, auth);
+
+    expect(result.restored).toEqual(['voteRound', 'settings.mustCastAllVotes', 'settings.discussScope', 'settings.discussTopCount']);
+    expect(result.blob).toMatchObject({ voteRound: 2, settings: { mustCastAllVotes: true, discussScope: 'top', discussTopCount: 3 } });
+  });
+
   it('restores every facilitator-only setting and keeps the timer runtime fields', () => {
     for (const field of PROTECTED_SETTINGS_FIELDS) {
       const auth = authoritative();

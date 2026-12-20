@@ -492,6 +492,15 @@ export interface RetroSettings extends SessionTimerSettings {
   // Whether each action added goes to the AI on its own (49.0): absent or true
   // is on, false is off. Facilitator-only (sessionGuard.js).
   aiActionReview?: boolean;
+  // "I'm finished" waits until every vote is placed, while votes are limited
+  // (utils/voteOptions.ts). Absent is off. Facilitator-only (sessionGuard.js).
+  mustCastAllVotes?: boolean;
+  // Which topics the Discuss step takes up (utils/discussScope.ts): every one
+  // (absent, as before), the ones with votes, or the `discussTopCount` most
+  // voted. The others stay listed, said to be set aside. Facilitator-only
+  // (sessionGuard.js); data until `readDiscussScope` checks it.
+  discussScope?: 'all' | 'voted' | 'top';
+  discussTopCount?: number;
 }
 
 // A teammate the facilitator invited by email while the session was open.
@@ -600,6 +609,11 @@ export interface RetroSession extends RevisionStamped, SessionAgreementFields {
   roti: Record<string, number>;
   finishedUsers: string[]; // List of user IDs who clicked "I'm finished"
   autoFinishedUsers?: string[]; // Tracks which users were auto-finished due to using all votes
+  // How many times the facilitator reset everyone's votes (utils/voteOptions.ts):
+  // absent is none. A new round tells every screen that the votes were taken
+  // back on purpose (boardOptions/voteResetLedger.ts). Facilitator-only
+  // (sessionGuard.js); data until `voteRoundOf` checks it.
+  voteRound?: number;
 }
 
 export interface FeedbackComment {

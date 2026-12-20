@@ -30,6 +30,8 @@ interface Props {
   onOneVotePerItem: (oneVote: boolean) => void;
   maxVotesControl: React.ReactNode;
   colorByControl: React.ReactNode;
+  /** Reset everyone's votes (boardOptions/ResetVotesControl), asked first. */
+  resetVotesControl?: React.ReactNode;
 }
 
 interface ToggleProps {
@@ -72,7 +74,8 @@ const BoardSettingsDialog: React.FC<Props> = ({
   onUnlimitedVotes,
   onOneVotePerItem,
   maxVotesControl,
-  colorByControl
+  colorByControl,
+  resetVotesControl
 }) => {
   const { t } = useTranslation();
   const titleId = useId();
@@ -147,6 +150,7 @@ const BoardSettingsDialog: React.FC<Props> = ({
           disabled={disabled}
           onChange={onOneVotePerItem}
         />
+        {resetVotesControl && <div className="pt-2 -ml-3">{resetVotesControl}</div>}
       </fieldset>
     </ModalDialog>
   );

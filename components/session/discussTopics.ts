@@ -1,4 +1,5 @@
 import type { Group, RetroSession, Ticket } from '../../types';
+import { readDiscussScope, selectDiscussedTopics } from '../../utils/discussScope';
 
 /** One topic of the retrospective's Discuss phase: a card no group holds, or a group. */
 export interface DiscussTopic {
@@ -34,3 +35,12 @@ export const discussTopics = (session: Pick<RetroSession, 'tickets' | 'groups'>)
   }
   return topics.sort((a, b) => b.votes - a.votes);
 };
+
+/**
+ * The topics the Discuss step takes up and the ones the facilitator's choice
+ * sets aside (utils/discussScope.ts, stored in the settings), each in the order
+ * above: the topics taken up keep the first numbers, and the ones set aside
+ * stay listed after them. With no choice stored, every topic is taken up.
+ */
+export const discussSelection = (session: Pick<RetroSession, 'tickets' | 'groups' | 'settings'>) =>
+  selectDiscussedTopics(discussTopics(session), readDiscussScope(session.settings));
