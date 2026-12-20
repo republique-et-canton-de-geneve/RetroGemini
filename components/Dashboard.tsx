@@ -53,6 +53,7 @@ import { avatarColorClasses } from '../utils/participantColors';
 import Avatar from './common/Avatar';
 import { memberAvatarId } from '../utils/avatars.js';
 import { defaultHealthCheckModelId } from '../utils/healthCheckModelLanguages.js';
+import ErrorBoundary from './common/ErrorBoundary';
 import { HEALTH_RATING_BADGE } from '../utils/healthRatingColors';
 import { columnIconName } from './iconPickerIcons';
 import {
@@ -1469,6 +1470,9 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
 
       <DashboardTabs activeTab={tab} onChange={setTab} />
 
+      {/* A tab that fails to render shows a translated fallback; the tabs
+          stay, and another tab starts afresh (*When a screen fails*). */}
+      <ErrorBoundary key={tab}>
       {tab === 'AGREEMENTS' && <DashboardAgreementsTab team={team} canEdit={isAdmin} />}
       {tab === 'ACTIONS' && (
         <DashboardActionsTab
@@ -2460,6 +2464,7 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
           onRefresh={onRefresh}
         />
       )}
+      </ErrorBoundary>
 
       {showReleaseAnalysisModal && (
         <ReleaseAnalysisModal

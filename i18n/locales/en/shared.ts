@@ -51,6 +51,9 @@ const shared = {
   'shared.iconPicker.choose': 'Choose the {name} icon',
   'shared.iconPicker.emptyTitle': 'No icons found',
   'shared.iconPicker.emptyHint': 'Try a different search term',
+  'shared.errorBoundary.title': 'Something went wrong',
+  'shared.errorBoundary.body': 'This part of the page could not be shown. Reload the page to try again: what was saved is kept.',
+  'shared.errorBoundary.reload': 'Reload the page',
 };
 
 export default shared;

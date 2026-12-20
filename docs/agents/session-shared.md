@@ -251,6 +251,33 @@ change to it lands in both.**
   then undone. Without this, a member's stale tab, or the shared facilitator
   seat, made every client write on every roster event (*Avatars*, "Your own
   name").
+- **When a screen fails** — `components/common/ErrorBoundary.tsx`. Nothing
+  caught a render error, and React unmounts the whole tree on one: a single
+  malformed record or a single bug left a blank page, with nothing said and
+  no button to press. Both session screens now render inside one boundary
+  each in `App.tsx`, keyed by the session's id, so opening another session
+  starts afresh; the Dashboard renders inside one, below the header, which
+  stays usable (leave the team, announcements); and the Dashboard's tab
+  content sits in a second one keyed by the tab, below the tab bar, so the
+  other tabs stay one click away and start afresh. The fallback is one card
+  for all of them (`role="alert"`, the shared `CARD` and `PRIMARY_BUTTON`
+  recipes): "Something went wrong", that this part of the page could not be
+  shown, and a "Reload the page" button, in the reader's language
+  (`shared.errorBoundary.*`). Reloading is the way back on purpose: the app
+  restores the open view and session from its saved state, and what the
+  server holds is kept. The error goes to the console with React's component
+  stack (`[ErrorBoundary]`). In the unit tests the boundary lets the error
+  through (`surfaceErrors` defaults to on when `import.meta.env.MODE` is
+  `test`), so no test passes on a fallback by mistake; give it
+  `surfaceErrors={false}` to test the fallback itself
+  (`errorBoundary.test.tsx`, which also reads `App.tsx` and `Dashboard.tsx`
+  with the TypeScript parser to keep every screen inside one and the tab bar
+  outside). Residuals: a boundary catches what its children render, not an
+  event handler, a timer or a promise, nor `App.tsx`'s own shell and header;
+  and a session screen behind the fallback has unmounted, so the person has
+  left its room until they reload. The readers of the stored records are
+  meant to be total all the same (*Insights*, `storedDate.ts`): the boundary
+  is the last resort, not a licence to throw.
 - **One reaction to a password change** — `components/session/useSessionRevoked.ts`
   (decision D3b). When the team's password is changed under a session, both
   screens pause editing and say so in the connection banner and the header chip

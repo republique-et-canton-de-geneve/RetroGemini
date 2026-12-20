@@ -7,6 +7,7 @@ import { forgetRecentTeams, rememberRecentTeam } from './components/login/recent
 import Dashboard from './components/Dashboard';
 import Session from './components/Session';
 import HealthCheckSession from './components/HealthCheckSession';
+import ErrorBoundary from './components/common/ErrorBoundary';
 import SuperAdmin from './components/SuperAdmin';
 import AnnouncementModal from './components/AnnouncementModal';
 import AppHeader from './components/AppHeader';
@@ -963,6 +964,9 @@ const App: React.FC = () => {
             <>
                 {renderHeader()}
                 {sessionRevoked && <DashboardRevokedBanner onLogInAgain={handleSessionExpired} />}
+                {/* The header stays usable when the Dashboard fails to render
+                    (docs/agents/session-shared.md → *When a screen fails*). */}
+                <ErrorBoundary>
                 <Dashboard
                     team={currentTeam}
                     currentUser={currentUser}
@@ -972,9 +976,13 @@ const App: React.FC = () => {
                     onDeleteTeam={handleLeaveTeam}
                     initialTab={dashboardTab}
                 />
+                </ErrorBoundary>
             </>
         )}
         {view === 'SESSION' && activeSessionId && (
+            // A render error shows a translated fallback, not a blank page
+            // (docs/agents/session-shared.md → *When a screen fails*).
+            <ErrorBoundary key={activeSessionId}>
             <Session
                 team={currentTeam}
                 currentUser={currentUser}
@@ -999,8 +1007,10 @@ const App: React.FC = () => {
                     setView('DASHBOARD');
                 }}
             />
+            </ErrorBoundary>
         )}
         {view === 'HEALTH_CHECK' && activeHealthCheckId && (
+            <ErrorBoundary key={activeHealthCheckId}>
             <HealthCheckSession
                 team={currentTeam}
                 currentUser={currentUser}
@@ -1022,6 +1032,7 @@ const App: React.FC = () => {
                     setView('DASHBOARD');
                 }}
             />
+            </ErrorBoundary>
         )}
 
         {/* Announcement Modal */}

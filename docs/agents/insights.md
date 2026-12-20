@@ -169,8 +169,11 @@ lists the tab. The text is the `insights.` namespace (`i18n/locales/*/insights.t
 - **The dashboard around the tab reads the raw record.** Its dates and the
   impact line's lists are read totally (`readStoredDate`, `entriesOf` in
   `actionImpact.ts`); the rest of the Dashboard still reads the record's lists
-  as lists. A record malformed there shows the tab content's error fallback
-  (`components/common/ErrorBoundary.tsx`) instead of a blank page.
+  as lists. A record malformed there shows an error fallback instead of a
+  blank page: the Dashboard's, below the header, when its own body fails,
+  the tab's, below the tab bar, when a tab does
+  (`components/common/ErrorBoundary.tsx`, `session-shared.md` → *When a
+  screen fails*).
 - **A large history is computed in the browser** at each team change
   (`useMemo` on the record and the period). Hundreds of sessions are
   milliseconds; no cache is kept.
