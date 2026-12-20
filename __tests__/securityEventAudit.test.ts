@@ -221,7 +221,8 @@ const buildApp = () => {
     tokenSecret: 'security-event-audit-test-secret'
   });
   const teamService = createTeamService({ dataStore, tokenService });
-  const mailerService = { smtpEnabled: false, mailer: null };
+  // Off, as most deployments under test; the summary e-mail turns it on.
+  const mailerService: { smtpEnabled: boolean; mailer: unknown } = { smtpEnabled: false, mailer: null };
   const logService = { addServerLog: vi.fn(), getServerLogs: vi.fn(() => []), clearServerLogs: vi.fn() };
   const escapeHtml = (value: string) => String(value ?? '');
 
@@ -267,7 +268,7 @@ const buildApp = () => {
     env: {}
   });
 
-  return { app, dataStore, tokenService, recorded, securityEvents };
+  return { app, dataStore, tokenService, recorded, securityEvents, mailerService };
 };
 
 const listen = async (app: express.Express) =>
@@ -709,9 +710,47 @@ describe('H45 — every privileged route records a security event', () => {
     expect(events().filter((e) => e.action === SECURITY_ACTIONS.TEAM_SSO_UNLINK)).toHaveLength(1);
   });
 
+  // The summary e-mail (docs/agents/export-share.md): a team whose facilitator
+  // has an address and a closed retrospective, on a server that can mail.
+  const sendSessionSummary = async () => {
+    harness.dataStore.seed({
+      id: TEAM_ID,
+      name: 'Platform Team',
+      passwordHash: teamPasswordHash,
+      members: [{ id: 'fac', name: 'Fac', role: 'facilitator', email: 'fac@example.org' }],
+      retrospectives: [{
+        id: 'retro-1', teamId: TEAM_ID, name: 'Sprint', status: 'CLOSED', phase: 'CLOSE',
+        columns: [], tickets: [], groups: [], actions: [], settings: {}
+      }]
+    });
+    harness.mailerService.smtpEnabled = true;
+    harness.mailerService.mailer = { sendMail: vi.fn(async () => ({})) };
+    try {
+      return await post(`/api/team/${TEAM_ID}/session-summary/email`, {
+        sessionToken: teamToken, sessionType: 'retrospective', sessionId: 'retro-1', memberId: 'fac', recipientIds: ['fac'], language: 'en'
+      });
+    } finally {
+      harness.mailerService.smtpEnabled = false;
+      harness.mailerService.mailer = null;
+    }
+  };
+
+  it('records a session summary e-mail, with how many left and never an address', async () => {
+    const response = await sendSessionSummary();
+    expect(response.status).toBe(200);
+    expect(eventFor(SECURITY_ACTIONS.TEAM_SESSION_SUMMARY_EMAIL)).toMatchObject({
+      actor: `team:${TEAM_ID}`,
+      outcome: 'success',
+      target: TEAM_ID,
+      detail: { sessionType: 'retrospective', sessionId: 'retro-1', sent: 1, failed: 0, credential: 'session-token' }
+    });
+    expect(JSON.stringify(events())).not.toContain('fac@example.org');
+  });
+
   it('leaves no declared action unreachable', async () => {
     // A constant nobody emits reads, from the list, exactly like coverage.
     // Drive one route per action and assert the set is complete.
+    expect((await sendSessionSummary()).status).toBe(200);
     await post('/api/super-admin/verify', { password: SUPER_ADMIN_PASSWORD });
     await post('/api/super-admin/rename-team', {
       password: SUPER_ADMIN_PASSWORD, teamId: TEAM_ID, newName: 'Another Name'

@@ -88,6 +88,11 @@ const SECURITY_ACTIONS = Object.freeze({
   // access ended.
   TEAM_SSO_LINK: 'team.sso-link',
   TEAM_SSO_UNLINK: 'team.sso-unlink',
+  // The facilitator mails a session's summary to members of the team
+  // (docs/agents/export-share.md): the one path that sends a session's
+  // content out of the application. Recorded with the session, how many mails
+  // left and failed, and the credential that sent them; never an address.
+  TEAM_SESSION_SUMMARY_EMAIL: 'team.session-summary-email',
   // Not in H45's own list, and it belongs there: wiping the log viewer is the
   // one action whose *purpose* can be to remove evidence, so a trail that does
   // not record it has a hole exactly where it matters. The row survives the

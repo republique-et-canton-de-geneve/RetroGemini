@@ -706,6 +706,8 @@ reconfiguration, the console's Jira connection (`jira-settings.update`), a
 team's Jira token being saved, replaced or removed (`team.jira-token-change`,
 never the token), a team linked to or removed from a person's single sign-on
 (`team.sso-link`, `team.sso-unlink`, actor `sso:<the provider's subject>`),
+a session's summary mailed to the team (`team.session-summary-email`, with
+how many mails left, never an address),
 and clearing the log viewer — the one action whose purpose can
 be to remove evidence, which is why the row goes to the database the clear does
 not touch. It survives the pod, which the super admin's in-memory log

@@ -21,6 +21,7 @@ import avatarsEn from './locales/en/avatars';
 import commonEn from './locales/en/common';
 import dashboardEn from './locales/en/dashboard';
 import errorsEn from './locales/en/errors';
+import sessionExportEn from './locales/en/sessionExport';
 import feedbackEn from './locales/en/feedback';
 import healthCheckEn from './locales/en/healthCheck';
 import inviteEn from './locales/en/invite';
@@ -42,6 +43,7 @@ import avatarsFr from './locales/fr/avatars';
 import commonFr from './locales/fr/common';
 import dashboardFr from './locales/fr/dashboard';
 import errorsFr from './locales/fr/errors';
+import sessionExportFr from './locales/fr/sessionExport';
 import feedbackFr from './locales/fr/feedback';
 import healthCheckFr from './locales/fr/healthCheck';
 import inviteFr from './locales/fr/invite';
@@ -66,6 +68,7 @@ export const NAMESPACES = {
   common: [commonEn, commonFr],
   dashboard: [dashboardEn, dashboardFr],
   errors: [errorsEn, errorsFr],
+  sessionExport: [sessionExportEn, sessionExportFr],
   feedback: [feedbackEn, feedbackFr],
   healthCheck: [healthCheckEn, healthCheckFr],
   invite: [inviteEn, inviteFr],
@@ -90,6 +93,7 @@ export const en = {
   ...commonEn,
   ...dashboardEn,
   ...errorsEn,
+  ...sessionExportEn,
   ...feedbackEn,
   ...healthCheckEn,
   ...inviteEn,
@@ -117,6 +121,7 @@ export const fr: Messages = {
   ...commonFr,
   ...dashboardFr,
   ...errorsFr,
+  ...sessionExportFr,
   ...feedbackFr,
   ...healthCheckFr,
   ...inviteFr,
