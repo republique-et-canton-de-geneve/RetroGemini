@@ -582,3 +582,38 @@ body {
     transition: height 0.5s cubic-bezier(0.4, 0, 0.2, 1);
   }
 }
+
+/* The print view of a session summary (docs/agents/export-share.md,
+   components/sessionExport/PrintableSummary.tsx). Never drawn on screen. While
+   it prints, the body carries `printing-summary` and nothing else of the page
+   is printed: the summary alone, dark on white, no card or action cut across
+   two pages, no heading left alone at the foot of one. */
+.print-summary {
+  display: none;
+}
+
+@media print {
+  body.printing-summary {
+    background: #fff;
+  }
+  body.printing-summary > :not(.print-summary) {
+    display: none !important;
+  }
+  body.printing-summary > .print-summary {
+    display: block;
+    color: var(--color-slate-900);
+    background: #fff;
+    font-size: 11pt;
+    line-height: 1.45;
+  }
+  .print-summary li,
+  .print-summary p {
+    break-inside: avoid;
+  }
+  .print-summary h1,
+  .print-summary h2,
+  .print-summary h3,
+  .print-summary h4 {
+    break-after: avoid;
+  }
+}

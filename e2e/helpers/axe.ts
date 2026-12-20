@@ -153,6 +153,13 @@ export const BASELINE: Record<string, number> = {
   // e2e/retro-card-editor.spec.ts (54.0): a Brainstorm card open for editing,
   // scoped, its field as tall as its text.
   'retro-card-editor': 0,
+  // e2e/export-share.spec.ts: "Share the results" on a retrospective's Review
+  // step (light) and Close step (dark, with the e-mail), the e-mail dialog and
+  // the dashboard's "Download or share" dialog, each scoped. Joined at zero.
+  'export-panel-review': 0,
+  'export-panel-close': 0,
+  'export-email-dialog': 0,
+  'export-dashboard-dialog': 0,
 };
 
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];

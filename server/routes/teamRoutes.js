@@ -33,6 +33,7 @@ import {
 import { registerJiraTeamRoutes } from './jiraRoutes.js';
 import { registerTeamAvatarRoutes } from './teamAvatarRoutes.js';
 import { keepRenamedNames, registerTeamMemberNameRoutes, storedMemberRows } from './teamMemberNameRoutes.js';
+import { registerSessionSummaryRoutes } from './sessionSummaryRoutes.js';
 
 // The team-record lists that only their own granular routes may change. See
 // the `/update` handler for why a whole-list write is refused. The feedbacks
@@ -232,6 +233,7 @@ const registerTeamRoutes = ({
   registerTeamTemplateRoutes({ app, authenticateTeam, atomicUpdateTeam });
   registerTeamAvatarRoutes({ app, authenticateTeam, atomicUpdateTeam, liveSessionPatch });
   registerTeamMemberNameRoutes({ app, authenticateTeam, atomicUpdateTeam, liveSessionPatch });
+  registerSessionSummaryRoutes({ app, dataStore, authenticateTeam, mailerService, securityEvents });
 
   // The team's Jira status, token, target, issue types and issue creation
   // (`jiraRoutes.js`). Registered here rather than from `server.js`, so they

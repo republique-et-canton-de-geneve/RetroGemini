@@ -58,6 +58,7 @@ import { useAiEnabled } from './session/useAiEnabled';
 import { applyRewording, newSessionAction, restoreOriginalText } from './session/actionRewording';
 import { ActionCheckContext, type ActionCheckEnvironment } from './session/actionCheckContext';
 import SessionFacilitation from './session/SessionFacilitation';
+import SessionExportPanel from './sessionExport/SessionExportPanel';
 import { isSessionFacilitator, mayChooseSessionFacilitator, sessionFacilitatorIdOf } from '../utils/sessionFacilitator.js';
 
 interface Props {
@@ -1695,6 +1696,9 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
                 })
               )}
             </div>
+            <div className="mt-6 empty:hidden">
+              <SessionExportPanel kind="healthCheck" session={session} team={team} currentUser={currentUser} isFacilitator={isFacilitator} />
+            </div>
           </div>
         </div>
       </div>
@@ -1811,6 +1815,8 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
             />
           )}
         </div>
+
+        <SessionExportPanel kind="healthCheck" session={session} team={team} currentUser={currentUser} isFacilitator={isFacilitator} tone="dark" />
 
         {/* Named after where the exit leads (the team role, as App routes it),
             as in the retrospective's Close screen. */}

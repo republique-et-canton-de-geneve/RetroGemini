@@ -8,6 +8,7 @@ import { isActionImpactRatingEnabled } from '../session/closedActionsForRating';
 import { ROTI_FOLLOW_UP_LINK_ID } from '../session/retroConstants';
 import JiraActionControl from '../jira/JiraActionControl';
 import JiraBatchButton from '../jira/JiraBatchButton';
+import TeamActionsCsvButton from '../sessionExport/TeamActionsCsvButton';
 import type { JiraActionKind } from '../jira/jiraAvailability';
 import {
   CARD,
@@ -304,6 +305,12 @@ const DashboardActionsTab: React.FC<Props> = ({
           </div>
         ))
       )}
+    </div>
+    {/* Every action of the team, open and closed whatever the filter, as a
+        CSV file (docs/agents/export-share.md). Under the list: the toolbar
+        row above keeps its filters and its Jira button alone. */}
+    <div className="mt-3 flex justify-end">
+      <TeamActionsCsvButton team={team} />
     </div>
   </div>
   );

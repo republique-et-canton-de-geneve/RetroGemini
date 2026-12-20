@@ -85,6 +85,14 @@ were already recorded (`backup.restore`).
 `team.sso-unlink`, whose actor is `sso:<the provider's subject>` — the only rows
 of the trail that name a person, and only through the provider's own id.
 
+**The summary e-mail adds one** (`export-share.md`):
+`team.session-summary-email`, whenever a facilitator mails a session's summary
+to members, sent or not. Its detail says which session (`sessionType`,
+`sessionId`), how many mails left and how many failed, and which credential sent
+it (`credential`): never an address, nor who received it. It is recorded because
+it sends what a session said out of the application, through the deployment's
+mail identity.
+
 **Reading the trail is `k8s/README.md` → *Reading the audit trail*.** There is
 deliberately no endpoint and no super-admin panel: a viewer is a user-visible
 feature (bump `X`, one changelog bullet), and this is a hardening change.

@@ -48,6 +48,13 @@ the routes and the React forms both import it.
   directory answers through `parseEmailInput` and keeps a person only when it
   is one valid address, lowercased and once: the dialog invites what it shows,
   as if it had been typed. Guarded by `__tests__/directoryService.test.ts`.
+- **So does the summary e-mail** (*Export and share*, `export-share.md`).
+  `/api/team/:teamId/session-summary/email` mails only the addresses the
+  roster holds for the active members the facilitator ticked, each passed
+  through `parseEmailInput` and mailed once (compared lowercased), one mail per
+  member; the dialog lists the same members by the same rule
+  (`components/sessionExport/mailableMembers.ts`). No address comes from the
+  request. Guarded by `__tests__/sessionSummaryRoutes.test.ts`.
 - **A team is created with a recovery address or not at all** (37.0). A team
   without one has no way back from a forgotten password — the facilitator above
   created a second team instead. `/api/team/create` answers

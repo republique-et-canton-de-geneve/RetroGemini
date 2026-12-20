@@ -470,6 +470,13 @@ change to it lands in both.**
   facilitator (`mayRewordAction`), a screen rule, as their edit of a proposal
   is. The facilitator's 48.0 "Review with AI" button lived in the
   retrospective alone: a health check's actions were never reviewed.
+- **One way to share the results** — `components/sessionExport/SessionExportPanel.tsx`
+  (*Export and share*, `export-share.md`). "Share the results" on the Review
+  and Close steps of both types: the same downloads, print view and e-mail,
+  the summary built by `utils/sessionSummary.js` for either kind. Each screen
+  passes its kind, its session, its team and whether the viewer facilitates;
+  the Close screens pass `tone="dark"`. Its own folder rather than
+  `components/session/`: the dashboard's dialog uses the same controls.
 
 What is deliberately **not** shared yet: the session headers themselves (the
 retro's carries the tips and counts different things, and both are pinned by the

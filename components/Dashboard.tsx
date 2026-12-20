@@ -25,6 +25,7 @@ import { ROTI_MAX, retroRotiSummary } from './dashboard/retroRoti';
 import StarRating from './common/StarRating';
 import { isActionImpactRatingEnabled } from './session/closedActionsForRating';
 import SessionFacilitatorField from './dashboard/SessionFacilitatorField';
+import SessionExportButton from './sessionExport/SessionExportButton';
 import { groupHealthChecksByTemplate } from './dashboard/healthCheckUtils';
 import ReleaseAnalysisModal from './dashboard/ReleaseAnalysisModal';
 import RecoveryEmailSetting from './dashboard/RecoveryEmailSetting';
@@ -1675,6 +1676,7 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
                         <div className="flex items-center gap-1 ml-auto shrink-0">
                             {isAdmin && editingRetroId !== retro.id && (
                               <>
+                                <SessionExportButton kind="retrospective" session={retro} team={team} currentUser={currentUser} />
                                 <button
                                   onClick={() => {
                                       setEditingRetroId(retro.id);
@@ -2118,6 +2120,7 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
                       <div className="flex items-center gap-1 ml-auto shrink-0">
                         {isAdmin && editingHealthCheckId !== hc.id && (
                           <>
+                            <SessionExportButton kind="healthCheck" session={hc} team={team} currentUser={currentUser} />
                             <button
                               onClick={() => {
                                 setEditingHealthCheckId(hc.id);
