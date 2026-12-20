@@ -16,7 +16,9 @@ import { audit } from './helpers/axe';
  * Every state is audited with real data behind it: a team with a feedback, and
  * a retrospective kept live in a second browser so the Live tab has a session
  * card to show. The settings cards are opened up (the AI fields, an info
- * message preview, a restore file chosen) and then discarded by a reload.
+ * message preview, a restore file chosen) and then discarded by a reload. The
+ * one state no real data brings, an AI key saved (the e2e server holds none),
+ * comes from the card's read answered in the browser: a read, nothing stored.
  *
  * **Nothing here may change the server for the specs that follow.** The page
  * carries whole-store actions — "Upload & Restore" once a file is chosen and
@@ -170,6 +172,56 @@ test('audits every tab of the super-admin console with axe-core', async ({ brows
   await admin.reload();
   await expect(admin.getByRole('heading', { name: /Super Admin Dashboard/ })).toBeVisible({ timeout: 10_000 });
   await expect(admin.getByRole('button', { name: 'Upload & Restore' })).toBeDisabled();
+
+  // 3b. The AI card with a key saved, which the e2e server never holds: its
+  //     read is answered here (`apiKeySet`, as a pod of this release answers),
+  //     and the card audited on its own in the three states only a saved key
+  //     brings: the address moved to another server, which Save refuses before
+  //     sending anything (the warning and the key's error, beside the key); the
+  //     key marked for removal; and both fields refused at once, each
+  //     `aria-invalid` with its error. Every refusal is the card's own, so no
+  //     save is sent (nor allowed: the save route is not on the allowlist), and
+  //     the reload throws it all away.
+  const AI_READ = '**/api/super-admin/ai-settings';
+  await admin.route(AI_READ, (route) => route.fulfill({
+    json: { ai: { enabled: true, apiUrl: 'http://127.0.0.1:11434/v1', allowSelfSignedCerts: false, apiKeySet: true } },
+  }));
+  await admin.reload();
+  const aiCard = admin.getByRole('region', { name: 'AI Assistant', exact: true });
+  const keyGroup = aiCard.getByRole('group', { name: 'API Key', exact: true });
+  await expect(keyGroup).toContainText('A key is saved. It is never shown again.', { timeout: 10_000 });
+  await aiCard.getByLabel(/API URL/).fill('http://127.0.0.1:8080/v1');
+  await expect(keyGroup).toContainText('The address now points to another server');
+  await aiCard.getByRole('button', { name: 'Save Settings' }).click();
+  await expect(keyGroup.getByRole('alert')).toHaveText(
+    'The saved key belongs to another server. Enter the key for this address, or remove the saved key.',
+  );
+  await expect(keyGroup.getByRole('button', { name: 'Replace the key' })).toBeFocused();
+  await auditConsole(admin, testInfo, 'admin-console-ai-key-moved', { scope: aiCard });
+
+  await keyGroup.getByRole('button', { name: 'Remove the key' }).click();
+  await expect(keyGroup).toContainText('The saved key is removed when you save the settings.');
+  await expect(keyGroup.getByRole('button', { name: 'Keep the saved key' })).toBeFocused();
+  await auditConsole(admin, testInfo, 'admin-console-ai-key-remove', { scope: aiCard });
+
+  await keyGroup.getByRole('button', { name: 'Keep the saved key' }).click();
+  await aiCard.getByRole('button', { name: 'Replace the key' }).click();
+  const keyField = aiCard.getByLabel('API Key', { exact: true });
+  await expect(keyField).toBeFocused();
+  await aiCard.getByLabel(/API URL/).fill('not an address');
+  await aiCard.getByRole('button', { name: 'Save Settings' }).click();
+  await expect(aiCard.getByLabel(/API URL/)).toBeFocused();
+  await expect(aiCard.getByLabel(/API URL/)).toHaveAttribute('aria-invalid', 'true');
+  await expect(keyField).toHaveAttribute('aria-invalid', 'true');
+  await expect(aiCard.getByRole('alert')).toHaveText([
+    /^Enter the base URL of the API, starting with http:\/\/ or https:\/\//,
+    'Enter the new key, or keep the saved one.',
+  ]);
+  await auditConsole(admin, testInfo, 'admin-console-ai-field-errors', { scope: aiCard });
+
+  await admin.unroute(AI_READ);
+  await admin.reload();
+  await expect(admin.getByRole('heading', { name: /Super Admin Dashboard/ })).toBeVisible({ timeout: 10_000 });
 
   // 4. Feedback, and the comment dialog over it.
   await admin.getByRole('button', { name: /Feedback \(\d+\)/ }).click();
