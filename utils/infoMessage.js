@@ -40,3 +40,14 @@ export const servedInfoMessage = (value) => {
   const end = last >= 0xd800 && last <= 0xdbff ? INFO_MESSAGE_MAX_LENGTH - 1 : INFO_MESSAGE_MAX_LENGTH;
   return value.slice(0, end);
 };
+
+/**
+ * The banner of an answer of `/api/info-message`, as the screens that draw it
+ * read it (the login screen, the dashboard, the console's card): the route's
+ * own rule, applied again by the reader. The route serves text, but a reader
+ * does not take the wire's word for it: an answer of another shape (a pod
+ * older than the route's rule, a gateway's own JSON) put an object into
+ * React's children, which stopped the login screen for every visitor.
+ */
+export const infoMessageOfAnswer = (data) =>
+  servedInfoMessage(data !== null && typeof data === 'object' && !Array.isArray(data) ? data.infoMessage : undefined);
