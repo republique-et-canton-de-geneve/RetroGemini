@@ -73,7 +73,9 @@
    since they joined (43.0);
    `e2e/admin-console-accessibility.spec.ts` caps the whole super-admin console
    once per tab (Teams, a team's inline editor, the settings cards opened up,
-   Feedback and its comment dialog, Live, Logs, Backups), behind an allowlist
+   the whole-store restore's confirmation, the AI card with a key saved in
+   three states, scoped, Feedback and its comment dialog, Live, Logs,
+   Backups), behind an allowlist
    that aborts any console call it did not mean to make; `e2e/jira.spec.ts` the
    eleven Jira screens, at 0 since they joined (2026-10-20; the team's board
    and its members' Jira users in 50.0, the dialog for an issue Jira cannot

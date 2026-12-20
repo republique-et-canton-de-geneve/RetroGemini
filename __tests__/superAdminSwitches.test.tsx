@@ -25,6 +25,8 @@ beforeEach(() => {
     '/api/super-admin/feedbacks': { feedbacks: [] },
     '/api/super-admin/admin-email': { adminEmail: 'admin@example.com', notifyNewTeam: true },
     '/api/super-admin/ai-settings': { ai: { enabled: true, apiUrl: 'http://llm.local', allowSelfSignedCerts: false } },
+    // Turning the AI off saves that alone, and the card shows what was stored.
+    '/api/super-admin/ai-settings/save': { success: true, ai: { enabled: false, apiUrl: 'http://llm.local', allowSelfSignedCerts: false, apiKeySet: false } },
     '/api/super-admin/logs': { logs: [] },
     '/api/super-admin/active-sessions': { sessions: [] },
     '/api/super-admin/backups/list': { backups: [], config: { enabled: true, intervalHours: 24, maxCount: 7, onStartup: true } },

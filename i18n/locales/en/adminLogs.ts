@@ -9,6 +9,8 @@ const adminLogs = {
   'adminLogs.clear': 'Clear Logs',
   'adminLogs.confirmClear': 'Are you sure you want to clear all server logs?',
   'adminLogs.cleared': 'Server logs cleared',
+  'adminLogs.notice.loadFailed': 'The server logs could not be loaded. Try again.',
+  'adminLogs.notice.clearFailed': 'The server logs could not be cleared. Try again.',
 
   // Filters
   'adminLogs.levelLabel': 'Level:',

@@ -86,8 +86,8 @@ const ACTION_CHECK_BOUNDS = Object.freeze({
   runsPerPod: 4
 });
 
-// What the AI may be handed about one action: the limits of the 48.0 review
-// route (`/api/ai/review-actions`), which reads them from here too.
+// What the AI may be handed about one action: the limits the 48.0 review
+// route had (removed since; the check and the rewording read them here).
 const REVIEW_LIMITS = Object.freeze({
   proposals: 20,
   proposalChars: 500,

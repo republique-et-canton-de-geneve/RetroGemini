@@ -2,9 +2,8 @@
  * AI Service - OpenAI-compatible LLM integration for RetroGemini.
  *
  * Provides these capabilities when AI is configured and enabled: a group
- * title, ticket groupings, a retrospective summary, a release analysis, the
- * review of the actions proposed on a Discuss topic (46.0), and the check and
- * the rewording of one action (49.0).
+ * title, ticket groupings, a retrospective summary, a release analysis, and
+ * the check and the rewording of one action (49.0).
  *
  * The service talks to any OpenAI-compatible chat completion endpoint.
  * Supports self-signed TLS certificates for internal/air-gapped deployments.
@@ -20,10 +19,11 @@ import { ACTION_CHECK_REASON_MAX_LENGTH, isActionCheckVerdict, normaliseActionTe
 const AI_REQUEST_TIMEOUT_MS = 30000;
 
 // What an action is, for the automatic check and the rewording of 49.0. The
-// coaching rules of the owner's test of 46.0 (see reviewActionProposals): the
-// next step assigns owners, so a missing one is never a fault; a practice is
-// made real by documenting it in the team's working agreements; the Scrum
-// Guide (2020) sizes an improvement for the next Sprint Backlog.
+// coaching rules of the owner's test of 46.0, first written for the review of
+// a topic's proposals that 49.0 replaced: the next step assigns owners, so a
+// missing one is never a fault; a practice is made real by documenting it in
+// the team's working agreements; the Scrum Guide (2020) sizes an improvement
+// for the next Sprint Backlog.
 const ACTION_DEFINITION =
   'An action is a one-off step the team can finish during the next sprint, alongside its work, and whose result anyone can check at the next retrospective: done or not done. ' +
   'It starts with a verb and says what will be done or produced. ' +
@@ -640,133 +640,6 @@ const createAiService = ({ dataStore }) => {
   };
 
   /**
-   * Review the actions proposed on one Discuss topic (46.0). Each proposal is
-   * judged `concrete`, `vague` (too broad to carry out) or `not_an_action` (a
-   * goal or a wish, "Communicate better"); one that is not concrete comes back
-   * with a short reason and up to three concrete actions grounded in the
-   * topic's cards. Only the facilitator's screen asks, and shows the answer.
-   *
-   * Input (bounded by the route): { retroName, language: 'en' | 'fr', topic:
-   * { title, column?, isGroup }, cards: [{ text, comments }], proposals:
-   * [{ id, text, accepted }], otherTopics: [title], otherProposals?: [text] }.
-   * The screen sends one proposal at a time (48.0), with the topic's other
-   * proposals as `otherProposals`: context only, never reviewed, and never
-   * suggested again.
-   * Returns { reviews: [{ id, verdict, reason, suggestions }] }, one review at
-   * most per proposal sent, or null when AI is disabled.
-   */
-  const reviewActionProposals = async ({ retroName, language, topic, cards, proposals, otherTopics, otherProposals } = {}) => {
-    const ai = await getAiSettings();
-    if (!ai) return null;
-    if (!Array.isArray(proposals) || proposals.length === 0) return { reviews: [] };
-
-    const lines = [`Retrospective: "${retroName || 'Untitled'}"`];
-    const where = topic?.column ? ` — column "${topic.column}"` : '';
-    lines.push(`Topic (${topic?.isGroup ? 'a group of cards' : 'a card'}): "${topic?.title || ''}"${where}`);
-    if (Array.isArray(cards) && cards.length > 0) {
-      lines.push('Cards of the topic:');
-      for (const card of cards) {
-        lines.push(`- ${card.text}`);
-        for (const comment of card.comments || []) lines.push(`  - comment: ${comment}`);
-      }
-    }
-    if (Array.isArray(otherTopics) && otherTopics.length > 0) {
-      lines.push('Other topics of this retrospective, for context only:');
-      for (const title of otherTopics) lines.push(`- ${title}`);
-    }
-    if (Array.isArray(otherProposals) && otherProposals.length > 0) {
-      lines.push('Other actions already proposed on this topic, for context only (do not review them):');
-      for (const text of otherProposals) lines.push(`- ${text}`);
-    }
-    lines.push('Proposed actions to review:');
-    for (const proposal of proposals) {
-      lines.push(`- [${proposal.id}] ${proposal.text}${proposal.accepted ? ' (already accepted)' : ''}`);
-    }
-
-    const fallbackLanguage = language === 'fr' ? 'French' : 'English';
-    const messages = [
-      {
-        role: 'system',
-        // The coaching rules follow the owner's test of 46.0: the next step
-        // of a retrospective assigns owners, so a missing one is never a
-        // fault here, and a practice is made real by documenting it in the
-        // team's working agreements, the usual home of a retrospective's
-        // standing norms. The Scrum Guide (2020) sizes an improvement for the
-        // next Sprint Backlog: an action is finished within one sprint.
-        content:
-          'You are an experienced agile coach. A retrospective facilitator asks you to check the actions the team proposed on one discussion topic, ' +
-          'so that every action the team keeps is one it can carry out during the next sprint. ' +
-          'An action is a one-off step the team can finish during the next sprint, alongside its work, and whose result anyone can check at the next retrospective: done or not done. ' +
-          'It starts with a verb and says what will be done or produced. ' +
-          'Owners and dates are not part of this review: the next step of the retrospective assigns each action its owner, and every action is meant for the next sprint. ' +
-          'Never call a proposal vague because it names no owner, person, role or date, never say who should carry it out, and put no owner or date in a suggestion. ' +
-          'A practice is not an action: a habit, a rule or a way of working the team means to keep ("from now on", "always", "each time", "before every", "stop doing") has no end and is never done. ' +
-          'The action that makes a practice real is for the team to agree on it and write it into its team practices, its working agreements: ' +
-          '"Document in our team practices: <the practice, stated precisely>". A proposal that does this is concrete. ' +
-          'Judge each proposal: ' +
-          '"concrete": an action as defined above. ' +
-          '"vague": it points at a real action but is too broad, too imprecise or too big to finish in one sprint (no clear result or scope). ' +
-          '"not_an_action": a goal, a wish, a value, a complaint or a practice ("Communicate better", "Be more agile", "Stop rejecting ideas before trying them"). ' +
-          'For each proposal that is not concrete, give a one-sentence reason and 2 to 3 actions, as defined above, that reach its intent, grounded in the topic and its cards; each has at most 25 words. ' +
-          'A suggestion is never a practice: when the answer is a new way of working, one suggestion documents it ("Document in our team practices: …") and the others are one-off steps. ' +
-          'For a proposal too big for one sprint, suggest its first step that fits in one. ' +
-          'When the cause lies outside the team\'s reach (another team, management), suggest the step the team itself can take: a specific request, a proposal to prepare, a point to raise. ' +
-          'Never invent names, tools or facts the cards do not mention. Never suggest an action already proposed on the topic. ' +
-          'For a concrete proposal, leave the reason empty and give no suggestions. ' +
-          `Write the reasons and suggestions in the language of the cards and proposals; if unsure, in ${fallbackLanguage}. ` +
-          'Reply with valid JSON only — no markdown, no prose, no code fences. ' +
-          'Schema: {"reviews":[{"id":"<proposal id>","verdict":"concrete"|"vague"|"not_an_action","reason":"...","suggestions":["..."]}]}. ' +
-          'Review every proposal exactly once, with the ids given.'
-      },
-      { role: 'user', content: `${lines.join('\n')}\n\nRespond now with the JSON object only.` }
-    ];
-
-    // Twenty vague proposals, each with a reason and three suggestions, can
-    // reach the output limit, and a reply cut there loses its closing
-    // brackets. It is continued where it stopped, as the release analysis is.
-    // The reply is read first: a model that finished its JSON and kept
-    // writing to the limit still answers. Only a reply that cannot be read
-    // after being cut or continued is an error (`ai_error`), never an empty
-    // review; one read whole in one round that holds no reviews reviews nothing.
-    const { content, truncated, rounds } = await chatCompletionWithContinuation(
-      ai,
-      messages,
-      { temperature: 0.3, maxTokens: 2000 },
-      { maxContinuations: 2 }
-    );
-    const parsed = parseJsonObject(content);
-    if (!parsed || !Array.isArray(parsed.reviews)) {
-      if (truncated) throw new Error('AI action review was cut at the output limit');
-      if (rounds > 1) throw new Error('AI action review could not be read once continued');
-      return { reviews: [] };
-    }
-
-    const asked = new Set(proposals.map((proposal) => proposal.id));
-    const reviewed = new Set();
-    const reviews = [];
-    for (const review of parsed.reviews) {
-      if (!review || typeof review !== 'object') continue;
-      const { id, verdict } = review;
-      if (typeof id !== 'string' || !asked.has(id) || reviewed.has(id)) continue;
-      if (!isActionCheckVerdict(verdict)) continue;
-      reviewed.add(id);
-      // Shown on the facilitator's screen, and a suggestion becomes a
-      // proposal's text, stored: never half an emoji (utils/textCut.js), and
-      // never a lone surrogate the model escaped, which PostgreSQL's jsonb
-      // refuses in a stored record (docs/agents/data-persistence.md).
-      const reason = typeof review.reason === 'string' ? cutCodeUnits(review.reason.toWellFormed().trim(), 300) : '';
-      const suggestions = verdict === 'concrete' || !Array.isArray(review.suggestions)
-        ? []
-        : review.suggestions
-          .filter((suggestion) => typeof suggestion === 'string' && suggestion.trim())
-          .map((suggestion) => cutCodeUnits(suggestion.toWellFormed().trim(), 300))
-          .slice(0, 3);
-      reviews.push({ id, verdict, reason, suggestions });
-    }
-    return { reviews };
-  };
-
-  /**
    * Check one action added in a session (49.0): is it one the team can carry
    * out? `context` is what proposalReviews.js → buildCheckContext built from
    * the stored session. Returns `{ verdict, reason }` — `reason` one sentence
@@ -890,7 +763,6 @@ const createAiService = ({ dataStore }) => {
     suggestTicketGroups,
     generateRetroSummary,
     generateReleaseAnalysis,
-    reviewActionProposals,
     checkAction,
     rewordAction
   };

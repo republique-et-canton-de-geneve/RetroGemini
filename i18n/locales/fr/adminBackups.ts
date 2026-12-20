@@ -62,6 +62,7 @@ const adminBackups: Record<keyof typeof en, string> = {
   'adminBackups.notice.deleted': 'Sauvegarde supprimée',
   'adminBackups.notice.deleteFailed': 'La suppression de la sauvegarde a échoué',
   'adminBackups.notice.updateFailed': 'La mise à jour de la sauvegarde a échoué',
+  'adminBackups.notice.loadFailed': 'Les sauvegardes n’ont pas pu être chargées. Réessayez.',
   'adminBackups.notice.restoreInvalid':
     'Cette sauvegarde ne peut pas être restaurée\u00a0: son contenu n’est pas une archive valide. Rien n’a été modifié.',
 

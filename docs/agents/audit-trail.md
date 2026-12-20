@@ -40,6 +40,47 @@ a restore had ever happened.
 > `server.js` and checks each registrar receives it. It proves the argument is
 > written, not that it runs — the same limit H44's middleware has.
 
+**The console's settings and its feedback moderation are recorded too.** Each
+of these routes changed what the deployment does, or what everyone reads, with
+no row behind it. The decision for each, kept beside its action in
+`SECURITY_ACTIONS`:
+
+- `ai-settings.update` — every save of the AI settings, `test-ai`'s included:
+  the previous console's Test saves the form it sends (with `enabled: true`)
+  before it tests, and that save went unrecorded. The detail holds the address,
+  the model, the TLS choice, the route (`save`, `update-ai-settings`,
+  `test-ai`) and `keyChange` (`none`, `kept`, `set`, `replaced`, `removed`,
+  `dropped`), **never the key**. The field is not named `apiKey` on purpose:
+  `redactSecrets` would replace its value, and the point is to read what became
+  of the key.
+- `backup.update` — a label or the protection changed: unprotecting hands a
+  backup to the retention purge, and a protected snapshot can be the only copy
+  of what a restore or a deletion replaced. Target the backup id, detail the
+  fields changed.
+- `info-message.update` — the banner every visitor reads, the login screen
+  included: the one place the credential holder speaks to everyone in the
+  deployment's name (a phishing message among them). The detail keeps whether
+  it was cleared, its length and its first 200 code units, because the next
+  banner overwrites it.
+- `admin-email.change` — where every feedback and every new-team mail goes.
+  Recorded as a team's recovery address is: whether it was cleared, never the
+  address.
+- `new-team-notification.change` — turning off the mail that announces a new
+  team removes a signal, the reason `logs.clear` is recorded.
+- `feedback.comment` — text written into a team's record in the
+  administrator's name and mailed to the team; the row names the comment
+  (team, comment id, length), which keeps the text.
+- `feedback.delete` — a team's feedback removed with its comments and
+  screenshots, no backup taken. Target the feedback id, detail the team and
+  where it was (`from`: the team's record or the orphaned feedbacks). Recorded
+  only when a feedback was deleted: an id that matched nothing still answers
+  `200`, as before, and records nothing.
+
+**Not recorded: a feedback's read flag and status** (`feedbacks/update`). They
+are workflow flags the console sets back with one click, and the status mail's
+text is fixed. The whole-store restore and the restore from a stored backup
+were already recorded (`backup.restore`).
+
 **Single sign-on adds two actions** (`sso.md`): `team.sso-link` and
 `team.sso-unlink`, whose actor is `sso:<the provider's subject>` — the only rows
 of the trail that name a person, and only through the provider's own id.

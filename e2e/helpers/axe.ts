@@ -112,6 +112,12 @@ export const BASELINE: Record<string, number> = {
   'admin-console-teams': 0,
   'admin-console-team-edit': 0,
   'admin-console-settings-open': 0,
+  'admin-console-restore-confirm': 0,
+  // The AI card with a key saved, scoped: the address moved to another server
+  // (the warning, Save's refusal), the key to be removed, both fields refused.
+  'admin-console-ai-key-moved': 0,
+  'admin-console-ai-key-remove': 0,
+  'admin-console-ai-field-errors': 0,
   'admin-console-feedbacks': 0,
   'admin-console-comment-dialog': 0,
   'admin-console-live': 0,

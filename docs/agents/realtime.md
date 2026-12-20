@@ -345,9 +345,10 @@ Stated residuals, each an owner's decision of the 49.0 review:
   it saves keeps whatever check it carries, so a crafted 48.0 client could
   plant a check for the length of the rollout, and a 49.0 pod then keeps it as
   the stored one until the text changes; an action added through a 48.0 pod is
-  claimed by the next write that lands on a 49.0 pod. A 48.0 tab keeps its
-  "Review with AI" button, which still answers (`/api/ai/review-actions`, kept
-  one release).
+  claimed by the next write that lands on a 49.0 pod. A 48.0 tab kept its
+  "Review with AI" button, which still answered while the route was kept; the
+  route is removed since (`/api/ai/review-actions`, *API*), and a tab that old
+  gets a `404` for it.
 - **A baseline the pod cannot read** (D7). The guard reads the same baseline
   the write is compared with. With none (the store does not answer and this
   pod holds no copy), every check in the write is dropped and the actions are
