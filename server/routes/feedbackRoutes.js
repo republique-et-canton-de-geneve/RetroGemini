@@ -1,5 +1,5 @@
 import { randomBytes } from 'crypto';
-import rateLimit from 'express-rate-limit';
+import { rateLimit } from 'express-rate-limit';
 // Stored text is cut without ever halving an emoji: half of one in the team
 // record is text PostgreSQL's jsonb refuses (utils/textCut.js).
 import { cutCodeUnits } from '../../utils/textCut.js';

@@ -31,7 +31,7 @@
  * layer answers 404.
  */
 import express from 'express';
-import rateLimit from 'express-rate-limit';
+import { rateLimit } from 'express-rate-limit';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { extname, join, relative, sep } from 'node:path';
 import { createPublicAccess, renderPublicHtml } from '../services/publicAccess.js';

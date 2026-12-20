@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomInt } from 'crypto';
-import rateLimit from 'express-rate-limit';
+import { rateLimit } from 'express-rate-limit';
 import { hashPassword, isHashedPassword } from '../services/passwordHashing.js';
 import { isPasswordLongEnough, PASSWORD_TOO_SHORT_ERROR } from '../../utils/passwordPolicy.js';
 import { parseEmailInput, INVALID_EMAIL_ERROR } from '../../utils/emailAddress.js';

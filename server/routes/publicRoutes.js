@@ -1,4 +1,4 @@
-import rateLimit from 'express-rate-limit';
+import { rateLimit } from 'express-rate-limit';
 import { compactInviteLink } from '../../utils/inviteLink.js';
 import { createPublicOriginResolver } from '../services/publicOrigin.js';
 import { buildInviteEmail } from '../services/emailTemplates.js';

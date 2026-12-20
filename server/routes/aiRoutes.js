@@ -1,4 +1,4 @@
-import rateLimit from 'express-rate-limit';
+import { rateLimit } from 'express-rate-limit';
 // The context of the automatic check of 49.0, which the rewording reads.
 import { buildCheckContext } from '../services/proposalReviews.js';
 import { currentActionCheck } from '../../utils/actionCheck.js';

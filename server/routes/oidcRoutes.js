@@ -38,7 +38,7 @@
  * routes answer `404 sso_disabled`. Nothing else in the application changes.
  */
 
-import rateLimit from 'express-rate-limit';
+import { rateLimit } from 'express-rate-limit';
 import { OIDC_CALLBACK_PATH } from '../services/oidcConfig.js';
 import { SsoError } from '../services/oidcService.js';
 import { createPublicAccess } from '../services/publicAccess.js';

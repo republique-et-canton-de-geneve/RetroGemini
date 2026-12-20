@@ -1,4 +1,4 @@
-import rateLimit from 'express-rate-limit';
+import { rateLimit } from 'express-rate-limit';
 import { isValidRaterId } from '../../utils/actionImpact.js';
 import { cleanMemberName, isMemberNameTaken, isNameTime } from '../../utils/memberName.js';
 import { NO_OP_LIVE_SESSION_PATCH } from '../services/liveSessionRename.js';

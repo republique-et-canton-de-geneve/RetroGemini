@@ -1,5 +1,5 @@
 import { randomBytes } from 'crypto';
-import rateLimit from 'express-rate-limit';
+import { rateLimit } from 'express-rate-limit';
 import {
   AGREEMENTS_MAX_ACTIVE,
   AGREEMENTS_MAX_STORED,
