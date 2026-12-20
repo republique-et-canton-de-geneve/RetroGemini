@@ -22,3 +22,21 @@ export const parseInfoMessage = (value) => {
   if (typeof value !== 'string' || value.length > INFO_MESSAGE_MAX_LENGTH) return { ok: false };
   return { ok: true, message: value };
 };
+
+/**
+ * The banner `/api/info-message` serves, whatever the row holds: its text, or
+ * `''` when it holds none. Only this release's save checks what it stores; a
+ * banner saved before it (the previous route stored any JSON, and the previous
+ * console's field had no bound) or by a pod of the previous release during a
+ * rolling update is read here too. A longer text is served cut to the bound,
+ * never inside a character: the console reads the same route, so it shows
+ * what visitors see.
+ */
+export const servedInfoMessage = (value) => {
+  if (typeof value !== 'string') return '';
+  if (value.length <= INFO_MESSAGE_MAX_LENGTH) return value;
+  const last = value.charCodeAt(INFO_MESSAGE_MAX_LENGTH - 1);
+  // A high surrogate there is half of a character the bound would cut in two.
+  const end = last >= 0xd800 && last <= 0xdbff ? INFO_MESSAGE_MAX_LENGTH - 1 : INFO_MESSAGE_MAX_LENGTH;
+  return value.slice(0, end);
+};
