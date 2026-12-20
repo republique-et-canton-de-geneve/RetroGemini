@@ -89,7 +89,6 @@ const createApp = (failure: Error) => {
       suggestTicketGroups: rejects,
       generateRetroSummary: rejects,
       generateReleaseAnalysis: rejects,
-      reviewActionProposals: rejects,
       rewordAction: rejects
     },
     dataStore,
@@ -103,7 +102,6 @@ const aiEndpoints = [
   { path: '/api/ai/suggest-groups', body: { tickets: [{ id: 't1', text: 'a' }, { id: 't2', text: 'b' }] } },
   { path: '/api/ai/generate-retro-summary', body: { sessionData: { name: 'Retro' } } },
   { path: '/api/ai/generate-release-analysis', body: { retrospectives: [{ id: 'r1' }] } },
-  { path: '/api/ai/review-actions', body: { topic: { title: 'T' }, proposals: [{ id: 'p1', text: 'Mieux communiquer' }] } },
   { path: '/api/ai/reword-action', body: { sessionId: 's1', actionId: 'a1' } }
 ] as const;
 

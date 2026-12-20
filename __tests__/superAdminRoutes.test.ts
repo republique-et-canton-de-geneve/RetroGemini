@@ -1539,88 +1539,21 @@ describe('super-admin global settings', () => {
   });
 });
 
+// No screen of any release from 49.0 on calls it: the feedback form mails the
+// administrator through `/api/notify-new-feedback` (audit H29). It let the
+// console's credential mail any text to the admin address, in the
+// deployment's name.
 describe('super-admin feedback notification', () => {
-  const feedback = {
-    title: 'Timer drifts',
-    type: 'bug',
-    teamName: 'Platform',
-    submittedByName: 'Ada',
-    description: 'It drifts by a second per minute',
-    submittedAt: '2026-07-01T09:00:00.000Z'
-  };
-
-  it('mails the configured admin address', async () => {
-    const dataStore = createDataStore({ globalSettings: { adminEmail: 'admin@example.test' } });
-    const { app, sendMail, logService } = buildApp({ dataStore });
-
-    const response = await request(app, '/api/super-admin/notify-feedback', postJson(auth({ feedback })));
-
-    expect(await response.json()).toEqual({ success: true });
-    const mail = sendMail.mock.calls[0][0] as { to: string; subject: string; html: string };
-    expect(mail.to).toBe('admin@example.test');
-    expect(mail.subject).toBe('🐛 New Bug Report: Timer drifts');
-    expect(mail.html).not.toContain('image(s) attached');
-    expect(logService.addServerLog).toHaveBeenCalledWith('info', 'email', expect.stringContaining('Timer drifts'));
-  });
-
-  it('mentions attached images and labels a feature request', async () => {
+  it('is gone: the route answers as an unknown one, and mails nothing', async () => {
     const dataStore = createDataStore({ globalSettings: { adminEmail: 'admin@example.test' } });
     const { app, sendMail } = buildApp({ dataStore });
 
-    await request(app, '/api/super-admin/notify-feedback', postJson(auth({
-      feedback: { ...feedback, type: 'feature', images: ['a', 'b'] }
+    const response = await request(app, '/api/super-admin/notify-feedback', postJson(auth({
+      feedback: { title: 'Timer drifts', type: 'bug', teamName: 'Platform', submittedAt: '2026-07-01T09:00:00.000Z' }
     })));
 
-    const mail = sendMail.mock.calls[0][0] as { subject: string; html: string };
-    expect(mail.subject).toBe('✨ New Feature Request: Timer drifts');
-    expect(mail.html).toContain('2 image(s) attached');
-  });
-
-  it('refuses when SMTP is not configured', async () => {
-    const { app } = buildApp({ mailerService: { smtpEnabled: false, mailer: null } });
-
-    const response = await request(app, '/api/super-admin/notify-feedback', postJson(auth({ feedback })));
-
-    expect(response.status).toBe(501);
-    expect(await response.json()).toEqual({ error: 'email_not_configured' });
-  });
-
-  it('refuses when no admin email is configured', async () => {
-    const { app, sendMail } = buildApp();
-
-    const response = await request(app, '/api/super-admin/notify-feedback', postJson(auth({ feedback })));
-
-    expect(response.status).toBe(400);
-    expect(await response.json()).toEqual({ error: 'admin_email_not_configured' });
+    expect(response.status).toBe(404);
     expect(sendMail).not.toHaveBeenCalled();
-  });
-
-  it.each([
-    ['no feedback', {}],
-    ['no title', { feedback: { type: 'bug' } }],
-    ['no type', { feedback: { title: 'Something' } }]
-  ])('rejects a notification with %s', async (_label, body) => {
-    const dataStore = createDataStore({ globalSettings: { adminEmail: 'admin@example.test' } });
-    const { app, sendMail } = buildApp({ dataStore });
-
-    const response = await request(app, '/api/super-admin/notify-feedback', postJson(auth(body)));
-
-    expect(response.status).toBe(400);
-    expect(await response.json()).toEqual({ error: 'missing_feedback_data' });
-    expect(sendMail).not.toHaveBeenCalled();
-  });
-
-  it('answers 500 when the mailer throws', async () => {
-    const dataStore = createDataStore({ globalSettings: { adminEmail: 'admin@example.test' } });
-    const { app } = buildApp({
-      dataStore,
-      mailerService: { smtpEnabled: true, mailer: { sendMail: vi.fn(async (_mail: Record<string, unknown>) => { throw new Error('smtp down'); }) } }
-    });
-
-    const response = await request(app, '/api/super-admin/notify-feedback', postJson(auth({ feedback })));
-
-    expect(response.status).toBe(500);
-    expect(await response.json()).toEqual({ error: 'send_failed' });
   });
 });
 
