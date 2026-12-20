@@ -264,8 +264,10 @@ test.describe('the tab strips', () => {
   test('the dashboard’s tabs scroll sideways only where they do not fit, and never vertically', async ({ page }) => {
     await createTeam(page, `E2E-Scrollbars-${Date.now()}`);
     await switchToFrench(page);
-    // Its six French labels take about 880px, in a strip 960px or more wide from 1024.
-    await expectStripScrollsOnlyWhereItMust(page, 'dashboard', 6, 1024);
+    // Its seven French labels take about 1000px since Insights joined them: at
+    // 1024 the strip (about 960px) scrolls sideways, as on a phone, and from
+    // 1280 they fit (docs/agents/insights.md).
+    await expectStripScrollsOnlyWhereItMust(page, 'dashboard', 7, 1280);
     await expectRingInsideTheTab(page);
   });
 

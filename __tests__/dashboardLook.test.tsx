@@ -200,7 +200,16 @@ describe('the files of these screens', () => {
     'components/dashboard/RecoveryEmailSetting.tsx',
     'components/dashboard/ReleaseAnalysisModal.tsx',
     'components/dashboard/DashboardRevokedBanner.tsx',
-    'components/dashboard/dashboardLook.ts'
+    'components/dashboard/dashboardLook.ts',
+    'components/dashboard/insights/InsightsTab.tsx',
+    'components/dashboard/insights/InsightsFigures.tsx',
+    'components/dashboard/insights/InsightsTrends.tsx',
+    'components/dashboard/insights/InsightsChartCard.tsx',
+    'components/dashboard/insights/InsightsLineChart.tsx',
+    'components/dashboard/insights/InsightsBarChart.tsx',
+    'components/dashboard/insights/InsightsTable.tsx',
+    'components/dashboard/insights/InsightsWords.tsx',
+    'components/dashboard/insights/insightsLook.ts'
   ];
 
   it.each(files)('%s fades no control and blurs no backdrop', (path) => {
@@ -313,7 +322,7 @@ describe('the Dashboard’s screens, measured', () => {
   it('lays its tabs on a strip that scrolls sideways, with no negative margin to scroll it vertically', () => {
     renderDashboard(buildTeam(), 'RETROS');
     const tabs = [...document.querySelectorAll('.dash-tab')];
-    expect(tabs).toHaveLength(6);
+    expect(tabs).toHaveLength(7);
     // The strip scrolls sideways on a phone, so it clips at its padding box
     // and scrolls vertically too: the `-mb-px` each tab carried gave it a
     // scrollbar for one pixel at every width (e2e/no-stray-scrollbars.spec.ts).

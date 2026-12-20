@@ -23,6 +23,7 @@ import dashboardEn from './locales/en/dashboard';
 import errorsEn from './locales/en/errors';
 import feedbackEn from './locales/en/feedback';
 import healthCheckEn from './locales/en/healthCheck';
+import insightsEn from './locales/en/insights';
 import inviteEn from './locales/en/invite';
 import jiraEn from './locales/en/jira';
 import loginEn from './locales/en/login';
@@ -44,6 +45,7 @@ import dashboardFr from './locales/fr/dashboard';
 import errorsFr from './locales/fr/errors';
 import feedbackFr from './locales/fr/feedback';
 import healthCheckFr from './locales/fr/healthCheck';
+import insightsFr from './locales/fr/insights';
 import inviteFr from './locales/fr/invite';
 import jiraFr from './locales/fr/jira';
 import loginFr from './locales/fr/login';
@@ -68,6 +70,7 @@ export const NAMESPACES = {
   errors: [errorsEn, errorsFr],
   feedback: [feedbackEn, feedbackFr],
   healthCheck: [healthCheckEn, healthCheckFr],
+  insights: [insightsEn, insightsFr],
   invite: [inviteEn, inviteFr],
   jira: [jiraEn, jiraFr],
   login: [loginEn, loginFr],
@@ -92,6 +95,7 @@ export const en = {
   ...errorsEn,
   ...feedbackEn,
   ...healthCheckEn,
+  ...insightsEn,
   ...inviteEn,
   ...jiraEn,
   ...loginEn,
@@ -119,6 +123,7 @@ export const fr: Messages = {
   ...errorsFr,
   ...feedbackFr,
   ...healthCheckFr,
+  ...insightsFr,
   ...inviteFr,
   ...jiraFr,
   ...loginFr,

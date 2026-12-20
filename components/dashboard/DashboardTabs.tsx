@@ -2,7 +2,7 @@ import React from 'react';
 import { useTranslation } from '../../i18n/I18nContext';
 import type { MessageKey } from '../../i18n/translate';
 
-export type DashboardTab = 'ACTIONS' | 'RETROS' | 'HEALTH_CHECKS' | 'MEMBERS' | 'SETTINGS' | 'FEEDBACK';
+export type DashboardTab = 'ACTIONS' | 'RETROS' | 'HEALTH_CHECKS' | 'INSIGHTS' | 'MEMBERS' | 'SETTINGS' | 'FEEDBACK';
 
 interface Props {
   activeTab: DashboardTab;
@@ -15,6 +15,7 @@ const TABS: { id: DashboardTab; labelKey: MessageKey; icon: string }[] = [
   { id: 'ACTIONS', labelKey: 'dashboard.tabs.ACTIONS', icon: 'check_circle' },
   { id: 'RETROS', labelKey: 'dashboard.tabs.RETROS', icon: 'history' },
   { id: 'HEALTH_CHECKS', labelKey: 'dashboard.tabs.HEALTH_CHECKS', icon: 'monitoring' },
+  { id: 'INSIGHTS', labelKey: 'insights.tab', icon: 'insights' },
   { id: 'MEMBERS', labelKey: 'dashboard.tabs.MEMBERS', icon: 'groups' },
   { id: 'SETTINGS', labelKey: 'dashboard.tabs.SETTINGS', icon: 'settings' },
   { id: 'FEEDBACK', labelKey: 'dashboard.tabs.FEEDBACK', icon: 'hub' }
