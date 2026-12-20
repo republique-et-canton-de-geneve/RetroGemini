@@ -1,5 +1,10 @@
 import { DEFAULT_LANGUAGE, toLanguage } from '../languages';
 import type { Language } from '../languages';
+import { ICEBREAKER_CATEGORIES, ICEBREAKER_LIBRARY } from './icebreakerLibrary';
+import type { IcebreakerCategory } from './icebreakerLibrary';
+
+export { ICEBREAKER_CATEGORIES };
+export type { IcebreakerCategory };
 
 /**
  * Icebreaker questions, in both languages. Like the templates, this is session
@@ -9,53 +14,13 @@ import type { Language } from '../languages';
  *
  * The two lists are parallel — entry N in French is the translation of entry N
  * in English — which is what lets a question carried over from the previous
- * retro switch language with the template (see `localizeIcebreaker`).
+ * retro switch language with the template (see `localizeIcebreaker`). Both are
+ * read from the content library's entries (`icebreakerLibrary.ts`), where each
+ * question also has its category.
  */
 export const ICEBREAKER_QUESTIONS: Record<Language, readonly string[]> = {
-  en: [
-    'What was the highlight of your week?',
-    'If you could have any superpower, what would it be?',
-    'What is your favorite book/movie of all time?',
-    'What’s one thing you’re learning right now?',
-    'If you could travel anywhere tomorrow, where would you go?',
-    'What is your favorite meal to cook or eat?',
-    'What’s a hobby you’d love to get into?',
-    'Who is your favorite fictional character?',
-    'What’s the best advice you’ve ever received?',
-    'If you were a vegetable, what would you be?',
-    'What was your first job?',
-    'Coffee or Tea? And how do you take it?',
-    'What is one thing you are grateful for today?',
-    'If you could meet any historical figure, who would it be?',
-    'What is your favorite season and why?',
-    'What was the last thing you binge-watched?',
-    'Do you have any pets? Tell us about them.',
-    'What’s your favorite board game?',
-    'If you could instantly master a skill, what would it be?',
-    "What is the most adventurous thing you've ever done?",
-  ],
-  fr: [
-    'Quel a été le meilleur moment de votre semaine\u202f?',
-    'Si vous pouviez avoir un super-pouvoir, lequel choisiriez-vous\u202f?',
-    'Quel est votre livre ou film préféré de tous les temps\u202f?',
-    'Qu’êtes-vous en train d’apprendre en ce moment\u202f?',
-    'Si vous pouviez partir n’importe où demain, où iriez-vous\u202f?',
-    'Quel est votre plat préféré, à cuisiner ou à déguster\u202f?',
-    'Quel loisir aimeriez-vous commencer\u202f?',
-    'Quel est votre personnage de fiction préféré\u202f?',
-    'Quel est le meilleur conseil que vous ayez reçu\u202f?',
-    'Si vous étiez un légume, lequel seriez-vous\u202f?',
-    'Quel a été votre premier emploi\u202f?',
-    'Café ou thé\u202f? Et comment le prenez-vous\u202f?',
-    'Pour quoi êtes-vous reconnaissant aujourd’hui\u202f?',
-    'Si vous pouviez rencontrer un personnage historique, qui serait-ce\u202f?',
-    'Quelle est votre saison préférée, et pourquoi\u202f?',
-    'Quelle est la dernière série que vous avez dévorée\u202f?',
-    'Avez-vous des animaux de compagnie\u202f? Parlez-nous d’eux.',
-    'Quel est votre jeu de société préféré\u202f?',
-    'Si vous pouviez maîtriser instantanément une compétence, laquelle choisiriez-vous\u202f?',
-    'Quelle est la chose la plus audacieuse que vous ayez faite\u202f?',
-  ],
+  en: ICEBREAKER_LIBRARY.map(entry => entry.en),
+  fr: ICEBREAKER_LIBRARY.map(entry => entry.fr),
 };
 
 // The language is often read back from a stored retro (see toLanguage): an
@@ -63,16 +28,38 @@ export const ICEBREAKER_QUESTIONS: Record<Language, readonly string[]> = {
 const questionsIn = (language: Language): readonly string[] =>
   ICEBREAKER_QUESTIONS[toLanguage(language, DEFAULT_LANGUAGE)];
 
-export const getDefaultIcebreaker = (language: Language): string => questionsIn(language)[0];
-
-export const getRandomIcebreaker = (language: Language, random: () => number = Math.random): string => {
-  const questions = questionsIn(language);
-  return questions[Math.floor(random() * questions.length)];
-};
-
 // Matching ignores the kind of space: French questions gained no-break spaces
 // before "?", and one stored with an ordinary space is still the same question.
 const sameText = (a: string, b: string) => a.replace(/\s+/g, ' ') === b.replace(/\s+/g, ' ');
+
+export const getDefaultIcebreaker = (language: Language): string => questionsIn(language)[0];
+
+export interface IcebreakerDraw {
+  /** Draw only from this category; every question when absent or null. */
+  category?: IcebreakerCategory | null;
+  /** The question on screen: never drawn again while the pool holds another. */
+  except?: string;
+}
+
+/**
+ * A question drawn at random from the language asked for, in the category
+ * asked for. With no category and nothing to avoid, every question has the
+ * same chance, as "Random" always gave them.
+ */
+export const getRandomIcebreaker = (
+  language: Language,
+  random: () => number = Math.random,
+  { category = null, except }: IcebreakerDraw = {}
+): string => {
+  const questions = questionsIn(language);
+  let pool = questions.filter((_question, index) => !category || ICEBREAKER_LIBRARY[index].category === category);
+  if (pool.length === 0) pool = [...questions];
+  if (except !== undefined && pool.length > 1) {
+    const others = pool.filter(question => !sameText(question, except));
+    if (others.length > 0) pool = others;
+  }
+  return pool[Math.min(pool.length - 1, Math.floor(random() * pool.length))];
+};
 
 /**
  * A built-in question in the requested language. A question the facilitator
@@ -85,6 +72,15 @@ export const localizeIcebreaker = (question: string, language: Language): string
     if (index !== -1) return questionsIn(language)[index];
   }
   return question;
+};
+
+/** The category of a built-in question, in either language; `null` for one the facilitator wrote. */
+export const categoryOfIcebreaker = (question: string): IcebreakerCategory | null => {
+  for (const questions of Object.values(ICEBREAKER_QUESTIONS)) {
+    const index = questions.findIndex(candidate => sameText(candidate, question));
+    if (index !== -1) return ICEBREAKER_LIBRARY[index].category;
+  }
+  return null;
 };
 
 /** True when the question is one of the built-in questions of that language. */

@@ -52,6 +52,7 @@ import {
   readActionCheck
 } from '../../utils/actionCheck.js';
 import { cutCodeUnits } from '../../utils/textCut.js';
+import { builtInHealthCheckModelLanguage } from '../../utils/healthCheckModelLanguages.js';
 
 /** The time limits of the automatic check (owner's decision D12). */
 const ACTION_CHECK_TIMING = Object.freeze({
@@ -473,14 +474,12 @@ const healthCheckTopic = (session, link) => {
 /**
  * The session's language for what the AI writes onto it: a retro's template
  * language (English for one from before it, or in a language this release does
- * not know); a health check's built-in template's, and none (`null`, the
- * action's own language) for a team's own template.
+ * not know); a health check's built-in model's (utils/healthCheckModelLanguages.js),
+ * and none (`null`, the action's own language) for a team's own template.
  */
 const contentLanguage = (session, isHealthCheck) => {
   if (!isHealthCheck) return session.templateLanguage === 'fr' ? 'fr' : 'en';
-  if (session.templateId === 'team_health_fr') return 'fr';
-  if (session.templateId === 'team_health_en') return 'en';
-  return null;
+  return builtInHealthCheckModelLanguage(session.templateId);
 };
 
 /**

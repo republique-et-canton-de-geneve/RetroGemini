@@ -106,9 +106,15 @@ const LEGACY_PRESETS: Record<string, Column[]> = {
 };
 
 describe('retro template catalogue', () => {
-  it('produces exactly the English templates the product shipped before', () => {
-    expect(getRetroTemplatePresets('en')).toEqual(LEGACY_PRESETS);
-    expect(Object.keys(getRetroTemplatePresets('en'))).toEqual(Object.keys(LEGACY_PRESETS));
+  it('produces exactly the English templates the product shipped before, first and unchanged', () => {
+    const presets: Record<string, Column[]> = getRetroTemplatePresets('en');
+    const legacyIds = Object.keys(LEGACY_PRESETS);
+    // The content library adds templates after these (contentLibraryRetroTemplates.test.ts),
+    // never between them or in place of one.
+    expect(Object.keys(presets).slice(0, legacyIds.length)).toEqual(legacyIds);
+    for (const id of legacyIds) {
+      expect(presets[id], id).toEqual(LEGACY_PRESETS[id]);
+    }
   });
 
   it('gives the French version of every template the same columns, colours and icons', () => {
@@ -211,8 +217,10 @@ describe('retro phase tips', () => {
 });
 
 describe('icebreaker questions', () => {
-  it('keeps exactly the English questions the product shipped before', () => {
-    expect(ICEBREAKER_QUESTIONS.en).toEqual(LEGACY_ICEBREAKERS);
+  it('keeps exactly the English questions the product shipped before, first and in their order', () => {
+    // The content library adds questions after these (icebreakerLibrary.test.ts):
+    // a question is recognised by its place in the list, so none may move.
+    expect(ICEBREAKER_QUESTIONS.en.slice(0, LEGACY_ICEBREAKERS.length)).toEqual(LEGACY_ICEBREAKERS);
   });
 
   it('keeps the two lists parallel', () => {

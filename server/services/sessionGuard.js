@@ -30,6 +30,10 @@ const PROTECTED_SESSION_FIELDS = [
   'date',
   'columns',
   'icebreakerQuestion',
+  // Who answers the icebreaker next (utils/speakerDraw.ts): drawn by the
+  // facilitator, shown on every screen. A participant who could write it
+  // would put another name there, or skip their own turn.
+  'speakerDraw',
   'discussionFocusId',
   'reviewSummary',
   'templateId',

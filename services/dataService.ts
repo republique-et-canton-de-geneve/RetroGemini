@@ -34,6 +34,7 @@ import {
 import { getActiveLanguage, Language, toLanguage } from '../i18n/languages';
 import { getRetroTemplatePresets } from '../i18n/content/retroTemplates';
 import { getDefaultIcebreaker, localizeIcebreaker } from '../i18n/content/icebreakers';
+import { HEALTH_CHECK_LIBRARY_MODELS } from '../i18n/content/healthCheckModels';
 import {
   SESSION_REVOKED,
   clearSessionRevoked,
@@ -343,7 +344,10 @@ const HEALTH_CHECK_TEMPLATES: HealthCheckTemplate[] = [
                 badDescription: "Fatigue, désengagement, rythme insoutenable, tensions, ça pourrait aller mieux dans l'équipe"
             }
         ]
-    }
+    },
+    // The content library's models, after the default one (it stays [0]):
+    // i18n/content/healthCheckModels.ts.
+    ...HEALTH_CHECK_LIBRARY_MODELS
 ];
 
 /**

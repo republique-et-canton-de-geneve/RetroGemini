@@ -147,6 +147,14 @@ export const BASELINE: Record<string, number> = {
   // e2e/retro-card-editor.spec.ts (54.0): a Brainstorm card open for editing,
   // scoped, its field as tall as its text.
   'retro-card-editor': 0,
+  // e2e/content-library.spec.ts (docs/agents/content-library.md): the "Start
+  // New Retrospective" dialog with a search typed, scoped; the facilitator's
+  // and a participant's Icebreaker with a name drawn, whole; and the "Start
+  // Health Check" dialog describing a built-in model, scoped. Joined at zero.
+  'library-new-retro-search': 0,
+  'library-icebreaker-draw': 0,
+  'library-icebreaker-draw-participant': 0,
+  'library-new-healthcheck': 0,
 };
 
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
