@@ -52,6 +52,7 @@ import { isOpenBoard } from '../utils/openBoard';
 import { avatarColorClasses } from '../utils/participantColors';
 import Avatar from './common/Avatar';
 import { memberAvatarId } from '../utils/avatars.js';
+import { defaultHealthCheckModelId } from '../utils/healthCheckModelLanguages.js';
 import { HEALTH_RATING_BADGE } from '../utils/healthRatingColors';
 import { columnIconName } from './iconPickerIcons';
 import {
@@ -502,7 +503,7 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
     // different default would quietly start a new table. A team with none is
     // offered the built-in check in the language of the screen.
     const lastTemplate = healthCheckTemplates.find(tpl => tpl.id === healthChecks[0]?.templateId);
-    const languageDefault = healthCheckTemplates.find(tpl => tpl.id === `team_health_${language}`);
+    const languageDefault = healthCheckTemplates.find(tpl => tpl.id === defaultHealthCheckModelId(language));
     setSelectedTemplateId(
       preselectedTemplateId || lastTemplate?.id || languageDefault?.id || healthCheckTemplates[0]?.id || ''
     );
@@ -1082,7 +1083,7 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
             <div className="flex justify-between items-center mb-6">
               <h2 id="dashboard-new-healthcheck-title" className={DIALOG_TITLE}>{t('dashboard.newHealthCheck.title')}</h2>
               <button onClick={() => setShowNewHealthCheckModal(false)} className={`${ICON_BUTTON} -mr-2`} aria-label={t('dashboard.newHealthCheck.close')}>
-                <span className="material-symbols-outlined">close</span>
+                <span className="material-symbols-outlined" aria-hidden="true">close</span>
               </button>
             </div>
 
@@ -1190,7 +1191,7 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
                 {editingTemplate ? t('dashboard.hcTemplate.editTitle') : t('dashboard.hcTemplate.createTitle')}
               </h2>
               <button onClick={() => setShowTemplateEditor(false)} className={`${ICON_BUTTON} -mr-2`} aria-label={t('dashboard.hcTemplate.close')}>
-                <span className="material-symbols-outlined">close</span>
+                <span className="material-symbols-outlined" aria-hidden="true">close</span>
               </button>
             </div>
 
@@ -1284,7 +1285,7 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
             <div className="flex justify-between items-center mb-6">
               <h2 id="dashboard-retro-template-title" className={DIALOG_TITLE}>{t('dashboard.retroTemplate.title')}</h2>
               <button onClick={() => setShowRetroTemplateBuilder(false)} className={`${ICON_BUTTON} -mr-2`} aria-label={t('dashboard.retroTemplate.close')}>
-                <span className="material-symbols-outlined">close</span>
+                <span className="material-symbols-outlined" aria-hidden="true">close</span>
               </button>
             </div>
 
@@ -1865,7 +1866,7 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
                           aria-disabled={!hasNewer}
                           aria-label={t('dashboard.healthChecks.showNewer')}
                         >
-                          <span className="material-symbols-outlined text-lg">chevron_left</span>
+                          <span className="material-symbols-outlined text-lg" aria-hidden="true">chevron_left</span>
                         </button>
                         <button
                           onClick={() => hasOlder && setHealthCheckOffsets(prev => ({ ...prev, [group.templateId]: offset + 1 }))}
@@ -1875,7 +1876,7 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
                           aria-disabled={!hasOlder}
                           aria-label={t('dashboard.healthChecks.showOlder')}
                         >
-                          <span className="material-symbols-outlined text-lg">chevron_right</span>
+                          <span className="material-symbols-outlined text-lg" aria-hidden="true">chevron_right</span>
                         </button>
                       </div>
                     </div>

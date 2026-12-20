@@ -288,7 +288,11 @@ algorithm actually reaches. **In new code, an icon beside a label is
 as the console's sortable Teams headers did ("Members unfold_more"). It is a
 fact about the codebase since 45.0, and the same suite holds it (its third
 family, `beside`): 51 buttons read an icon beside their label on the release
-before, none does now, and the next one fails the build. The suite knows an
+before, none does now, and the next one fails the build. **A button its
+`aria-label` names hides its icon too** (the fourth family, `labelled`): its
+name is right either way, a button's content being presentational, but one
+rule holds everywhere; the Dashboard's dialogs' close buttons, the Health Checks
+tab's paging and the icon picker were the seven that did not. The suite knows an
 icon span by its class, written out or one of the look's icon recipes, which
 are all named `…ICON…` (`TAB_ICON`, `CHIP_ICON_CLASS`, `BANNER_ICON_CLASS`).
 The rule lives in `__tests__/helpers/iconClass.ts` (`drawsIconFont`), which

@@ -52,8 +52,12 @@ interface IconButton {
    * `ligature`: named by the icon font. `nameless`: no accessible name at all.
    * `beside`: an icon that is not hidden, beside the button's words or count,
    * so the name is the ligature and then the words ("thumb_up 2").
+   * `labelled`: named by `aria-label` or `aria-labelledby`, with an icon that
+   * is not hidden: the name is right, and the ligature is the next thing that
+   * names the button if the label goes (the Start Health Check dialog's
+   * close button, where the retrospective's twin hides its icon).
    */
-  reason: 'ligature' | 'nameless' | 'beside';
+  reason: 'ligature' | 'nameless' | 'beside' | 'labelled';
 }
 
 const attributeOf = (node: ts.JsxElement | ts.JsxSelfClosingElement, name: string) => {
@@ -162,6 +166,8 @@ const findUnnamedButtons = (
           found.push({ file, line, reason: 'nameless' });
         } else if (!named && hasOtherContent && children.some(hasReadIconSpan)) {
           found.push({ file, line, reason: 'beside' });
+        } else if (named && children.some(hasReadIconSpan)) {
+          found.push({ file, line, reason: 'labelled' });
         }
       }
       node.forEachChild(visit);
@@ -226,6 +232,16 @@ describe('H52 — icon-only buttons must not be named by their ligature', () => 
     expect(report, `Buttons that read an icon beside their words:\n${report}`).toBe('');
   });
 
+  it('hides the icon of a button its label names', () => {
+    // An icon-only button names itself in `aria-label`, and its icon is
+    // decoration: `aria-hidden`, as every other one of the product's is. Seven
+    // of the Dashboard's (its dialogs' close buttons, the icon picker's, the
+    // Health Checks tab's paging) left theirs readable.
+    const offenders = findUnnamedButtons().filter(o => o.reason === 'labelled');
+    const report = offenders.map(o => `${o.file}:${o.line}`).join('\n');
+    expect(report, `Named buttons whose icon is not aria-hidden:\n${report}`).toBe('');
+  });
+
   it('is not vacuous — the scan does find buttons to check', () => {
     // If a refactor ever stops the walker from seeing buttons at all, the guard
     // above would pass by finding nothing. Pin that it is looking at something.
@@ -260,8 +276,14 @@ describe('H52 — the guard, on fixtures', () => {
   it('accepts it once the icon is hidden, alone or inside a hidden wrapper, or the button is named', () => {
     expect(reasonsIn('const A = () => <button><span className="material-symbols-outlined" aria-hidden="true">save</span>Save Message</button>;')).toEqual([]);
     expect(reasonsIn('const A = () => <button><span aria-hidden="true"><span className="material-symbols-outlined">save</span></span>Save</button>;')).toEqual([]);
-    expect(reasonsIn('const A = () => <button aria-label={name}><span className="material-symbols-outlined">thumb_up</span><span>{count}</span></button>;')).toEqual([]);
+    expect(reasonsIn('const A = () => <button aria-label={name}><span className="material-symbols-outlined" aria-hidden="true">thumb_up</span><span>{count}</span></button>;')).toEqual([]);
     expect(reasonsIn('const A = () => <button><span className={TAB_ICON} aria-hidden="true">groups</span>{label}</button>;')).toEqual([]);
+  });
+
+  it('reports a named button whose icon is not hidden, and accepts it hidden', () => {
+    expect(reasonsIn('const A = () => <button aria-label={t(\'x\')}><span className="material-symbols-outlined">close</span></button>;')).toEqual(['labelled']);
+    expect(reasonsIn('const A = () => <button aria-labelledby="t"><span className={ICON_CLASS}>close</span></button>;')).toEqual(['labelled']);
+    expect(reasonsIn('const A = () => <button aria-label={t(\'x\')}><span className="material-symbols-outlined" aria-hidden="true">close</span></button>;')).toEqual([]);
   });
 
   it('still reports an icon drawn through a recipe when it is the button\'s only content', () => {
