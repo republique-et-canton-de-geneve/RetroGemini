@@ -7,6 +7,8 @@ const adminLogs: Record<keyof typeof en, string> = {
   'adminLogs.clear': 'Effacer les journaux',
   'adminLogs.confirmClear': 'Voulez-vous vraiment effacer tous les journaux du serveur\u202f?',
   'adminLogs.cleared': 'Journaux du serveur effacés',
+  'adminLogs.notice.loadFailed': 'Les journaux du serveur n’ont pas pu être chargés. Réessayez.',
+  'adminLogs.notice.clearFailed': 'Les journaux du serveur n’ont pas pu être effacés. Réessayez.',
 
   // Filters
   'adminLogs.levelLabel': 'Niveau\u00a0:',

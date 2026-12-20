@@ -259,6 +259,9 @@ describe('the whole-store upload (Upload & Restore), as the console reports a re
     const input = screen.getByLabelText(french ? 'Fichier de sauvegarde à restaurer' : 'Backup file to restore');
     fireEvent.change(input, { target: { files: [new File(['gzip bytes'], 'all.json.gz', { type: 'application/gzip' })] } });
     fireEvent.click(screen.getByRole('button', { name: french ? /Importer et restaurer$/ : /Upload & Restore$/ }));
+    // The upload replaces every team: it runs once the confirmation is given.
+    const dialog = await screen.findByRole('dialog', { name: french ? /^Remplacer toutes les données par ce fichier/ : 'Replace all data with this file?' });
+    fireEvent.click(within(dialog).getByRole('button', { name: french ? 'Remplacer toutes les données' : 'Replace all data' }));
   };
 
   it('says a proxy refused the file when the 413 is a page, not the application\'s JSON', async () => {

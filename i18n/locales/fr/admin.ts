@@ -151,6 +151,12 @@ const admin: Record<keyof typeof en, string> = {
   'admin.data.selectArchive': 'Veuillez sélectionner une archive de sauvegarde à importer.',
   'admin.data.restoreFailed': 'La restauration de la sauvegarde a échoué.',
   'admin.data.restored': 'Sauvegarde restaurée. Actualisez la page pour charger les données mises à jour.',
+  'admin.data.confirmTitle': 'Remplacer toutes les données par ce fichier\u202f?',
+  'admin.data.confirmBody':
+    'Chaque équipe, ses sessions et ses paramètres, ainsi que chaque session en cours, sont remplacés par le contenu de {file}.',
+  'admin.data.confirmSnapshot':
+    'Un instantané protégé des données actuelles est pris d’abord\u00a0: il reste dans l’onglet Sauvegardes jusqu’à ce que vous le supprimiez.',
+  'admin.data.confirm': 'Remplacer toutes les données',
 
   // Tab bar
   'admin.tabs.teams': 'Équipes ({count})',

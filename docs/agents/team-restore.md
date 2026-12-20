@@ -145,6 +145,17 @@ and `server/services/teamRestore.js` (pure) decides the record it writes.
   record would lose the name it logs in by. That re-claim is best-effort: the
   team is recreated by then, and an error there must not answer 500 and skip
   what follows.
+- **The whole-store upload asks first.** *Upload & Restore* (the console's
+  *Restore Data* card) replaces every team, its sessions and its settings, and
+  every session in progress, with a file's content, and it started on the
+  click. It now opens `components/admin/StoreRestoreConfirmDialog.tsx` (a
+  `ModalDialog`), which names the file, says what is replaced and that a
+  protected snapshot is taken first; only its confirm button uploads, and
+  Cancel (the first control, which takes the keyboard), Escape and the backdrop
+  send nothing (`__tests__/superAdminConsoleFailures.test.tsx`; the console's
+  axe audit opens it and cancels it). Stated residual: the restore from a
+  stored backup, the deletion of one and clearing the logs still ask with the
+  browser's `confirm()`.
 - **What the console showed is what happens.** The two cases restore different
   credentials, and the dialog explained one of them, so it sends `expected`; a
   team deleted or recreated since its list was read is refused with

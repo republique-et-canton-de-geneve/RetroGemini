@@ -19,8 +19,8 @@ import { audit } from './helpers/axe';
  * message preview, a restore file chosen) and then discarded by a reload.
  *
  * **Nothing here may change the server for the specs that follow.** The page
- * carries one-click whole-store actions — "Upload & Restore" once a file is
- * chosen, a row's restore, "Clear" logs — so every console call is checked
+ * carries whole-store actions — "Upload & Restore" once a file is chosen and
+ * confirmed, a row's restore, "Clear" logs — so every console call is checked
  * against an allowlist: the reads the tabs make, and the three backup writes
  * the Backups state means to make. Anything else is aborted and recorded, and
  * the test fails on it. An allowlist fails closed: a new console write route is
@@ -139,8 +139,10 @@ test('audits every tab of the super-admin console with axe-core', async ({ brows
 
   // 3. The settings cards opened up, nothing saved: turning AI *on* only shows
   //    its fields (only turning it off posts), the message preview is local,
-  //    and a chosen restore file only enables "Upload & Restore" — never
-  //    clicked. The reload throws all of it away.
+  //    and a chosen restore file only enables "Upload & Restore", whose click
+  //    opens the confirmation, audited and then cancelled: only its confirm
+  //    button uploads (and `restore` is not on the allowlist anyway). The
+  //    reload throws all of it away.
   //    The AI card's switch says whether it is on (aria-checked) under a name
   //    no state changes.
   const aiSwitch = admin.getByRole('switch', { name: 'AI Assistant', exact: true });
@@ -156,6 +158,15 @@ test('audits every tab of the super-admin console with axe-core', async ({ brows
   });
   await expect(admin.getByRole('button', { name: 'Upload & Restore' })).toBeEnabled();
   await auditConsole(admin, testInfo, 'admin-console-settings-open');
+  await admin.getByRole('button', { name: 'Upload & Restore' }).click();
+  const restoreDialog = admin.getByRole('dialog', { name: 'Replace all data with this file?' });
+  await expect(restoreDialog).toBeVisible();
+  await expect(restoreDialog).toContainText('not-restored.json');
+  // Cancel is the first control: the keyboard lands on the way out.
+  await expect(restoreDialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await auditConsole(admin, testInfo, 'admin-console-restore-confirm', { scope: restoreDialog });
+  await admin.keyboard.press('Escape');
+  await expect(restoreDialog).toHaveCount(0);
   await admin.reload();
   await expect(admin.getByRole('heading', { name: /Super Admin Dashboard/ })).toBeVisible({ timeout: 10_000 });
   await expect(admin.getByRole('button', { name: 'Upload & Restore' })).toBeDisabled();

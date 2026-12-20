@@ -112,6 +112,7 @@ export const BASELINE: Record<string, number> = {
   'admin-console-teams': 0,
   'admin-console-team-edit': 0,
   'admin-console-settings-open': 0,
+  'admin-console-restore-confirm': 0,
   'admin-console-feedbacks': 0,
   'admin-console-comment-dialog': 0,
   'admin-console-live': 0,

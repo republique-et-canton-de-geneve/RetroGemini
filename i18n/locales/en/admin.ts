@@ -163,6 +163,13 @@ const admin = {
   'admin.data.selectArchive': 'Please select a backup archive to upload.',
   'admin.data.restoreFailed': 'Failed to restore backup.',
   'admin.data.restored': 'Backup restored successfully. Refresh the page to load updated data.',
+  // The confirmation the whole-store restore asks for before it uploads.
+  'admin.data.confirmTitle': 'Replace all data with this file?',
+  'admin.data.confirmBody':
+    'Every team, its sessions and its settings, and every session in progress, are replaced by the content of {file}.',
+  'admin.data.confirmSnapshot':
+    'A protected snapshot of the current data is taken first: it stays in the Backups tab until you delete it.',
+  'admin.data.confirm': 'Replace all data',
 
   // Tab bar
   'admin.tabs.teams': 'Teams ({count})',

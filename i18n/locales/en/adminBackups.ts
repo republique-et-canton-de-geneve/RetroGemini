@@ -64,6 +64,7 @@ const adminBackups = {
   'adminBackups.notice.deleted': 'Backup deleted',
   'adminBackups.notice.deleteFailed': 'Failed to delete backup',
   'adminBackups.notice.updateFailed': 'Failed to update backup',
+  'adminBackups.notice.loadFailed': 'The backups could not be loaded. Try again.',
   'adminBackups.notice.restoreInvalid':
     'This backup cannot be restored: its content is not a valid archive. Nothing was changed.',
 

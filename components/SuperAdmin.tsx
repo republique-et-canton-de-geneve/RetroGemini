@@ -19,6 +19,7 @@ import { commentAuthorName } from '../utils/feedbackCommentAuthor';
 import TeamMergeDialog from './admin/TeamMergeDialog';
 import TeamDeleteDialog, { MergeTarget } from './admin/TeamDeleteDialog';
 import TeamRestoreDialog from './admin/TeamRestoreDialog';
+import StoreRestoreConfirmDialog from './admin/StoreRestoreConfirmDialog';
 import BackupImportCard from './admin/BackupImportCard';
 import type { ListReload } from './admin/backupImportApi';
 import { sizeRefusalNotice } from './admin/backupImportApi';
@@ -35,6 +36,7 @@ import {
   DIALOG_PANEL,
   DIALOG_TITLE,
   EMPTY_STATE,
+  ERROR_NOTICE,
   FIELD,
   FIELD_BOX,
   FIELD_LABEL,
@@ -160,6 +162,7 @@ const SuperAdmin: React.FC<Props> = ({ sessionToken, onExit }) => {
   const [backupDownloading, setBackupDownloading] = useState(false);
   const [restoreUploading, setRestoreUploading] = useState(false);
   const [restoreFile, setRestoreFile] = useState<File | null>(null);
+  const [restoreConfirmOpen, setRestoreConfirmOpen] = useState(false);
   const [infoMessage, setInfoMessage] = useState('');
   const [infoMessageSaving, setInfoMessageSaving] = useState(false);
 
@@ -193,10 +196,16 @@ const SuperAdmin: React.FC<Props> = ({ sessionToken, onExit }) => {
   const [serverLogs, setServerLogs] = useState<ServerLogEntry[]>([]);
   const [logsLoading, setLogsLoading] = useState(false);
   const [logFilter, setLogFilter] = useState<{ level?: string; source?: string }>({});
+  // Why the last load got no list, said in its place.
+  const [logsNotice, setLogsNotice] = useState<Notice>(null);
+  // Only the latest load's answer is shown, whichever answers last.
+  const logsRequestRef = useRef(0);
 
   // Backups
   const [backups, setBackups] = useState<BackupEntry[]>([]);
   const [backupsLoading, setBackupsLoading] = useState(false);
+  // Why the last load got no list: the list on screen may be stale.
+  const [backupsNotice, setBackupsNotice] = useState<Notice>(null);
   const [backupConfig, setBackupConfig] = useState<{
     enabled: boolean; intervalHours: number; maxCount: number; onStartup: boolean;
   } | null>(null);
@@ -447,29 +456,50 @@ const SuperAdmin: React.FC<Props> = ({ sessionToken, onExit }) => {
     }
   };
 
-  const loadServerLogs = async () => {
+  // What a refused load or row action says: the console session, the rate
+  // limit, or the caller's own sentence.
+  const refusalNotice = async (response: Response, fallback: MessageKey): Promise<Exclude<Notice, null>> => {
+    if (response.status === 401) return { key: 'admin.notice.sessionExpired' };
+    return (await getRateLimitMessage(response)) ?? { key: fallback };
+  };
+
+  // Loads the list for `filter`: a filter control passes the value it has just
+  // set, which this render's state does not hold yet. Of two loads in flight,
+  // only the latest one's answer is shown. A load that gets no list says so in
+  // its place, rather than leave another filter's entries, or "No logs", there.
+  const loadServerLogs = async (filter: { level?: string; source?: string } = logFilter) => {
+    const request = ++logsRequestRef.current;
+    const latest = () => request === logsRequestRef.current;
     setLogsLoading(true);
 
     try {
       const response = await appFetch('/api/super-admin/logs', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sessionToken, filter: logFilter })
+        body: JSON.stringify({ sessionToken, filter })
       });
-
-      if (response.ok) {
-        const data = await response.json();
-        setServerLogs(data.logs || []);
+      const data = response.ok ? await response.json().catch(() => null) : null;
+      if (!latest()) return;
+      if (data && Array.isArray(data.logs)) {
+        setServerLogs(data.logs);
+        setLogsNotice(null);
+        return;
       }
+      setServerLogs([]);
+      setLogsNotice(response.ok ? { key: 'adminLogs.notice.loadFailed' } : await refusalNotice(response, 'adminLogs.notice.loadFailed'));
     } catch (err) {
       console.error('Failed to load server logs', err);
+      if (!latest()) return;
+      setServerLogs([]);
+      setLogsNotice({ key: 'adminLogs.notice.loadFailed' });
     } finally {
-      setLogsLoading(false);
+      if (latest()) setLogsLoading(false);
     }
   };
 
   const handleClearLogs = async () => {
     if (!confirm(t('adminLogs.confirmClear'))) return;
+    setError(null);
 
     try {
       const response = await appFetch('/api/super-admin/clear-logs', {
@@ -482,12 +512,16 @@ const SuperAdmin: React.FC<Props> = ({ sessionToken, onExit }) => {
         setServerLogs([]);
         setSuccessMessage({ key: 'adminLogs.cleared' });
         setTimeout(() => setSuccessMessage(null), 3000);
+      } else {
+        setError(await refusalNotice(response, 'adminLogs.notice.clearFailed'));
       }
     } catch (err) {
       console.error('Failed to clear logs', err);
+      setError({ key: 'adminLogs.notice.clearFailed' });
     }
   };
 
+  // A load that gets no list says so above the list, which may be stale.
   const loadBackups = async () => {
     setBackupsLoading(true);
     try {
@@ -496,14 +530,18 @@ const SuperAdmin: React.FC<Props> = ({ sessionToken, onExit }) => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ sessionToken })
       });
-      if (response.ok) {
-        const data = await response.json();
-        setBackups(data.backups || []);
+      const data = response.ok ? await response.json().catch(() => null) : null;
+      if (data && Array.isArray(data.backups)) {
+        setBackups(data.backups);
         setBackupConfig(data.config || null);
         setBackupLimits(readBackupLimits(data.limits));
+        setBackupsNotice(null);
+      } else {
+        setBackupsNotice(response.ok ? { key: 'adminBackups.notice.loadFailed' } : await refusalNotice(response, 'adminBackups.notice.loadFailed'));
       }
     } catch (err) {
       console.error('Failed to load backups', err);
+      setBackupsNotice({ key: 'adminBackups.notice.loadFailed' });
     } finally {
       setBackupsLoading(false);
     }
@@ -624,6 +662,8 @@ const SuperAdmin: React.FC<Props> = ({ sessionToken, onExit }) => {
         // Already deleted (another tab, retention): what the click wanted.
         // The list is read again so the row leaves.
         void loadBackups();
+      } else {
+        setError(await refusalNotice(response, 'adminBackups.notice.deleteFailed'));
       }
     } catch (err) {
       setError({ key: 'adminBackups.notice.deleteFailed' });
@@ -631,6 +671,7 @@ const SuperAdmin: React.FC<Props> = ({ sessionToken, onExit }) => {
   };
 
   const handleToggleProtected = async (backup: BackupEntry) => {
+    setError(null);
     try {
       const response = await appFetch('/api/super-admin/backups/update', {
         method: 'POST',
@@ -639,7 +680,12 @@ const SuperAdmin: React.FC<Props> = ({ sessionToken, onExit }) => {
       });
       if (response.ok) {
         loadBackups();
+        return;
       }
+      // Gone meanwhile (another tab, retention): the list is read again so
+      // the row leaves, and the change asked for is said not to have happened.
+      if (response.status === 404) void loadBackups();
+      setError(await refusalNotice(response, 'adminBackups.notice.updateFailed'));
     } catch (err) {
       setError({ key: 'adminBackups.notice.updateFailed' });
     }
@@ -1090,10 +1136,21 @@ const SuperAdmin: React.FC<Props> = ({ sessionToken, onExit }) => {
     }
   };
 
-  const handleRestoreBackup = async () => {
+  // The upload replaces every team and every session in progress: the button
+  // opens a confirmation (StoreRestoreConfirmDialog), and only its confirm
+  // button uploads.
+  const handleRestoreBackup = () => {
     setError(null);
     setSuccessMessage(null);
+    if (!restoreFile) {
+      setError({ key: 'admin.data.selectArchive' });
+      return;
+    }
+    setRestoreConfirmOpen(true);
+  };
 
+  const runStoreRestore = async () => {
+    setRestoreConfirmOpen(false);
     if (!restoreFile) {
       setError({ key: 'admin.data.selectArchive' });
       return;
@@ -2079,7 +2136,7 @@ const SuperAdmin: React.FC<Props> = ({ sessionToken, onExit }) => {
               </div>
               <div className="flex flex-wrap justify-end gap-2">
                 <button
-                  onClick={loadServerLogs}
+                  onClick={() => { void loadServerLogs(); }}
                   className={`${SECONDARY_BUTTON} px-3 py-1.5 text-sm`}
                 >
                   <span className="material-symbols-outlined text-lg! leading-none" aria-hidden="true">refresh</span>
@@ -2103,8 +2160,9 @@ const SuperAdmin: React.FC<Props> = ({ sessionToken, onExit }) => {
                   id="log-filter-level"
                   value={logFilter.level || ''}
                   onChange={(e) => {
-                    setLogFilter({ ...logFilter, level: e.target.value || undefined });
-                    setTimeout(loadServerLogs, 100);
+                    const next = { ...logFilter, level: e.target.value || undefined };
+                    setLogFilter(next);
+                    void loadServerLogs(next);
                   }}
                   className={`${FIELD_BOX} py-1.5! text-sm`}
                 >
@@ -2120,8 +2178,9 @@ const SuperAdmin: React.FC<Props> = ({ sessionToken, onExit }) => {
                   id="log-filter-source"
                   value={logFilter.source || ''}
                   onChange={(e) => {
-                    setLogFilter({ ...logFilter, source: e.target.value || undefined });
-                    setTimeout(loadServerLogs, 100);
+                    const next = { ...logFilter, source: e.target.value || undefined };
+                    setLogFilter(next);
+                    void loadServerLogs(next);
                   }}
                   className={`${FIELD_BOX} py-1.5! text-sm`}
                 >
@@ -2132,12 +2191,21 @@ const SuperAdmin: React.FC<Props> = ({ sessionToken, onExit }) => {
                   <option value="email">{t('adminLogs.sourceFilter.email')}</option>
                 </select>
               </div>
-              <div className="text-sm text-slate-500 ml-auto tabular-nums">
-                {tp('adminLogs.entries', serverLogs.length)}
-              </div>
+              {!logsNotice && (
+                <div className="text-sm text-slate-500 ml-auto tabular-nums">
+                  {tp('adminLogs.entries', serverLogs.length)}
+                </div>
+              )}
             </div>
 
-            {serverLogs.length === 0 ? (
+            {/* A load that got no list says so instead of "No logs", which
+                would say the server logged nothing. */}
+            {logsNotice ? (
+              <div role="alert" className={`${CARD} p-12 text-center`}>
+                <span className="material-symbols-outlined text-6xl! leading-none mb-4 text-amber-700" aria-hidden="true">warning</span>
+                <p className="text-slate-700 text-lg">{noticeText(logsNotice, t)}</p>
+              </div>
+            ) : serverLogs.length === 0 ? (
               <div className={`${CARD} p-12 text-center`}>
                 <span className="material-symbols-outlined text-6xl! leading-none mb-4 text-slate-400" aria-hidden="true">article</span>
                 <p className="text-slate-500 text-lg">{t('adminLogs.empty')}</p>
@@ -2254,13 +2322,18 @@ const SuperAdmin: React.FC<Props> = ({ sessionToken, onExit }) => {
               onReloadList={reloadBackupsAfterImport}
             />
 
+            {/* A load that got no list: the rows below, if any, may be stale. */}
+            {backupsNotice && (
+              <p role="alert" className={`${ERROR_NOTICE} mb-4`}>{noticeText(backupsNotice, t)}</p>
+            )}
+
             {/* Backups List */}
             {backupsLoading ? (
               <div className="text-center py-12">
                 <div className="inline-block motion-safe:animate-spin rounded-full h-8 w-8 border-b-2 border-indigo-600"></div>
                 <p className="text-slate-600 mt-4">{t('adminBackups.loading')}</p>
               </div>
-            ) : backups.length === 0 ? (
+            ) : backups.length === 0 ? (backupsNotice ? null : (
               <div className={`${CARD} p-12 text-center`}>
                 <span className="material-symbols-outlined text-6xl! leading-none mb-4 text-slate-400" aria-hidden="true">cloud_off</span>
                 <p className="text-slate-500 text-lg">{t('adminBackups.empty')}</p>
@@ -2268,7 +2341,7 @@ const SuperAdmin: React.FC<Props> = ({ sessionToken, onExit }) => {
                   {t('adminBackups.emptyHint')}
                 </p>
               </div>
-            ) : (
+            )) : (
               <div className={`${CARD} overflow-hidden`}>
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm">
@@ -2469,6 +2542,14 @@ const SuperAdmin: React.FC<Props> = ({ sessionToken, onExit }) => {
               setSuccessMessage(notice);
               await Promise.all([loadBackups(), loadTeams()]);
             }}
+          />
+        )}
+
+        {restoreConfirmOpen && restoreFile && (
+          <StoreRestoreConfirmDialog
+            fileName={restoreFile.name}
+            onCancel={() => setRestoreConfirmOpen(false)}
+            onConfirm={() => { void runStoreRestore(); }}
           />
         )}
       </div>
