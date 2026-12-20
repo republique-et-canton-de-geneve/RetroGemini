@@ -120,8 +120,8 @@ team again by every later session.
   It opens the **session tools dialog** (`SessionToolsDialog`,
   a `ModalDialog` portalled to the body: the headers are stacking contexts).
   The dialog takes a list of tools and draws a tab strip (WAI-ARIA tabs, arrow
-  keys) only when it holds more than one; with one it is named after it. A
-  parking lot, polls and kudos are meant to join it as tabs.
+  keys) only when it holds more than one; with one it is named after it. Polls
+  and kudos are meant to join it as tabs.
 - The panel (`AgreementsPanel`): the agreements in force; a field to **add**
   (the facilitator) or **propose** (anyone else); the proposals, each with who
   proposed it (never in an anonymous session, for anyone, the facilitator

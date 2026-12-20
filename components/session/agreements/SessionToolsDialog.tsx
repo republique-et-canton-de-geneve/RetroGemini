@@ -6,7 +6,7 @@ import { DIALOG_PANEL, DIALOG_TITLE, ICON_BUTTON } from '../../dashboard/dashboa
 
 /**
  * The dialog a session's tools open in (docs/agents/agreements.md): team
- * agreements today, a parking lot, polls and kudos later. Each tool is a tab;
+ * agreements today, polls and kudos later. Each tool is a tab;
  * with one tool there is no tab strip, and the dialog is named after it.
  * Portalled to the body: the headers that open it are stacking contexts of
  * their own, which would hold the overlay under the board.

@@ -89,7 +89,7 @@ describe('the Dashboard’s tabs', () => {
     const retros = language === 'en' ? 'Retrospectives' : 'Rétrospectives';
     const members = language === 'en' ? 'Members' : 'Membres';
     const only = (name: string) => tabs.map((tab) => [nameOf(tab), nameOf(tab) === name ? 'page' : null]);
-    expect(tabs.map(nameOf)).toHaveLength(7);
+    expect(tabs.map(nameOf)).toHaveLength(8);
     expect(tabs.map(nameOf)).toContain(retros);
     expect(marks(tabs)).toEqual(only(retros));
     expect(screen.getByRole('button', { name: retros })).toHaveClass('active');
