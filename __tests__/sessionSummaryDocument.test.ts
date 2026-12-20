@@ -38,7 +38,7 @@ const session = {
   ],
   groups: [{ id: 'g1', title: 'Tooling', colId: 'c1', votes: ['ada', 'bob'] }],
   actions: [
-    { id: 'a1', text: 'Upgrade the runners', assigneeId: 'ada', done: false, type: 'new', linkedTicketId: 'g1', priority: 'high', dueDate: '2027-01-15' },
+    { id: 'a1', text: 'Upgrade the runners', assigneeId: 'ada', done: false, type: 'new', linkedTicketId: 'g1' },
     { id: 'a2', text: 'Retro in the morning', assigneeId: null, done: true, type: 'new', linkedTicketId: '__roti_follow_up__' }
   ],
   happiness: { ada: 4, bob: 3 },
@@ -76,7 +76,7 @@ _No cards._
 
 ## Actions
 
-- [ ] Upgrade the runners — Assignee: Ada · Status: Open · Priority: High · Due date: 2027-01-15 · Topic: Tooling
+- [ ] Upgrade the runners — Assignee: Ada · Status: Open · Topic: Tooling
 - [x] Retro in the morning — Assignee: Unassigned · Status: Done · Topic: ROTI follow-up
 
 ## Summary
@@ -93,7 +93,7 @@ New paragraph
     expect(markdown).toContain('- Type\u00a0: Rétrospective');
     expect(markdown).toContain('- Équipe\u00a0: Platform');
     expect(markdown).toContain("- Météo de l'humeur\u00a0: 3,5 / 5 (2 votes)");
-    expect(markdown).toContain('Responsable\u00a0: Ada · Statut\u00a0: Ouverte · Priorité\u00a0: Haute · Échéance\u00a0: 2027-01-15');
+    expect(markdown).toContain('Responsable\u00a0: Ada · Statut\u00a0: Ouverte · Sujet\u00a0: Tooling');
     expect(markdown).toContain('## Sujets par votes');
   });
 

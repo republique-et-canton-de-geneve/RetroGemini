@@ -41,7 +41,7 @@ const closedRetro = {
   groups: [],
   actions: [
     { id: 'a1', text: 'Keep the pipeline green', assigneeId: 'ada', done: true, type: 'new', proposalVotes: {}, createdAt: '2026-12-01T12:00:00.000Z', closedAt: '2026-12-10T12:00:00.000Z' },
-    { id: 'a2', text: '=HYPERLINK("http://x")', assigneeId: null, done: false, type: 'new', proposalVotes: {}, priority: 'high', dueDate: '2027-01-15' },
+    { id: 'a2', text: '=HYPERLINK("http://x")', assigneeId: null, done: false, type: 'new', proposalVotes: {} },
     { id: 'p1', text: 'A proposal nobody took', assigneeId: null, done: false, type: 'proposal', proposalVotes: {} }
   ],
   happiness: {},
@@ -179,10 +179,10 @@ describe('the Actions tab CSV', () => {
 
     expect(downloads.names).toEqual(['Platform-Actions_2026-12-20.csv']);
     const rows = (await downloads.text(0)).split('\r\n');
-    expect(rows[0]).toBe('Action,Status,Assignee,Created,Closed,Origin,Priority,Due date,Jira issue');
-    expect(rows).toContain('Book the review room,Open,Unassigned,,,Global backlog,,,OPS-12');
-    expect(rows).toContain('Keep the pipeline green,Done,Ada,2026-12-01,2026-12-10,Sprint 42,,,');
-    expect(rows).toContain('"\'=HYPERLINK(""http://x"")",Open,Unassigned,,,Sprint 42,High,2027-01-15,');
+    expect(rows[0]).toBe('Action,Status,Assignee,Created,Closed,Origin,Jira issue');
+    expect(rows).toContain('Book the review room,Open,Unassigned,,,Global backlog,OPS-12');
+    expect(rows).toContain('Keep the pipeline green,Done,Ada,2026-12-01,2026-12-10,Sprint 42,');
+    expect(rows).toContain('"\'=HYPERLINK(""http://x"")",Open,Unassigned,,,Sprint 42,');
     expect(rows.join('\n')).not.toContain('A proposal nobody took');
   });
 
@@ -194,6 +194,6 @@ describe('the Actions tab CSV', () => {
       </LanguageProvider>
     );
     fireEvent.click(screen.getByRole('button', { name: 'Télécharger les actions (CSV)' }));
-    expect((await downloads.text(0)).split('\r\n')[0]).toBe('Action,Statut,Responsable,Création,Clôture,Origine,Priorité,Échéance,Ticket Jira');
+    expect((await downloads.text(0)).split('\r\n')[0]).toBe('Action,Statut,Responsable,Création,Clôture,Origine,Ticket Jira');
   });
 });

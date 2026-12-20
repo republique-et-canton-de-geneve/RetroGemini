@@ -23,9 +23,7 @@ import { ROTI_FOLLOW_UP_LINK_ID } from './jiraIssueContent.js';
  *
  * Every client writes the session, so nothing here trusts its shape: a list
  * that is not a list holds nothing, an entry that is not what it should be is
- * skipped. `priority` and `dueDate` are read from the action object when they
- * are there (another release adds them) and ignored when they are anything
- * but `'high' | 'medium' | 'low'` and a real `YYYY-MM-DD` date.
+ * skipped.
  */
 
 /** @typedef {'retrospective' | 'healthCheck'} SummaryKind */
@@ -42,8 +40,6 @@ import { ROTI_FOLLOW_UP_LINK_ID } from './jiraIssueContent.js';
  * @property {string | null} assignee  The assignee's name; `null` when nobody is assigned or the id names nobody known.
  * @property {boolean} assigneeMissing  An assignee id that names nobody the team or the session knows.
  * @property {boolean} done
- * @property {'high' | 'medium' | 'low' | null} priority
- * @property {string | null} dueDate  `YYYY-MM-DD`.
  * @property {string | null} topic  The topic (retrospective) or dimension (health check) it was decided on.
  * @property {boolean} rotiFollowUp  Decided on the ROTI rather than on a topic.
  */
@@ -196,36 +192,6 @@ const scoreOf = (votes, left) => {
   return { average: scores.reduce((sum, score) => sum + score, 0) / scores.length, votes: scores.length };
 };
 
-const PRIORITIES = new Set(['high', 'medium', 'low']);
-const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
-
-/**
- * An action's priority, when it carries one of the three.
- *
- * @param {unknown} action
- * @returns {'high' | 'medium' | 'low' | null}
- */
-export const actionPriority = (action) => {
-  const value = isObject(action) ? /** @type {{ priority?: unknown }} */ (action).priority : undefined;
-  return PRIORITIES.has(/** @type {string} */ (value)) ? /** @type {'high' | 'medium' | 'low'} */ (value) : null;
-};
-
-/**
- * An action's due date, when it carries a real calendar date as `YYYY-MM-DD`.
- *
- * @param {unknown} action
- * @returns {string | null}
- */
-export const actionDueDate = (action) => {
-  const value = isObject(action) ? /** @type {{ dueDate?: unknown }} */ (action).dueDate : undefined;
-  if (typeof value !== 'string') return null;
-  const match = ISO_DATE.exec(value);
-  if (!match) return null;
-  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
-  const date = new Date(Date.UTC(year, month - 1, day));
-  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day ? value : null;
-};
-
 /**
  * Who an assignee id names: the team's members, its former members, then the
  * session's own participants (a guest the roster never held).
@@ -261,8 +227,6 @@ const summaryAction = (action, names, { topic = null, rotiFollowUp = false } = {
     assignee,
     assigneeMissing: assigneeId !== null && assignee === null,
     done: action.done === true,
-    priority: actionPriority(action),
-    dueDate: actionDueDate(action),
     topic,
     rotiFollowUp
   };

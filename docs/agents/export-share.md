@@ -28,7 +28,7 @@ Where they are:
 
 | File | What it holds |
 |---|---|
-| `utils/sessionSummary.js` | The summary of a session **as data** (`buildRetroSummary`, `buildHealthCheckSummary`), when it is ready (`isSummaryReady`), and the readers of the optional action fields (`actionPriority`, `actionDueDate`). Plain JavaScript with JSDoc types, so `server.js` imports it as the screens do |
+| `utils/sessionSummary.js` | The summary of a session **as data** (`buildRetroSummary`, `buildHealthCheckSummary`), when it is ready (`isSummaryReady`). Plain JavaScript with JSDoc types, so `server.js` imports it as the screens do |
 | `utils/sessionSummaryDocument.js` | The summary as a list of **blocks** (title, headings, fields, lists, notes, paragraphs), and the blocks as Markdown and as plain text. The print view and the e-mail's HTML render the same blocks |
 | `utils/sessionSummaryCsv.js` | The summary as CSV, the team's actions as CSV, and the cell rule |
 | `utils/sessionSummaryLabels.js` | The document's words in both languages, for the server, and its translator (`summaryTranslator`) with the app's placeholder and plural rules |
@@ -63,7 +63,7 @@ Where they are:
   stores it), participants (everyone listed, once), each column with its loose
   cards and groups in the board's order and their votes, the topics by votes
   (the Discuss order) with the actions decided on each, the action list (text,
-  assignee, status, priority and due date when present, topic), the opening
+  assignee, status, topic), the opening
   mood and the ROTI averages when they were revealed (without the votes of
   people marked as gone, as the screens count), and the Review summary. A
   health check's: name, date, template, each dimension with its average, the
@@ -71,9 +71,6 @@ Where they are:
   An action decided on the ROTI (both Close screens link it to
   `ROTI_FOLLOW_UP_LINK_ID`) is labelled "ROTI follow-up" in place of a topic,
   in both session types.
-- **Priority and due date are read, never required.** `priority`
-  (`'high' | 'medium' | 'low'`) and `dueDate` (a real `YYYY-MM-DD`) are read
-  from the action when they are there and valid, and left out otherwise.
 - **Markdown escapes what would change its structure**: the characters that
   open emphasis, code, links, tables or HTML, an entity, and a line that would
   start a heading, a quote, a list or a rule. Line breaks inside a card become

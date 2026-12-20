@@ -74,12 +74,6 @@ export const formatSummaryScore = (value, locale) => value.toFixed(1).replace('.
 const scoreText = (score, labels, unit = 'votes') =>
   `${labels.t('sessionExport.doc.score', { score: formatSummaryScore(score.average, labels.locale) })} (${labels.tp(`sessionExport.doc.${unit}`, score.votes)})`;
 
-const PRIORITY_KEYS = {
-  high: 'sessionExport.doc.priorityHigh',
-  medium: 'sessionExport.doc.priorityMedium',
-  low: 'sessionExport.doc.priorityLow'
-};
-
 /**
  * An action's assignee as the document names it.
  *
@@ -96,9 +90,6 @@ export const statusText = (action, labels) =>
   labels.t(action.done ? 'sessionExport.doc.statusDone' : 'sessionExport.doc.statusOpen');
 
 /** @param {SummaryAction} action @param {SummaryLabels} labels */
-export const priorityText = (action, labels) => (action.priority ? labels.t(PRIORITY_KEYS[action.priority]) : '');
-
-/** @param {SummaryAction} action @param {SummaryLabels} labels */
 export const topicText = (action, labels) =>
   action.rotiFollowUp ? labels.t('sessionExport.doc.rotiFollowUp') : action.topic ?? '';
 
@@ -106,7 +97,7 @@ const field = (labels, labelKey, value) => labels.t('sessionExport.doc.field', {
 
 /**
  * One action as a list item: its text, then who, its status and, when it has
- * them, its priority, due date and topic.
+ * one, its topic.
  *
  * @param {SummaryAction} action
  * @param {SummaryLabels} labels
@@ -118,8 +109,6 @@ const actionItem = (action, labels, { withTopic = true } = {}) => {
     field(labels, 'sessionExport.doc.assignee', assigneeText(action, labels)),
     field(labels, 'sessionExport.doc.status', statusText(action, labels))
   ];
-  if (action.priority) details.push(field(labels, 'sessionExport.doc.priority', priorityText(action, labels)));
-  if (action.dueDate) details.push(field(labels, 'sessionExport.doc.dueDate', action.dueDate));
   const topic = topicText(action, labels);
   if (withTopic && topic) details.push(field(labels, 'sessionExport.doc.topic', topic));
   return { text: action.text, details, checked: action.done };

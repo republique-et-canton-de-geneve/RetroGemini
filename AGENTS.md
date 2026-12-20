@@ -124,3 +124,7 @@ Each file of `docs/agents/` keeps its area's rules, decisions, stated residuals 
 | the Jira integration | `jira.md` |
 | privileged actions and `security_events` | `audit-trail.md` |
 | single sign-on (OpenID Connect): the `OIDC_*` settings, its routes and cookies, team links | `sso.md` |
+| exporting a session's results: Markdown, CSV, print, the summary e-mail, the actions CSV | `export-share.md` |
+| the built-in templates, health check models, icebreaker questions, the name draw | `content-library.md` |
+| the Dashboard's Insights tab: its figures, trends and most-used words | `insights.md` |
+| team agreements: the Dashboard tab, the session tools dialog, the agreement routes | `agreements.md` |

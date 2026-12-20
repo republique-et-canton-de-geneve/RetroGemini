@@ -1,9 +1,7 @@
 import { isJiraIssueKey } from './jira.js';
-import { actionDueDate, actionPriority } from './sessionSummary.js';
 import {
   assigneeText,
   formatSummaryScore,
-  priorityText,
   statusText,
   summaryFields,
   topicText
@@ -92,8 +90,6 @@ const actionHeader = (labels, topicKey) => [
   labels.t('sessionExport.doc.action'),
   labels.t('sessionExport.doc.assignee'),
   labels.t('sessionExport.doc.status'),
-  labels.t('sessionExport.doc.priority'),
-  labels.t('sessionExport.doc.dueDate'),
   labels.t(topicKey)
 ];
 
@@ -105,8 +101,6 @@ const actionRow = (action, labels) => [
   action.text,
   assigneeText(action, labels),
   statusText(action, labels),
-  priorityText(action, labels),
-  action.dueDate ?? '',
   topicText(action, labels)
 ];
 
@@ -223,8 +217,7 @@ const calendarDay = (value) => {
  * The team's actions as a CSV file: every action the dashboard's Actions tab
  * lists, open and closed — the global backlog, then each retrospective's and
  * each health check's, proposals left out, as the tab gathers them — with
- * its status, assignee, creation and closing days, origin, priority, due date
- * and Jira issue.
+ * its status, assignee, creation and closing days, origin and Jira issue.
  *
  * @param {unknown} team
  * @param {SummaryLabels} labels
@@ -257,8 +250,6 @@ export const teamActionsCsv = (team, labels) => {
     labels.t('sessionExport.doc.created'),
     labels.t('sessionExport.doc.closed'),
     labels.t('sessionExport.doc.origin'),
-    labels.t('sessionExport.doc.priority'),
-    labels.t('sessionExport.doc.dueDate'),
     labels.t('sessionExport.doc.jira')
   ]];
   for (const { action, origin, participants } of sources) {
@@ -272,8 +263,7 @@ export const teamActionsCsv = (team, labels) => {
     const summaryLike = {
       assignee,
       assigneeMissing: assigneeId !== null && assignee === null,
-      done: action.done === true,
-      priority: actionPriority(action)
+      done: action.done === true
     };
     const jiraKey = isObject(action.jira) && isJiraIssueKey(action.jira.key) ? action.jira.key : '';
     rows.push([
@@ -283,8 +273,6 @@ export const teamActionsCsv = (team, labels) => {
       calendarDay(action.createdAt),
       summaryLike.done ? calendarDay(action.closedAt) : '',
       origin,
-      priorityText(/** @type {SummaryAction} */ (summaryLike), labels),
-      actionDueDate(action) ?? '',
       jiraKey
     ]);
   }

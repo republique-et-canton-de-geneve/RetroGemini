@@ -1,7 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  actionDueDate,
-  actionPriority,
   buildHealthCheckSummary,
   buildRetroSummary,
   columnEntryOrder,
@@ -160,25 +158,10 @@ describe('the summary of a retrospective', () => {
   it('lists the decided actions only, with assignee, status and topic, and no proposal nor previous action', () => {
     const { actions } = buildRetroSummary(retro(), team);
     expect(actions).toEqual([
-      { text: 'Upgrade the runners', assignee: 'Ada', assigneeMissing: false, done: false, priority: null, dueDate: null, topic: 'Tooling', rotiFollowUp: false },
-      { text: 'Pair on Fridays', assignee: null, assigneeMissing: false, done: true, priority: null, dueDate: null, topic: 'Pairing', rotiFollowUp: false },
-      { text: 'Shorter retro', assignee: null, assigneeMissing: true, done: false, priority: null, dueDate: null, topic: null, rotiFollowUp: true }
+      { text: 'Upgrade the runners', assignee: 'Ada', assigneeMissing: false, done: false, topic: 'Tooling', rotiFollowUp: false },
+      { text: 'Pair on Fridays', assignee: null, assigneeMissing: false, done: true, topic: 'Pairing', rotiFollowUp: false },
+      { text: 'Shorter retro', assignee: null, assigneeMissing: true, done: false, topic: null, rotiFollowUp: true }
     ]);
-  });
-
-  it('reads an action priority and due date when they are there, and ignores anything else', () => {
-    expect(actionPriority({ priority: 'high' })).toBe('high');
-    expect(actionPriority({ priority: 'urgent' })).toBeNull();
-    expect(actionPriority(null)).toBeNull();
-    expect(actionDueDate({ dueDate: '2027-01-15' })).toBe('2027-01-15');
-    expect(actionDueDate({ dueDate: '2027-02-30' })).toBeNull();
-    expect(actionDueDate({ dueDate: '15.01.2027' })).toBeNull();
-    expect(actionDueDate({ dueDate: 20270115 })).toBeNull();
-    expect(actionDueDate(undefined)).toBeNull();
-
-    const session = retro();
-    session.actions = [{ ...session.actions[0], priority: 'low', dueDate: '2027-03-01' } as RetroSession['actions'][number]];
-    expect(buildRetroSummary(session, team).actions[0]).toMatchObject({ priority: 'low', dueDate: '2027-03-01' });
   });
 
   it('names an assignee the roster archived, or a guest of the session', () => {
@@ -287,7 +270,7 @@ describe('the summary of a health check', () => {
       score: { average: 4.5, votes: 2 },
       counts: [0, 0, 0, 1, 1],
       comments: ['Apple comment', 'Zebra comment'],
-      actions: [{ text: 'Own the backlog', assignee: 'Bob', assigneeMissing: false, done: false, priority: null, dueDate: null, topic: 'Ownership', rotiFollowUp: false }]
+      actions: [{ text: 'Own the backlog', assignee: 'Bob', assigneeMissing: false, done: false, topic: 'Ownership', rotiFollowUp: false }]
     });
     expect(summary.dimensions[1]).toMatchObject({ name: 'Speed', score: { average: 2, votes: 1 }, counts: [0, 1, 0, 0, 0], comments: ['No score here'], actions: [] });
   });
@@ -307,7 +290,7 @@ describe('the summary of a health check', () => {
     const followUp = { id: 'r1', text: 'Shorter sessions', assigneeId: null, done: false, type: 'new', linkedTicketId: ROTI_FOLLOW_UP_LINK_ID, proposalVotes: {} };
     const summary = buildHealthCheckSummary(healthCheck({ actions: [followUp] } as Partial<HealthCheckSession>), team);
     expect(summary.actions).toEqual([
-      { text: 'Shorter sessions', assignee: null, assigneeMissing: false, done: false, priority: null, dueDate: null, topic: null, rotiFollowUp: true }
+      { text: 'Shorter sessions', assignee: null, assigneeMissing: false, done: false, topic: null, rotiFollowUp: true }
     ]);
     expect(summary.dimensions.map((dimension) => dimension.actions)).toEqual([[], []]);
     expect(summary.actions).toEqual(buildRetroSummary(retro({ actions: [followUp] } as Partial<RetroSession>), team).actions);

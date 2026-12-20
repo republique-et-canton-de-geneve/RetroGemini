@@ -109,33 +109,33 @@ describe('a retrospective as CSV', () => {
       { id: 't2', colId: 'c1', text: 'Pairing, often', groupId: null, votes: ['ada'] }
     ],
     groups: [{ id: 'g1', title: 'Tooling', colId: 'c1', votes: ['ada', 'bob'] }],
-    actions: [{ id: 'a1', text: 'Upgrade', assigneeId: 'ada', done: false, type: 'new', linkedTicketId: 'g1', priority: 'medium', dueDate: '2027-01-15' }],
+    actions: [{ id: 'a1', text: 'Upgrade', assigneeId: 'ada', done: false, type: 'new', linkedTicketId: 'g1' }],
     roti: { ada: 4 },
     reviewSummary: 'Line one\nLine two'
   };
 
   it('gives its fields, its board, its topics, its actions and its summary, one section under the other', () => {
     expect(parseCsv(summaryToCsv(buildRetroSummary(session, team), en))).toEqual([
-      ['Retrospective', 'Sprint "42"', '', '', '', ''],
-      ['Team', 'Platform', '', '', '', ''],
-      ['Date', '20/12/2026', '', '', '', ''],
-      ['Participants', '1 (Ada)', '', '', '', ''],
-      ['ROTI (return on time invested)', '4.0 / 5 (1 vote)', '', '', '', ''],
-      ['', '', '', '', '', ''],
-      ['Column', 'Group', 'Card', 'Votes', 'Original column', ''],
-      ['Went well', 'Tooling', '', '2', '', ''],
-      ['Went well', 'Tooling', "'=1+1", '0', '', ''],
-      ['Went well', '', 'Pairing, often', '1', '', ''],
-      ['', '', '', '', '', ''],
-      ['Topic', 'Votes', '', '', '', ''],
-      ['Tooling', '2', '', '', '', ''],
-      ['Pairing, often', '1', '', '', '', ''],
-      ['', '', '', '', '', ''],
-      ['Action', 'Assignee', 'Status', 'Priority', 'Due date', 'Topic'],
-      ['Upgrade', 'Ada', 'Open', 'Medium', '2027-01-15', 'Tooling'],
-      ['', '', '', '', '', ''],
-      ['Summary', '', '', '', '', ''],
-      ['Line one\nLine two', '', '', '', '', '']
+      ['Retrospective', 'Sprint "42"', '', '', ''],
+      ['Team', 'Platform', '', '', ''],
+      ['Date', '20/12/2026', '', '', ''],
+      ['Participants', '1 (Ada)', '', '', ''],
+      ['ROTI (return on time invested)', '4.0 / 5 (1 vote)', '', '', ''],
+      ['', '', '', '', ''],
+      ['Column', 'Group', 'Card', 'Votes', 'Original column'],
+      ['Went well', 'Tooling', '', '2', ''],
+      ['Went well', 'Tooling', "'=1+1", '0', ''],
+      ['Went well', '', 'Pairing, often', '1', ''],
+      ['', '', '', '', ''],
+      ['Topic', 'Votes', '', '', ''],
+      ['Tooling', '2', '', '', ''],
+      ['Pairing, often', '1', '', '', ''],
+      ['', '', '', '', ''],
+      ['Action', 'Assignee', 'Status', 'Topic', ''],
+      ['Upgrade', 'Ada', 'Open', 'Tooling', ''],
+      ['', '', '', '', ''],
+      ['Summary', '', '', '', ''],
+      ['Line one\nLine two', '', '', '', '']
     ]);
   });
 
@@ -144,7 +144,7 @@ describe('a retrospective as CSV', () => {
     expect(rows[0][0]).toBe('Rétrospective');
     expect(rows[1][0]).toBe('Équipe');
     expect(rows.some((row) => row[0] === 'Action' && row[1] === 'Responsable')).toBe(true);
-    expect(rows.find((row) => row[0] === 'Upgrade')?.[3]).toBe('Moyenne');
+    expect(rows.find((row) => row[0] === 'Upgrade')?.[2]).toBe('Ouverte');
   });
 });
 
@@ -172,8 +172,8 @@ describe('a health check as CSV', () => {
       ['Dimension', 'Commentaire', '', '', '', '', '', ''],
       ['Ownership', "'@me", '', '', '', '', '', ''],
       ['', '', '', '', '', '', '', ''],
-      ['Action', 'Responsable', 'Statut', 'Priorité', 'Échéance', 'Dimension', '', ''],
-      ['Own it', 'Ancien membre', 'Terminée', '', '', 'Ownership', '', '']
+      ['Action', 'Responsable', 'Statut', 'Dimension', '', '', '', ''],
+      ['Own it', 'Ancien membre', 'Terminée', 'Ownership', '', '', '', '']
     ]);
   });
 });
@@ -194,7 +194,7 @@ describe("the team's actions as CSV", () => {
         name: 'Sprint 41',
         participants: [{ id: 'guest', name: 'Gina' }],
         actions: [
-          { id: 'r1', text: 'Done thing', assigneeId: 'old', done: true, type: 'new', createdAt: '2026-10-01T09:00:00.000Z', closedAt: '2026-10-20T09:00:00.000Z', priority: 'high', dueDate: '2026-10-31' },
+          { id: 'r1', text: 'Done thing', assigneeId: 'old', done: true, type: 'new', createdAt: '2026-10-01T09:00:00.000Z', closedAt: '2026-10-20T09:00:00.000Z' },
           { id: 'r2', text: 'Guest thing', assigneeId: 'guest', done: false, type: 'new', closedAt: '2026-10-20T09:00:00.000Z', jira: { uncertainSince: 'x' } },
           { id: 'r3', text: 'Proposal', assigneeId: null, done: false, type: 'proposal' }
         ]
@@ -202,17 +202,17 @@ describe("the team's actions as CSV", () => {
       healthChecks: [{ name: 'Q3', actions: [{ id: 'h1', text: 'HC thing', assigneeId: 'nobody', done: false, type: 'new', jira: { key: 'not a key' } }] }]
     }, en));
     expect(rows).toEqual([
-      ['Action', 'Status', 'Assignee', 'Created', 'Closed', 'Origin', 'Priority', 'Due date', 'Jira issue'],
-      ['Backlog item', 'Open', 'Unassigned', local('2026-11-02T10:00:00.000Z'), '', 'Global backlog', '', '', 'OPS-12'],
-      ['Done thing', 'Done', 'Olga', local('2026-10-01T09:00:00.000Z'), local('2026-10-20T09:00:00.000Z'), 'Sprint 41', 'High', '2026-10-31', ''],
-      ['Guest thing', 'Open', 'Gina', '', '', 'Sprint 41', '', '', ''],
-      ['HC thing', 'Open', 'Former member', '', '', 'Q3', '', '', '']
+      ['Action', 'Status', 'Assignee', 'Created', 'Closed', 'Origin', 'Jira issue'],
+      ['Backlog item', 'Open', 'Unassigned', local('2026-11-02T10:00:00.000Z'), '', 'Global backlog', 'OPS-12'],
+      ['Done thing', 'Done', 'Olga', local('2026-10-01T09:00:00.000Z'), local('2026-10-20T09:00:00.000Z'), 'Sprint 41', ''],
+      ['Guest thing', 'Open', 'Gina', '', '', 'Sprint 41', ''],
+      ['HC thing', 'Open', 'Former member', '', '', 'Q3', '']
     ]);
   });
 
   it('is a header alone for a team with no action, or no team', () => {
     expect(parseCsv(teamActionsCsv(null, fr))).toEqual([
-      ['Action', 'Statut', 'Responsable', 'Création', 'Clôture', 'Origine', 'Priorité', 'Échéance', 'Ticket Jira']
+      ['Action', 'Statut', 'Responsable', 'Création', 'Clôture', 'Origine', 'Ticket Jira']
     ]);
   });
 

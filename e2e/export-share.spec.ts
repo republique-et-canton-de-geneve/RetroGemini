@@ -193,7 +193,7 @@ test('a retrospective’s summary is downloaded, printed and mailed, from the se
   const actions = await downloadFrom(page, page.getByRole('button', { name: 'Download actions (CSV)' }));
   expect(actions.name).toMatch(/^Export-\d+-Actions_\d{4}-\d{2}-\d{2}\.csv$/);
   const rows = actions.bytes.toString('utf8').replace(/^\uFEFF/, '').split('\r\n');
-  expect(rows[0]).toBe('Action,Status,Assignee,Created,Closed,Origin,Priority,Due date,Jira issue');
+  expect(rows[0]).toBe('Action,Status,Assignee,Created,Closed,Origin,Jira issue');
   expect(rows.some((row) => row.startsWith(`${ACTION_TEXT},Open,Unassigned,`))).toBe(true);
 });
 

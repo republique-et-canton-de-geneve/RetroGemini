@@ -168,7 +168,7 @@ describe('the export panel', () => {
     expect(markdown).toContain('Assignee: Bob');
     expect(Array.from((await downloads.bytes(1)).slice(0, 3))).toEqual([0xef, 0xbb, 0xbf]);
     // Every row as wide as the widest, so a spreadsheet reads one table.
-    expect((await downloads.text(1)).split('\r\n')[0]).toBe('Retrospective,Sprint 42,,,,');
+    expect((await downloads.text(1)).split('\r\n')[0]).toBe('Retrospective,Sprint 42,,,');
     // The link is gone once clicked: nothing of the export stays in the page.
     expect(document.querySelector('a[download]')).toBeNull();
   });

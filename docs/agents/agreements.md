@@ -227,9 +227,11 @@ All fields are new and optional; none changes meaning.
   skew between pods.
 - A closed session keeps the copy it had when it closed: revisiting it later
   shows the agreements as they were then, including one archived since.
-- The Dashboard has a seventh tab: in French its labels take about 1040px, so
-  the tab strip, which fitted from 1024px, fits from 1280px and scrolls
-  sideways below it (81px at 1024px; `e2e/no-stray-scrollbars.spec.ts`).
+- The Dashboard's tab is its eighth, with Insights: the eight French tabs take
+  about 1081px since the tabs were tightened (`px-2.5`, `gap-1.5`; *Insights*),
+  so the strip fits from 1152px, where the dashboard stops growing, and
+  scrolls sideways below it (`e2e/no-stray-scrollbars.spec.ts`). A ninth tab
+  would not fit.
 - From md to lg the header's button steps aside while the sync chip says
   something other than "Live" (see *In the session*); a viewer there opens the
   agreements again once the connection is back.
