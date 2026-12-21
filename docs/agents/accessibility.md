@@ -213,7 +213,12 @@ button can sit where the row's Delete was. The console mounts no
 double-gesture guard of its own (the session screens' is a window listener
 with stated costs); stated residuals: Firefox for Android counts every tap as
 a first, so a double tap there is not caught, and a second click landing on
-the backdrop cancels the dialog it opened. Guarded by
+the backdrop cancels the dialog it opened. Each dialog promises only what its
+route does: the logs clear's says that it removes the entries of the server
+instance that receives the request, and that with several instances the others
+keep theirs (each holds its own in memory, `server/services/logService.js`,
+and the route clears the one that answers); it said they "cannot be shown
+again". Guarded by
 `__tests__/consoleConfirmDialog.test.tsx`,
 `__tests__/superAdminConsoleFailures.test.tsx` → *the confirmations of the
 tabs*, `__tests__/jiraSettingsCard.test.tsx` and
@@ -229,7 +234,16 @@ in the page's confirmation banner (`SuperAdmin.tsx`), which had no role: a
 screen reader heard nothing, the focus staying on the button pressed. The
 error banner is `role="alert"`, announced as it appears; the confirmation
 lands in a `role="status"` region mounted with the page, which a screen
-reader is already watching when the text arrives. The info message and
+reader is already watching when the text arrives. Each row action clears both
+banners as it starts: the same failure said again would leave the alert's
+text as it was, so React would change nothing in the page and nothing would
+be announced, and a success would stand beside the earlier failure. Deleting
+and downloading a stored backup did not clear them until 2026-12-21
+(`superAdminConsoleFailures.test.tsx` → *says a backup deletion that fails
+again in a new alert…*, *…download…*: the alert leaves while the retry runs).
+The whole-store restore clears them as its confirmation opens. Stated
+residual: the feedback comment dialog says its failure in this banner, behind
+itself, and does not clear it first. The info message and
 notification cards (`components/admin/InfoMessageCard.tsx`,
 `AdminNotificationsCard.tsx`) say a read that failed in a status region of
 their own with "Try again", as the Jira and AI cards do

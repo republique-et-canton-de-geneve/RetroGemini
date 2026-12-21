@@ -77,6 +77,12 @@ Rules:
   `__tests__/jiraSettingsCard.test.tsx` (asked once, Cancel and Escape send
   nothing, Save pressed again while it saves asks nothing) and audited by
   `e2e/admin-console-accessibility.spec.ts` → `admin-console-jira-address-confirm`.
+  `e2e/jira.spec.ts` saves another address before each test, as a run that
+  died before its `afterAll` leaves one behind (the mock takes a new port every
+  run), so each test, run alone or after the others, confirms that dialog on
+  its way through the console (`saveJiraSettings`): only the first test went
+  through it once the browser's `confirm()` handler was gone, and the three
+  that must stand on their own waited for "Jira settings saved" behind it.
 - **The connection is a key of its own, read strictly.** `jira-settings`, not
   `global-settings`: that blob's writers used to read-modify-write it with a
   read that answers `{}` on error, so one database hiccup would have erased

@@ -586,8 +586,10 @@ describe('the super-admin console in French', () => {
     expect(screen.getByText(new Date('2026-09-01T08:30:00.000Z').toLocaleString(FR_LOCALE))).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: /Effacer les journaux/ }));
-    const clearDialog = screen.getByRole('dialog', { name: 'Effacer tous les journaux du serveur\u202f?' });
+    const clearDialog = screen.getByRole('dialog', { name: 'Effacer les journaux du serveur\u202f?' });
     expect(within(clearDialog).getByText(/Le journal d’audit garde une trace de leur effacement/)).toBeTruthy();
+    expect(within(clearDialog).getByText(/les entrées conservées par l’instance du serveur qui reçoit la demande/)).toBeTruthy();
+    expect(within(clearDialog).getByText(/les autres gardent leurs propres entrées/)).toBeTruthy();
     expect(within(clearDialog).getByRole('button', { name: 'Effacer les journaux' })).toBeTruthy();
     fireEvent.click(within(clearDialog).getByRole('button', { name: 'Annuler' }));
     expect(confirmSpy).not.toHaveBeenCalled();

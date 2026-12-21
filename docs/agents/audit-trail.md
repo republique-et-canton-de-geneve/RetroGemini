@@ -18,7 +18,10 @@ a restore had ever happened.
   object.
 - **Clearing the log viewer is a recorded action** (`logs.clear`), for a reason
   worth keeping: it is the one action whose *purpose* can be to remove evidence.
-  The row lands in the database, which the clear does not touch.
+  The row lands in the database, which the clear does not touch. The clear
+  itself empties only the ring of the pod that answers it: with several
+  replicas the others keep their entries, and the console's confirmation says
+  so rather than promising the entries are gone (`adminLogs.clearDialog.body`).
 - **The action names are a closed set** (`SECURITY_ACTIONS`). A typo writes a
   row nobody will ever find — a hole in the trail that looks exactly like an
   action that never happened — so an unknown name is refused and logged rather

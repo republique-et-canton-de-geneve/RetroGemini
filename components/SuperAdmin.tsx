@@ -437,6 +437,10 @@ const SuperAdmin: React.FC<Props> = ({ sessionToken, onExit }) => {
   };
 
   const handleDownloadServerBackup = async (backupId: string) => {
+    // Cleared first, as every row action does: the same failure said again
+    // would leave the alert unchanged, and unannounced.
+    setError(null);
+    setSuccessMessage(null);
     try {
       const response = await appFetch('/api/super-admin/backups/download', {
         method: 'POST',
@@ -511,6 +515,8 @@ const SuperAdmin: React.FC<Props> = ({ sessionToken, onExit }) => {
   const handleDeleteServerBackup = (backup: BackupEntry) => setConfirmation({ kind: 'deleteBackup', backup });
 
   const deleteServerBackup = async (backup: BackupEntry) => {
+    setError(null);
+    setSuccessMessage(null);
     try {
       const response = await appFetch('/api/super-admin/backups/delete', {
         method: 'POST',

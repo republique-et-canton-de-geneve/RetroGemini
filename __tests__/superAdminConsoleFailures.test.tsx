@@ -26,7 +26,13 @@ import type { BackupEntry, ServerLogEntry, TeamFeedback } from '../types';
  *    delete feedback", and the card stayed: the route answered 200 then, and
  *    404 now, which the console reads as for an update.
  *  - The page's error banner, where every row action says why it failed, had
- *    no live role: a screen reader heard nothing.
+ *    no live role: a screen reader heard nothing. Deleting and downloading a
+ *    stored backup also left an earlier failure on screen as they started, so
+ *    the same failure tried again changed nothing in the alert, and nothing
+ *    was announced, and a later success stood beside the old failure.
+ *  - The logs clear's dialog said the entries "cannot be shown again", though
+ *    each server instance holds its own entries and only the one that answers
+ *    is cleared.
  */
 
 type Reply = { status?: number; body?: unknown; raw?: boolean };
@@ -214,7 +220,7 @@ describe('the Logs tab', () => {
     await screen.findByText('kept entry');
 
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Clear Logs/ })); });
-    const dialog = screen.getByRole('dialog', { name: 'Clear all server logs?' });
+    const dialog = screen.getByRole('dialog', { name: 'Clear the server logs?' });
     await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'Clear the logs' })); });
 
     const alert = await screen.findByRole('alert');
@@ -245,6 +251,72 @@ describe('the Backups tab', () => {
     await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'Delete this backup' })); });
 
     expect(await screen.findByText('Failed to delete backup')).toBeInTheDocument();
+  });
+
+  // The same failure said again is the same text in the same alert: React
+  // changes nothing in the page, and a screen reader announces nothing. So a
+  // row action clears the page's banners as it starts: a failure tried again
+  // is a new alert, and a success never stands beside an earlier failure.
+  const pending = () => {
+    let answer: (reply: Reply) => void = () => undefined;
+    const reply = new Promise<Reply>((resolve) => { answer = resolve; });
+    return { reply, answer };
+  };
+
+  it('says a backup deletion that fails again in a new alert, and a later success alone', async () => {
+    const retry = pending();
+    const answers: (Reply | Promise<Reply>)[] = [
+      { status: 500, body: { error: 'delete_failed' } },
+      retry.reply,
+      { body: { success: true } }
+    ];
+    replies['/api/super-admin/backups/delete'] = () => answers.shift() ?? { status: 500 };
+    await renderConsole();
+    await openTab(/^Backups/);
+    const remove = async () => {
+      await act(async () => { fireEvent.click(await screen.findByRole('button', { name: 'Delete backup' })); });
+      const dialog = screen.getByRole('dialog', { name: 'Delete the backup "Before the migration"?' });
+      await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'Delete this backup' })); });
+    };
+
+    await remove();
+    const first = await screen.findByRole('alert');
+    expect(first).toHaveTextContent('Failed to delete backup');
+
+    await remove();
+    // The earlier failure leaves as the deletion is tried again…
+    expect(screen.queryByRole('alert')).toBeNull();
+    await act(async () => { retry.answer({ status: 500, body: { error: 'delete_failed' } }); });
+    // …so the same failure arrives in a new alert, which is announced.
+    const second = await screen.findByRole('alert');
+    expect(second).toHaveTextContent('Failed to delete backup');
+    expect(second).not.toBe(first);
+
+    await remove();
+    expect(await screen.findByText('Backup deleted')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('says a backup download that fails again in a new alert', async () => {
+    const retry = pending();
+    const answers: (Reply | Promise<Reply>)[] = [{ status: 500, body: { error: 'download_failed' } }, retry.reply];
+    replies['/api/super-admin/backups/download'] = () => answers.shift() ?? { status: 500 };
+    await renderConsole();
+    await openTab(/^Backups/);
+    const download = async () => {
+      await act(async () => { fireEvent.click(await screen.findByRole('button', { name: 'Download backup' })); });
+    };
+
+    await download();
+    const first = await screen.findByRole('alert');
+    expect(first).toHaveTextContent('Failed to download backup');
+
+    await download();
+    expect(screen.queryByRole('alert')).toBeNull();
+    await act(async () => { retry.answer({ status: 500, body: { error: 'download_failed' } }); });
+    const second = await screen.findByRole('alert');
+    expect(second).toHaveTextContent('Failed to download backup');
+    expect(second).not.toBe(first);
   });
 
   it.each([
@@ -322,14 +394,19 @@ describe('the confirmations of the tabs', () => {
     await screen.findByText('an entry');
 
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Clear Logs/ })); });
-    let dialog = screen.getByRole('dialog', { name: 'Clear all server logs?' });
+    let dialog = screen.getByRole('dialog', { name: 'Clear the server logs?' });
     expect(within(dialog).getByText(/The audit trail keeps a record that they were cleared/)).toBeInTheDocument();
+    // Each server instance holds its own entries, and the route clears those
+    // of the one that answers: the dialog says so, and promises nothing more.
+    expect(within(dialog).getByText(/the entries held by the server instance that receives the request/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/the others keep their own entries/)).toBeInTheDocument();
+    expect(within(dialog).queryByText(/cannot be shown again/)).toBeNull();
     await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' })); });
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(sentTo('/api/super-admin/clear-logs')).toHaveLength(0);
 
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Clear Logs/ })); });
-    dialog = screen.getByRole('dialog', { name: 'Clear all server logs?' });
+    dialog = screen.getByRole('dialog', { name: 'Clear the server logs?' });
     await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'Clear the logs' })); });
 
     expect(screen.queryByRole('dialog')).toBeNull();

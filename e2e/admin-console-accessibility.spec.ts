@@ -321,7 +321,7 @@ test('audits every tab of the super-admin console with axe-core', async ({ brows
   await expect(admin.getByRole('table')).toBeVisible({ timeout: 10_000 });
   await auditConsole(admin, testInfo, 'admin-console-logs');
   await admin.getByRole('button', { name: /Clear Logs/ }).click();
-  const clearDialog = admin.getByRole('dialog', { name: 'Clear all server logs?' });
+  const clearDialog = admin.getByRole('dialog', { name: 'Clear the server logs?' });
   await expect(clearDialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
   await auditConsole(admin, testInfo, 'admin-console-clear-logs-confirm', { scope: clearDialog });
   await admin.keyboard.press('Escape');

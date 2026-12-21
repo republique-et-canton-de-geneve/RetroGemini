@@ -8,9 +8,12 @@ const adminLogs = {
   'adminLogs.heading': 'Server Logs',
   'adminLogs.clear': 'Clear Logs',
   // The confirmation "Clear Logs" asks for (components/admin/ConsoleConfirmation.tsx).
-  'adminLogs.clearDialog.title': 'Clear all server logs?',
+  // Each server instance holds its own entries in memory, and the route
+  // clears those of the instance that answers it: with several instances, the
+  // others keep theirs (server/services/logService.js).
+  'adminLogs.clearDialog.title': 'Clear the server logs?',
   'adminLogs.clearDialog.body':
-    'The entries listed here are removed and cannot be shown again. The audit trail keeps a record that they were cleared.',
+    'This removes the entries held by the server instance that receives the request. The audit trail keeps a record that they were cleared. Where the application runs on several instances, the others keep their own entries, which the list may show later.',
   'adminLogs.clearDialog.confirm': 'Clear the logs',
   'adminLogs.cleared': 'Server logs cleared',
   'adminLogs.notice.loadFailed': 'The server logs could not be loaded. Try again.',
