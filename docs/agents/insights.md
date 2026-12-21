@@ -167,13 +167,14 @@ lists the tab. The text is the `insights.` namespace (`i18n/locales/*/insights.t
   dashboard fetched and the live updates it applies; a session changed
   elsewhere shows once the dashboard refreshes, like every other tab.
 - **The dashboard around the tab reads the raw record.** Its dates and the
-  impact line's lists are read totally (`readStoredDate`, `entriesOf` in
-  `actionImpact.ts`); the rest of the Dashboard still reads the record's lists
-  as lists. A record malformed there shows an error fallback instead of a
-  blank page: the Dashboard's, below the header, when its own body fails,
-  the tab's, below the tab bar, when a tab does
-  (`components/common/ErrorBoundary.tsx`, `session-shared.md` → *When a
-  screen fails*).
+  lists of its body, of the impact line, of the Actions tab and of the health
+  check tab are read totally (`readStoredDate`; `entriesOf` and `recordOf` in
+  `storedEntries.ts`), and the session persist routes store the lists every
+  screen reads (*Data Persistence* → *Session persists*). A reader left
+  untotal elsewhere shows an error fallback instead of a blank page: the
+  Dashboard's, below the header, when its own body fails, the tab's, below
+  the tab bar, when a tab does (`components/common/ErrorBoundary.tsx`,
+  `session-shared.md` → *When a screen fails*).
 - **A large history is computed in the browser** at each team change
   (`useMemo` on the record and the period). Hundreds of sessions are
   milliseconds; no cache is kept.

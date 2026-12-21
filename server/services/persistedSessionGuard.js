@@ -32,10 +32,16 @@ import { sessionRoleOf } from '../../utils/sessionFacilitator.js';
  * - **Revision.** A `_rev` above the live session's is one the session never
  *   reached: it is brought down to the live one, so a copy cannot outrank
  *   the session it is pushed into.
+ * - **What every screen reads.** The lists and maps a kind of session always
+ *   holds (types.ts) are read without a check, the Dashboard's body on every
+ *   render: a save that leaves one out stores it empty, and no list keeps an
+ *   entry that is not an object (nor a health check's ratings a row that is
+ *   not one). One POST from an invitation link stored a retro with no
+ *   `actions`, and the Dashboard threw for every member of the team.
  *
  * Creating a session (no copy stored, no live session) has nothing to judge
- * against, as on the socket path: only the shape and the facilitator id's
- * shape are checked.
+ * against, as on the socket path: only the shape, the facilitator id's shape
+ * and the lists every screen reads are checked.
  */
 
 const LIST_FIELDS = [
@@ -45,8 +51,41 @@ const LIST_FIELDS = [
 const OBJECT_FIELDS = ['settings', 'happiness', 'roti', 'ratings', 'agreementDecisions'];
 const TEXT_FIELDS = ['name', 'date', 'status', 'phase'];
 
+// The lists and maps each kind of session always holds (types.ts).
+const ALWAYS_HELD = {
+  retrospective: { lists: ['columns', 'tickets', 'groups', 'actions', 'finishedUsers'], maps: ['settings', 'happiness', 'roti'] },
+  healthCheck: { lists: ['dimensions', 'actions', 'finishedUsers'], maps: ['settings', 'ratings', 'roti'] }
+};
+// The lists whose entries are objects.
+const OBJECT_LISTS = [
+  'columns', 'tickets', 'groups', 'actions', 'participants', 'dimensions',
+  'openActionsSnapshot', 'historyActionsSnapshot', 'closedActionsSnapshot', 'teamAgreements'
+];
+
 const isPlainObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const present = (blob, field) => Object.prototype.hasOwnProperty.call(blob, field) && blob[field] !== undefined;
+
+/**
+ * The blob as every screen can read it: the lists and maps its kind always
+ * holds are there, empty when the save left one out; no list holds an entry
+ * that is not an object; a health check's ratings hold an object per person.
+ *
+ * @param {Record<string, unknown>} blob a blob of the session shape (`hasSessionShape`)
+ * @param {'retrospective' | 'healthCheck'} kind
+ */
+export const withReadableLists = (blob, kind) => {
+  const held = ALWAYS_HELD[kind] ?? { lists: [], maps: [] };
+  const next = { ...blob };
+  for (const field of held.lists) if (!present(next, field)) next[field] = [];
+  for (const field of held.maps) if (!present(next, field)) next[field] = {};
+  for (const field of OBJECT_LISTS) {
+    if (Array.isArray(next[field])) next[field] = next[field].filter(isPlainObject);
+  }
+  if (isPlainObject(next.ratings)) {
+    next.ratings = Object.fromEntries(Object.entries(next.ratings).filter(([, row]) => isPlainObject(row)));
+  }
+  return next;
+};
 
 /** Whether every known field of a session blob holds the type the screens write. */
 export const hasSessionShape = (blob) =>
@@ -64,12 +103,12 @@ const roleOf = ({ baseline, team, actorId, seat }) => {
 };
 
 /**
- * @param {{ incoming: unknown, stored: unknown, live: unknown, team: unknown, actorId: unknown, seat: boolean }} save
+ * @param {{ kind: 'retrospective' | 'healthCheck', incoming: unknown, stored: unknown, live: unknown, team: unknown, actorId: unknown, seat: boolean }} save
  *   `stored`: the record's copy, `live`: the live session of this team, each
  *   or `null`; `seat`: whether the credential opens the facilitator seat.
  * @returns {{ blob: Record<string, unknown>, restored: string[] } | { error: 'invalid_session' }}
  */
-export const guardPersistedSession = ({ incoming, stored, live, team, actorId, seat }) => {
+export const guardPersistedSession = ({ kind, incoming, stored, live, team, actorId, seat }) => {
   if (!hasSessionShape(incoming)) return { error: 'invalid_session' };
   const baseline = isPlainObject(live) ? live : (isPlainObject(stored) ? stored : null);
   const shape = keepValidFacilitatorId(incoming, baseline);
@@ -86,5 +125,5 @@ export const guardPersistedSession = ({ incoming, stored, live, team, actorId, s
   }
   const liveRev = isPlainObject(live) ? Number(live._rev) : NaN;
   if (Number.isFinite(liveRev) && Number(blob._rev) > liveRev) blob = { ...blob, _rev: liveRev };
-  return { blob, restored };
+  return { blob: withReadableLists(blob, kind), restored };
 };

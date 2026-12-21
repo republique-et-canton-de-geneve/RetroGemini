@@ -10,6 +10,7 @@ import JiraActionControl from '../jira/JiraActionControl';
 import JiraBatchButton from '../jira/JiraBatchButton';
 import TeamActionsCsvButton from '../sessionExport/TeamActionsCsvButton';
 import type { JiraActionKind } from '../jira/jiraAvailability';
+import { entriesOf } from './storedEntries';
 import {
   CARD,
   CHIP,
@@ -81,8 +82,9 @@ const DashboardActionsTab: React.FC<Props> = ({
   // Where each action lives, for its Jira control. The Dashboard runs no live
   // session, so none is named in the request: the server patches the rows of
   // the sessions that hold the actions on its own.
-  const retroActionIds = new Set(team.retrospectives.flatMap((retro) => retro.actions.map((a) => a.id)));
-  const healthCheckActionIds = new Set((team.healthChecks ?? []).flatMap((hc) => hc.actions.map((a) => a.id)));
+  // Read as the record holds them (storedEntries.ts).
+  const retroActionIds = new Set(entriesOf(team.retrospectives).flatMap((retro) => entriesOf(retro.actions).map((a) => a.id)));
+  const healthCheckActionIds = new Set(entriesOf(team.healthChecks).flatMap((hc) => entriesOf(hc.actions).map((a) => a.id)));
   const jiraKindOf = (actionId: string): JiraActionKind =>
     retroActionIds.has(actionId) ? 'retro' : healthCheckActionIds.has(actionId) ? 'healthcheck' : 'backlog';
 
@@ -96,9 +98,9 @@ const DashboardActionsTab: React.FC<Props> = ({
   // order the server looks: the backlog, the retros, the health checks.
   const recordActions = new Map<string, ActionItem>();
   [
-    ...team.globalActions,
-    ...team.retrospectives.flatMap((retro) => retro.actions),
-    ...(team.healthChecks ?? []).flatMap((hc) => hc.actions)
+    ...entriesOf(team.globalActions),
+    ...entriesOf(team.retrospectives).flatMap((retro) => entriesOf(retro.actions)),
+    ...entriesOf(team.healthChecks).flatMap((hc) => entriesOf(hc.actions))
   ].forEach((action) => {
     if (!recordActions.has(action.id)) recordActions.set(action.id, action);
   });

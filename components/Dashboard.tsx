@@ -23,6 +23,7 @@ import { countsUpFor, nameParts, nextSessionName } from '../utils/sessionName';
 import { localizeDecimal } from '../i18n/formatNumber';
 import { sortActionsByClosure, sortActionsByRecency } from './dashboard/actionSorting';
 import { retroImpactSummaries } from './dashboard/actionImpact';
+import { entriesOf, recordOf } from './dashboard/storedEntries';
 import { ROTI_MAX, retroRotiSummary, rotiShown } from './dashboard/retroRoti';
 import StarRating from './common/StarRating';
 import { isActionImpactRatingEnabled } from './session/closedActionsForRating';
@@ -262,23 +263,25 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
   // Combine global actions, retro actions, and health check actions. Each
   // action carries the date of its origin session (originDate) so legacy
   // actions without a precise `createdAt` can still be ordered by recency.
+  // The record's lists are read as the server answered them (entriesOf): this
+  // runs on every render, whatever the tab.
   const allActions = ([
-      ...team.globalActions.map(a => ({...a, originRetro: 'Dashboard', contextText: '', originDate: undefined})),
-      ...team.retrospectives.flatMap(r => r.actions
+      ...entriesOf(team.globalActions).map(a => ({...a, originRetro: 'Dashboard', contextText: '', originDate: undefined})),
+      ...entriesOf(team.retrospectives).flatMap(r => entriesOf(r.actions)
         .filter(a => a.type !== 'proposal')
         .map(a => {
           let contextText = '';
           if (a.linkedTicketId) {
-              const ticket = r.tickets.find(x => x.id === a.linkedTicketId);
+              const ticket = entriesOf(r.tickets).find(x => x.id === a.linkedTicketId);
               if(ticket) contextText = ticket.text;
               else {
-                  const g = r.groups.find(x => x.id === a.linkedTicketId);
+                  const g = entriesOf(r.groups).find(x => x.id === a.linkedTicketId);
                   if(g) contextText = t('dashboard.actions.groupContext', { title: g.title });
               }
           }
           return {...a, originRetro: r.name, contextText, originDate: r.date };
       })),
-      ...(team.healthChecks || []).flatMap(hc => hc.actions
+      ...entriesOf(team.healthChecks).flatMap(hc => entriesOf(hc.actions)
         .filter(a => a.type !== 'proposal')
         .map(a => ({...a, originRetro: hc.name, contextText: '', originDate: hc.date })))
   ]);
@@ -674,12 +677,15 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
     onRefresh();
   };
 
+  // Each participant's ratings of a health check, read as the record holds them.
+  const ratingsOf = (hc: HealthCheckSession) => entriesOf(Object.values(recordOf(hc.ratings)));
+
   // Calculate health check statistics for trend visualization
   const getHealthCheckStats = (hc: HealthCheckSession) => {
     const stats: Record<string, number> = {};
-    hc.dimensions.forEach(d => {
+    entriesOf(hc.dimensions).forEach(d => {
       const ratings: number[] = [];
-      Object.values(hc.ratings).forEach(userRatings => {
+      ratingsOf(hc).forEach(userRatings => {
         if (userRatings[d.id]?.rating) {
           ratings.push(userRatings[d.id].rating);
         }
@@ -692,7 +698,7 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
   // Get score distribution for a dimension
   const getScoreDistribution = (hc: HealthCheckSession, dimensionId: string): Record<number, number> => {
     const distribution: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
-    Object.values(hc.ratings).forEach(userRatings => {
+    ratingsOf(hc).forEach(userRatings => {
       const rating = userRatings[dimensionId]?.rating;
       if (rating && rating >= 1 && rating <= 5) {
         distribution[rating]++;
@@ -1835,7 +1841,7 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
                   const seen = new Set<string>();
                   const list: { id: string; name: string; goodDescription?: string; badDescription?: string }[] = [];
                   group.checks.forEach(hc => {
-                    hc.dimensions.forEach(d => {
+                    entriesOf(hc.dimensions).forEach(d => {
                       if (!seen.has(d.id)) {
                         seen.add(d.id);
                         list.push({ id: d.id, name: d.name, goodDescription: d.goodDescription, badDescription: d.badDescription });
@@ -1893,7 +1899,7 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
                               {t('dashboard.healthChecks.dimension')}
                             </th>
                             {visibleChecks.map((hc) => {
-                              const participantCount = Object.keys(hc.ratings).length;
+                              const participantCount = Object.keys(recordOf(hc.ratings)).length;
                               return (
                                 <th key={hc.id} className="px-3 py-2 text-left w-24">
                                   <button
@@ -2035,7 +2041,7 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
               {/* Health Check List */}
               <div className="space-y-3">
                 {healthChecks.map(hc => {
-                  const participantCount = Object.keys(hc.ratings).length;
+                  const participantCount = Object.keys(recordOf(hc.ratings)).length;
                   // A health check that reached Close is finished even when its
                   // stored status never caught up (see utils/sessionStatus.ts).
                   const hcStatus = effectiveSessionStatus(hc);

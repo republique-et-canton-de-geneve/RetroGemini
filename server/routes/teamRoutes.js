@@ -873,9 +873,10 @@ const registerTeamRoutes = ({
   };
 
   // What a session persist may store, decided under the lock: the shape, the
-  // facilitator-only fields and the revision (persistedSessionGuard.js).
-  const persistedSession = ({ incoming, stored, live, currentTeam, actorId, seat }) =>
-    guardPersistedSession({ incoming, stored: stored ?? null, live, team: currentTeam, actorId, seat });
+  // facilitator-only fields, the revision and the lists every screen reads
+  // (persistedSessionGuard.js).
+  const persistedSession = ({ kind, incoming, stored, live, currentTeam, actorId, seat }) =>
+    guardPersistedSession({ kind, incoming, stored: stored ?? null, live, team: currentTeam, actorId, seat });
 
   app.post('/api/team/:teamId/retrospective/:retroId', teamWriteLimiter, async (req, res) => {
     try {
@@ -910,7 +911,7 @@ const registerTeamRoutes = ({
         if (!currentTeam.retrospectives) currentTeam.retrospectives = [];
 
         const idx = currentTeam.retrospectives.findIndex((r) => r.id === retroId);
-        const guarded = persistedSession({ incoming: retrospective, stored: currentTeam.retrospectives[idx], live, currentTeam, actorId, seat });
+        const guarded = persistedSession({ kind: 'retrospective', incoming: retrospective, stored: currentTeam.retrospectives[idx], live, currentTeam, actorId, seat });
         if (guarded.error) {
           refusal = guarded.error;
           return null;
@@ -989,7 +990,7 @@ const registerTeamRoutes = ({
         if (!currentTeam.healthChecks) currentTeam.healthChecks = [];
 
         const idx = currentTeam.healthChecks.findIndex((h) => h.id === hcId);
-        const guarded = persistedSession({ incoming: healthCheck, stored: currentTeam.healthChecks[idx], live, currentTeam, actorId, seat });
+        const guarded = persistedSession({ kind: 'healthCheck', incoming: healthCheck, stored: currentTeam.healthChecks[idx], live, currentTeam, actorId, seat });
         if (guarded.error) {
           refusal = guarded.error;
           return null;

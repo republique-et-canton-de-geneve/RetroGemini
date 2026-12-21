@@ -1,6 +1,7 @@
 import { ActionItem, RetroSession, Team } from '../../types';
 import { actionImpactScore } from '../../utils/actionImpact.js';
 import { readStoredDate } from './storedDate';
+import { entriesOf } from './storedEntries';
 
 /**
  * Rolling the team's impact votes up to the retrospective that produced the
@@ -43,21 +44,15 @@ export interface RetroImpactSummary {
   average: number;
 }
 
-/**
- * The entries of a stored list, read as the server answered it: anything but
- * a list reads as an empty one, and an entry that is not an object is
- * skipped. The Dashboard computes the impact lines on every render, so one
- * malformed entry must not take the whole Dashboard down.
- */
-const entriesOf = <T extends object>(list: unknown): T[] =>
-  Array.isArray(list) ? list.filter((entry): entry is T => typeof entry === 'object' && entry !== null) : [];
-
+// The record's lists are read with `entriesOf` (storedEntries.ts): the
+// Dashboard computes the impact lines on every render, so one malformed entry
+// must not take the whole Dashboard down.
 const retrospectivesOf = (team: Team): RetroSession[] => entriesOf<RetroSession>(team.retrospectives);
 
 /** Actions that live outside any retrospective: dashboard-created and health-check. */
 const outOfRetroActions = (team: Team): ActionItem[] => [
   ...entriesOf<ActionItem>(team.globalActions),
-  ...entriesOf<{ actions?: unknown }>(team.healthChecks).flatMap((hc) => entriesOf<ActionItem>(hc.actions))
+  ...entriesOf(team.healthChecks).flatMap((hc) => entriesOf(hc.actions))
 ];
 
 /**
@@ -130,7 +125,7 @@ const adoptedActionsByRetro = (team: Team): Map<string, ActionItem[]> => {
 };
 
 const attributedActions = (
-  ownActions: unknown,
+  ownActions: ActionItem[] | undefined,
   adopted: ActionItem[] | undefined
 ): AttributedAction[] => [
   ...entriesOf<ActionItem>(ownActions)

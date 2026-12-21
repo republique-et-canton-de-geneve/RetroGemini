@@ -130,6 +130,45 @@ describe('the routes that persist a whole session', () => {
     expect(storedCheck()).toMatchObject({ ratings: {}, dimensions: [{ id: 'd1', name: 'Fun' }] });
   });
 
+  // A session that left out a list every screen reads without a check, or
+  // held an entry that is not an object in one, was stored as sent: one POST
+  // from an invitation link planted a retro whose missing `actions` threw in
+  // the Dashboard's body for every member of the team (review of the lane).
+  it('stores the lists and maps every screen reads, and no entry that is not an object, whoever creates the session', async () => {
+    const asParticipant = { ...invited(), actorId: 'p1' };
+    const created = (path: string) => store._teams.get(teamId)![path === 'retro' ? 'retrospectives' : 'healthChecks'];
+
+    expect((await post(`/api/team/${teamId}/retrospective/r2`, { ...asParticipant, retrospective: { name: 'Sprint X' } })).status).toBe(200);
+    expect(created('retro').find((r: Team) => r.id === 'r2')).toMatchObject({
+      name: 'Sprint X', columns: [], tickets: [], groups: [], actions: [], finishedUsers: [], settings: {}, happiness: {}, roti: {}
+    });
+
+    const plantedRetro = {
+      name: 'Sprint Y', actions: [null, 'x', { id: 'a1', text: 'Kept', done: false }], tickets: [null],
+      groups: [7], columns: [[]], participants: [null, { id: 'p1', name: 'Pat' }], openActionsSnapshot: [false]
+    };
+    expect((await post(`/api/team/${teamId}/retrospective/r3`, { ...asParticipant, retrospective: plantedRetro })).status).toBe(200);
+    expect(created('retro').find((r: Team) => r.id === 'r3')).toMatchObject({
+      actions: [{ id: 'a1', text: 'Kept' }], tickets: [], groups: [], columns: [], participants: [{ id: 'p1' }], openActionsSnapshot: []
+    });
+
+    expect((await post(`/api/team/${teamId}/healthcheck/h2`, { ...asParticipant, healthCheck: { name: 'Health X' } })).status).toBe(200);
+    expect(created('check').find((h: Team) => h.id === 'h2')).toMatchObject({
+      dimensions: [], actions: [], finishedUsers: [], settings: {}, ratings: {}, roti: {}
+    });
+    const plantedCheck = { name: 'Health Y', dimensions: [null, { id: 'd1', name: 'Fun' }], ratings: { p1: null, p2: { d1: { rating: 4 } } }, actions: [3] };
+    expect((await post(`/api/team/${teamId}/healthcheck/h3`, { ...asParticipant, healthCheck: plantedCheck })).status).toBe(200);
+    const check3 = created('check').find((h: Team) => h.id === 'h3');
+    expect(check3).toMatchObject({ dimensions: [{ id: 'd1' }], actions: [], ratings: { p2: { d1: { rating: 4 } } } });
+    expect(check3.ratings).not.toHaveProperty('p1');
+
+    // A save of a stored session is held to the same, the facilitator's too.
+    const nulls = retro({ _rev: 2, actions: [null, { id: 'a2', text: 'Also kept', done: false }], tickets: [null] });
+    expect((await saveRetro(nulls, { ...seat(), actorId: facilitatorId })).status).toBe(200);
+    expect(storedRetro()).toMatchObject({ actions: [{ id: 'a2' }], tickets: [] });
+    expect(storedRetro().actions).toHaveLength(1);
+  });
+
   it("puts back the facilitator-only fields a participant's save changes, and keeps the rest", async () => {
     const planted = retro({
       _rev: 2, phase: 'CLOSE', status: 'CLOSED', name: 'Renamed',
