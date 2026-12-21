@@ -79,6 +79,12 @@ interface Options<S extends ToolsSession> {
    * seen is written. Omit for a screen that counts as ready from its mount.
    */
   ready?: boolean;
+  /**
+   * Whether what a card's tools were opened from still shows to the viewer
+   * (cardTools.ts, `cardStillShown`): the card's dialog closes once it does
+   * not. Omit for a screen whose cards open no tools.
+   */
+  cardShown?: (card: CardContext) => boolean;
   updateSession: (updater: (draft: S) => void) => unknown;
 }
 
@@ -123,6 +129,7 @@ export function useSessionTools<S extends ToolsSession>({
   isFacilitator,
   isLive,
   ready = true,
+  cardShown,
   updateSession
 }: Options<S>): { controller: SessionToolsController; overlay: React.ReactNode } {
   const { t, language, locale } = useTranslation();
@@ -172,6 +179,15 @@ export function useSessionTools<S extends ToolsSession>({
   const lastSectionRef = useRef<PanelSection>('participants');
   const [dialog, setDialog] = useState<DialogState | null>(null);
   const [dialogTool, setDialogTool] = useState<ToolId | null>(null);
+  // A card's dialog closes once its card is hidden from the viewer, deleted,
+  // or its group gone (from another tab too): it went on quoting the card
+  // whole, and a poll or an agreement sent from it would say what it holds.
+  // Closed as the render finds it, so the card is never drawn there again.
+  if (dialog?.card && cardShown && !cardShown(dialog.card)) {
+    setDialog(null);
+    setDialogTool(null);
+    agreements.reset();
+  }
   // The tool on screen last, in the drawer or the tools dialog: where the
   // header's button opens when nothing is news.
   const [lastTool, setLastTool] = useState<ToolId>('agreements');
@@ -241,7 +257,10 @@ export function useSessionTools<S extends ToolsSession>({
     playEffect(ringTargets.current.get(id), 'fx-ring');
     playEffect(ringTargets.current.get('header'), 'fx-ring');
   };
-  const newsKeys = (id: ToolId) => newsItems[id].map((item) => ({ id: item.key }));
+  // An item with its marks: seen, then news again because something changed
+  // about it (a poll's results shown, its close, a decision on a proposal),
+  // it arrives anew and rings again. The same item and marks never ring twice.
+  const newsKeys = (id: ToolId) => newsItems[id].map((item) => ({ id: `${item.key}\n${item.marks.join(' ')}` }));
   useArrivals({ items: newsKeys('agreements'), isLive, ready, onArrive: () => ring('agreements') });
   useArrivals({ items: newsKeys('polls'), isLive, ready, onArrive: () => ring('polls') });
   useArrivals({ items: newsKeys('kudos'), isLive, ready, onArrive: () => ring('kudos') });
@@ -249,7 +268,16 @@ export function useSessionTools<S extends ToolsSession>({
   // Numbered, so each line replaces the last: the same words set again
   // change nothing, and a live region speaks only when its content changes.
   const [announcement, setAnnouncement] = useState<{ id: number; text: string } | null>(null);
-  const say = (text: string) => setAnnouncement((previous) => ({ id: (previous?.id ?? 0) + 1, text }));
+  // What each tool's watcher heard, said once all three have run (the effect
+  // below them, on the render the count asks for): arrivals in several tools
+  // at once say the newest, whichever tool it is in, not the one whose
+  // watcher ran last.
+  const heardRef = useRef<{ createdAt: number; text: string }[]>([]);
+  const [heardCount, setHeardCount] = useState(0);
+  const hear = (createdAt: number, text: string) => {
+    heardRef.current.push({ createdAt, text });
+    setHeardCount((count) => count + 1);
+  };
 
   useArrivals({
     items: (readKudos(current.kudos) as SessionKudos[]).filter((entry) => entry.toId === currentUserId),
@@ -259,7 +287,7 @@ export function useSessionTools<S extends ToolsSession>({
       if (shownRef.current.has('kudos')) return;
       const entry = newest(arrived);
       const kind = t(KUDOS_KIND_LOOK[entry.kind].label);
-      say(anonymous ? t('kudos.receivedAnonymous', { kind }) : t('kudos.received', { name: nameOf(entry.fromId), kind }));
+      hear(entry.createdAt, anonymous ? t('kudos.receivedAnonymous', { kind }) : t('kudos.received', { name: nameOf(entry.fromId), kind }));
     }
   });
   useArrivals({
@@ -269,7 +297,7 @@ export function useSessionTools<S extends ToolsSession>({
     onArrive: (arrived) => {
       if (shownRef.current.has('polls')) return;
       const entry = newest(arrived);
-      say(anonymous
+      hear(entry.createdAt, anonymous
         ? t('polls.announceAnonymous', { question: entry.question })
         : t('polls.announce', { name: personName(entry.authorId) ?? t('polls.someone'), question: entry.question }));
     }
@@ -281,11 +309,18 @@ export function useSessionTools<S extends ToolsSession>({
     onArrive: (arrived) => {
       if (shownRef.current.has('agreements')) return;
       const entry = newest(arrived);
-      say(anonymous
+      hear(entry.createdAt, anonymous
         ? t('agreements.session.announceAnonymous', { text: entry.text })
         : t('agreements.session.announce', { name: personName(entry.authorId) ?? t('agreements.session.someone'), text: entry.text }));
     }
   });
+  useEffect(() => {
+    const heard = heardRef.current;
+    if (heard.length === 0) return;
+    heardRef.current = [];
+    const { text } = newest(heard);
+    setAnnouncement((previous) => ({ id: (previous?.id ?? 0) + 1, text }));
+  }, [heardCount]);
 
   // ---- The dialog ----
 

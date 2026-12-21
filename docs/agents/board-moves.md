@@ -130,9 +130,10 @@ card in one row end together, and a group spans its column) — a unit test
 cannot hold it.
 
 **Columns are reordered with buttons, in three places, by one rule** (38.0).
-The two template editors on the Dashboard (*Create Custom Template* in the new
-retro dialog, *Create Retro Template* in Settings) and the facilitator's *Edit
-Layout* in Brainstorm all render `components/common/ColumnMoveButtons.tsx` and
+The two template editors on the Dashboard (*Custom template*, the format card
+under *Build your own* in the new retro dialog,
+`components/dashboard/NewRetroCustomTemplate.tsx`; *Create Retro Template* in
+Settings) and the facilitator's *Edit Layout* in Brainstorm all render `components/common/ColumnMoveButtons.tsx` and
 move through `utils/columnOrder.ts` → `moveColumn`. Buttons rather than a drag:
 the pointer and the keyboard use the same control, and a column drag inside
 Brainstorm would compete with the card move, whose drop target is the column.

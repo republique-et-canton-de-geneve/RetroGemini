@@ -1,4 +1,6 @@
+import type { RetroSession } from '../../../types';
 import { AGREEMENT_TEXT_MAX_LENGTH, oneLine } from '../../../utils/agreements.js';
+import { canReadCard, canReadGroup, isOpenBoard } from '../../../utils/openBoard';
 import { POLL_QUESTION_MAX_LENGTH } from '../../../utils/polls.js';
 import { cutCodeUnits } from '../../../utils/textCut.js';
 
@@ -12,7 +14,38 @@ export interface CardContext {
   text: string;
   /** Who wrote it, for kudos: absent for a group, and where nobody is named. */
   authorId?: string | null;
+  /**
+   * The card it was opened from, or the Discuss topic's group: its tools
+   * close once that is gone or hidden from the viewer (`cardStillShown`).
+   * Read on the screen only, never written to the session.
+   */
+  ticketId?: string;
+  groupId?: string;
 }
+
+/**
+ * Whether what a card's tools were opened from still shows to this viewer:
+ * the card, or the topic's group, is still there, and neither a board nor a
+ * Brainstorm that hides the cards hides it from them (a group is read whole,
+ * openBoard.ts). Its words are quoted and prefilled, and a poll or an
+ * agreement sent from a card its viewer can no longer read would say what it
+ * holds. A card naming neither keeps its tools.
+ */
+export const cardStillShown = (
+  session: Pick<RetroSession, 'phase' | 'settings' | 'tickets' | 'groups'>,
+  card: CardContext,
+  viewerId: string
+): boolean => {
+  const hidesCards = isOpenBoard(session) || session.phase === 'BRAINSTORM';
+  if (card.groupId !== undefined) {
+    const groupId = card.groupId;
+    return session.groups.some((group) => group.id === groupId)
+      && (!hidesCards || canReadGroup(session, groupId, viewerId));
+  }
+  if (card.ticketId === undefined) return true;
+  const ticket = session.tickets.find((entry) => entry.id === card.ticketId);
+  return !!ticket && (!hidesCards || canReadCard(session, ticket, viewerId));
+};
 
 /**
  * The texts a card prefills: the new poll's question and the agreement's

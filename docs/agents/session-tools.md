@@ -205,7 +205,10 @@ of its marks is unseen.
   `playEffect` checks `motionAllowed()`; an outline drawn by `::after`, so no
   box moves). Not for a tool on screen, nor before the server's first state,
   nor for the quiet seconds after it (`useArrivals`, `QUIET_AFTER_LIVE_MS`): a
-  snapshot a reconnection brings back is no news.
+  snapshot a reconnection brings back is no news. **An item seen that is news
+  again rings again**: the watcher keys each item with its marks, so a poll's
+  results shown, its close or a decision on a proposal arrives anew once its
+  item was seen; the same item and marks never ring twice.
 
 ## The live region
 
@@ -218,7 +221,10 @@ proposed an agreement: {text}"). Nobody is named in an anonymous session
 proposal: {text}"). Nothing for a tool on screen (its list shows it), before
 the server's first state, nor during the quiet seconds after it. Each line is
 keyed on its arrival, so words said before are said again (the same kind from
-the same sender); several arrivals at once say the newest. Both screens tell
+the same sender); several arrivals at once say the newest, **whichever tool it
+is in**: each tool's watcher only hears what arrived, and one effect after the
+three says the newest of the commit (by `createdAt`), not the line of the
+watcher that ran last. Both screens tell
 the tools when that first state is drawn (`ready`, each screen's
 `serverStateApplied`) and put it down when the session stops being live:
 without the first, nothing is said; without the second, a late first state
@@ -265,7 +271,12 @@ viewed last, in the drawer or the dialog (the team agreements to begin with).
   (`card-tools-quote`), and the tabs **Poll**, **Kudos** and **Agreement**,
   opening on Poll. Poll: the new-poll form open, the question filled with the
   card's words on one line, cut to 200 characters without halving an emoji
-  (`cardDraftTexts`), the focus on it. Kudos: only when the card has a named
+  (`cardDraftTexts`), the focus on it. Offline, the form opens all the same,
+  its fields disabled and the offline notice under it; a session that holds as
+  many polls as it can (20) opens on its polls instead, "New poll" disabled
+  and the full notice beside it, the words kept for when a deleted poll makes
+  room. Each notice says why nothing can be sent, wherever the form is.
+  Kudos: only when the card has a named
   author other than the viewer who may receive one (not an anonymous session,
   kudos on, the author still in the room: `cardKudosRecipient`), the author
   already chosen. Agreement: the field filled, cut to 280.
@@ -274,6 +285,15 @@ viewed last, in the drawer or the dialog (the team agreements to begin with).
   asked, the kudos sent, the proposal listed). Nothing is written while the
   session is not live (each form's submit is disabled, as everywhere). Nothing
   is stored about the card: the poll or the agreement keeps no link to it.
+- **It closes once its card is hidden or gone** (from another tab too): the
+  card deleted, a topic's group gone, or the card hidden from its viewer by a
+  board or a Brainstorm that hides the cards, a group read whole as on the
+  board (`cardStillShown`, which `useSessionTools` asks through the screen's
+  `cardShown` and closes the dialog as the render finds it). As the card's
+  comments and editor close (*Open board*): it went on quoting the card
+  whole, and a poll or an agreement sent from it would say what it holds.
+  The card hands its id, or the topic's group its id (`ticketId`, `groupId`
+  on `CardContext`), read on the screen only, never written.
 
 ## What each tool shows
 
@@ -441,7 +461,8 @@ facilitator-only, so its claim is dropped when the viewer stops facilitating
 - **The reading order follows the screen**: the drawer comes before the
   rail, so from a rail button, Shift+Tab reaches the drawer's content.
 - A poll or an agreement started from a card keeps no link to it; the card's
-  words are copied once, and an edit of the card afterwards changes neither.
+  words are copied once, and an edit of the card afterwards changes neither
+  (nor the dialog's quote, which only closes once the card is hidden or gone).
 - **A tool's drawer at 1024px leaves the Icebreaker 624px**: its rows of
   buttons wrap and the longest French question scrolls in its field until the
   drawer shows the participants again or is collapsed.
@@ -458,7 +479,8 @@ facilitator-only, so its claim is dropped when the viewer stops facilitating
   last, the focus kept on the toggle, each tool's news on its button in words
   and on a badge, cleared once on screen, the word and the badge's figure in
   the name as axe reads them (in both languages), later changes, a pending
-  poll kept, the ring (and none for a section on screen), the contrast of
+  poll kept, the ring (and none for a section on screen; again for a poll's
+  results, its close and a decision once seen, never twice), the contrast of
   each word, the words in French, and the panel drawn without the tools.
 - `__tests__/sessionTools.test.tsx` — the header's button (its name and badge
   with the news, opening on a poll that awaits, then on news, then on the tool
@@ -469,18 +491,28 @@ facilitator-only, so its claim is dropped when the viewer stops facilitating
   facilitator's switch, the live region (a kudos and its anonymous form, a
   kudos that reads like the one before it said again, nothing while the kudos
   are on screen, a poll someone else asks, never named in an anonymous
-  session), the "full" alert said again on a second try, preset labels in the
+  session, the newest said of arrivals in several tools at once), the "full"
+  alert said again on a second try, preset labels in the
   template language, options of one's own, "n of m" with a participant who
   left, the offline notice in both languages, the author's and the
   facilitator's controls, the focus kept on a poll its viewer closes, the
   delete confirmation, entries this release cannot read kept on write.
 - `__tests__/cardTools.test.tsx` — the drafts (one line, cut without halving
-  an emoji), whom a card offers kudos to, the button (its title, revealed on
-  hover, nothing without the tools, in French), the dialog (the quote, the
-  tabs, each prefill, the focus; no Kudos tab for one's own card, a group, an
-  anonymous session, kudos off or an author who left; a success staying on
-  its tab, the draft used once; the facilitator's addition; nothing written
-  offline).
+  an emoji), whom a card offers kudos to, what still shows to its viewer
+  (`cardStillShown`: a card or a group hidden by a board or a Brainstorm,
+  deleted, gone), the button (its title, revealed on hover, nothing without
+  the tools, in French), the dialog (the quote, the tabs, each prefill, the
+  focus; no Kudos tab for one's own card, a group, an anonymous session,
+  kudos off or an author who left; a success staying on its tab, the draft
+  used once; the facilitator's addition; nothing written offline, the offline
+  notice under the form; a full session opening on its polls, the words kept).
+- `__tests__/discussCardTools.test.tsx` — a Discuss topic's button (revealed
+  by the topic's hover, above the focus button), a card's dialog and a
+  group's (its title, no kudos), and the dialog closing once the retro goes
+  back to a Brainstorm that hides the card or the topic's group is gone.
+- `__tests__/sessionOpenBoard.test.tsx` (*closes a card's tools*) — a board
+  card's dialog closing once the facilitator hides the cards, staying on the
+  viewer's own card, and closing once the card is deleted.
 - `__tests__/sessionAgreements.test.tsx` — the agreements tool, and a
   proposal someone else makes said in the live region.
 - `__tests__/sessionToolsScreens.test.tsx` — both screens, a retrospective and

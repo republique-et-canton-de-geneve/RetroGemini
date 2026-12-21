@@ -352,6 +352,23 @@ describe('quick polls', () => {
     expect(announcer().firstChild).toBe(line);
   });
 
+  // One state can bring arrivals in several tools (two broadcasts drawn at
+  // once, as Socket.IO's polling fallback can deliver them): the newest is
+  // said, whichever tool it is in, not the last tool's.
+  it('says the newest of what arrives in several tools at once', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(10_000);
+    let setSession: (session: Session) => void = () => undefined;
+    render(<Harness initial={base()} userId="ana" onSession={(set) => { setSession = set; }} />);
+    vi.setSystemTime(20_000);
+    const proposal = { id: 'x1', text: 'Cameras on', authorId: 'ben', createdAt: 2 };
+    const first = { kudos: [kudos('k1', 'ben', 'ana', { createdAt: 19_999 })], polls: [poll('p1')], agreementProposals: [proposal] };
+    act(() => setSession(base(first)));
+    expect(announcer()).toHaveTextContent(/^Ben sent you kudos: Great job$/);
+    act(() => setSession(base({ ...first, kudos: [...first.kudos, kudos('k2', 'fac', 'ana', { createdAt: 3 })], polls: [poll('p1'), poll('p2', { createdAt: 19_999 })] })));
+    expect(announcer()).toHaveTextContent(/^Ben asked a poll: Ship on Friday p2\?$/);
+  });
+
   it('never says who asked a poll in an anonymous session', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(10_000);

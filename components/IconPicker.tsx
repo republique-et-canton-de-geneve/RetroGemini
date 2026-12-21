@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { usePopoverEscape } from './common/usePopoverEscape';
 import { useReturnFocus } from './common/useReturnFocus';
 import { useTranslation } from '../i18n/I18nContext';
 import { ICON_PICKER_ICONS, columnIconName } from './iconPickerIcons';
@@ -31,6 +32,8 @@ export const IconPicker: React.FC<IconPickerProps> = ({ initialIcon = 'star', on
   // (Codex, PR #437). It is not a `ModalDialog`: this is a popover beside its
   // trigger, not a modal, so it takes the focus half and none of the rest.
   useReturnFocus();
+  // Escape is the picker's before it is its dialog's.
+  usePopoverEscape(onClose);
 
   const handleIconSelect = (iconName: string) => {
     setSelectedIcon(iconName);

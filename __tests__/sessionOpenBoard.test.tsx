@@ -4226,6 +4226,34 @@ describe('Open board — sort, search, votes and the facilitator’s settings', 
     await waitFor(() => expect(screen.queryByRole('dialog', { name: /Comments on the ticket/ })).toBeNull());
   });
 
+  // The dialog copied the card's words as it opened: left open, it went on
+  // quoting a hidden card whole and offered to make a poll or an agreement of
+  // them, for the whole room to read (docs/agents/session-tools.md).
+  it('closes a card’s tools once the card is hidden from its reader, or deleted', async () => {
+    const user = userEvent.setup();
+    renderBoard(createBoard(), alice);
+    await screen.findByText('Slow rollbacks');
+    const openTools = async (text: string) => {
+      await user.click(within(cardElement(text)).getByRole('button', { name: 'Card tools' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Card tools' });
+      expect(within(dialog).getByTestId('card-tools-quote')).toHaveTextContent(text);
+      return dialog;
+    };
+
+    await openTools('Slow rollbacks');
+    act(() => sessionUpdateListener?.(createBoard({ settings: settingsOf({ revealBrainstorm: false }), _rev: 9 } as Partial<RetroSession>)));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Card tools' })).toBeNull());
+    expect(document.body.innerHTML).not.toContain('Slow rollbacks');
+
+    // Her own card she still reads: its tools stay open. Deleted, they close.
+    const ownCard = await openTools('Too many meetings');
+    act(() => sessionUpdateListener?.(createBoard({ settings: settingsOf({ revealBrainstorm: false }), _rev: 10 } as Partial<RetroSession>)));
+    expect(screen.getByRole('dialog', { name: 'Card tools' })).toBe(ownCard);
+    const withoutIt = createBoard().tickets.filter((ticket) => ticket.id !== 't-c');
+    act(() => sessionUpdateListener?.(createBoard({ tickets: withoutIt, _rev: 11 } as Partial<RetroSession>)));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Card tools' })).toBeNull());
+  });
+
   it('closes the facilitator’s editor on a card hidden from them', async () => {
     const user = userEvent.setup();
     renderBoard(createBoard());

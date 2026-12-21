@@ -315,11 +315,14 @@ const DiscussPhase: React.FC<Props> = ({
                     {itemOriginColumn && <TicketOriginBadge column={itemOriginColumn} />}
                     {/* The topic's tools, as on a card of the board
                         (docs/agents/session-tools.md, *Tools from a card*):
-                        a group's title, or a card's words and its author.
+                        a group's title, or a card's words and its author,
+                        closed once the card or the group is gone or hidden.
                         Above the stretched focus button, as "Move on"; its
                         negative margin keeps the row's height, shown or not. */}
                     <CardToolsButton
-                      card={{ text: item.text, authorId: item.type === 'ticket' ? item.ref.authorId : undefined }}
+                      card={item.type === 'ticket'
+                        ? { text: item.text, authorId: item.ref.authorId, ticketId: item.id }
+                        : { text: item.text, groupId: item.id }}
                       ink={tones?.ink}
                       reveal="topic"
                       className="relative z-10 -my-1"

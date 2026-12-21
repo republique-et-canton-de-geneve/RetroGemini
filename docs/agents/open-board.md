@@ -69,8 +69,9 @@ Eleven rules:
   revision, and a teammate's write from the revision before lost its race; a tap or a keyboard target is offered on a card only
   where the held card can go — offered and refused, the drop put the hold
   down with nothing said; *Delete group* and the title field are offered on a
-  group its viewer can read only (its title is still shown); the comments and
-  the editor of a card hidden since they were opened close; and the votes a
+  group its viewer can read only (its title is still shown); the comments,
+  the editor and the tools (*Session tools*, `cardStillShown`) of a card
+  hidden since they were opened close; and the votes a
   viewer gave a card or group before it was hidden stay theirs to take back
   (they count against a limit, and taking one back tells nothing), though no
   vote is added. **Its words never reach the page**: a hidden card shows a

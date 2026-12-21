@@ -131,6 +131,23 @@ describe('the saved templates, as the dialog reads them', () => {
     expect(savedIndexOf([other], chosen)).toBe(-1);
     expect(savedIndexOf([OUR_FORMAT], DEFAULT_RETRO_FORMAT)).toBe(-1);
   });
+
+  // Two templates may share a name (the server's save allows it): the one
+  // chosen is its name and its columns, as the server's delete finds it, so a
+  // twin whose columns Create would not use is never ticked in its place.
+  it('tells two templates of one name apart by their columns', () => {
+    const twin: SavedRetroTemplate = { name: 'Our format', cols: [column('c', 'Keep'), column('d', 'Drop')] };
+    const other: SavedRetroTemplate = { name: 'Other', cols: [] };
+    const chosen: RetroFormat = { kind: 'saved', index: 1, name: 'Our format', cols: OUR_FORMAT.cols };
+    expect(savedIndexOf([other, OUR_FORMAT, twin], chosen)).toBe(1);
+    // The one before it deleted elsewhere: its twin now holds its place.
+    expect(savedIndexOf([OUR_FORMAT, twin], chosen)).toBe(0);
+    // The chosen one deleted, its twin left: gone.
+    expect(savedIndexOf([other, twin], chosen)).toBe(-1);
+    // The team record read again holds copies, its keys in any order: still the same template.
+    const reread = OUR_FORMAT.cols.map(({ title, id, ...rest }) => ({ ...rest, title, id }));
+    expect(savedIndexOf([other, { name: 'Our format', cols: reread }], chosen)).toBe(1);
+  });
 });
 
 describe('the template picker', () => {

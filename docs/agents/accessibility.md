@@ -55,6 +55,16 @@ string literals only.
 > `hidden` attribute, `display: none` or `visibility: hidden` on it or above
 > it.
 
+**A popover inside a dialog takes Escape first.** `ModalDialog` hears Escape
+on the document as it bubbles, so a popover drawn in a dialog (the column
+pickers, `IconPicker` and `ColorPicker`, in both template editors) listens on
+the document in the capture phase while it is open and stops the key there
+(`components/common/usePopoverEscape.ts`): one Escape closes the picker and
+leaves the dialog open, with what was typed in it; the next one closes the
+dialog. A popover with no `onClose` takes no key. Before it, one Escape closed
+the picker and the new retro dialog together, the custom template being built
+lost (`__tests__/columnPickers.test.tsx`, `__tests__/newRetroDialog.test.tsx`).
+
 **Anything a pointer can do, the keyboard must be able to do.** The Group phase
 was pointer-only for the life of the product and **no automated tool in this
 repository could report it**: the markup was well-formed, there was simply no

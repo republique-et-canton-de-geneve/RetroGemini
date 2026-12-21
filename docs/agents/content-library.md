@@ -54,7 +54,12 @@ columns.
   nothing inside it scrolls on its own (the formats scrolled again in a box of
   `max-h-80` until 2026-12). On a phone held sideways (`max-height: 30rem`)
   the body is too short to read: the whole panel scrolls instead and the footer
-  sticks to its bottom. Section titles are the look's (`SETTING_TITLE` for
+  sticks to its bottom. **The footer then hides nothing the keyboard reaches**
+  (WCAG 2.4.7, technique C43): the panel's `scroll-padding-bottom` is the
+  footer's height and some (`scroll-pb-36` below `sm`, where the footer is
+  about 95px with its buttons on two lines; `scroll-pb-24` from `sm`, about
+  71px), so a control Tab reaches is scrolled above it, not left under it.
+  Section titles are the look's (`SETTING_TITLE` for
   "Settings" and "Format", `SECTION_LABEL` for each kind), and the segmented
   controls wrap their labels at 320px rather than push the dialog sideways.
 - **Choose, then create.** Every format, built-in, saved or custom, is a native
@@ -77,13 +82,18 @@ columns.
 - **The custom template** is chosen like any other ("Build your own"); its
   editor opens under its card and uses the footer's button, its own start and
   back buttons gone. Its fields keep their ids, and a name given saves it as a
-  team template when the retro is created, as before.
+  team template when the retro is created, as before. **Escape closes an open
+  icon or colour picker first, and only it** (`usePopoverEscape`,
+  *Accessibility*): the template being built stays, and the next Escape
+  closes the dialog.
 - **Saved templates** are listed under their own heading with their columns.
   A saved choice holds the template's name and columns as they were when it
   was chosen, and its card is found again by its place in the team's list,
-  guarded by its name (`savedIndexOf`): a list that changes while the dialog
-  is open (a template saved or deleted elsewhere) never swaps the columns
-  created.
+  guarded by its name and its columns (`savedIndexOf`, compared as values,
+  their keys in any order): a list that changes while the dialog is open (a
+  template saved or deleted elsewhere) never swaps the columns created, nor
+  ticks the twin of the one chosen, two templates of one name told apart by
+  their columns.
 - **The search reads what the reader sees**: a built-in's name, description and
   column titles in the retro's template language and its kind's heading in the
   page's, and a saved template's name and column titles. It folds case,
@@ -110,9 +120,11 @@ columns.
   `__tests__/helpers/newRetroDialog.ts`.
 - **Guarded by** `__tests__/newRetroDialog.test.tsx` (a click creates nothing,
   Create uses the format chosen in the template language, saved and custom
-  through the same button, Enter, the footer's name, one box that scrolls),
-  `__tests__/retroTemplatePicker.test.tsx` (the radios, the search, the hidden
-  choice), and in a browser by `e2e/content-library.spec.ts` (the search and
+  through the same button, Enter, the footer's name, one box that scrolls,
+  the footer's scroll padding on a short screen, Escape closing a picker
+  first), `__tests__/columnPickers.test.tsx` (Escape in a dialog, picker
+  first), `__tests__/retroTemplatePicker.test.tsx` (the radios, the search,
+  the hidden choice, two templates of one name), and in a browser by `e2e/content-library.spec.ts` (the search and
   the keyboard path), `e2e/no-stray-scrollbars.spec.ts` (one box scrolls, the
   title and Create stay put, at 1280, 390 and 320px), `e2e/i18n.spec.ts`
   (nothing past the dialog's sides and the footer in view at 320, 768 and

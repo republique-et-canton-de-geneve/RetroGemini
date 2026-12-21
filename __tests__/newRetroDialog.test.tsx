@@ -239,6 +239,38 @@ describe('Start New Retrospective — choose, then create', () => {
     expect(within(dialog).queryByLabelText('Template Name (Optional, to save)')).toBeNull();
   });
 
+  // A column's pickers are popovers inside the dialog, which mounts afresh on
+  // each opening: an Escape meant for one closed the whole dialog and threw
+  // the custom template being built away (docs/agents/content-library.md).
+  it('closes an open picker on Escape, and only the picker: the custom template being built stays', async () => {
+    const user = userEvent.setup();
+    renderDashboard();
+    const dialog = openDialog();
+    await user.click(within(dialog).getByTestId('retro-template-custom'));
+    await user.type(within(dialog).getByLabelText('Template Name (Optional, to save)'), 'Team format');
+
+    // The colour picker leaves the focus on its button.
+    await user.click(within(dialog).getByRole('button', { name: 'Pick colour for column 1' }));
+    expect(within(dialog).getByRole('button', { name: 'Close the colour picker' })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    expect(screen.getByRole('dialog')).toBe(dialog);
+    expect(within(dialog).queryByRole('button', { name: 'Close the colour picker' })).toBeNull();
+
+    // The icon picker takes it to its search, and gives it back to its button.
+    await user.click(within(dialog).getByRole('button', { name: 'Pick icon for column 1' }));
+    expect(within(dialog).getByPlaceholderText('Search icons...')).toHaveFocus();
+    await user.keyboard('{Escape}');
+    expect(screen.getByRole('dialog')).toBe(dialog);
+    expect(within(dialog).queryByPlaceholderText('Search icons...')).toBeNull();
+    expect(within(dialog).getByRole('button', { name: 'Pick icon for column 1' })).toHaveFocus();
+    expect(within(dialog).getByLabelText('Template Name (Optional, to save)')).toHaveValue('Team format');
+    expect(within(dialog).getByRole('radio', { name: 'Custom template' })).toBeChecked();
+
+    // No picker open, Escape closes the dialog, as from anywhere else.
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
   it('scrolls in one box, the body, between a header and a footer that stay put', () => {
     renderDashboard();
     const dialog = openDialog();
@@ -256,6 +288,24 @@ describe('Start New Retrospective — choose, then create', () => {
     expect(footer.className.split(/\s+/)).toContain('shrink-0');
     expect(footer).toContainElement(createButton(dialog));
     expect(header).toContainElement(within(dialog).getByRole('heading', { level: 2, name: 'Start New Retrospective' }));
+  });
+
+  // A screen too short for the body (a phone held sideways, a laptop at
+  // 200 %): the panel scrolls and the footer sticks over its bottom, so a
+  // control the keyboard reaches there sat under it, unseen (WCAG 2.4.7,
+  // technique C43). A scroll padding taller than the footer keeps it above:
+  // about 71px from sm (one row), 95px below (the line, then the buttons).
+  it('keeps the control the keyboard reaches above the footer when the panel scrolls on a short screen', () => {
+    renderDashboard();
+    const dialog = openDialog();
+    const footer = Array.from(dialog.children).at(-1)!;
+    expect(footer).toContainElement(createButton(dialog));
+    expect(footer.className.split(/\s+/)).toEqual(expect.arrayContaining(['[@media(max-height:30rem)]:sticky', '[@media(max-height:30rem)]:bottom-0']));
+    expect(dialog.className.split(/\s+/)).toEqual(expect.arrayContaining([
+      '[@media(max-height:30rem)]:overflow-y-auto',
+      'sm:[@media(max-height:30rem)]:scroll-pb-24',
+      'max-sm:[@media(max-height:30rem)]:scroll-pb-36',
+    ]));
   });
 
   it('heads its two columns, the settings and the format', () => {

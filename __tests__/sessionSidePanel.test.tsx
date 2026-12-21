@@ -209,6 +209,57 @@ describe('the side panel', () => {
     expect(railButton(/^Kudos/)).toHaveAccessibleName('Kudos');
   });
 
+  // An item rings once as it becomes news; seen, then news again because
+  // something changed about it (a poll's results shown, its close, a decision
+  // on a proposal), it rings again, as its count comes back.
+  it('rings again for what changes about an item once seen: a poll’s results, its close, a decision', () => {
+    prefersMotion('no-preference');
+    const matchMedia = window.matchMedia;
+    window.matchMedia = ((query: string) => ({ ...matchMedia(query), matches: query.includes('min-width: 64rem') || matchMedia(query).matches })) as typeof window.matchMedia;
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(10_000);
+    let setSession: (session: Session) => void = () => undefined;
+    render(<Harness panel initial={base()} userId="ana" onSession={(set) => { setSession = set; }} />);
+    vi.setSystemTime(20_000);
+    const rings = (name: RegExp) => {
+      const rang = railButton(name).classList.contains('fx-ring');
+      railButton(name).classList.remove('fx-ring');
+      return rang;
+    };
+    const look = (name: RegExp) => {
+      fireEvent.click(railButton(name));
+      fireEvent.click(railButton(/^Participants/));
+      expect(railButton(name)).not.toHaveAttribute('aria-label');
+    };
+
+    act(() => setSession(base({ polls: [poll('p1')] })));
+    expect(rings(/^Polls/)).toBe(true);
+    fireEvent.click(railButton(/^Polls/));
+    fireEvent.click(within(drawer()!).getByRole('radio', { name: 'Yes' }));
+    fireEvent.click(railButton(/^Participants/));
+    expect(railButton(/^Polls/)).toHaveAccessibleName('Polls');
+
+    const answered = poll('p1', { answers: { ana: 'yes' } });
+    act(() => setSession(base({ polls: [{ ...answered, revealed: true }] })));
+    expect(railButton(/^Polls/)).toHaveAccessibleName('Polls, 1 new');
+    expect(rings(/^Polls/)).toBe(true);
+    look(/^Polls/);
+    act(() => setSession(base({ polls: [{ ...answered, revealed: true, closed: true }] })));
+    expect(rings(/^Polls/)).toBe(true);
+    look(/^Polls/);
+
+    const proposal = { id: 'x1', text: 'Cameras on', authorId: 'ben', createdAt: 2 };
+    act(() => setSession(base({ agreementProposals: [proposal] })));
+    expect(rings(/^Agreements/)).toBe(true);
+    look(/^Agreements/);
+    act(() => setSession(base({ agreementProposals: [proposal], agreementDecisions: { x1: { status: 'rejected' } } })));
+    expect(railButton(/^Agreements/)).toHaveAccessibleName('Agreements, 1 new');
+    expect(rings(/^Agreements/)).toBe(true);
+    // The same state again, nothing new: no ring.
+    act(() => setSession(base({ agreementProposals: [proposal], agreementDecisions: { x1: { status: 'rejected' } } })));
+    expect(rings(/^Agreements/)).toBe(false);
+  });
+
   it('paints each word of the rail, the one shown, a badge and a drawer’s heading at 4.5:1 or more', () => {
     render(<Harness panel initial={base({ kudos: [kudos('k1', 'ben', 'fac')] })} userId="ana" />);
     fireEvent.click(railButton(/^Polls/));

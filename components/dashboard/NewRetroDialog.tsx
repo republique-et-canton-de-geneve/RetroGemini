@@ -175,7 +175,11 @@ const NewRetroDialog: React.FC<Props> = ({ team, currentUser, onClose, onCreated
       // Holds unsaved input: only a deliberate Escape or Cancel closes it.
       closeOnBackdropClick={false}
       overlayClassName={DIALOG_OVERLAY}
-      panelClassName={`${DIALOG_PANEL} max-w-5xl h-full max-h-256 flex flex-col [@media(max-height:30rem)]:overflow-y-auto`}
+      // On a short screen the panel scrolls under its sticky footer: a scroll
+      // padding taller than the footer (a row from sm, about 71px; the line
+      // over the buttons below, about 95px) keeps the control the keyboard
+      // reaches above it, never under it (WCAG 2.4.7, technique C43).
+      panelClassName={`${DIALOG_PANEL} max-w-5xl h-full max-h-256 flex flex-col [@media(max-height:30rem)]:overflow-y-auto sm:[@media(max-height:30rem)]:scroll-pb-24 max-sm:[@media(max-height:30rem)]:scroll-pb-36`}
     >
       <>
         <div className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200 px-4 py-3 sm:px-6 sm:py-4 lg:px-8">

@@ -103,6 +103,7 @@ import OpenActionsPhase from './session/OpenActionsPhase';
 import ReviewPhase from './session/ReviewPhase';
 import SessionToolsButton from './session/tools/SessionToolsButton';
 import CardToolsButton from './session/tools/CardToolsButton';
+import { cardStillShown } from './session/tools/cardTools';
 import { SessionToolsContext } from './session/tools/sessionToolsContext';
 import { useSessionTools } from './session/tools/useSessionTools';
 import ClosePhase from './session/ClosePhase';
@@ -2129,6 +2130,7 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
     isFacilitator,
     isLive: isLive && !deniedReason,
     ready: serverStateApplied,
+    cardShown: (card) => !session || cardStillShown(session, card, currentUser.id),
     updateSession
   });
   const localParticipantsPanelCollapsed = sessionTools.controller.section !== 'participants';
@@ -3594,7 +3596,7 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
                     {/* The card's tools (docs/agents/session-tools.md, *Tools
                         from a card*): a poll, kudos or an agreement started
                         from its words. Shown as its first comment's control is. */}
-                    <CardToolsButton card={{ text: t.text, authorId: t.authorId }} ink={cardTonesOf?.ink} />
+                    <CardToolsButton card={{ text: t.text, authorId: t.authorId, ticketId: t.id }} ink={cardTonesOf?.ink} />
                     {/* The row ends with the author's signature, then the
                         Vote phase's pill: one group pushed to the end, so a
                         column's pills stay lined up on its right edge whatever

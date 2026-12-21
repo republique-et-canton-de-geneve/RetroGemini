@@ -30,9 +30,9 @@ export interface SavedRetroTemplate {
 
 /**
  * The chosen format. A saved template has no id: it is its place in the
- * team's list, guarded by its name, and keeps the columns it held when it was
- * chosen, so the retrospective starts from the template the facilitator saw
- * even if the list changes under the open dialog.
+ * team's list, guarded by its name and its columns (`savedIndexOf`), and keeps
+ * the columns it held when it was chosen, so the retrospective starts from the
+ * template the facilitator saw even if the list changes under the open dialog.
  */
 export type RetroFormat =
   | { kind: 'builtIn'; id: RetroTemplateId }
@@ -88,15 +88,32 @@ export const shownSavedTemplates = (
     .map((template, index) => ({ template, index }))
     .filter(({ template }) => matchesSearch([template.name, ...savedTemplateColumns(template)], query));
 
+// Two values as JSON holds them: arrays item by item, objects key by key in
+// any order, an absent key and `undefined` alike.
+const sameValue = (a: unknown, b: unknown): boolean => {
+  if (a === b) return true;
+  if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') return false;
+  if (Array.isArray(a) || Array.isArray(b)) {
+    return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((item, index) => sameValue(item, b[index]));
+  }
+  const left = a as Record<string, unknown>;
+  const right = b as Record<string, unknown>;
+  return [...new Set([...Object.keys(left), ...Object.keys(right)])].every(key => sameValue(left[key], right[key]));
+};
+
 /**
  * Where a chosen saved template is in the team's list now: its place, while
- * that place still holds a template of its name, else the first of that name,
- * else -1 (gone: deleted from another tab while the dialog was open).
+ * that place still holds it, else the first entry that does, else -1 (gone:
+ * deleted from another tab while the dialog was open). A saved template has
+ * no id and two may share a name, so it is its name and its columns, as the
+ * server's delete finds it: a twin of another layout is never taken for it.
  */
 export const savedIndexOf = (saved: readonly SavedRetroTemplate[], format: RetroFormat): number => {
   if (format.kind !== 'saved') return -1;
-  if (saved[format.index]?.name === format.name) return format.index;
-  return saved.findIndex(template => template.name === format.name);
+  const holdsIt = (template: SavedRetroTemplate | undefined) =>
+    template !== undefined && template.name === format.name && sameValue(template.cols, format.cols);
+  if (holdsIt(saved[format.index])) return format.index;
+  return saved.findIndex(holdsIt);
 };
 
 /**

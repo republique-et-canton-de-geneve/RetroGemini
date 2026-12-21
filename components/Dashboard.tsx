@@ -985,7 +985,8 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
                         onMove={(direction) => setRetroTemplateCols((current) => moveColumn(current, c.id, direction))}
                       />
                       {/* Icon Picker Button. Both pickers are anchored to the row
-                          (relative), as in Create Custom Template. */}
+                          (relative), as in the new retrospective's custom
+                          template editor (NewRetroCustomTemplate). */}
                       <div>
                         <button
                           type="button"

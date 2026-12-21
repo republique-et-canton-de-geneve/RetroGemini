@@ -42,10 +42,18 @@ interface Props {
 const PollsPanel: React.FC<Props> = ({ polls, total, count, isLive, initialQuestion, onDraftUsed, onCreate, onAnswer, onReveal, onClose, onDelete }) => {
   const { t } = useTranslation();
   const baseId = useId().replace(/:/g, '');
-  const [creating, setCreating] = useState(initialQuestion !== undefined);
+  const full = count >= POLLS_PER_SESSION_MAX;
+  // A card's words open the form, unless the session holds as many polls as
+  // it can: the list then, "New poll" saying why it waits, the words kept for
+  // when a poll deleted makes room. Offline, the form opens all the same, to
+  // be sent once the session is back.
+  const [creating, setCreating] = useState(initialQuestion !== undefined && !full);
   const [focusNew, setFocusNew] = useState(false);
   const newButtonRef = useRef<HTMLButtonElement | null>(null);
-  const full = count >= POLLS_PER_SESSION_MAX;
+  // Why nothing can be asked: said beside "New poll", and under the form,
+  // which a card's words open straight away.
+  const fullNotice = full && <p className="text-xs text-slate-600">{t('polls.full', { count: POLLS_PER_SESSION_MAX })}</p>;
+  const offlineNotice = !isLive && <p className="text-xs text-slate-600">{t('polls.offline')}</p>;
 
   // Back on "New poll" once the form is put away or a poll deleted: the
   // control that had the focus is gone.
@@ -60,24 +68,28 @@ const PollsPanel: React.FC<Props> = ({ polls, total, count, isLive, initialQuest
       <p className="text-sm text-slate-600">{t('polls.intro')}</p>
 
       {creating ? (
-        <PollForm
-          disabled={!isLive || full}
-          initialQuestion={initialQuestion}
-          onCancel={() => {
-            setCreating(false);
-            setFocusNew(true);
-            onDraftUsed?.();
-          }}
-          onCreate={(question, preset, options) => {
-            const error = onCreate(question, preset, options);
-            if (!error) {
+        <div className="space-y-2">
+          <PollForm
+            disabled={!isLive || full}
+            initialQuestion={initialQuestion}
+            onCancel={() => {
               setCreating(false);
               setFocusNew(true);
               onDraftUsed?.();
-            }
-            return error;
-          }}
-        />
+            }}
+            onCreate={(question, preset, options) => {
+              const error = onCreate(question, preset, options);
+              if (!error) {
+                setCreating(false);
+                setFocusNew(true);
+                onDraftUsed?.();
+              }
+              return error;
+            }}
+          />
+          {fullNotice}
+          {offlineNotice}
+        </div>
       ) : (
         <div className="flex flex-wrap items-center gap-3">
           <button
@@ -90,8 +102,8 @@ const PollsPanel: React.FC<Props> = ({ polls, total, count, isLive, initialQuest
             <span className="material-symbols-outlined text-lg! leading-none" aria-hidden="true">add</span>
             {t('polls.new')}
           </button>
-          {full && <p className="text-xs text-slate-600">{t('polls.full', { count: POLLS_PER_SESSION_MAX })}</p>}
-          {!isLive && <p className="text-xs text-slate-600">{t('polls.offline')}</p>}
+          {fullNotice}
+          {offlineNotice}
         </div>
       )}
 

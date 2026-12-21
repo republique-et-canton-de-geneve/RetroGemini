@@ -1,13 +1,14 @@
 import React from 'react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
-import { cardDraftTexts, cardKudosRecipient } from '../components/session/tools/cardTools';
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { cardDraftTexts, cardKudosRecipient, cardStillShown } from '../components/session/tools/cardTools';
 import CardToolsButton from '../components/session/tools/CardToolsButton';
 import LanguageProvider from '../i18n/LanguageProvider';
 import { dataService } from '../services/dataService';
+import type { SessionPoll } from '../types';
 import { AGREEMENT_TEXT_MAX_LENGTH } from '../utils/agreements.js';
 import { cardTones } from '../utils/cardTones';
-import { POLL_QUESTION_MAX_LENGTH } from '../utils/polls.js';
+import { POLLS_PER_SESSION_MAX, POLL_QUESTION_MAX_LENGTH } from '../utils/polls.js';
 import { effectivePair } from './helpers/tailwindTheme';
 import { ToolsHarness as Harness, type HarnessSession as Session } from './helpers/sessionToolsHarness';
 
@@ -26,6 +27,9 @@ const write = vi.mocked(dataService.writeAgreements);
 const base = (extra: Partial<Session> = {}): Session => ({ id: 's1', name: 'Sprint 12', settings: { isAnonymous: false }, leftUsers: ['gone'], ...extra });
 const CARD = { text: 'Deploys on Friday\n  keep breaking   the weekend', authorId: 'ben' };
 const WORDS = 'Deploys on Friday keep breaking the weekend';
+const poll = (id: string): SessionPoll => ({
+  id, authorId: 'ben', question: `Question ${id}?`, preset: 'yesNo', options: [{ id: 'yes', label: 'Yes' }, { id: 'no', label: 'No' }], createdAt: 1, closed: true
+});
 
 // A card is found by its words, as an accessible name reads them: on one line.
 const cardOf = (text: string) => screen.getByRole('article', { name: text.replace(/\s+/g, ' ').trim() });
@@ -70,6 +74,45 @@ describe('cardKudosRecipient', () => {
     ['an author no longer in the room', { recipientIds: new Set(['fac']) }]
   ])('is nobody for %s', (_case, change) => {
     expect(cardKudosRecipient({ ...rule, ...change })).toBeNull();
+  });
+});
+
+describe('cardStillShown', () => {
+  type Board = Parameters<typeof cardStillShown>[0];
+  // Ben's card on its own, and a group holding one of Ana's cards and one of Ben's.
+  const board = (phase: string, revealBrainstorm: boolean, change: Partial<Board> = {}): Board => ({
+    phase,
+    settings: { revealBrainstorm },
+    tickets: [
+      { id: 't-ben', authorId: 'ben', groupId: null },
+      { id: 't-ana', authorId: 'ana', groupId: 'g-1' },
+      { id: 't-ben2', authorId: 'ben', groupId: 'g-1' }
+    ],
+    groups: [{ id: 'g-1' }],
+    ...change
+  } as unknown as Board);
+  const card = { text: 'Deploys on Friday', authorId: 'ben', ticketId: 't-ben' };
+  const group = { text: 'Tooling', groupId: 'g-1' };
+
+  it.each(['GROUP', 'VOTE', 'DISCUSS'])('keeps a card and a group shown in %s, which shows every card', (phase) => {
+    expect(cardStillShown(board(phase, false), card, 'ana')).toBe(true);
+    expect(cardStillShown(board(phase, false), group, 'ana')).toBe(true);
+  });
+  it.each(['BRAINSTORM', 'OPEN_BOARD'])('hides from its reader, in %s, a card or a group the cards hidden keep from them', (phase) => {
+    expect(cardStillShown(board(phase, false), card, 'ana')).toBe(false);
+    expect(cardStillShown(board(phase, false), group, 'ana')).toBe(false);
+    // Their author reads them still, and everyone once the cards are shown.
+    expect(cardStillShown(board(phase, false), card, 'ben')).toBe(true);
+    expect(cardStillShown(board(phase, false, { tickets: board(phase, false).tickets.filter((t) => t.id !== 't-ben2') }), group, 'ana')).toBe(true);
+    expect(cardStillShown(board(phase, true), card, 'ana')).toBe(true);
+    expect(cardStillShown(board(phase, true), group, 'ana')).toBe(true);
+  });
+  it('no longer shows a deleted card, nor a topic whose group is gone', () => {
+    expect(cardStillShown(board('DISCUSS', true, { tickets: [] }), card, 'ana')).toBe(false);
+    expect(cardStillShown(board('DISCUSS', true, { groups: [] }), group, 'ana')).toBe(false);
+  });
+  it('keeps a card that names neither', () => {
+    expect(cardStillShown(board('BRAINSTORM', false, { tickets: [], groups: [] }), { text: 'Words' }, 'ana')).toBe(true);
   });
 });
 
@@ -186,6 +229,38 @@ describe('the card’s dialog', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Add' }));
     await waitFor(() => expect(write).toHaveBeenCalledWith('add', expect.objectContaining({ text: WORDS, actorId: 'fac', sessionId: 's1' })));
     await waitFor(() => expect(within(dialog).getByLabelText('Add an agreement')).toHaveValue(''));
+  });
+
+  // The Poll tab opens on its form: why it cannot be sent is said there, as
+  // beside "New poll", and the other two tabs say theirs.
+  it('says why the poll cannot be asked while the session is offline', () => {
+    render(<Harness initial={base()} userId="ana" live={false} cards={[CARD]} />);
+    const dialog = openCard();
+    expect(within(dialog).getByLabelText('Question')).toHaveValue(WORDS);
+    expect(within(dialog).getByRole('button', { name: 'Create the poll' })).toBeDisabled();
+    expect(within(dialog).getByText('Polls can be asked and answered again once the session is back online.')).toBeInTheDocument();
+  });
+
+  it('opens on the polls, not on a form that cannot be sent, while the session holds as many polls as it can', () => {
+    const polls = Array.from({ length: POLLS_PER_SESSION_MAX }, (_, index) => poll(`p${index}`));
+    let setSession: (session: Session) => void = () => undefined;
+    render(<Harness initial={base({ polls })} userId="ana" cards={[CARD]} onSession={(set) => { setSession = set; }} />);
+    let dialog = openCard();
+    expect(within(dialog).queryByLabelText('Question')).toBeNull();
+    expect(within(dialog).getByRole('button', { name: 'New poll' })).toBeDisabled();
+    expect(within(dialog).getByText(`This session holds ${POLLS_PER_SESSION_MAX} polls, the most it can.`)).toBeInTheDocument();
+    // A poll deleted makes room: the card's words are still on offer.
+    act(() => setSession(base({ polls: polls.slice(1) })));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'New poll' }));
+    expect(within(dialog).getByLabelText('Question')).toHaveValue(WORDS);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+
+    // Full while the form is open (someone else asked the last one): it says so there.
+    dialog = openCard();
+    act(() => setSession(base({ polls })));
+    expect(within(dialog).getByRole('button', { name: 'Create the poll' })).toBeDisabled();
+    expect(within(dialog).getByText(`This session holds ${POLLS_PER_SESSION_MAX} polls, the most it can.`)).toBeInTheDocument();
   });
 
   it('writes nothing while the session is not live', () => {
