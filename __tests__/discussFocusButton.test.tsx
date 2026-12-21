@@ -255,6 +255,28 @@ describe('the Discuss step of an anonymous session', () => {
     expect(commentsOf('Speed')).toEqual(['Zillions of meetings', 'Builds are quick']);
   });
 
+  // A rating is one participant's own write, and nothing on its way checks its
+  // shape: a comment that is not text (a number, `true`) must not stop the
+  // Discuss step for everyone once the sort above compares it. It is left out,
+  // as the export leaves it out (textOf, utils/sessionSummary.js).
+  it('draws an anonymous health check whose ratings carry a comment that is not text, and leaves that comment out', () => {
+    const current = team(true);
+    current.healthChecks![0].ratings = {
+      alice: { 'd-speed': { rating: 2, comment: 'Zillions of meetings' } },
+      bruno: { 'd-speed': { rating: 4, comment: 42 } },
+      fac: { 'd-speed': { rating: 3, comment: true } },
+    } as unknown as HealthCheckSessionType['ratings'];
+    vi.mocked(dataService.getTeam).mockReturnValue(current);
+    vi.mocked(dataService.getHealthCheck).mockReturnValue(current.healthChecks![0]);
+    vi.mocked(syncService.getCurrentSessionId).mockReturnValue('hc-1');
+    render(<HealthCheckSession team={current} sessionId="hc-1" currentUser={facilitator} onExit={vi.fn()} />);
+
+    const speed = screen.getByRole('heading', { name: 'Speed' }).closest('[data-dimension-id]') as HTMLElement;
+    expect(commentsOf('Speed')).toEqual(['Zillions of meetings']);
+    expect(speed.textContent).toContain('3 ratings • 1 comment');
+    expect(speed.textContent).not.toContain('42');
+  });
+
   it('names no one beside a proposal’s votes, in a health check', () => {
     const { container } = showHealthCheck(facilitator, true);
     expect(screen.getByTestId('proposal-vote-progress').textContent).toContain('1/2 voted');

@@ -528,7 +528,12 @@ change to it lands in both.**
   dimension come in the order of their text in an anonymous session
   (`components/session/anonymousCommentOrder.ts`, as the export already sorts
   them in `utils/sessionSummary.js`): in the order of the participant list,
-  the third comment was the third participant's. The retrospective's card
+  the third comment was the third participant's. A comment is read as the
+  export reads it, text only (`getDimensionStats` in `HealthCheckSession.tsx`):
+  a rating is its rater's own write and nothing on the way checks its shape,
+  so a number or `true` there broke the sort and with it everyone's Discuss
+  step; it is left out, in a named session too
+  (`__tests__/discussFocusButton.test.tsx`). The retrospective's card
   comments sign "Anonymous", or "You" for the reader's own, on a neutral disc
   (`TicketCommentsModal.tsx`; see *Avatars*).
 - **One way to share the results** — `components/sessionExport/SessionExportPanel.tsx`

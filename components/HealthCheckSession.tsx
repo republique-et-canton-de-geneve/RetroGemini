@@ -630,7 +630,9 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
         if (r.rating != null) {
           ratings.push(r.rating);
         }
-        if (r.comment) {
+        // Text only, as the export reads it (utils/sessionSummary.js): a rating
+        // is its rater's own write, and a number would break the anonymous sort.
+        if (typeof r.comment === 'string' && r.comment) {
           comments.push({ userId, comment: r.comment });
         }
       }
