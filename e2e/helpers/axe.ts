@@ -123,6 +123,16 @@ export const BASELINE: Record<string, number> = {
   'admin-console-live': 0,
   'admin-console-logs': 0,
   'admin-console-backups': 0,
+  // The console's info message and notification cards when their stored
+  // values could not be read (whole page), and its five confirmations, each
+  // scoped: changing the Jira address, deleting a feedback, clearing the logs,
+  // restoring and deleting a stored backup (they were the browser's confirm()).
+  'admin-console-settings-read-failed': 0,
+  'admin-console-jira-address-confirm': 0,
+  'admin-console-feedback-delete-confirm': 0,
+  'admin-console-clear-logs-confirm': 0,
+  'admin-console-backup-restore-confirm': 0,
+  'admin-console-backup-delete-confirm': 0,
   // e2e/admin-team-merge.spec.ts: the merge and delete dialogs, scoped.
   'admin-team-merge-dialog': 0,
   'admin-team-delete-dialog': 0,

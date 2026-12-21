@@ -51,6 +51,7 @@ import HealthCheckModelSelect from './library/HealthCheckModelSelect';
 import { effectiveSessionStatus } from '../utils/sessionStatus';
 import { isOpenBoard } from '../utils/openBoard';
 import { avatarColorClasses } from '../utils/participantColors';
+import { infoMessageOfAnswer } from '../utils/infoMessage.js';
 import Avatar from './common/Avatar';
 import { memberAvatarId } from '../utils/avatars.js';
 import { defaultHealthCheckModelId } from '../utils/healthCheckModelLanguages.js';
@@ -206,7 +207,7 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
         const response = await appFetch('/api/info-message');
         if (response.ok) {
           const data = await response.json();
-          setInfoMessage(data.infoMessage || '');
+          setInfoMessage(infoMessageOfAnswer(data));
         }
       } catch (err) {
         console.error('Failed to load info message', err);

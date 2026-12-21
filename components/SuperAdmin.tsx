@@ -5,11 +5,13 @@ import {
   isPasswordLongEnough
 } from '../utils/passwordPolicy.js';
 import { INVALID_EMAIL_ERROR, parseEmailInput } from '../utils/emailAddress.js';
-import { INFO_MESSAGE_MAX_LENGTH } from '../utils/infoMessage.js';
 import { Team, TeamFeedback, ActiveSession, ServerLogEntry, BackupEntry, BackupLimits } from '../types';
 import ModalDialog from './common/ModalDialog';
 import JiraSettingsCard from './admin/JiraSettingsCard';
 import AiSettingsCard from './admin/AiSettingsCard';
+import InfoMessageCard from './admin/InfoMessageCard';
+import AdminNotificationsCard from './admin/AdminNotificationsCard';
+import type { SaveOutcome } from './admin/settingsCardSupport';
 import LanguageSwitcher from './common/LanguageSwitcher';
 import ImageGallery from './common/ImageGallery';
 import { useTranslation } from '../i18n/I18nContext';
@@ -20,6 +22,8 @@ import TeamMergeDialog from './admin/TeamMergeDialog';
 import TeamDeleteDialog, { MergeTarget } from './admin/TeamDeleteDialog';
 import TeamRestoreDialog from './admin/TeamRestoreDialog';
 import StoreRestoreConfirmDialog from './admin/StoreRestoreConfirmDialog';
+import ConsoleConfirmation from './admin/ConsoleConfirmation';
+import type { ConsoleConfirmationRequest } from './admin/ConsoleConfirmation';
 import BackupImportCard from './admin/BackupImportCard';
 import type { ListReload } from './admin/backupImportApi';
 import { sizeRefusalNotice } from './admin/backupImportApi';
@@ -57,9 +61,7 @@ import {
   ROW_BUTTON_SIZE,
   TAB_COUNT,
   TAB_ICON,
-  TEAM_HEADER_CELL,
-  adminSwitchKnob,
-  adminSwitchTrack
+  TEAM_HEADER_CELL
 } from './admin/adminLook';
 
 // Codes the server stores and the console shows: named in the reader's
@@ -163,8 +165,6 @@ const SuperAdmin: React.FC<Props> = ({ sessionToken, onExit }) => {
   const [restoreUploading, setRestoreUploading] = useState(false);
   const [restoreFile, setRestoreFile] = useState<File | null>(null);
   const [restoreConfirmOpen, setRestoreConfirmOpen] = useState(false);
-  const [infoMessage, setInfoMessage] = useState('');
-  const [infoMessageSaving, setInfoMessageSaving] = useState(false);
 
   // Merging two teams and deleting one (components/admin/*)
   const [mergeDialogOpen, setMergeDialogOpen] = useState(false);
@@ -173,14 +173,6 @@ const SuperAdmin: React.FC<Props> = ({ sessionToken, onExit }) => {
   // Team sorting (components/admin/teamSort.ts)
   const [teamSortColumn, setTeamSortColumn] = useState<TeamSortColumn | null>(null);
   const [teamSortDirection, setTeamSortDirection] = useState<SortDirection>('asc');
-
-  // Admin email notification settings
-  const [adminEmail, setAdminEmail] = useState('');
-  const [adminEmailSaving, setAdminEmailSaving] = useState(false);
-
-  // New team notification toggle
-  const [notifyNewTeam, setNotifyNewTeam] = useState(false);
-  const [notifyNewTeamSaving, setNotifyNewTeamSaving] = useState(false);
 
   // Live sessions monitoring
   const [activeSessions, setActiveSessions] = useState<ActiveSession[]>([]);
@@ -218,6 +210,9 @@ const SuperAdmin: React.FC<Props> = ({ sessionToken, onExit }) => {
   const [backupRestoring, setBackupRestoring] = useState<string | null>(null);
   // The backup a single-team restore is being chosen from.
   const [teamRestoreBackup, setTeamRestoreBackup] = useState<BackupEntry | null>(null);
+  // The confirmation open, if any: clearing the logs, restoring or deleting a
+  // backup, deleting a feedback (components/admin/ConsoleConfirmation.tsx).
+  const [confirmation, setConfirmation] = useState<ConsoleConfirmationRequest | null>(null);
 
   const getRateLimitMessage = async (response: Response): Promise<Notice> => {
     if (response.status !== 429) return null;
@@ -250,8 +245,6 @@ const SuperAdmin: React.FC<Props> = ({ sessionToken, onExit }) => {
   useEffect(() => {
     loadTeams();
     loadFeedbacks();
-    loadInfoMessage();
-    loadAdminEmail();
   }, []);
 
   useEffect(() => () => {
@@ -287,145 +280,13 @@ const SuperAdmin: React.FC<Props> = ({ sessionToken, onExit }) => {
     };
   }, [tab]);
 
-  const loadInfoMessage = async () => {
-    try {
-      const response = await appFetch('/api/info-message');
-      if (response.ok) {
-        const data = await response.json();
-        setInfoMessage(data.infoMessage || '');
-      }
-    } catch (err) {
-      console.error('Failed to load info message', err);
-    }
-  };
-
-  const handleSaveInfoMessage = async () => {
-    setError(null);
-    setSuccessMessage(null);
-    setInfoMessageSaving(true);
-
-    try {
-      const response = await appFetch('/api/super-admin/info-message', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sessionToken, infoMessage })
-      });
-
-      if (!response.ok) {
-        if (response.status === 401) {
-          throw new NoticeError({ key: 'admin.notice.sessionExpired' });
-        }
-        const rateLimitMessage = await getRateLimitMessage(response);
-        if (rateLimitMessage) {
-          throw new NoticeError(rateLimitMessage);
-        }
-        throw new NoticeError({ key: 'admin.info.saveFailed' });
-      }
-
-      setSuccessMessage({ key: 'admin.info.saved' });
-      setTimeout(() => setSuccessMessage(null), 3000);
-    } catch (err) {
-      setError(noticeFromError(err, { key: 'admin.info.saveFailed' }));
-    } finally {
-      setInfoMessageSaving(false);
-    }
-  };
-
-  const loadAdminEmail = async () => {
-    try {
-      const response = await appFetch('/api/super-admin/admin-email', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sessionToken })
-      });
-      if (response.ok) {
-        const data = await response.json();
-        setAdminEmail(data.adminEmail || '');
-        setNotifyNewTeam(!!data.notifyNewTeam);
-      }
-    } catch (err) {
-      console.error('Failed to load admin email', err);
-    }
-  };
-
-  const handleSaveAdminEmail = async () => {
-    setError(null);
-    setSuccessMessage(null);
-
-    // Every notification is mailed here, so it must be one valid address; an
-    // empty field still turns the notifications off.
-    const parsed = parseEmailInput(adminEmail);
-    if (!parsed.ok) {
-      setError({ key: 'admin.notifications.emailInvalid' });
-      return;
-    }
-
-    setAdminEmailSaving(true);
-
-    try {
-      const response = await appFetch('/api/super-admin/update-admin-email', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sessionToken, adminEmail: parsed.email ?? '' })
-      });
-
-      if (!response.ok) {
-        if (response.status === 401) {
-          throw new NoticeError({ key: 'admin.notice.sessionExpired' });
-        }
-        const rateLimitMessage = await getRateLimitMessage(response);
-        if (rateLimitMessage) {
-          throw new NoticeError(rateLimitMessage);
-        }
-        if (await isInvalidEmailAnswer(response)) {
-          throw new NoticeError({ key: 'admin.notifications.emailInvalid' });
-        }
-        throw new NoticeError({ key: 'admin.notifications.saveEmailFailed' });
-      }
-
-      setAdminEmail(parsed.email ?? '');
-      setSuccessMessage({ key: 'admin.notifications.emailSaved' });
-      setTimeout(() => setSuccessMessage(null), 3000);
-    } catch (err) {
-      setError(noticeFromError(err, { key: 'admin.notifications.saveEmailFailed' }));
-    } finally {
-      setAdminEmailSaving(false);
-    }
-  };
-
-  const handleToggleNotifyNewTeam = async () => {
-    setNotifyNewTeamSaving(true);
-    setError(null);
-    setSuccessMessage(null);
-
-    const newValue = !notifyNewTeam;
-
-    try {
-      const response = await appFetch('/api/super-admin/update-notify-new-team', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sessionToken, notifyNewTeam: newValue })
-      });
-
-      if (!response.ok) {
-        if (response.status === 401) {
-          throw new NoticeError({ key: 'admin.notice.sessionExpired' });
-        }
-        const rateLimitMessage = await getRateLimitMessage(response);
-        if (rateLimitMessage) {
-          throw new NoticeError(rateLimitMessage);
-        }
-        throw new NoticeError({ key: 'admin.notifications.newTeamFailed' });
-      }
-
-      setNotifyNewTeam(newValue);
-      setSuccessMessage({ key: newValue ? 'admin.notifications.newTeamEnabled' : 'admin.notifications.newTeamDisabled' });
-      setTimeout(() => setSuccessMessage(null), 3000);
-    } catch (err) {
-      setError(noticeFromError(err, { key: 'admin.notifications.newTeamFailed' }));
-    } finally {
-      setNotifyNewTeamSaving(false);
-    }
+  // A settings card's save (InfoMessageCard, AdminNotificationsCard), said in
+  // the page's banners: both cleared as it starts, then its failure, or its
+  // success for three seconds.
+  const showSaveOutcome = (outcome: SaveOutcome) => {
+    setError(outcome && 'error' in outcome ? outcome.error : null);
+    setSuccessMessage(outcome && 'success' in outcome ? outcome.success : null);
+    if (outcome && 'success' in outcome) setTimeout(() => setSuccessMessage(null), 3000);
   };
 
   const loadActiveSessions = async () => {
@@ -497,8 +358,10 @@ const SuperAdmin: React.FC<Props> = ({ sessionToken, onExit }) => {
     }
   };
 
-  const handleClearLogs = async () => {
-    if (!confirm(t('adminLogs.confirmClear'))) return;
+  // Asks first; the confirmation's button runs clearLogs (runConfirmed).
+  const handleClearLogs = () => setConfirmation({ kind: 'clearLogs' });
+
+  const clearLogs = async () => {
     setError(null);
 
     try {
@@ -574,6 +437,10 @@ const SuperAdmin: React.FC<Props> = ({ sessionToken, onExit }) => {
   };
 
   const handleDownloadServerBackup = async (backupId: string) => {
+    // Cleared first, as every row action does: the same failure said again
+    // would leave the alert unchanged, and unannounced.
+    setError(null);
+    setSuccessMessage(null);
     try {
       const response = await appFetch('/api/super-admin/backups/download', {
         method: 'POST',
@@ -601,10 +468,9 @@ const SuperAdmin: React.FC<Props> = ({ sessionToken, onExit }) => {
     }
   };
 
-  const handleRestoreServerBackup = async (backup: BackupEntry) => {
-    if (!confirm(t('adminBackups.confirm.restore', { name: backupLabel(backup) || new Date(backup.createdAt).toLocaleString(locale) }))) {
-      return;
-    }
+  const handleRestoreServerBackup = (backup: BackupEntry) => setConfirmation({ kind: 'restoreBackup', backup });
+
+  const restoreServerBackup = async (backup: BackupEntry) => {
     setBackupRestoring(backup.id);
     setError(null);
     setSuccessMessage(null);
@@ -646,8 +512,11 @@ const SuperAdmin: React.FC<Props> = ({ sessionToken, onExit }) => {
     }
   };
 
-  const handleDeleteServerBackup = async (backup: BackupEntry) => {
-    if (!confirm(t('adminBackups.confirm.delete', { name: backupLabel(backup) || backup.filename }))) return;
+  const handleDeleteServerBackup = (backup: BackupEntry) => setConfirmation({ kind: 'deleteBackup', backup });
+
+  const deleteServerBackup = async (backup: BackupEntry) => {
+    setError(null);
+    setSuccessMessage(null);
     try {
       const response = await appFetch('/api/super-admin/backups/delete', {
         method: 'POST',
@@ -1018,6 +887,13 @@ const SuperAdmin: React.FC<Props> = ({ sessionToken, onExit }) => {
         if (rateLimitMessage) {
           throw new NoticeError(rateLimitMessage);
         }
+        if (response.status === 404) {
+          // Deleted meanwhile, by its team or in another tab: nothing was
+          // deleted, and nobody was mailed. As for an update, the list is read
+          // again so the card leaves, and the admin is told why.
+          await loadFeedbacks();
+          throw new NoticeError({ key: 'adminFeedbacks.notice.gone' });
+        }
         throw new NoticeError({ key: 'adminFeedbacks.notice.deleteFailed' });
       }
 
@@ -1029,10 +905,16 @@ const SuperAdmin: React.FC<Props> = ({ sessionToken, onExit }) => {
     }
   };
 
-  const handleDeleteFeedback = (feedback: TeamFeedback) => {
-    if (confirm(t('adminFeedbacks.confirm.delete', { team: feedback.teamName }))) {
-      deleteFeedback(feedback);
-    }
+  const handleDeleteFeedback = (feedback: TeamFeedback) => setConfirmation({ kind: 'deleteFeedback', feedback });
+
+  // A confirmation's confirm button: the dialog closes, giving the focus back
+  // to the button that opened it, then the action runs.
+  const runConfirmed = (request: ConsoleConfirmationRequest) => {
+    setConfirmation(null);
+    if (request.kind === 'clearLogs') void clearLogs();
+    else if (request.kind === 'restoreBackup') void restoreServerBackup(request.backup);
+    else if (request.kind === 'deleteBackup') void deleteServerBackup(request.backup);
+    else void deleteFeedback(request.feedback);
   };
 
   const handleMarkAsRead = (feedback: TeamFeedback) => {
@@ -1361,142 +1243,28 @@ const SuperAdmin: React.FC<Props> = ({ sessionToken, onExit }) => {
           </div>
         </div>
 
+        {/* Where the page's actions say how they went: a failure is an alert,
+            announced as it appears; a confirmation lands in a status region
+            mounted with the page, which a screen reader is already watching. */}
         {error && (
-          <div className="bg-rose-50 border border-rose-200 text-rose-800 p-4 rounded-lg mb-4 flex items-center">
+          <div role="alert" className="bg-rose-50 border border-rose-200 text-rose-800 p-4 rounded-lg mb-4 flex items-center">
             <span className="material-symbols-outlined mr-2" aria-hidden="true">error</span>
             {noticeText(withLocalizedMax(error, locale), t)}
           </div>
         )}
 
-        {successMessage && (
-          <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 p-4 rounded-lg mb-4 flex items-center">
-            <span className="material-symbols-outlined mr-2" aria-hidden="true">check_circle</span>
-            {noticeText(successMessage, t)}
-          </div>
-        )}
-
-        {/* Info Message Configuration */}
-        <div className={`${CARD} p-6 mb-6`}>
-          <div className="flex flex-col gap-4">
-            <div>
-              <h2 className={ADMIN_CARD_TITLE}>
-                <span className={SETTING_ICON} aria-hidden="true">campaign</span>
-                {t('admin.info.title')}
-              </h2>
-              <p className="text-sm text-slate-500 mt-1">
-                {t('admin.info.description')}
-              </p>
+        <div role="status">
+          {successMessage && (
+            <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 p-4 rounded-lg mb-4 flex items-center">
+              <span className="material-symbols-outlined mr-2" aria-hidden="true">check_circle</span>
+              {noticeText(successMessage, t)}
             </div>
-            <div className="flex flex-col gap-3">
-              <textarea
-                value={infoMessage}
-                onChange={(e) => setInfoMessage(e.target.value)}
-                maxLength={INFO_MESSAGE_MAX_LENGTH}
-                placeholder={t('admin.info.placeholder')}
-                className={`${FIELD} text-sm resize-none h-24`}
-              />
-              {infoMessage && (
-                <div className="bg-amber-50 border border-amber-200 rounded-lg p-3">
-                  <p className="text-xs font-bold text-amber-700 mb-1">{t('admin.info.preview')}</p>
-                  <div className="flex items-start gap-2">
-                    <span className="material-symbols-outlined text-amber-600 text-lg shrink-0">info</span>
-                    <p className="text-sm text-amber-800 whitespace-pre-wrap">{infoMessage}</p>
-                  </div>
-                </div>
-              )}
-              <div className="flex justify-end">
-                <button
-                  onClick={handleSaveInfoMessage}
-                  disabled={infoMessageSaving}
-                  className={`${PRIMARY_BUTTON} px-4 py-2 text-sm`}
-                >
-                  <span className="material-symbols-outlined text-lg! leading-none" aria-hidden="true">
-                    {infoMessageSaving ? 'sync' : 'save'}
-                  </span>
-                  {infoMessageSaving ? t('admin.saving') : t('admin.info.save')}
-                </button>
-              </div>
-            </div>
-          </div>
+          )}
         </div>
 
-        {/* Admin Email Notification Configuration */}
-        <div className={`${CARD} p-6 mb-6`}>
-          <div className="flex flex-col gap-4">
-            <div>
-              <h2 className={ADMIN_CARD_TITLE}>
-                <span className={SETTING_ICON} aria-hidden="true">mail</span>
-                {t('admin.notifications.title')}
-              </h2>
-              <p className="text-sm text-slate-500 mt-1">
-                {t('admin.notifications.description')}
-              </p>
-            </div>
-            <div className="flex flex-col gap-3">
-              <div className="flex flex-col gap-2">
-                <label htmlFor="admin-email-address" className={FIELD_LABEL}>{t('admin.notifications.emailLabel')}</label>
-                <input
-                  id="admin-email-address"
-                  type="email"
-                  value={adminEmail}
-                  onChange={(e) => setAdminEmail(e.target.value)}
-                  autoComplete="email"
-                  autoCapitalize="none"
-                  spellCheck={false}
-                  placeholder={t('admin.notifications.emailPlaceholder')}
-                  className={`${FIELD_BOX} w-full md:w-96 text-sm`}
-                />
-                <p className="text-xs text-slate-500">
-                  {t('admin.notifications.emailHint')}
-                </p>
-              </div>
-              <div className="flex justify-end">
-                <button
-                  onClick={handleSaveAdminEmail}
-                  disabled={adminEmailSaving}
-                  className={`${PRIMARY_BUTTON} px-4 py-2 text-sm`}
-                >
-                  <span className="material-symbols-outlined text-lg! leading-none" aria-hidden="true">
-                    {adminEmailSaving ? 'sync' : 'save'}
-                  </span>
-                  {adminEmailSaving ? t('admin.saving') : t('admin.notifications.saveEmail')}
-                </button>
-              </div>
-
-              {/* New Team Creation Notification Toggle */}
-              <div className="border-t border-slate-200 pt-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h3 className={ADMIN_SETTING_TITLE}>
-                      <span className={ADMIN_SUBTITLE_ICON} aria-hidden="true">group_add</span>
-                      {t('admin.notifications.newTeamTitle')}
-                    </h3>
-                    <p id="admin-new-team-description" className="text-xs text-slate-500 mt-1">
-                      {t('admin.notifications.newTeamDescription')}
-                    </p>
-                  </div>
-                  {/* A switch, as the Jira card's: named by its setting, it says
-                      whether the setting is on (aria-checked), and no state
-                      changes its name. The tooltip says why it cannot be used
-                      yet, while it cannot. */}
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={notifyNewTeam}
-                    aria-label={t('admin.notifications.newTeamTitle')}
-                    aria-describedby="admin-new-team-description"
-                    onClick={handleToggleNotifyNewTeam}
-                    disabled={notifyNewTeamSaving || !adminEmail}
-                    className={adminSwitchTrack(notifyNewTeam)}
-                    title={!adminEmail ? t('admin.notifications.newTeamNeedsEmail') : undefined}
-                  >
-                    <span className={adminSwitchKnob(notifyNewTeam)} />
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
+        {/* The banner every visitor reads, and where notifications are mailed. */}
+        <InfoMessageCard sessionToken={sessionToken} onSaveOutcome={showSaveOutcome} />
+        <AdminNotificationsCard sessionToken={sessionToken} onSaveOutcome={showSaveOutcome} />
 
         {/* The AI assistant: the endpoint, its write-only key, the model. */}
         <AiSettingsCard sessionToken={sessionToken} />
@@ -2550,6 +2318,15 @@ const SuperAdmin: React.FC<Props> = ({ sessionToken, onExit }) => {
             fileName={restoreFile.name}
             onCancel={() => setRestoreConfirmOpen(false)}
             onConfirm={() => { void runStoreRestore(); }}
+          />
+        )}
+
+        {confirmation && (
+          <ConsoleConfirmation
+            request={confirmation}
+            backupLabel={backupLabel}
+            onCancel={() => setConfirmation(null)}
+            onConfirm={runConfirmed}
           />
         )}
       </div>

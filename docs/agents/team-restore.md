@@ -157,9 +157,29 @@ and `server/services/teamRestore.js` (pure) decides the record it writes.
   protected snapshot is taken first; only its confirm button uploads, and
   Cancel (the first control, which takes the keyboard), Escape and the backdrop
   send nothing (`__tests__/superAdminConsoleFailures.test.tsx`; the console's
-  axe audit opens it and cancels it). Stated residual: the restore from a
-  stored backup, the deletion of one and clearing the logs still ask with the
-  browser's `confirm()`.
+  axe audit opens it and cancels it).
+- **So do a stored backup's restore and deletion** (and clearing the logs, and
+  deleting a feedback), which asked with the browser's `confirm()` until
+  2026-12-20: a prompt in the browser's language, with "OK" for a button, out
+  of the axe audit, and silenced for the visit by its "prevent additional
+  dialogs" box, after which every confirmation answered "no" unseen. The page
+  holds the open one as data (`ConsoleConfirmationRequest`) and renders it
+  through `components/admin/ConsoleConfirmation.tsx`, each a
+  `ConsoleConfirmDialog` laid out as the store restore's: the restore names the
+  backup (its label, or its date), says what is replaced and that a protected
+  snapshot is taken first; the deletion names it (its label, or its file) and
+  says it cannot be downloaded or restored afterwards. Only the confirm button
+  acts, and it ignores a click the browser counts as the next of a double
+  click (`detail > 1`): the dialog opens under the pointer, and on a phone its
+  confirm button can sit where the row's Delete was. Guarded by
+  `__tests__/superAdminConsoleFailures.test.tsx` → *the confirmations of the
+  tabs*, `__tests__/consoleConfirmDialog.test.tsx` and
+  `__tests__/superAdminBackupImport.test.tsx`; audited by
+  `e2e/admin-console-accessibility.spec.ts` (`admin-console-backup-restore-confirm`,
+  `admin-console-backup-delete-confirm`). Stated residual: a double tap in
+  Firefox for Android counts each tap as a first (`detail` 1), so its second
+  tap can still land on the confirm button; the second click of a double click
+  that lands on the backdrop cancels the dialog it opened.
 - **What the console showed is what happens.** The two cases restore different
   credentials, and the dialog explained one of them, so it sends `expected`; a
   team deleted or recreated since its list was read is refused with

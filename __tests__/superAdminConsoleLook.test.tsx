@@ -1,7 +1,7 @@
 import React from 'react';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import SuperAdmin from '../components/SuperAdmin';
 import type { ActiveSession, BackupEntry, ServerLogEntry, Team, TeamFeedback } from '../types';
@@ -203,7 +203,7 @@ describe('the console in the dashboard vocabulary', () => {
     document.body.innerHTML = '';
     await renderConsole();
     const locked = await screen.findByRole('switch', { name: 'New Team Notification', description: /Requires an admin email/ });
-    expect(locked).toHaveAttribute('title', 'Set an admin email first');
+    await waitFor(() => expect(locked).toHaveAttribute('title', 'Set an admin email first'));
     expect(locked).toBeDisabled();
     const tokens = (locked.getAttribute('class') ?? '').split(/\s+/);
     expect(tokens).toContain('disabled:bg-slate-300');

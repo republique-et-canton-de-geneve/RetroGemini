@@ -134,10 +134,11 @@ describe('the console’s switches', () => {
       </LanguageProvider>
     );
     const notify = await screen.findByRole('switch', { name: names.notify });
+    // The pointer's tooltip says why, once the stored settings say no address
+    // is set; the description says what the setting needs.
+    await waitFor(() => expect(notify).toHaveAttribute('title', names.needsEmail));
     expect(notify).toBeDisabled();
     expect(notify).toHaveAttribute('aria-checked', 'false');
-    // The pointer's tooltip says why; the description says what the setting needs.
-    expect(notify).toHaveAttribute('title', names.needsEmail);
     expect(notify).toHaveAccessibleDescription(names.notifyDescription);
   });
 });

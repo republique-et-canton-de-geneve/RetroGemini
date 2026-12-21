@@ -1,7 +1,7 @@
 import express from 'express';
 import { describe, expect, it, vi } from 'vitest';
 import { registerPublicRoutes } from '../server/routes/publicRoutes.js';
-import { INFO_MESSAGE_MAX_LENGTH } from '../utils/infoMessage.js';
+import { INFO_MESSAGE_MAX_LENGTH, infoMessageOfAnswer } from '../utils/infoMessage.js';
 import { request } from './helpers/routeTestServer';
 
 /**
@@ -71,5 +71,38 @@ describe('the info banner as visitors read it', () => {
     // An emoji is two UTF-16 code units: one across the bound goes whole.
     const { infoMessage } = await served(`${'m'.repeat(INFO_MESSAGE_MAX_LENGTH - 5)}last🛠 then more`);
     expect(outline(infoMessage)).toEqual({ length: INFO_MESSAGE_MAX_LENGTH - 1, end: 'last' });
+  });
+});
+
+/**
+ * The screens that draw the banner (the login screen, the dashboard, the
+ * console's card) read the answer with the same rule. The route serves text,
+ * but a reader does not take the wire's word for it: an answer of another
+ * shape (a pod of a release older than the route's rule, a gateway's own JSON)
+ * put an object into React's children, which stops the screen for everyone.
+ */
+describe('the info banner as a screen reads the answer', () => {
+  it('reads the banner as it was served', () => {
+    expect(infoMessageOfAnswer({ infoMessage: '  Maintenance on Sunday.\n' })).toBe('  Maintenance on Sunday.\n');
+    expect(infoMessageOfAnswer({ infoMessage: '' })).toBe('');
+  });
+
+  it.each([
+    ['an object for the banner', { infoMessage: { text: 'Maintenance' } }],
+    ['a list for the banner', { infoMessage: ['Maintenance'] }],
+    ['a number for the banner', { infoMessage: 42 }],
+    ['no banner', {}],
+    ['another field', { message: 'Maintenance' }],
+    ['null', null],
+    ['a list', ['Maintenance']],
+    ['text', 'Maintenance'],
+    ['nothing', undefined]
+  ])('reads no banner from an answer holding %s', (_label, answer) => {
+    expect(infoMessageOfAnswer(answer)).toBe('');
+  });
+
+  it('cuts a longer banner as the route does, never inside a character', () => {
+    expect(outline(infoMessageOfAnswer({ infoMessage: `${'m'.repeat(INFO_MESSAGE_MAX_LENGTH - 5)}last🛠 then more` })))
+      .toEqual({ length: INFO_MESSAGE_MAX_LENGTH - 1, end: 'last' });
   });
 });

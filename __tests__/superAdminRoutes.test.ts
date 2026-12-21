@@ -459,6 +459,34 @@ describe('super-admin dashboard reads', () => {
     expect(bySource.logs.map((l: { message: string }) => l.message)).toEqual(['third', 'first']);
   });
 
+  // Checked and judged harmless, and pinned so it stays so: the filter's values
+  // are only ever compared with `===`, so one the console never sends (text, a
+  // list, an object where a word goes) matches nothing or filters nothing, and
+  // cannot throw or reach anything but this comparison.
+  it('answers a filter the console never sends with what it matches, never an error', async () => {
+    const logService = {
+      addServerLog: vi.fn(),
+      clearServerLogs: vi.fn(),
+      getServerLogs: vi.fn(() => [
+        { level: 'info', source: 'server', message: 'first' },
+        { level: 'error', source: 'email', message: 'second' }
+      ])
+    };
+    const { app } = buildApp({ logService });
+    const messagesFor = async (filter: unknown) => {
+      const response = await request(app, '/api/super-admin/logs', postJson(auth({ filter })));
+      expect(response.status, JSON.stringify(filter)).toBe(200);
+      return ((await response.json()).logs as { message: string }[]).map((l) => l.message);
+    };
+
+    for (const filter of [null, 'error', ['error'], { level: null, source: '' }]) {
+      expect(await messagesFor(filter), JSON.stringify(filter)).toEqual(['second', 'first']);
+    }
+    for (const filter of [{ level: { $ne: 'debug' } }, { level: ['error'] }, { source: 42 }]) {
+      expect(await messagesFor(filter), JSON.stringify(filter)).toEqual([]);
+    }
+  });
+
   it('answers 500 when the log store throws', async () => {
     const logService = {
       addServerLog: vi.fn(),
@@ -1000,6 +1028,76 @@ describe('super-admin feedback administration', () => {
     expect(logService.addServerLog).toHaveBeenCalledWith('info', 'email', expect.stringContaining('lead@example.test'));
   });
 
+  // Both boards show a feedback stored with no status as Pending
+  // (`/api/feedbacks/all`, `/api/super-admin/feedbacks`), which only legacy or
+  // imported data holds: every feedback created since gets `pending`. The
+  // status mail printed `statusLabels[undefined]` for it, "undefined" in the
+  // text and the HTML alike, and mailed a "change" to the Pending it showed.
+  const teamWithStatus = (status: unknown) => createDataStore({
+    teams: [{
+      id: 'team-1',
+      name: 'Platform',
+      facilitatorEmail: 'lead@example.test',
+      teamFeedbacks: [{ id: 'fb-1', title: 'Timer drifts', type: 'bug', ...(status === undefined ? {} : { status }) }]
+    }]
+  });
+
+  it.each([
+    ['no status', undefined],
+    ['an empty status', '']
+  ])('names a feedback stored with %s Pending in the status mail, as both boards show it', async (_label, status) => {
+    const dataStore = teamWithStatus(status);
+    const { app, sendMail } = buildApp({ dataStore });
+
+    const response = await request(app, '/api/super-admin/feedbacks/update', postJson(auth({
+      teamId: 'team-1',
+      feedbackId: 'fb-1',
+      updates: { status: 'resolved' }
+    })));
+
+    expect(await response.json()).toEqual({ success: true });
+    expect(sendMail).toHaveBeenCalledTimes(1);
+    const mail = sendMail.mock.calls[0][0] as { text: string; html: string };
+    expect(mail.text).toContain('Previous Status: Pending');
+    expect(mail.text).toContain('New Status: Resolved');
+    expect(mail.html).toMatch(/Previous Status:<\/strong> <span[^>]*>Pending<\/span>/);
+    for (const part of [mail.text, mail.html]) expect(part).not.toContain('undefined');
+  });
+
+  it('mails nothing when a feedback stored with no status is set to the Pending it shows', async () => {
+    const dataStore = teamWithStatus(undefined);
+    const { app, sendMail } = buildApp({ dataStore });
+
+    const response = await request(app, '/api/super-admin/feedbacks/update', postJson(auth({
+      teamId: 'team-1',
+      feedbackId: 'fb-1',
+      updates: { status: 'pending' }
+    })));
+
+    expect(await response.json()).toEqual({ success: true });
+    expect(sendMail).not.toHaveBeenCalled();
+    expect((dataStore.teamsById.get('team-1')!.teamFeedbacks as Record<string, unknown>[])[0].status).toBe('pending');
+  });
+
+  it('names a stored status the mail cannot name Unknown, never the stored code', async () => {
+    const dataStore = teamWithStatus('<b>closed</b>');
+    const { app, sendMail } = buildApp({ dataStore });
+
+    await request(app, '/api/super-admin/feedbacks/update', postJson(auth({
+      teamId: 'team-1',
+      feedbackId: 'fb-1',
+      updates: { status: 'in_progress' }
+    })));
+
+    const mail = sendMail.mock.calls[0][0] as { text: string; html: string };
+    expect(mail.text).toContain('Previous Status: Unknown');
+    expect(mail.text).toContain('New Status: In Progress');
+    for (const part of [mail.text, mail.html]) {
+      expect(part).not.toContain('undefined');
+      expect(part).not.toContain('closed');
+    }
+  });
+
   it('does not mail when the update leaves the status unchanged', async () => {
     const dataStore = teamWithFeedback();
     const { app, sendMail } = buildApp({ dataStore });
@@ -1147,6 +1245,24 @@ describe('super-admin feedback administration', () => {
     expect((sendMail.mock.calls[0][0] as { subject: string }).subject).toContain('Feedback Deleted');
   });
 
+  // `success` follows the deletion, as it does for the team's own delete and
+  // the console's update and comment: an id that matched nothing answered 200,
+  // so the console said "Feedback deleted successfully" for nothing.
+  it('answers 404 for a feedback id that matches nothing, and mails nobody', async () => {
+    const dataStore = teamWithFeedback();
+    const { app, sendMail } = buildApp({ dataStore });
+
+    const response = await request(app, '/api/super-admin/feedbacks/delete', postJson(auth({
+      teamId: 'team-1',
+      feedbackId: 'fb-unknown'
+    })));
+
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual({ error: 'feedback_not_found' });
+    expect(sendMail).not.toHaveBeenCalled();
+    expect(dataStore.teamsById.get('team-1')!.teamFeedbacks).toHaveLength(1);
+  });
+
   it('deletes an orphaned feedback', async () => {
     const dataStore = createDataStore({
       meta: { orphanedFeedbacks: [{ id: 'fb-orphan', title: 'Lost', type: 'bug' }] }
@@ -1184,6 +1300,32 @@ describe('super-admin feedback administration', () => {
     const comments = (dataStore.teamsById.get('team-1')!.teamFeedbacks as { comments: unknown[] }[])[0].comments;
     expect(comments).toHaveLength(1);
     expect((sendMail.mock.calls[0][0] as { subject: string }).subject).toContain('Admin Comment');
+  });
+
+  // `content.trim()` threw on anything but text (a 500, not a 400), and blank
+  // text stored an empty comment, mailed to the team.
+  it.each([
+    ['a number', 42],
+    ['an object', { text: 'On it' }],
+    ['a list', ['On it']],
+    ['true', true],
+    ['blank text', ' \n\t ']
+  ])('refuses a comment whose content is %s, storing and mailing nothing', async (_label, content) => {
+    const dataStore = teamWithFeedback();
+    const { app, sendMail } = buildApp({ dataStore });
+
+    const response = await request(app, '/api/super-admin/feedbacks/comment', postJson(auth({
+      teamId: 'team-1',
+      feedbackId: 'fb-1',
+      content
+    })));
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: 'missing_comment_data' });
+    expect(dataStore.loadTeam).not.toHaveBeenCalled();
+    expect(dataStore.atomicTeamUpdate).not.toHaveBeenCalled();
+    expect(dataStore.atomicMetaUpdate).not.toHaveBeenCalled();
+    expect(sendMail).not.toHaveBeenCalled();
   });
 
   it('appends an admin comment to an orphaned feedback', async () => {
@@ -1529,6 +1671,30 @@ describe('super-admin backups', () => {
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({ error });
     expect(backupService.createBackup).not.toHaveBeenCalled();
+  });
+
+  // The id reached the backup service, then the SQL driver, as it came:
+  // better-sqlite3 throws on an object or a boolean (a 500), and spreads a list
+  // into the query's parameters, so `['backup-1']` acted on that backup and
+  // wrote a list as the audit row's target. Text only, as the one-team restore
+  // routes already ask (`superAdminTeamRestoreRoutes.js`).
+  it.each([
+    ['/api/super-admin/backups/download', {}],
+    ['/api/super-admin/backups/restore', {}],
+    ['/api/super-admin/backups/delete', {}],
+    ['/api/super-admin/backups/update', { protected: true }]
+  ])('refuses a backup id that is not text on %s, before the backup service sees it', async (path, fields) => {
+    for (const backupId of [{ id: 'backup-1' }, ['backup-1'], 42, true]) {
+      const { app, backupService } = buildApp();
+
+      const response = await request(app, path, postJson(auth({ backupId, ...fields })));
+
+      expect(response.status, JSON.stringify(backupId)).toBe(400);
+      expect(await response.json()).toEqual({ error: 'missing_backup_id' });
+      for (const [name, method] of Object.entries(backupService)) {
+        expect(method, `${name} for ${JSON.stringify(backupId)}`).not.toHaveBeenCalled();
+      }
+    }
   });
 
   it('reports an unknown backup on download', async () => {

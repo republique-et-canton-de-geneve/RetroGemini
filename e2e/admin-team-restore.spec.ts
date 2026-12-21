@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 import { dismissAnnouncementsIfPresent } from './helpers/announcements';
 import { audit } from './helpers/axe';
 
@@ -126,6 +126,15 @@ const deleteTeamFromConsole = async (page: Page, name: string) => {
   await expect(teamRow(page, name)).toHaveCount(0, { timeout: 10_000 });
 };
 
+// A row's Delete asks first, in a dialog of the page (ConsoleConfirmation),
+// and only its confirm button deletes.
+const deleteBackupRow = async (page: Page, row: Locator) => {
+  await row.getByRole('button', { name: 'Delete backup' }).click();
+  const confirmDialog = page.getByRole('dialog', { name: /^Delete the backup / });
+  await confirmDialog.getByRole('button', { name: 'Delete this backup' }).click();
+  await expect(row).toHaveCount(0, { timeout: 10_000 });
+};
+
 const restoreFromDialog = async (page: Page, name: string) => {
   const dialog = page.getByRole('dialog', { name: 'Restore one team' });
   await dialog.getByLabel('Search for a team').fill(name);
@@ -165,9 +174,7 @@ test('imports a downloaded backup file and restores two teams from it', async ({
   await download.saveAs(filePath);
 
   // The row goes, then both teams: only the file is left to restore from.
-  page.once('dialog', (dialog) => dialog.accept());
-  await sourceRow.getByRole('button', { name: 'Delete backup' }).click();
-  await expect(sourceRow).toHaveCount(0, { timeout: 10_000 });
+  await deleteBackupRow(page, sourceRow);
   await page.getByRole('button', { name: /Teams \(\d+\)/ }).click();
   await deleteTeamFromConsole(page, teamA);
   await deleteTeamFromConsole(page, teamB);
@@ -204,9 +211,7 @@ test('imports a downloaded backup file and restores two teams from it', async ({
 
   // Deleted when done.
   await page.getByRole('button', { name: 'Backups' }).click();
-  page.once('dialog', (confirmDialog) => confirmDialog.accept());
-  await importedRow.getByRole('button', { name: 'Delete backup' }).click();
-  await expect(importedRow).toHaveCount(0, { timeout: 10_000 });
+  await deleteBackupRow(page, importedRow);
 
   // A opens with its password and holds its backlog, from all teams: it is
   // among the teams this browser opened last too.

@@ -38,6 +38,7 @@ import { archiveShapeProblem } from '../services/archiveShape.js';
 import { registerJiraAdminRoutes } from './jiraRoutes.js';
 import { createRestoreGate, RESTORE_IN_PROGRESS_ERROR } from '../services/restoreGate.js';
 import { createRepeatCoalescer } from '../services/logCoalescer.js';
+import { feedbackStatusMailLabel, shownFeedbackStatus } from '../services/feedbackStatus.js';
 
 // The statuses of a feedback (`TeamFeedback.status` in types.ts).
 const FEEDBACK_STATUSES = new Set(['pending', 'in_progress', 'resolved', 'rejected']);
@@ -80,6 +81,14 @@ const parseBackupLabel = (value) => {
   }
   return { ok: true, label: cleanBackupLabel(trimmed) };
 };
+
+// A stored backup's id, as every route naming one takes it: text, as the
+// one-team restore routes already ask (`superAdminTeamRestoreRoutes.js`).
+// It went to the backup service and the SQL driver as it came: better-sqlite3
+// throws on an object or a boolean (a 500 for a malformed request), and
+// spreads a list into the query's parameters, so `['backup-1']` acted on that
+// backup and left a list as the audit row's target.
+const isBackupId = (value) => typeof value === 'string' && value !== '';
 
 const registerSuperAdminRoutes = ({
   app,
@@ -496,9 +505,11 @@ const registerSuperAdminRoutes = ({
             applied = !!fb;
             if (!fb) return null;
 
-            if (change.status && change.status !== fb.status) {
+            // Compared with the status the boards show (feedbackStatus.js).
+            const shownStatus = shownFeedbackStatus(fb.status);
+            if (change.status && change.status !== shownStatus) {
               statusChanged = true;
-              oldStatus = fb.status;
+              oldStatus = shownStatus;
               newStatus = change.status;
               feedbackTitle = fb.title;
               feedbackType = fb.type;
@@ -525,9 +536,10 @@ const registerSuperAdminRoutes = ({
           applied = !!feedback;
           if (!feedback) return null;
 
-          if (change.status && change.status !== feedback.status) {
+          const shownStatus = shownFeedbackStatus(feedback.status);
+          if (change.status && change.status !== shownStatus) {
             statusChanged = true;
-            oldStatus = feedback.status;
+            oldStatus = shownStatus;
             newStatus = change.status;
             feedbackTitle = feedback.title;
             feedbackType = feedback.type;
@@ -546,12 +558,8 @@ const registerSuperAdminRoutes = ({
       }
 
       if (statusChanged && teamEmail && mailerService.smtpEnabled && mailerService.mailer) {
-        const statusLabels = {
-          pending: 'Pending',
-          in_progress: 'In Progress',
-          resolved: 'Resolved',
-          rejected: 'Rejected'
-        };
+        const oldLabel = feedbackStatusMailLabel(oldStatus);
+        const newLabel = feedbackStatusMailLabel(newStatus);
         const statusEmojis = {
           pending: '⏳',
           in_progress: '🔄',
@@ -572,8 +580,8 @@ const registerSuperAdminRoutes = ({
 The status of your ${typeLabel} has been updated.
 
 Title: ${feedbackTitle}
-Previous Status: ${statusLabels[oldStatus]}
-New Status: ${statusLabels[newStatus]}
+Previous Status: ${oldLabel}
+New Status: ${newLabel}
 
 ---
 This notification was sent because your feedback status was updated in RetroGemini.
@@ -588,8 +596,8 @@ This notification was sent because your feedback status was updated in RetroGemi
   <div style="background: #f8fafc; border-radius: 8px; padding: 16px; margin: 16px 0;">
     <h3 style="margin: 0 0 8px 0; color: #1e293b;">${safeFeedbackTitle}</h3>
     <p style="margin: 4px 0; color: #64748b; font-size: 14px;">
-      <strong>Previous Status:</strong> <span style="color: #94a3b8;">${statusLabels[oldStatus]}</span><br>
-      <strong>New Status:</strong> <span style="color: ${newStatus === 'resolved' ? '#16a34a' : newStatus === 'rejected' ? '#dc2626' : newStatus === 'in_progress' ? '#2563eb' : '#ca8a04'}; font-weight: bold;">${statusLabels[newStatus]}</span>
+      <strong>Previous Status:</strong> <span style="color: #94a3b8;">${oldLabel}</span><br>
+      <strong>New Status:</strong> <span style="color: ${newStatus === 'resolved' ? '#16a34a' : newStatus === 'rejected' ? '#dc2626' : newStatus === 'in_progress' ? '#2563eb' : '#ca8a04'}; font-weight: bold;">${newLabel}</span>
     </p>
   </div>
   <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 24px 0;">
@@ -673,17 +681,24 @@ This notification was sent because your feedback status was updated in RetroGemi
         });
       }
 
-      if (deletedFrom) {
-        // A team's report, its comments and its screenshots, gone for good:
-        // no backup is taken first.
-        await securityEvents.record(req, {
-          action: SECURITY_ACTIONS.FEEDBACK_DELETE,
-          actor: 'super-admin',
-          outcome: 'success',
-          target: feedbackId,
-          detail: { teamId, from: deletedFrom }
-        });
+      if (!deletedFrom) {
+        // Nothing was deleted: the id matches no feedback, or its team deleted
+        // it between the read above and the write. Success follows the
+        // deletion, as for the team's own delete: this answered 200, and then
+        // mailed the team, from that read, that the administrator had deleted
+        // the feedback it had just deleted itself.
+        return res.status(404).json({ error: 'feedback_not_found' });
       }
+
+      // A team's report, its comments and its screenshots, gone for good:
+      // no backup is taken first.
+      await securityEvents.record(req, {
+        action: SECURITY_ACTIONS.FEEDBACK_DELETE,
+        actor: 'super-admin',
+        outcome: 'success',
+        target: feedbackId,
+        detail: { teamId, from: deletedFrom }
+      });
 
       if (feedbackTitle && teamEmail && mailerService.smtpEnabled && mailerService.mailer) {
         const typeLabel = feedbackType === 'bug' ? 'Bug Report' : 'Feature Request';
@@ -735,7 +750,9 @@ This notification was sent from RetroGemini.
       return res.status(401).json({ error: 'unauthorized' });
     }
 
-    if (!teamId || !feedbackId || !content) {
+    // Text with something in it: `content.trim()` threw on anything else (a
+    // 500), and blank text stored an empty comment, mailed to the team.
+    if (!teamId || !feedbackId || typeof content !== 'string' || !content.trim()) {
       return res.status(400).json({ error: 'missing_comment_data' });
     }
 
@@ -1248,7 +1265,7 @@ This notification was sent from RetroGemini.
 
     try {
       const { backupId } = req.body || {};
-      if (!backupId) {
+      if (!isBackupId(backupId)) {
         return res.status(400).json({ error: 'missing_backup_id' });
       }
 
@@ -1332,7 +1349,7 @@ This notification was sent from RetroGemini.
     };
     try {
       const { backupId } = req.body || {};
-      if (!backupId) {
+      if (!isBackupId(backupId)) {
         return res.status(400).json({ error: 'missing_backup_id' });
       }
       // Does the backup exist? Answered from the metadata alone (no archive
@@ -1393,7 +1410,7 @@ This notification was sent from RetroGemini.
 
     try {
       const { backupId } = req.body || {};
-      if (!backupId) {
+      if (!isBackupId(backupId)) {
         return res.status(400).json({ error: 'missing_backup_id' });
       }
 
@@ -1421,7 +1438,7 @@ This notification was sent from RetroGemini.
 
     try {
       const { backupId, label, protected: isProtected } = req.body || {};
-      if (!backupId) {
+      if (!isBackupId(backupId)) {
         return res.status(400).json({ error: 'missing_backup_id' });
       }
 

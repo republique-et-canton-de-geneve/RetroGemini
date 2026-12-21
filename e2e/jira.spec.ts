@@ -136,6 +136,22 @@ const dashboardTab = (page: Page, label: string) => page.getByRole('button', { n
 
 const discoveryNote = (page: Page) => page.getByRole('note', { name: 'New: create your actions in Jira' });
 
+// Another address than any mock's (nothing listens on port 9), saved before
+// each test: see the describe's beforeEach.
+const ANOTHER_JIRA_URL = 'http://127.0.0.1:9/jira';
+
+// Saves the console's Jira card. Saving another address than the stored one
+// asks first, in a dialog of the page (every team's token stops opening), and
+// only its confirm button saves; with the stored address, Save saves at once.
+const saveJiraSettings = async (page: Page, card: Locator) => {
+  await card.getByRole('button', { name: 'Save the Jira settings' }).click();
+  const saved = card.getByText('Jira settings saved');
+  const addressDialog = page.getByRole('dialog', { name: 'Change the Jira address?' });
+  await expect(saved.or(addressDialog).first()).toBeVisible({ timeout: 10_000 });
+  if (await addressDialog.count()) await addressDialog.getByRole('button', { name: 'Change the address' }).click();
+  await expect(saved).toBeVisible({ timeout: 10_000 });
+};
+
 // The console's Jira, pointed at this run's mock: the first test's console
 // steps, for a test that must stand on its own.
 const enableJira = async (page: Page, mock: JiraMock) => {
@@ -146,8 +162,7 @@ const enableJira = async (page: Page, mock: JiraMock) => {
   if ((await enable.getAttribute('aria-checked')) !== 'true') await enable.click();
   await expect(enable).toHaveAttribute('aria-checked', 'true');
   await card.getByLabel('Jira base URL').fill(mock.url);
-  await card.getByRole('button', { name: 'Save the Jira settings' }).click();
-  await expect(card.getByText('Jira settings saved')).toBeVisible({ timeout: 10_000 });
+  await saveJiraSettings(page, card);
   await page.getByRole('button', { name: 'Exit Admin Mode' }).click();
   await expect(page.getByRole('heading', { name: 'Your Teams' })).toBeVisible({ timeout: 10_000 });
 };
@@ -192,15 +207,28 @@ test.describe('Creating actions in Jira', () => {
   const newPage = async (browser: Browser) => {
     const context = await browser.newContext();
     contexts.push(context);
-    const page = await context.newPage();
-    // Changing a saved Jira address asks first (`window.confirm`); a run that
-    // died before its afterAll leaves another mock's address behind.
-    page.on('dialog', dialog => { void dialog.accept(); });
-    return page;
+    return context.newPage();
   };
 
   test.beforeAll(async () => {
     mock = await startJiraMock({ port: 0, contextPath: '/jira' });
+  });
+
+  // Each test starts from another saved address, as a run that died before
+  // its afterAll leaves one behind (the mock listens on a new port every
+  // run), so each one, run alone or after the others, meets the dialog that
+  // saving this run's address asks for, and gets through it
+  // (saveJiraSettings). Jira stays off until the test turns it on.
+  test.beforeEach(async () => {
+    const api = await apiRequest.newContext({ baseURL: 'http://localhost:3000' });
+    try {
+      const response = await api.post('/api/super-admin/update-jira-settings', {
+        data: { password: SUPER_ADMIN_PASSWORD, enabled: false, baseUrl: ANOTHER_JIRA_URL, allowSelfSignedCerts: false },
+      });
+      expect(response.ok(), `saving another Jira address answered ${response.status()}`).toBe(true);
+    } finally {
+      await api.dispose();
+    }
   });
 
   test.afterAll(async () => {
@@ -239,9 +267,10 @@ test.describe('Creating actions in Jira', () => {
     // The card, not the console: the console is audited whole by
     // admin-console-accessibility.spec.ts, but never in this state (Jira on,
     // the mock's address tested), so the card is measured here, on its own.
+    // The card warns, beside the field, that the address differs from the
+    // saved one (the beforeEach's), and is audited with that warning.
     await audit(facilitator, testInfo, 'jira-console-card', { scope: consoleCard });
-    await consoleCard.getByRole('button', { name: 'Save the Jira settings' }).click();
-    await expect(consoleCard.getByText('Jira settings saved')).toBeVisible({ timeout: 10_000 });
+    await saveJiraSettings(facilitator, consoleCard);
     await facilitator.getByRole('button', { name: 'Exit Admin Mode' }).click();
     await expect(facilitator.getByRole('heading', { name: 'Your Teams' })).toBeVisible({ timeout: 10_000 });
 

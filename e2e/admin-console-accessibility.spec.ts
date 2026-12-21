@@ -27,6 +27,13 @@ import { audit } from './helpers/axe';
  * the Backups state means to make. Anything else is aborted and recorded, and
  * the test fails on it. An allowlist fails closed: a new console write route is
  * blocked until someone decides it belongs here.
+ *
+ * Each of those actions asks first, in a dialog of the page
+ * (components/admin/ConsoleConfirmation.tsx), not the browser's `confirm()`:
+ * clearing the logs, restoring and deleting a stored backup, deleting a
+ * feedback, and saving another Jira address. Each dialog is audited on its
+ * own, with the keyboard on Cancel, then cancelled; only the checkpoint's
+ * deletion is confirmed, as the Backups state always ended.
  */
 
 const STAMP = Date.now();
@@ -220,6 +227,62 @@ test('audits every tab of the super-admin console with axe-core', async ({ brows
   await auditConsole(admin, testInfo, 'admin-console-ai-field-errors', { scope: aiCard });
 
   await admin.unroute(AI_READ);
+
+  // 3c. The info message and notification cards when their stored values
+  //     could not be read: both reads answered here with a server error. Each
+  //     card says so in its status region, with "Try again", and nothing it
+  //     would save is available: Save is aria-disabled and described by that
+  //     line, the switch disabled. "Try again" then reads them for real.
+  const INFO_READ = '**/api/info-message';
+  const NOTIFICATIONS_READ = '**/api/super-admin/admin-email';
+  await admin.route(INFO_READ, (route) => route.fulfill({ status: 500, json: { error: 'failed' } }));
+  await admin.route(NOTIFICATIONS_READ, (route) => route.fulfill({ status: 500, json: { error: 'failed' } }));
+  await admin.reload();
+  const infoCard = admin.getByRole('region', { name: 'Info Message', exact: true });
+  const notificationsCard = admin.getByRole('region', { name: 'Feedback Notifications', exact: true });
+  await expect(infoCard.getByRole('status')).toHaveText(
+    'The info message could not be read. Nothing was changed; try again.',
+    { timeout: 10_000 },
+  );
+  await expect(notificationsCard.getByRole('status')).toHaveText(
+    'The notification settings could not be read. Nothing was changed; try again.',
+  );
+  await expect(infoCard.getByRole('button', { name: 'Save Message' })).toHaveAttribute('aria-disabled', 'true');
+  await expect(notificationsCard.getByRole('button', { name: 'Save Email' })).toHaveAttribute('aria-disabled', 'true');
+  await expect(notificationsCard.getByRole('switch', { name: 'New Team Notification' })).toBeDisabled();
+  await auditConsole(admin, testInfo, 'admin-console-settings-read-failed');
+  await admin.unroute(INFO_READ);
+  await admin.unroute(NOTIFICATIONS_READ);
+  await infoCard.getByRole('button', { name: 'Try again' }).click();
+  await notificationsCard.getByRole('button', { name: 'Try again' }).click();
+  await expect(infoCard.getByRole('button', { name: 'Save Message' })).not.toHaveAttribute('aria-disabled', { timeout: 10_000 });
+  await expect(notificationsCard.getByRole('button', { name: 'Save Email' })).not.toHaveAttribute('aria-disabled');
+  await expect(infoCard.getByRole('button', { name: 'Try again' })).toHaveCount(0);
+  await expect(notificationsCard.getByRole('button', { name: 'Try again' })).toHaveCount(0);
+
+  // 3d. Saving another Jira address asks first: every team's token stops
+  //     working. The read is answered here with a saved address (the e2e
+  //     server holds none), another one typed, Save pressed, and the dialog
+  //     audited on its own, then cancelled with Escape, which gives the
+  //     keyboard back to Save. The save route is not on the allowlist anyway.
+  const JIRA_READ = '**/api/super-admin/jira-settings';
+  await admin.route(JIRA_READ, (route) => route.fulfill({
+    json: { enabled: true, baseUrl: 'https://jira.example.org', allowSelfSignedCerts: false },
+  }));
+  await admin.reload();
+  const jiraCard = admin.getByRole('region', { name: 'Jira', exact: true });
+  await expect(jiraCard.getByLabel('Jira base URL')).toHaveValue('https://jira.example.org', { timeout: 10_000 });
+  await jiraCard.getByLabel('Jira base URL').fill('https://jira.other.example.org');
+  const jiraSave = jiraCard.getByRole('button', { name: 'Save the Jira settings' });
+  await jiraSave.click();
+  const addressDialog = admin.getByRole('dialog', { name: 'Change the Jira address?' });
+  await expect(addressDialog).toContainText('Every team will have to enter its Jira token again.');
+  await expect(addressDialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await auditConsole(admin, testInfo, 'admin-console-jira-address-confirm', { scope: addressDialog });
+  await admin.keyboard.press('Escape');
+  await expect(addressDialog).toHaveCount(0);
+  await expect(jiraSave).toBeFocused();
+  await admin.unroute(JIRA_READ);
   await admin.reload();
   await expect(admin.getByRole('heading', { name: /Super Admin Dashboard/ })).toBeVisible({ timeout: 10_000 });
 
@@ -234,19 +297,36 @@ test('audits every tab of the super-admin console with axe-core', async ({ brows
   await auditConsole(admin, testInfo, 'admin-console-comment-dialog', { scope: commentDialog });
   await admin.keyboard.press('Escape');
   await expect(commentDialog).toHaveCount(0);
+  // Its Delete asks first, naming the team and the feedback; cancelled.
+  await feedbackHeading.locator('xpath=..').getByRole('button', { name: 'Delete', exact: true }).click();
+  const deleteFeedbackDialog = admin.getByRole('dialog', { name: `Delete this feedback from "${TEAM}"?` });
+  await expect(deleteFeedbackDialog).toContainText(`"${FEEDBACK_TITLE}" is deleted for good, with its comments and images.`);
+  await expect(deleteFeedbackDialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await auditConsole(admin, testInfo, 'admin-console-feedback-delete-confirm', { scope: deleteFeedbackDialog });
+  await deleteFeedbackDialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(deleteFeedbackDialog).toHaveCount(0);
+  await expect(feedbackHeading).toBeVisible();
 
   // 5. Live, with the team's retrospective running in the other browser.
   await admin.getByRole('button', { name: /Live Sessions/ }).click();
   await expect(admin.getByText(`Team: ${TEAM}`)).toBeVisible({ timeout: 15_000 });
   await auditConsole(admin, testInfo, 'admin-console-live');
 
-  // 6. Logs. Never "Clear": it is an audited action (`logs.clear`), it empties
-  //    the ring the later specs read, and it is not on the allowlist anyway.
+  // 6. Logs. "Clear" is never confirmed: it is an audited action
+  //    (`logs.clear`), it empties the ring the later specs read, and it is not
+  //    on the allowlist anyway. Its confirmation is audited, then cancelled.
   //    What the table shows depends on what was logged; every branch of the
   //    level and source badges was fixed by reading the source as well.
   await admin.getByRole('button', { name: /Server Logs/ }).click();
   await expect(admin.getByRole('table')).toBeVisible({ timeout: 10_000 });
   await auditConsole(admin, testInfo, 'admin-console-logs');
+  await admin.getByRole('button', { name: /Clear Logs/ }).click();
+  const clearDialog = admin.getByRole('dialog', { name: 'Clear the server logs?' });
+  await expect(clearDialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await auditConsole(admin, testInfo, 'admin-console-clear-logs-confirm', { scope: clearDialog });
+  await admin.keyboard.press('Escape');
+  await expect(clearDialog).toHaveCount(0);
+  await expect(admin.getByRole('table')).toBeVisible();
 
   // 7. Backups, with a protected and an unprotected row — then cleaned up.
   await admin.getByRole('button', { name: 'Backups' }).click();
@@ -260,8 +340,21 @@ test('audits every tab of the super-admin console with axe-core', async ({ brows
   await auditConsole(admin, testInfo, 'admin-console-backups');
   await checkpointRow.getByTitle('Protected from auto-cleanup').click();
   await expect(checkpointRow.getByTitle('Click to protect from auto-cleanup')).toBeVisible({ timeout: 10_000 });
-  admin.once('dialog', (dialog) => dialog.accept());
+  // A row's restore asks first, naming the backup and the snapshot taken
+  // before it; cancelled (`backups/restore` is not on the allowlist anyway).
+  await checkpointRow.getByRole('button', { name: 'Restore backup' }).click();
+  const restoreBackupDialog = admin.getByRole('dialog', { name: `Restore the backup "${CHECKPOINT}"?` });
+  await expect(restoreBackupDialog).toContainText('A protected snapshot of the current data is taken first');
+  await expect(restoreBackupDialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await auditConsole(admin, testInfo, 'admin-console-backup-restore-confirm', { scope: restoreBackupDialog });
+  await restoreBackupDialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(restoreBackupDialog).toHaveCount(0);
+  // Its deletion asks too, and is confirmed: the checkpoint goes.
   await checkpointRow.getByRole('button', { name: 'Delete backup' }).click();
+  const deleteBackupDialog = admin.getByRole('dialog', { name: `Delete the backup "${CHECKPOINT}"?` });
+  await expect(deleteBackupDialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await auditConsole(admin, testInfo, 'admin-console-backup-delete-confirm', { scope: deleteBackupDialog });
+  await deleteBackupDialog.getByRole('button', { name: 'Delete this backup' }).click();
   await expect(checkpointRow).toHaveCount(0, { timeout: 10_000 });
 
   expect(blocked, 'console calls outside the allowlist were attempted (and aborted)').toEqual([]);

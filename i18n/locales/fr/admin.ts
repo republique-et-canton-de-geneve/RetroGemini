@@ -24,6 +24,8 @@ const admin: Record<keyof typeof en, string> = {
   'admin.info.save': 'Enregistrer le message',
   'admin.info.saveFailed': 'L’enregistrement du message d’information a échoué',
   'admin.info.saved': 'Message d’information mis à jour',
+  'admin.info.loadFailed': 'Le message d’information n’a pas pu être lu. Rien n’a été modifié\u202f; réessayez.',
+  'admin.info.retry': 'Réessayer',
 
   // Feedback notifications
   'admin.notifications.title': 'Notifications de retours',
@@ -43,6 +45,9 @@ const admin: Record<keyof typeof en, string> = {
   'admin.notifications.newTeamEnabled': 'Notifications de nouvelle équipe activées',
   'admin.notifications.newTeamDisabled': 'Notifications de nouvelle équipe désactivées',
   'admin.notifications.newTeamFailed': 'La mise à jour du paramètre de notification a échoué',
+  'admin.notifications.loadFailed':
+    'Les paramètres de notification n’ont pas pu être lus. Rien n’a été modifié\u202f; réessayez.',
+  'admin.notifications.retry': 'Réessayer',
 
   // AI assistant
   'admin.ai.title': 'Assistant IA',
@@ -108,8 +113,9 @@ const admin: Record<keyof typeof en, string> = {
   'admin.jira.retry': 'Réessayer',
   'admin.jira.addressChangeWarning':
     'Changer l’adresse oblige chaque équipe à saisir à nouveau son jeton Jira\u00a0: un jeton n’est jamais envoyé qu’à l’adresse avec laquelle il a été vérifié.',
-  'admin.jira.addressChangeConfirm':
-    'Changer l’adresse de Jira\u202f? Chaque équipe devra saisir à nouveau son jeton Jira.',
+  'admin.jira.addressDialog.title': 'Changer l’adresse de Jira\u202f?',
+  'admin.jira.addressDialog.body': 'Chaque équipe devra saisir à nouveau son jeton Jira.',
+  'admin.jira.addressDialog.confirm': 'Changer l’adresse',
   'admin.jira.testSucceeded': 'Jira a répondu\u00a0: version {version}, {deployment}.',
   'admin.jira.deployment.Cloud': 'Jira Cloud',
   'admin.jira.deployment.Server': 'Jira Data Center ou Server',

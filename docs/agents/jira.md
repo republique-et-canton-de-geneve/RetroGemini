@@ -63,6 +63,26 @@ Rules:
   every earlier dump.
   Deleting a team deletes its secret **first**; the token route re-checks
   `teamExists` after saving; a startup sweep removes rows whose team is gone.
+- **The console asks before it saves another address**, since every team's
+  token then stops opening. The card says so beside the field as soon as the
+  address differs from the saved one (another spelling of the same address
+  does not count), and Save opens a dialog of the page,
+  `components/admin/ConsoleConfirmDialog.tsx` ("Change the Jira address?"),
+  whose confirm button alone saves; Cancel takes the keyboard, and Escape and
+  the backdrop cancel. It was the browser's `confirm()` until 2026-12-20: a
+  prompt in the browser's language with "OK" for a button, out of the axe
+  audit, and silenced for the visit by its "prevent additional dialogs" box,
+  after which it answered "no" unseen and Save did nothing, saying nothing.
+  Guarded by
+  `__tests__/jiraSettingsCard.test.tsx` (asked once, Cancel and Escape send
+  nothing, Save pressed again while it saves asks nothing) and audited by
+  `e2e/admin-console-accessibility.spec.ts` → `admin-console-jira-address-confirm`.
+  `e2e/jira.spec.ts` saves another address before each test, as a run that
+  died before its `afterAll` leaves one behind (the mock takes a new port every
+  run), so each test, run alone or after the others, confirms that dialog on
+  its way through the console (`saveJiraSettings`): only the first test went
+  through it once the browser's `confirm()` handler was gone, and the three
+  that must stand on their own waited for "Jira settings saved" behind it.
 - **The connection is a key of its own, read strictly.** `jira-settings`, not
   `global-settings`: that blob's writers used to read-modify-write it with a
   read that answers `{}` on error, so one database hiccup would have erased
