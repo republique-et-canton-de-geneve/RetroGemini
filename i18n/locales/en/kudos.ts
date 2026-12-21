@@ -16,6 +16,10 @@ const kudos = {
   // The form.
   'kudos.recipient': 'Recipient',
   'kudos.recipientPlaceholder': 'Choose a person',
+  // The recipient list's two groups, in a named session where some members
+  // of the team are not in it.
+  'kudos.recipientGroup.inSession': 'In this session',
+  'kudos.recipientGroup.otherMembers': 'Other team members',
   'kudos.message': 'Message (optional)',
   'kudos.messagePlaceholder': 'What would you like to say?',
   'kudos.send': 'Send kudos',

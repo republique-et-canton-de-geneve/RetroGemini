@@ -17,20 +17,24 @@ import { createRetroFromDialog } from './helpers/newRetro';
  * deletes it after confirming. The participant proposes an agreement and
  * thanks the facilitator with a kudos: each is news on the facilitator's
  * rail until its section is on screen, and the facilitator's screen reader
- * is told; the facilitator turns kudos off and the kudos given stay
- * readable. A poll asked from a card opens with the card's words and
- * reaches the other screen, where the side panel says it is on a card; both
- * screens draw it on the card, where the participant answers it, the
- * facilitator shows its results and answers too, the count following on
- * each screen. The Dashboard's Members tab then counts the
- * kudos each member received. A health check offers the same tools: a poll
- * with options of one's own, answered and shown.
+ * is told. Kudos go to any member of the team: the recipient list offers the
+ * people in the session, then the team's other members, and the participant
+ * thanks a member who never joins. The facilitator turns kudos off and the
+ * kudos given stay readable. A poll asked from a card opens with the card's
+ * words and reaches the other screen, where the side panel says it is on a
+ * card; both screens draw it on the card, where the participant answers it,
+ * the facilitator shows its results and answers too, the count following on
+ * each screen. The Dashboard's Members tab then counts the kudos each member
+ * received, the absent member's too. A health check offers the same tools: a
+ * poll with options of one's own, answered and shown.
  */
 
 const PASSWORD = 'kudos-polls-e2e-password';
 const PARTICIPANT_NAME = 'Pat Polls';
 const QUESTION = 'Ship on Friday?';
 const CARD_TEXT = 'Deploys on Friday keep breaking the weekend';
+// A member of the team who never joins the retrospective.
+const ABSENT_MEMBER = 'Robin Remote';
 
 const createTeam = async (page: Page, name: string) => {
   await page.goto('/');
@@ -41,6 +45,28 @@ const createTeam = async (page: Page, name: string) => {
   await page.getByLabel('Recovery Email').fill('facilitator@example.com');
   await page.getByRole('button', { name: 'Create & Join' }).click();
   await expect(page.getByText(`${name} Dashboard`)).toBeVisible({ timeout: 10_000 });
+  await dismissAnnouncementsIfPresent(page);
+};
+
+/**
+ * Adds a member to the team the page is signed in to, through the API, as
+ * someone who joined an earlier session would be; the page is reloaded so
+ * its team holds them.
+ */
+const addTeamMember = async (page: Page, member: { id: string; name: string }) => {
+  const saved = await page.evaluate(() => localStorage.getItem('retro-open-session'));
+  const { teamId, sessionToken } = JSON.parse(saved ?? '{}') as { teamId?: string; sessionToken?: string };
+  expect(teamId && sessionToken, 'the dashboard saved its session').toBeTruthy();
+  const current = await page.request.post(`/api/team/${teamId}`, { data: { sessionToken } });
+  expect(current.ok()).toBe(true);
+  const { team } = (await current.json()) as { team: { name: string; members: unknown[] } };
+  // The route replaces the roster, so the current members go first.
+  const savedMembers = await page.request.post(`/api/team/${teamId}/members`, {
+    data: { sessionToken, members: [...team.members, { ...member, color: 'bg-emerald-500', role: 'participant' }] }
+  });
+  expect(savedMembers.ok()).toBe(true);
+  await page.reload();
+  await expect(page.getByText(`${team.name} Dashboard`)).toBeVisible({ timeout: 15_000 });
   await dismissAnnouncementsIfPresent(page);
 };
 
@@ -90,6 +116,7 @@ test.describe('kudos and polls in a retrospective', () => {
   test('a participant asks a poll, everyone answers, the results are shown, and kudos go round', async () => {
     test.setTimeout(180_000);
     await createTeam(facilitator, `E2E-Kudos-Polls-${Date.now()}`);
+    await addTeamMember(facilitator, { id: 'e2e-absent-member', name: ABSENT_MEMBER });
     await facilitator.getByRole('button', { name: 'New Retrospective' }).click();
     await createRetroFromDialog(facilitator, 'start_stop_continue');
     await expect(facilitator.getByRole('heading', { name: 'Icebreaker' })).toBeVisible({ timeout: 15_000 });
@@ -203,6 +230,14 @@ test.describe('kudos and polls in a retrospective', () => {
     const participantKudosTool = await openSection(participant, 'Kudos');
     await participantKudosTool.getByText('Great job', { exact: true }).click();
     await expect(participantKudosTool.getByRole('radio', { name: 'Great job' })).toBeChecked();
+    // Whom it may go to: the people in the session, then the team's other
+    // members, each group under its label.
+    const recipientGroups = participantKudosTool.getByLabel('Recipient').locator('optgroup');
+    await expect(recipientGroups).toHaveCount(2);
+    await expect(recipientGroups.nth(0)).toHaveAttribute('label', 'In this session');
+    await expect(recipientGroups.nth(0).locator('option')).toHaveText(['Facilitator']);
+    await expect(recipientGroups.nth(1)).toHaveAttribute('label', 'Other team members');
+    await expect(recipientGroups.nth(1).locator('option')).toHaveText([ABSENT_MEMBER]);
     await participantKudosTool.getByLabel('Recipient').selectOption({ label: 'Facilitator' });
     await participantKudosTool.getByLabel('Message (optional)').fill('Thanks for the demo');
     await participantKudosTool.getByRole('button', { name: 'Send kudos' }).click();
@@ -222,6 +257,23 @@ test.describe('kudos and polls in a retrospective', () => {
       new RegExp(`Great job for you\\s*Thanks for the demo\\s*From ${PARTICIPANT_NAME}$`)
     ]);
 
+    // ---- A kudos for a member who is not in the session -------------------
+    await participantKudosTool.getByText('Thank you', { exact: true }).click();
+    await expect(participantKudosTool.getByRole('radio', { name: 'Thank you' })).toBeChecked();
+    await participantKudosTool.getByLabel('Recipient').selectOption({ label: ABSENT_MEMBER });
+    await participantKudosTool.getByRole('button', { name: 'Send kudos' }).click();
+    await expect(participantKudosTool.getByText(`Kudos sent to ${ABSENT_MEMBER}.`)).toBeVisible();
+    await expect(participantKudos.getByRole('listitem')).toHaveText([
+      new RegExp(`Thank you for ${ABSENT_MEMBER}\\s*From you$`),
+      /Great job for Facilitator\s*Thanks for the demo\s*From you$/
+    ]);
+    // The facilitator's drawer shows it as it comes, with the member's name.
+    await expect(facilitatorKudosTool.getByTestId('session-kudos').getByRole('listitem').first()).toHaveText(
+      new RegExp(`Thank you for ${ABSENT_MEMBER}\\s*From ${PARTICIPANT_NAME}$`),
+      { timeout: 10_000 }
+    );
+    await expect(railButton(facilitator, 'Kudos')).toHaveAccessibleName('Kudos');
+
     // ---- The facilitator turns kudos off; the kudos given stay ------------
     const kudosSwitch = facilitatorKudosTool.getByRole('switch', { name: 'Kudos in this session' });
     await expect(kudosSwitch).toHaveAttribute('aria-checked', 'true');
@@ -229,7 +281,7 @@ test.describe('kudos and polls in a retrospective', () => {
     await expect(kudosSwitch).toHaveAttribute('aria-checked', 'false');
     await expect(participantKudosTool.getByTestId('kudos-off')).toBeVisible({ timeout: 10_000 });
     await expect(participantKudosTool.getByRole('button', { name: 'Send kudos' })).toHaveCount(0);
-    await expect(participantKudos.getByRole('listitem')).toHaveCount(1);
+    await expect(participantKudos.getByRole('listitem')).toHaveCount(2);
     await audit(participant, test.info(), 'session-kudos-off', { scope: participantKudosTool });
 
     // The drawer closes from the button shown, the rail staying.
@@ -293,12 +345,15 @@ test.describe('kudos and polls in a retrospective', () => {
     await audit(participant, test.info(), 'retro-card-poll', { scope: card });
 
     // ---- The Dashboard counts the kudos each member received --------------
+    // The facilitator's, and the absent member's: by id, in the session or not.
     await facilitator.getByRole('button', { name: 'Leave the retrospective' }).click();
     await facilitator.reload();
     await facilitator.waitForLoadState('networkidle');
     await dismissAnnouncementsIfPresent(facilitator);
     await facilitator.locator('.dash-tab', { hasText: 'Members' }).click();
-    await expect(facilitator.getByTestId('member-kudos-count')).toHaveText([/1 kudos received$/], { timeout: 10_000 });
+    await expect(facilitator.getByTestId('member-kudos-count')).toHaveText([/1 kudos received$/, /1 kudos received$/], { timeout: 10_000 });
+    const absentMember = facilitator.getByText(ABSENT_MEMBER, { exact: true }).locator('xpath=..');
+    await expect(absentMember.getByTestId('member-kudos-count')).toHaveText(/1 kudos received$/);
     await audit(facilitator, test.info(), 'dashboard-members-kudos');
   });
 });

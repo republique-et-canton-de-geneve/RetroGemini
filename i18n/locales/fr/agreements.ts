@@ -45,10 +45,11 @@ const agreements: Record<keyof typeof en, string> = {
   'agreements.tools.news_other': '{count} nouveautés',
   'agreements.tools.rail': 'Panneau latéral',
   'agreements.tools.card': 'Outils de la carte',
-  'agreements.tools.cardHint': 'Sonder la salle ou proposer un accord',
-  'agreements.tools.cardHintKudos': 'Sonder la salle, envoyer des kudos ou proposer un accord',
-  'agreements.tools.cardHintFacilitator': 'Sonder la salle ou ajouter un accord',
-  'agreements.tools.cardHintKudosFacilitator': 'Sonder la salle, envoyer des kudos ou ajouter un accord',
+  // "Sonder la salle" said "poll the room" word for word.
+  'agreements.tools.cardHint': 'Lancer un sondage ou proposer un accord',
+  'agreements.tools.cardHintKudos': 'Lancer un sondage, envoyer des kudos ou proposer un accord',
+  'agreements.tools.cardHintFacilitator': 'Lancer un sondage ou ajouter un accord',
+  'agreements.tools.cardHintKudosFacilitator': 'Lancer un sondage, envoyer des kudos ou ajouter un accord',
   'agreements.tools.cardTab': 'Accord',
   'agreements.session.close': 'Fermer',
   'agreements.session.intro':

@@ -4,6 +4,7 @@ import enKudos from '../i18n/locales/en/kudos';
 import frKudos from '../i18n/locales/fr/kudos';
 import enPolls from '../i18n/locales/en/polls';
 import frPolls from '../i18n/locales/fr/polls';
+import { KUDOS_KINDS } from '../utils/kudos.js';
 import { buildHealthCheckSummary, buildRetroSummary } from '../utils/sessionSummary.js';
 import { summaryToMarkdown, summaryToPlainText } from '../utils/sessionSummaryDocument.js';
 import { summaryToCsv } from '../utils/sessionSummaryCsv.js';
@@ -131,9 +132,34 @@ _Answered by 1 participant · Open_
 _Results not revealed._
 `);
     const text = summaryToPlainText(buildHealthCheckSummary(healthCheck(), team), fr);
-    expect(text).toContain('Kudos\n-----\n\n- Merci pour Bob — For the *demo* · de Ada');
+    // A card addressed to someone ("Merci pour Bob" said thanks for Bob), and
+    // no "de" to elide before a name that starts with a vowel ("de Ada").
+    expect(text).toContain('Kudos\n-----\n\n- Pour Bob\u00a0: Merci — For the *demo* · envoyé par Ada\n- Pour Ada\u00a0: Impressionnant — envoyé par Bob\n');
     // An option is content, written in the session's language; the counts are the reader's.
     expect(text).toContain('- Yes — 2 réponses · 67%');
+  });
+
+  // "Quelle fierté" and "Quel bonheur" read as translated from the English.
+  it('writes the French words a team writes on a kudos card', () => {
+    expect(KUDOS_KINDS.map((kind: string) => fr.t(`kudos.kind.${kind}`))).toEqual([
+      'Merci', 'Bravo', 'Chapeau', 'Félicitations', 'Impressionnant', 'Un vrai plaisir'
+    ]);
+    const kinds = { kudos: [{ id: 'k1', kind: 'proud', fromId: 'ada', toId: 'bob', createdAt: 1 }, { id: 'k2', kind: 'happy', fromId: 'bob', toId: 'ada', createdAt: 2 }] };
+    const summary = buildRetroSummary(retro(kinds), team);
+    expect(summaryToMarkdown(summary, fr)).toContain('- Pour Bob\u00a0: Chapeau — envoyé par Ada\n- Pour Ada\u00a0: Un vrai plaisir — envoyé par Bob\n');
+    expect(records(summaryToCsv(summary, fr))).toContain('\n\nKudos,Destinataire,Envoyé par,Message\nChapeau,Bob,Ada\nUn vrai plaisir,Ada,Bob\n');
+  });
+
+  // Kudos go to any member of the team, in the session or not: the export
+  // names them from the team's members, as the session's screens do.
+  it('names a member who received a kudos without being in the session', () => {
+    const withDora = { ...team, members: [...team.members, { id: 'dora', name: 'Dora' }] };
+    const absent = { kudos: [{ id: 'k1', kind: 'thanks', fromId: 'ada', toId: 'dora', createdAt: 1 }] };
+    for (const summary of [buildRetroSummary(retro(absent), withDora), buildHealthCheckSummary(healthCheck(absent), withDora)]) {
+      expect(summary.kudos).toEqual([{ kind: 'thanks', recipient: 'Dora', sender: 'Ada', message: '' }]);
+      expect(summaryToMarkdown(summary, en)).toContain('- Thank you for Dora — from Ada\n');
+      expect(records(summaryToCsv(summary, en))).toContain('\nThank you,Dora,Ada\n');
+    }
   });
 
   it('adds no section to a session without kudos or polls', () => {

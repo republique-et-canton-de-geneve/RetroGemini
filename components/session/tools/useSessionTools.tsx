@@ -10,6 +10,7 @@ import { readPolls } from '../../../utils/polls.js';
 import { playEffect } from '../../common/motion/effects';
 import { useAgreementsTool, type AgreementSession } from '../agreements/useAgreementsTool';
 import { KUDOS_KIND_LOOK } from '../kudos/kudosKinds';
+import { kudosRecipientGroups } from '../kudos/kudosRecipients';
 import { useKudosTool } from '../kudos/useKudosTool';
 import { usePollsTool } from '../polls/usePollsTool';
 import { isAnonymousSession } from '../sessionAvatars';
@@ -65,13 +66,14 @@ interface Options<S extends ToolsSession> {
   /** The viewer's copy of the team's list, for a session that holds no copy of its own. */
   teamAgreements: TeamAgreement[] | undefined;
   /**
-   * The team's members: whom kudos go to in an anonymous session, where the
+   * The team's members, never its former ones: kudos go to any of them, in
+   * the session or not, and in an anonymous session to them only, where the
    * session's own roster is never named (a name joining it as Participant 5
-   * comes online would say who Participant 5 is).
+   * comes online would say who Participant 5 is; kudosRecipients.ts).
    */
   members?: { id: string; name: string }[];
   currentUserId: string;
-  /** The session's participants, in the order the screen lists them. */
+  /** The session's participants, in the order the screen lists them, those who left included. */
   people: { id: string; name: string }[];
   isFacilitator: boolean;
   /** Connected and admitted (no join refusal): nothing is written otherwise. */
@@ -114,8 +116,6 @@ interface DialogState { toolId: ToolId; card: CardContext | null; draft: CardDra
 
 const EMPTY_SESSION = { id: '', name: '' };
 
-const byName = (locale: string) => (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, locale);
-
 const newest = <T extends { createdAt: number }>(entries: T[]): T =>
   entries.reduce((latest, entry) => (entry.createdAt > latest.createdAt ? entry : latest));
 
@@ -145,12 +145,10 @@ export function useSessionTools<S extends ToolsSession>({
   const personName = (userId: string) =>
     people.find((person) => person.id === userId)?.name ?? members?.find((member) => member.id === userId)?.name;
   const nameOf = (userId: string) => personName(userId) ?? t('kudos.someone');
-  // Named sessions thank the people in the room; an anonymous one, the team.
-  const recipients = (anonymous ? members ?? [] : people.filter((person) => activeIds.has(person.id)))
-    .filter((person) => person.id !== currentUserId)
-    .slice()
-    .sort(byName(locale));
-  const recipientIds = new Set(recipients.map((person) => person.id));
+  // A named session thanks the team and everyone still in the room, those
+  // still in it first; an anonymous one, the team only.
+  const recipients = kudosRecipientGroups({ anonymous, members, people, leftIds: left, viewerId: currentUserId, locale });
+  const recipientIds = new Set(recipients.flatMap((group) => group.people.map((person) => person.id)));
   const kudosOff = kudosDisabled(current);
   // A preset's options are content: written in the session's template language.
   const contentLanguage: Language = sessionKind === 'retrospective'

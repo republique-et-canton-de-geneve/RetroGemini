@@ -34,7 +34,7 @@ poll. It is now drawn on its card, *Tools from a card*.)
 | Tools from a card: the drafts, the kudos rule and a poll's place (pure), the button | `components/session/tools/cardTools.ts` (`cardDraftTexts`, `cardKudosRecipient`, `cardPlace`, `placeStillThere`), `CardToolsButton.tsx`; drawn by `Session.tsx` (a card's foot row) and `DiscussPhase.tsx` (each topic) |
 | A poll on its card: the polls drawn there, where a tap or a drag there belongs | `components/session/polls/CardPolls.tsx`, `cardPollsArea.ts` (`inCardPolls`); drawn by `Session.tsx` (`renderTicketCard`) and `DiscussPhase.tsx` (a topic, each card of a group); read through the controller's `cardPolls` |
 | The own-change ledger slices | `components/session/tools/sessionToolsLedger.ts`, called from `mergeRemoteSession.ts` |
-| Kudos: the kinds, the panel, the writes | `components/session/kudos/` (`kudosKinds`, `KudosPanel`, `useKudosTool`) |
+| Kudos: the kinds, whom a kudos goes to (pure), the panel, the writes | `components/session/kudos/` (`kudosKinds`, `kudosRecipients`, `KudosPanel`, `useKudosTool`) |
 | Polls: the form, a poll, the delete dialog, the panel, the writes, a control's look | `components/session/polls/` (`PollForm`, `PollCard`, `PollDeleteDialog`, `PollsPanel`, `usePollsTool`, `pollLook`) |
 | The agreements tool's writes, as a tool | `components/session/agreements/useAgreementsTool.tsx` |
 | The Dashboard's count of kudos received | `components/dashboard/MemberKudosCount.tsx`, `useKudosReceived.ts` |
@@ -53,7 +53,10 @@ tools add one, on a poll: the place it was asked from.
 - **`kudos`**, on a retrospective and a health check:
   `{ id, kind, fromId, toId, message?, createdAt }`. `kind` is one of six
   (`KUDOS_KINDS`: thanks, greatJob, proud, congrats, impressive, happy), each
-  drawn with a local icon and a word (`KUDOS_KIND_LOOK`). A message is one
+  drawn with a local icon and a word (`KUDOS_KIND_LOOK`). `toId` names any
+  member of the team or anyone in the session, no stored field changed for
+  it (whom a kudos goes to, and the words, in *What each tool shows*). A
+  message is one
   line of at most 140 characters, cut without halving an emoji
   (`cleanKudosMessage`). Add-only: nothing edits or deletes a kudos.
 - **`settings.kudosDisabled`**: `true` once the facilitator turned kudos off
@@ -91,8 +94,9 @@ Every person writes the session, as they write a card (D2 in
 `HARDENING_STATUS.md`: identity is self-asserted), through the single
 `updateSession` choke point of both screens.
 
-- **Kudos**: anyone, to anyone of the session but themselves, while the
-  switch is on. The checks (oneself, the limit, the session's maximum) run on
+- **Kudos**: anyone, to any member of the team, in the session or not, or to
+  anyone still in it, but themselves, while the switch is on (*What each
+  tool shows*). The checks (oneself, the limit, the session's maximum) run on
   the screen and again inside the write's updater, against the state the
   write is applied to.
 - **Polls**: anyone asks one. Each participant answers once and may change
@@ -292,8 +296,10 @@ viewed last, in the drawer or the dialog (the team agreements to begin with).
   room. Each notice says why nothing can be sent, wherever the form is.
   Kudos: only when the card has a named
   author other than the viewer who may receive one (not an anonymous session,
-  kudos on, the author still in the room: `cardKudosRecipient`), the author
-  already chosen. Agreement: the field filled, cut to 280.
+  kudos on, an author the kudos form offers: a member of the team, in the
+  room or not, or a guest still in it; `cardKudosRecipient`), the author
+  already chosen. A guest who left offers no Kudos tab. Agreement: the field
+  filled, cut to 280.
 - **A draft is offered once**: used or put away, it is gone from its tab.
   After a success the dialog stays on its tab and shows the result (the poll
   asked, the kudos sent, the proposal listed). Nothing is written while the
@@ -344,8 +350,9 @@ viewed last, in the drawer or the dialog (the team agreements to begin with).
   `aria-checked`); the form (the six kinds as radio tiles, icon and word, the
   chosen one outlined and ticked; the recipient; the optional message; Send,
   which says "Kudos sent to …" in a status region); the kudos given, newest
-  first, each "{kind} for {recipient}", its message, and "From …" outside an
-  anonymous session. Off, a notice replaces the form and the list stays.
+  first, each "{kind} for {recipient}" ("Pour {recipient} : {kind}" in
+  French, the words below), its message, and "From …" outside an anonymous
+  session. Off, a notice replaces the form and the list stays.
 - **The kinds' tiles fit their words.** One column until the panel itself
   is 28rem wide (`@md:`, the drawer never is; the dialog from a phone of about
   540px), two from there, never three: "Congratulations" is about 108px in
@@ -354,20 +361,45 @@ viewed last, in the drawer or the dialog (the team agreements to begin with).
   (27px of sideways scroll at 320px, WCAG 1.4.10). The tick has a corner of
   its own, kept on every tile (`pr-7`), so choosing a tile never moves its
   word; a word wider than its tile wraps (`wrap-break-word`) rather than
-  spill. `e2e/i18n.spec.ts` chooses the longest word ("Congratulations",
-  "Impressionnant") and measures every tile, in the dialog at 320, 390, 520,
-  640 and 1280px and in the side panel's drawer at 1280px, in both languages.
+  spill. `e2e/i18n.spec.ts` chooses the longest single word
+  ("Congratulations", "Impressionnant") and measures every tile, in the dialog
+  at 320, 390, 520, 640 and 1280px and in the side panel's drawer at 1280px,
+  in both languages. "Un vrai plaisir" has more letters but is narrower
+  (91px in Geist and 111px in DejaVu Sans, against 104 and 123px for
+  "Impressionnant"), and could wrap between its words where a single word
+  cannot: choose another word if a new one is wider.
 - **Each notice is said, even in the same words.** A live region speaks when
   its content changes, and the same words set again change nothing. The
   kudos form's notices are numbered per send (the status's line keyed on it,
   the alert mounted anew), so "This session holds as many kudos as it can"
   is said again on a second try; "Kudos sent to …" is emptied anyway by the
   recipient's list, which a send resets.
-- **Whom a kudos goes to.** In a named session, the participants still in it
-  but oneself. **In an anonymous session, the team's members** but oneself,
+- **Whom a kudos goes to** (`kudosRecipients.ts`, pure). In a named session,
+  **every member of the team, in the session or not**, and everyone still in
+  it, a guest who is not a member included: oneself aside, each person once
+  (by id), named as the session names them, else as the team does, sorted by
+  name. A guest who left is not offered; a former member never is (the
+  screens pass `team.members`, never `archivedMembers`). Where some members
+  are not in the session, the recipient list draws two labelled groups
+  (`optgroup`), "In this session" then "Other team members", so the viewer
+  reads who is here; otherwise one plain list (the product owner, testing
+  55.2: kudos must reach a teammate who is not at the retrospective). **In an
+  anonymous session, the team's members** but oneself, in one plain list,
   never the live roster: a name joining the list as "Participant 5" comes
-  online would say who Participant 5 is (the invitees rule of *Session
-  shared*). The recipient is named, as an action's assignee is.
+  online would say who Participant 5 is, and so would a group of the people
+  in the session (the invitees rule of *Session shared*). The recipient is
+  named, as an action's assignee is. A kudos to someone who is not in the
+  session is listed with their name, counted on the Members tab and named in
+  the meeting export, all by id.
+- **The words** are the ones a team writes on a kudos card, not the English
+  translated. In French the kinds are Merci, Bravo, Chapeau, Félicitations,
+  Impressionnant and Un vrai plaisir ("Quelle fierté" and "Quel bonheur" read
+  as a translation, the same field report); a list line reads as a card
+  addressed to someone, "Pour Marie : Chapeau" (U+00A0 before the colon:
+  "Merci pour Marie" said thanks for Marie), and its sender "Envoyé par
+  Ana" ("De Ana" wants "D’Ana" before a vowel). The card's hints say "Lancer
+  un sondage" ("Sonder la salle" was "poll the room" word for word). The
+  export says the same (`kudos.doc.*`).
 - **A poll on its card** (`CardPolls`), as TeamRetro draws one, compact for
   a card 18rem wide: a white inset under the card's words, titled "Poll"
   ("Sondage") beside the `how_to_vote` icon (aria-hidden), "Closed" ("Clos")
@@ -439,7 +471,8 @@ e-mail, the print view, the e-mail's HTML) and `sessionToolRows` two sections
 to the CSV. A section exists only when the session has at least one entry.
 
 - Kudos are listed in the order they were given, each "{kind} for
-  {recipient}", its message, and "from {sender}" **only outside an anonymous
+  {recipient}" ("Pour {recipient} : {kind}" in French), its message, and
+  "from {sender}" ("envoyé par …") **only outside an anonymous
   session**: the anonymity promise of `utils/sessionSummary.js` names the
   recipient (as it names an action's assignee) and never an anonymous
   session's sender; the CSV has no Sent by column there at all.
@@ -548,6 +581,15 @@ facilitator-only, so its claim is dropped when the viewer stops facilitating
   from lg only in the drawer (the header's button is not drawn there).
 - **The reading order follows the screen**: the drawer comes before the
   rail, so from a rail button, Shift+Tab reaches the drawer's content.
+- **A kudos to someone who is not in the session reaches them later**: no
+  live region and no news on a screen they do not have open, and no e-mail
+  (declined). They read it in the session's kudos, "for you", when they open
+  it, and in their count on the Members tab.
+- **The members offered are the team as the screen opened it**: a session
+  screen's `team` is refreshed on the Dashboard, not during the session, so a
+  member added or archived meanwhile joins or leaves the list once the viewer
+  comes back from the Dashboard or reloads. Someone who joins the session is
+  offered at once, as a person in it.
 - An agreement started from a card keeps no link to it, and a poll keeps the
   card's id, never its words: the words are copied once into the question,
   and an edit of the card afterwards changes neither (nor the dialog's quote,
@@ -598,6 +640,12 @@ facilitator-only, so its claim is dropped when the viewer stops facilitating
   it); on Discuss, a card's topic, a group's topic and each small card with
   their own polls, and an answer taken above the facilitator's focus button
   without bringing the topic into focus.
+- `__tests__/kudosRecipients.test.ts` — whom a kudos goes to: everyone still
+  in a named session, then the team's other members, a member who left among
+  them and never a guest who left, one plain list while every member is
+  here, each person once under the session's name, the reader's order, an
+  anonymous session's members only in one plain list, entries that are not
+  people skipped.
 - `__tests__/sessionToolsNews.test.ts` — the marks of each tool, an item
   counted once, the viewer's own writes, a pending poll, the facilitator's
   decisions and additions, what this browser keeps (per session and viewer,
@@ -616,7 +664,12 @@ facilitator-only, so its claim is dropped when the viewer stops facilitating
   seen remembered per session and viewer across a reload, a broken storage
   showing news again, nothing written before the server's first state, the
   ring), sending kudos, the limit, anonymous sessions of both types, the
-  facilitator's switch, the live region (a kudos and its anonymous form, a
+  facilitator's switch, the recipient list (the people still in the room,
+  then the team's other members, each group under its label; a guest still
+  in the room; a member who left; one plain list while every member is in
+  the room, and in an anonymous session), a kudos to a member who is not in
+  the session listed with their name, the French kinds, groups and lines,
+  the live region (a kudos and its anonymous form, a
   kudos that reads like the one before it said again, nothing while the kudos
   are on screen, a poll someone else asks, never named in an anonymous
   session, the newest said of arrivals in several tools at once), the "full"
@@ -629,13 +682,15 @@ facilitator-only, so its claim is dropped when the viewer stops facilitating
   an emoji), whom a card offers kudos to, what still shows to its viewer
   (`cardStillShown`: a card or a group hidden by a board or a Brainstorm,
   deleted, gone), the button (its title, revealed on hover, nothing without
-  the tools, in French), the dialog (the quote, the tabs, each prefill, the
-  focus; no Kudos tab for one's own card, a group, an anonymous session,
-  kudos off or an author who left; a success staying on its tab, the draft
-  used once; the facilitator's addition; nothing written offline, the offline
-  notice under the form; a full session opening on its polls, the words kept;
-  every poll the card's tab asks storing the card, or the topic's group, and
-  none for a poll asked from the session tools or a card that names none).
+  the tools, in French for a participant and the facilitator), the dialog
+  (the quote, the tabs, each prefill, the focus; no Kudos tab for one's own
+  card, a group, an anonymous session, kudos off or a guest who left; a
+  member who wrote the card and left still thanked, already chosen; a
+  success staying on its tab, the draft used once; the facilitator's
+  addition; nothing written offline, the offline notice under the form; a
+  full session opening on its polls, the words kept; every poll the card's
+  tab asks storing the card, or the topic's group, and none for a poll asked
+  from the session tools or a card that names none).
 - `__tests__/discussCardTools.test.tsx` — a Discuss topic's button (revealed
   by the topic's hover, above the focus button), a card's dialog and a
   group's (its title, no kudos), and the dialog closing once the retro goes
@@ -655,9 +710,11 @@ facilitator-only, so its claim is dropped when the viewer stops facilitating
   snapshot, in both session types, and the switch's claim dropped with the role.
 - `__tests__/sessionGuardRestore.test.ts` — the switch protected and restored.
 - `__tests__/sessionToolsSummary.test.ts` — the export: sections, order,
-  anonymity, who left, results only when revealed, the CSV, the words' drift.
-- `__tests__/memberKudosCount.test.tsx` — the Members tab's counts, and its
-  icon sized with the important modifier.
+  anonymity, who left, results only when revealed, the CSV, the words' drift,
+  the French kinds and line, a member who was not in the session named.
+- `__tests__/memberKudosCount.test.tsx` — the Members tab's counts, a kudos
+  to a member who was not in the session counted, and its icon sized with
+  the important modifier.
 - `__tests__/teamMerge.test.ts` (*kudos and polls*), `__tests__/teamRestore.test.ts`
   (*kudos and polls*).
 - `e2e/kudos-polls.spec.ts` — a retrospective with a participant, from the
@@ -665,12 +722,14 @@ facilitator-only, so its claim is dropped when the viewer stops facilitating
   poll, delete; the facilitator's Polls button counting the poll, and the
   header's button with its badge at 320px; a proposal and a kudos news on the
   facilitator's rail, said in the live region and cleared once their section
-  is shown; the switch; a poll asked from a card, its question filled, that
-  reaches the other screen, "On a card" in the facilitator's side panel,
-  then drawn on the card on both screens in Group, answered there by the
-  participant, its results shown there by the facilitator, who answers too,
-  each count following on both screens, nothing held), the Members tab's
-  count, and a health check's poll with options of one's own; ten axe states
+  is shown; the recipient list's two groups, and a kudos to a member who
+  never joins, on both screens; the switch; a poll asked from a card, its
+  question filled, that reaches the other screen, "On a card" in the
+  facilitator's side panel, then drawn on the card on both screens in Group,
+  answered there by the participant, its results shown there by the
+  facilitator, who answers too, each count following on both screens,
+  nothing held), the Members tab's counts, the absent member's too, and a
+  health check's poll with options of one's own; ten axe states
   (`session-polls-form`, `session-polls-custom-form`, `session-polls-open`,
   `session-polls-results`, `session-polls-delete-dialog`, `session-kudos`,
   `session-kudos-off`, `session-rail-news`, `dashboard-members-kudos`, and
