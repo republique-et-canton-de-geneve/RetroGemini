@@ -159,6 +159,8 @@ test.describe('kudos and polls in a retrospective', () => {
 
     // ---- The facilitator closes it, then deletes it -----------------------
     await facilitatorPoll.getByRole('button', { name: `Close poll “${QUESTION}”` }).click();
+    // "Close poll" goes with the close: the focus stays on the poll, never on the page.
+    await expect(facilitatorPoll.getByRole('button', { name: `Hide results of the poll “${QUESTION}”` })).toBeFocused();
     await expect(participantPoll.getByText('Closed', { exact: true })).toBeVisible({ timeout: 10_000 });
     await expect(answerGroup(participantDialog, QUESTION).getByRole('radio', { name: 'Yes' })).toBeDisabled();
     await facilitatorPoll.getByRole('button', { name: `Delete the poll “${QUESTION}”` }).click();

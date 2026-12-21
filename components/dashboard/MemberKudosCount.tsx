@@ -12,7 +12,8 @@ const MemberKudosCount: React.FC<{ count: number }> = ({ count }) => {
   if (count <= 0) return null;
   return (
     <span className="inline-flex items-center gap-1 text-xs text-slate-600" data-testid="member-kudos-count">
-      <span className="material-symbols-outlined text-sm leading-none" aria-hidden="true">celebration</span>
+      {/* Important: index.css draws every icon 24px, outside the utilities' layer (docs/agents/offline.md). */}
+      <span className="material-symbols-outlined text-sm! leading-none" aria-hidden="true">celebration</span>
       <span>{tp('kudos.memberCount', count)}</span>
     </span>
   );

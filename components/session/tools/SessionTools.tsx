@@ -101,7 +101,9 @@ function SessionTools<S extends ToolsSession>({
   const chipNews = !isLive || health === 'stalled';
   const [open, setOpen] = useState(false);
   const [lastTool, setLastTool] = useState('agreements');
-  const [announcement, setAnnouncement] = useState('');
+  // Numbered, so each kudos replaces the line: the same words set again
+  // change nothing, and a live region speaks only when its content changes.
+  const [announcement, setAnnouncement] = useState<{ id: number; text: string } | null>(null);
   const buttonRef = useRef<HTMLButtonElement | null>(null);
 
   const anonymous = isAnonymousSession(session);
@@ -153,7 +155,8 @@ function SessionTools<S extends ToolsSession>({
       if (placement !== 'header') return;
       const newest = arrived.reduce((latest, entry) => (entry.createdAt > latest.createdAt ? entry : latest));
       const kind = t(KUDOS_KIND_LOOK[newest.kind].label);
-      setAnnouncement(anonymous ? t('kudos.receivedAnonymous', { kind }) : t('kudos.received', { name: nameOf(newest.fromId), kind }));
+      const text = anonymous ? t('kudos.receivedAnonymous', { kind }) : t('kudos.received', { name: nameOf(newest.fromId), kind });
+      setAnnouncement((previous) => ({ id: (previous?.id ?? 0) + 1, text }));
     }
   });
 
@@ -205,10 +208,13 @@ function SessionTools<S extends ToolsSession>({
         {badge}
       </button>
       )}
-      {/* Always drawn, empty first, so the change is what a screen reader reads.
+      {/* Always drawn, empty first, so the change is what a screen reader reads;
+          its line keyed on the kudos, so words said before are said again.
           In the body: the header's own boxes are hidden at some widths. */}
       {placement === 'header' && createPortal(
-        <div aria-live="polite" className="sr-only" data-testid="kudos-announcer">{announcement}</div>,
+        <div aria-live="polite" className="sr-only" data-testid="kudos-announcer">
+          {announcement && <span key={announcement.id}>{announcement.text}</span>}
+        </div>,
         document.body
       )}
       {open && (

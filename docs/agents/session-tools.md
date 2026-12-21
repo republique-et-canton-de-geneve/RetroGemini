@@ -103,13 +103,32 @@ Every person writes the session, as they write a card (D2 in
   which says "Kudos sent to …" in a status region); the kudos given, newest
   first, each "{kind} for {recipient}", its message, and "From …" outside an
   anonymous session. Off, a notice replaces the form and the list stays.
+- **The kinds' tiles fit their words.** One column below 520px, two from
+  there, never three: "Congratulations" is about 108px in Geist and 127px in
+  the wide fallback font, and with two columns at 320px and three from 640px
+  it ran out of its tile, over its tick and off the tab (27px of sideways
+  scroll at 320px, WCAG 1.4.10). The tick has a corner of its own, kept on
+  every tile (`pr-7`), so choosing a tile never moves its word; a word wider
+  than its tile wraps (`wrap-break-word`) rather than spill. `e2e/i18n.spec.ts`
+  chooses the longest word ("Congratulations", "Impressionnant") and measures
+  every tile and the tab at 320, 390, 520, 640 and 1280px, in both languages.
+- **Each notice is said, even in the same words.** A live region speaks when
+  its content changes, and the same words set again change nothing. The
+  kudos form's notices are numbered per send (the status's line keyed on it,
+  the alert mounted anew), so "This session holds as many kudos as it can"
+  is said again on a second try; "Kudos sent to …" is emptied anyway by the
+  recipient's list, which a send resets.
 - **Whom a kudos goes to.** In a named session, the participants still in it
   but oneself. **In an anonymous session, the team's members** but oneself,
   never the live roster: a name joining the list as "Participant 5" comes
   online would say who Participant 5 is (the invitees rule of *Session
   shared*). The recipient is named, as an action's assignee is.
 - **Polls tab**: "New poll" opens the form (the question takes the focus; the
-  focus comes back to "New poll" once the form is put away or a poll deleted);
+  focus comes back to "New poll" once the form is put away or a poll deleted,
+  and stays on a poll its viewer closes, on that poll's Show or Hide results
+  button: "Close poll" goes with the close, and the poll moves below the open
+  ones, a node React moves losing the focus, so `PollCard` puts it back in a
+  layout effect once the closed poll is drawn);
   the polls, the open ones first, each newest first. A poll shows its question,
   Open or Closed and Results shown or hidden **in words**, "Asked by …" (never
   in an anonymous session), "n of m participants answered", the viewer's own
@@ -132,14 +151,23 @@ Every person writes the session, as they write a card (D2 in
   after the kudos is in the list, `playEffect` checks `motionAllowed()`;
   *Motion*) and is said once in a polite live region portalled to the body:
   "{name} sent you kudos: {kind}", or "You received kudos: {kind}" in an
-  anonymous session. Not for the first state the server sends after a
-  (re)connection, nor for three seconds after (`QUIET_AFTER_LIVE_MS`): a
-  healed snapshot is no news (`useKudosArrivals`).
+  anonymous session. Each kudos replaces the region's line (keyed on its
+  arrival), so words said before are said again: the same kind from the same
+  sender, or any two kudos of one kind in an anonymous session. Not for the
+  first state the server sends after a (re)connection, nor for three seconds
+  after (`QUIET_AFTER_LIVE_MS`): a healed snapshot is no news
+  (`useKudosArrivals`). Both screens tell the tools when that first state is
+  drawn (`ready`, each screen's `serverStateApplied`) and put it down when the
+  session stops being live: without the first, kudos stay silent; without
+  the second, a late first state after a reconnection announces the kudos
+  given meanwhile.
 - **The Dashboard's Members tab** says under each member's role how many kudos
   they received across the team's sessions, retrospectives and health checks
   alike (`kudosReceivedCounts`, computed once per team record), and nothing
   for none, so a team that never gave kudos sees its list as before. An
-  anonymous session's kudos count too: the count names no sender.
+  anonymous session's kudos count too: the count names no sender. Its icon is
+  sized `text-sm!` (*Offline*, rule 5: a plain `text-sm` left it a 24px glyph
+  beside the 12px count).
 
 ## The meeting export
 
@@ -229,22 +257,32 @@ facilitator-only, so its claim is dropped when the viewer stops facilitating
 - `__tests__/sessionTools.test.tsx` — the button's name and badge, opening on a
   poll that awaits, the last tool, sending kudos, the limit, anonymous
   sessions of both types, the facilitator's switch, the live announcement
-  (and its anonymous form), preset labels in the template language (a French
-  retrospective, a French health check model), options of one's own, "n of m"
-  with a participant who left, the author's and the facilitator's controls,
-  the delete confirmation, entries this release cannot read kept on write.
+  (and its anonymous form, and a kudos that reads like the one before it said
+  again), the "full" alert said again on a second try, preset labels in the
+  template language (a French retrospective, a French health check model),
+  options of one's own, "n of m" with a participant who left, the offline
+  notice in both languages, the author's and the facilitator's controls, the
+  focus kept on a poll its viewer closes, the delete confirmation, entries
+  this release cannot read kept on write.
+- `__tests__/sessionToolsScreens.test.tsx` — both screens, a retrospective and
+  a health check, with a mocked sync service: a kudos received is said once
+  the server's first state is drawn and its quiet seconds are over, and the
+  first state after a reconnection announces nothing, however late it comes
+  (each screen's `serverStateApplied`, set and put down).
 - `__tests__/sessionToolsLedger.test.ts` — every slice through a healed
   snapshot, in both session types, and the switch's claim dropped with the role.
 - `__tests__/sessionGuardRestore.test.ts` — the switch protected and restored.
 - `__tests__/sessionToolsSummary.test.ts` — the export: sections, order,
   anonymity, who left, results only when revealed, the CSV, the words' drift.
-- `__tests__/memberKudosCount.test.tsx` — the Members tab's counts.
+- `__tests__/memberKudosCount.test.tsx` — the Members tab's counts, and its
+  icon sized with the important modifier.
 - `__tests__/teamMerge.test.ts` (*kudos and polls*), `__tests__/teamRestore.test.ts`
   (*kudos and polls*).
 - `__tests__/sessionAgreements.test.tsx` — the agreements tab of the dialog
   and the button's placements.
 - `e2e/kudos-polls.spec.ts` — a retrospective with a participant (ask, answer,
-  "n of m" live, show, close, delete; a kudos announced to the facilitator;
+  "n of m" live, show, close with the focus kept on the poll, delete; a kudos
+  announced to the facilitator;
   the switch), the button with its badge at 320px, the Members tab's count, and
   a health check's poll with options of one's own; eight axe states
   (`session-polls-form`, `session-polls-custom-form`, `session-polls-open`,
@@ -253,4 +291,6 @@ facilitator-only, so its claim is dropped when the viewer stops facilitating
   `e2e/i18n.spec.ts` measure the headers with the button, and again with a
   two-digit participants' count ("12/15"; from md to lg the right-hand
   cluster's gaps narrow to 6px for it, `md:max-lg:gap-1.5` in both headers),
-  and open the dialog at 320px in both languages.
+  and open the dialog at 320px in both languages, its tabs and, with the
+  longest word chosen, the kinds' tiles from 320 to 1280px (what the screens
+  show: the kinds' tiles fit their words).

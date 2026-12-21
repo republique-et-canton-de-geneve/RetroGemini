@@ -115,4 +115,17 @@ describe('the kudos each member received, on the Members tab', () => {
     const pair = effectivePair(within(cardOf('Alice')).getByText('3 kudos received'));
     expect(pair.ratio, `${pair.fg} on ${pair.bg}`).toBeGreaterThanOrEqual(4.5);
   });
+
+  // docs/agents/offline.md, rule 5: the icon rule of index.css is unlayered, so
+  // a plain size class on an icon does nothing and the glyph stays 24px beside
+  // the 12px count.
+  it('sizes the count’s icon with the important modifier, which beats the icon font’s own 24px', () => {
+    render(
+      <Dashboard team={team()} currentUser={facilitator} onOpenSession={vi.fn()} onOpenHealthCheck={vi.fn()} onRefresh={vi.fn()} initialTab="MEMBERS" />
+    );
+    const icon = within(within(cardOf('Alice')).getByTestId('member-kudos-count')).getByText('celebration');
+    expect(icon).toHaveClass('material-symbols-outlined', 'text-sm!', 'leading-none');
+    expect(icon).not.toHaveClass('text-sm');
+    expect(icon).toHaveAttribute('aria-hidden', 'true');
+  });
 });

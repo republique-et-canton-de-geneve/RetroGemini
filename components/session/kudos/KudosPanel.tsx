@@ -1,4 +1,4 @@
-import React, { useId, useState } from 'react';
+import React, { useId, useRef, useState } from 'react';
 import { useTranslation } from '../../../i18n/I18nContext';
 import type { KudosKind, SessionKudos } from '../../../types';
 import { KUDOS_KINDS, KUDOS_MESSAGE_MAX_LENGTH, KUDOS_PER_RECIPIENT_MAX, cleanKudosMessage } from '../../../utils/kudos.js';
@@ -46,7 +46,14 @@ interface Props {
 const FOCUS_RING = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600';
 // A kind is a radio drawn as a tile: its icon and its word, the chosen one
 // outlined in the brand's colour and marked with a tick, never by colour alone.
-const KIND_TILE = 'relative flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold cursor-pointer transition has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-indigo-600';
+// The tick has a corner of its own, kept on every tile (pr-7), so choosing one
+// never moves its word, and a word wider than its tile wraps rather than spill.
+const KIND_TILE = 'relative flex items-center gap-2 rounded-lg border py-2 pl-3 pr-7 text-sm font-semibold cursor-pointer transition has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-indigo-600';
+// One column on a phone, two from 520px, never three: the longest word,
+// "Congratulations" (about 108px, 127px in the wide fallback font), fits a
+// tile beside its tick from there with room to spare (e2e/i18n.spec.ts
+// measures it, in both languages, from 320px to the dialog's full width).
+const KIND_GRID = 'grid grid-cols-1 min-[520px]:grid-cols-2 gap-2';
 const KIND_ON = 'border-indigo-600 bg-indigo-50 text-indigo-800 ring-1 ring-indigo-600';
 const KIND_OFF = 'border-slate-300 bg-white text-slate-700 hover:border-slate-400 hover:bg-slate-50';
 
@@ -68,7 +75,10 @@ const KudosPanel: React.FC<Props> = ({
   const [kind, setKind] = useState<KudosKind>('thanks');
   const [toId, setToId] = useState('');
   const [message, setMessage] = useState('');
-  const [notice, setNotice] = useState<{ tone: 'status' | 'error'; text: string } | null>(null);
+  // Numbered per send, so a notice is replaced rather than left as it was:
+  // the same words set again would not be read again.
+  const [notice, setNotice] = useState<{ tone: 'status' | 'error'; text: string; id: number } | null>(null);
+  const sends = useRef(0);
 
   const recipient = recipients.find((person) => person.id === toId);
   const limitReached = !!recipient && sentTo(recipient.id) >= KUDOS_PER_RECIPIENT_MAX;
@@ -78,12 +88,13 @@ const KudosPanel: React.FC<Props> = ({
     event.preventDefault();
     if (!canSend || !recipient) return;
     const result = onSend(kind, recipient.id, cleanKudosMessage(message));
+    sends.current += 1;
     if (result === 'sent') {
-      setNotice({ tone: 'status', text: t('kudos.sent', { name: recipient.name }) });
+      setNotice({ tone: 'status', text: t('kudos.sent', { name: recipient.name }), id: sends.current });
       setToId('');
       setMessage('');
     } else if (result === 'full') {
-      setNotice({ tone: 'error', text: t('kudos.full') });
+      setNotice({ tone: 'error', text: t('kudos.full'), id: sends.current });
     } else {
       setNotice(null);
     }
@@ -124,7 +135,7 @@ const KudosPanel: React.FC<Props> = ({
           <h3 id={`${baseId}-form`} className="sr-only">{t('kudos.send')}</h3>
           <fieldset>
             <legend className={`${FIELD_LABEL} mb-1.5`}>{t('kudos.kindLegend')}</legend>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            <div className={KIND_GRID}>
               {KUDOS_KINDS.map((value: KudosKind) => {
                 const chosen = value === kind;
                 return (
@@ -139,8 +150,8 @@ const KudosPanel: React.FC<Props> = ({
                       className="sr-only accent-indigo-600"
                     />
                     <span className="material-symbols-outlined text-lg! leading-none" aria-hidden="true">{KUDOS_KIND_LOOK[value].icon}</span>
-                    <span className="min-w-0">{kindLabel(value)}</span>
-                    {chosen && <span className="material-symbols-outlined ml-auto text-base! leading-none" aria-hidden="true">check</span>}
+                    <span className="min-w-0 wrap-break-word" data-kudos-kind-word>{kindLabel(value)}</span>
+                    {chosen && <span className="material-symbols-outlined absolute right-2 top-1/2 -translate-y-1/2 text-base! leading-none" aria-hidden="true" data-kudos-kind-tick>check</span>}
                   </label>
                 );
               })}
@@ -197,9 +208,12 @@ const KudosPanel: React.FC<Props> = ({
             </button>
             {!isLive && <p className="text-xs text-slate-600">{t('kudos.offline')}</p>}
           </div>
-          {/* Said politely once sent; an error is an alert. Both rendered empty first, so the change is read. */}
-          <p role="status" className="text-sm text-emerald-800 min-h-0">{notice?.tone === 'status' ? notice.text : ''}</p>
-          {notice?.tone === 'error' && <p role="alert" className={ERROR_NOTICE}>{notice.text}</p>}
+          {/* Said politely once sent, the status rendered empty first so the change is read; an
+              error is an alert, mounted anew for each send that meets it. */}
+          <p role="status" className="text-sm text-emerald-800 min-h-0">
+            {notice?.tone === 'status' && <span key={notice.id}>{notice.text}</span>}
+          </p>
+          {notice?.tone === 'error' && <p key={notice.id} role="alert" className={ERROR_NOTICE}>{notice.text}</p>}
         </form>
       )}
 

@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 import { dismissAnnouncementsIfPresent } from './helpers/announcements';
 import { ICEBREAKER_QUESTIONS } from '../i18n/content/icebreakers';
 
@@ -368,6 +368,45 @@ test.describe('headers fit in both languages', () => {
     await page.setViewportSize({ width: 1280, height: 900 });
   };
 
+  // The six kinds of kudos are radio tiles, an icon and a word each: with the
+  // longest single word chosen, every word stays inside its tile and clear of
+  // the chosen tile's tick, the longest on one line, and the Kudos tab scrolls
+  // only downwards, from the narrowest phone to the dialog's full width. 520px
+  // is where a second column starts; 640px is where the dialog's padding grows.
+  // With two columns at 320px and three from 640px, "Congratulations" ran out
+  // of its tile, over its tick and off the tab (27px at 320px).
+  const KUDOS_WIDTHS = [320, 390, 520, 640, 1280];
+  const assertKudosKindsFit = async (page: Page, dialog: Locator, where: string, longest: string) => {
+    await dialog.getByRole('tab', { name: 'Kudos' }).click();
+    await dialog.getByText(longest, { exact: true }).click();
+    await expect(dialog.getByRole('radio', { name: longest })).toBeChecked();
+    for (const width of KUDOS_WIDTHS) {
+      await page.setViewportSize({ width, height: 700 });
+      const m = await dialog.getByRole('tabpanel').evaluate((panel, chosenWord) => {
+        const textOf = (node: Element) => {
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          return range;
+        };
+        const spill: string[] = [];
+        for (const word of panel.querySelectorAll('[data-kudos-kind-word]')) {
+          const tile = word.closest('label')!.getBoundingClientRect();
+          const text = textOf(word).getBoundingClientRect();
+          const tick = word.closest('label')!.querySelector('[data-kudos-kind-tick]')?.getBoundingClientRect();
+          const out = text.left < tile.left - 0.5 || text.right > tile.right + 0.5 || (tick !== undefined && text.right > tick.left + 0.5);
+          if (out) spill.push(word.textContent ?? '');
+        }
+        const chosen = [...panel.querySelectorAll('[data-kudos-kind-word]')].find((word) => word.textContent === chosenWord);
+        return { overflow: panel.scrollWidth - panel.clientWidth, spill, lines: chosen ? textOf(chosen).getClientRects().length : 0 };
+      }, longest);
+      const at = `${where} at ${width}px`;
+      expect(m.overflow, `kudos tab overflow, ${at}`).toBe(0);
+      expect(m.spill, `kudos words out of their tiles or over the tick, ${at}`).toEqual([]);
+      expect(m.lines, `"${longest}" on one line, ${at}`).toBe(1);
+    }
+    await page.setViewportSize({ width: 320, height: 700 });
+  };
+
   // The facilitator accepts, rejects and adds agreements in the session tools
   // dialog: on the narrowest phone too, its button is what a tap reaches, the
   // dialog opens with the field that adds one, and Escape gives the focus back.
@@ -381,6 +420,7 @@ test.describe('headers fit in both languages', () => {
     const tabsFit = await dialog.getByRole('tablist').evaluate((list) => list.scrollWidth <= list.clientWidth);
     expect(tabsFit, `session tools tabs fit, ${where} at 320px`).toBe(true);
     await expect(dialog.getByRole('textbox', { name: 'Add an agreement' })).toBeVisible();
+    await assertKudosKindsFit(page, dialog, where, 'Congratulations');
     await page.keyboard.press('Escape');
     await expect(dialog).toHaveCount(0);
     await expect(opener).toBeFocused();
@@ -393,6 +433,7 @@ test.describe('headers fit in both languages', () => {
     await expect(french, `session tools dialog opens, ${where} at 320px (fr)`).toBeVisible();
     const frenchTabsFit = await french.getByRole('tablist').evaluate((list) => list.scrollWidth <= list.clientWidth);
     expect(frenchTabsFit, `session tools tabs fit, ${where} at 320px (fr)`).toBe(true);
+    await assertKudosKindsFit(page, french, `${where} (fr)`, 'Impressionnant');
     await page.keyboard.press('Escape');
     await expect(french).toHaveCount(0);
     await page.getByTestId('language-option-en').click();

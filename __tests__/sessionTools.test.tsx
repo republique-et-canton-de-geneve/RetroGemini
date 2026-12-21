@@ -3,6 +3,8 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { act, render, screen, fireEvent, within } from '@testing-library/react';
 import SessionTools, { type ToolsSession } from '../components/session/tools/SessionTools';
 import type { SessionKudos, SessionPoll } from '../types';
+import { KUDOS_PER_SESSION_MAX } from '../utils/kudos.js';
+import LanguageProvider from '../i18n/LanguageProvider';
 
 /**
  * Kudos and quick polls, two tools of the session tools dialog
@@ -203,6 +205,40 @@ describe('kudos', () => {
     expect(announcer).toHaveTextContent('Ben sent you kudos: Thank you');
   });
 
+  // A live region speaks when its content changes, and the same words set
+  // again change nothing: in an anonymous session two kudos of one kind read
+  // alike, as do a sender's repeats. Each kudos replaces the line instead.
+  it('says a kudos that reads like the one before it again: the line is replaced, not left as it was', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(10_000);
+    let setSession: (session: Session) => void = () => undefined;
+    const anonymous = { settings: { isAnonymous: true } };
+    render(<Harness initial={base(anonymous)} userId="ana" onSession={(set) => { setSession = set; }} />);
+    vi.setSystemTime(20_000);
+    const announcer = screen.getByTestId('kudos-announcer');
+    act(() => setSession(base({ ...anonymous, kudos: [kudos('k1', 'ben', 'ana')] })));
+    expect(announcer).toHaveTextContent('You received kudos: Great job');
+    const first = announcer.firstChild;
+    act(() => setSession(base({ ...anonymous, kudos: [kudos('k1', 'ben', 'ana'), kudos('k2', 'fac', 'ana')] })));
+    expect(announcer).toHaveTextContent(/^You received kudos: Great job$/);
+    expect(announcer.firstChild).not.toBe(first);
+  });
+
+  it('says again that the session holds as many kudos as it can when the viewer tries again', () => {
+    const full = Array.from({ length: KUDOS_PER_SESSION_MAX }, (_, index) => kudos(`k${index}`, 'ben', 'fac'));
+    const sent: Session[] = [];
+    render(<Harness initial={base({ kudos: full })} userId="ana" sent={sent} />);
+    const dialog = openTab('Kudos');
+    fireEvent.change(within(dialog).getByLabelText('Recipient'), { target: { value: 'ben' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Send kudos' }));
+    const alert = within(dialog).getByRole('alert');
+    expect(alert).toHaveTextContent('This session holds as many kudos as it can.');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Send kudos' }));
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('This session holds as many kudos as it can.');
+    expect(within(dialog).getByRole('alert')).not.toBe(alert);
+    expect(sent).toHaveLength(0);
+  });
+
   it('keeps the sender out of the announcement in an anonymous session', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(10_000);
@@ -303,6 +339,37 @@ describe('quick polls', () => {
     fireEvent.click(within(screen.getByRole('dialog', { name: 'Delete this poll?' })).getByRole('button', { name: 'Delete' }));
     expect(sent.at(-1)!.polls).toEqual([]);
     expect(within(dialog).getByText('No polls yet.')).toBeInTheDocument();
+  });
+
+  // French: "répondre" takes "à", so a poll is never "répondu"; the reader is
+  // addressed as "vous" (docs/agents/i18n.md).
+  it('says offline, in both languages, that polls can be asked and answered again once back online', () => {
+    const { unmount } = render(<Harness initial={base()} userId="ana" live={false} />);
+    let dialog = openTab('Polls');
+    expect(within(dialog).getByText('Polls can be asked and answered again once the session is back online.')).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'New poll' })).toBeDisabled();
+    unmount();
+
+    render(<LanguageProvider initialLanguage="fr"><Harness initial={base()} userId="ana" live={false} /></LanguageProvider>);
+    fireEvent.click(screen.getByRole('button', { name: /^Outils de la session/ }));
+    dialog = screen.getByRole('dialog', { name: 'Outils de la session' });
+    fireEvent.click(within(dialog).getByRole('tab', { name: /Sondages$/ }));
+    expect(within(dialog).getByText('Vous pourrez de nouveau lancer des sondages et y répondre dès que la session sera de retour en ligne.')).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Nouveau sondage' })).toBeDisabled();
+  });
+
+  // "Close poll" goes once the poll is closed, and the newest of two open
+  // polls moves below the other: either drops the focus to the page unless it
+  // is put back once the closed poll is drawn (docs/agents/accessibility.md).
+  it('keeps the focus on a poll it closes, on that poll’s results button, never on the page', () => {
+    const polls = [poll('p1', { authorId: 'ana', createdAt: 1 }), poll('p2', { authorId: 'ana', createdAt: 2 })];
+    render(<Harness initial={base({ polls })} userId="ana" />);
+    const dialog = openTab('Polls');
+    const close = within(dialog).getByRole('button', { name: 'Close poll “Ship on Friday p2?”' });
+    close.focus();
+    fireEvent.click(close);
+    expect(within(dialog).getAllByRole('article').map((card) => card.getAttribute('data-poll-id'))).toEqual(['p1', 'p2']);
+    expect(within(dialog).getByRole('button', { name: 'Show results of the poll “Ship on Friday p2?”' })).toHaveFocus();
   });
 
   it('lets the facilitator control a poll someone else asked, and names its author outside an anonymous session', () => {

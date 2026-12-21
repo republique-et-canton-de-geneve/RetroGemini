@@ -8,7 +8,7 @@ const polls: Record<keyof typeof en, string> = {
   'polls.intro': 'Posez une question rapide à la salle. Qui a répondu quoi n’est jamais affiché.',
   'polls.none': 'Aucun sondage pour l’instant.',
   'polls.full': 'Cette session contient {count} sondages, le maximum possible.',
-  'polls.offline': 'Les sondages pourront de nouveau être lancés et répondus dès que la session sera de retour en ligne.',
+  'polls.offline': 'Vous pourrez de nouveau lancer des sondages et y répondre dès que la session sera de retour en ligne.',
   // The form.
   'polls.new': 'Nouveau sondage',
   'polls.formTitle': 'Un nouveau sondage',
