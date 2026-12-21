@@ -32,7 +32,8 @@ import { createRetroFromDialog } from './helpers/newRetro';
  * and presses above the topic's stretched focus button; on a 390px and a
  * 320px phone the topic's header wraps, its column, polls included, as wide
  * as the topic, no word of an answer broken, the small cards' long answers
- * beside their counts included, and choosing another answer moves no row. The
+ * and their counts included (beside them at 390px, under them at 320px), and
+ * choosing another answer moves no row. The
  * Dashboard's Members tab then counts the kudos each member received, the
  * absent member's too. A health check offers the same tools: a poll with
  * options of one's own, answered and shown.
@@ -425,7 +426,7 @@ test.describe('kudos and polls in a retrospective', () => {
     // ---- In Discuss, polls on a topic of two cards ------------------------
     // The facilitator asks a poll on the second card, on the agreement scale,
     // answers it and shows its results: in Discuss its long words sit in a
-    // small card, beside their counts.
+    // small card with their counts, beside them at 390px, under them at 320px.
     const secondCard = facilitator.locator('[data-ticket-id]', { hasText: SECOND_CARD });
     await secondCard.hover();
     await secondCard.getByRole('button', { name: 'Card tools' }).click();

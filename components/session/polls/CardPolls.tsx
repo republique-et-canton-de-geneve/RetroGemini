@@ -27,11 +27,12 @@ import { POLL_CONTROL, POLL_CONTROL_LOCKED } from './pollLook';
  * line when pressed, and a second press at the same place missed it.
  *
  * A poll that takes no answer (closed, or the session not live) keeps its
- * radios and its button in the tab order, `aria-disabled`, and a press there
- * changes nothing: disabled, the control holding the keyboard dropped it to
- * the page (docs/agents/accessibility.md, "A button that waits says why, and
- * keeps its place"). The lock is said in words ("Closed" here, the session's
- * banner offline) and shown by the cursor.
+ * radios, and offline its button, in the tab order, `aria-disabled`, and a
+ * press there changes nothing; a closed poll's results still show and hide
+ * while the session is live. Disabled, the control holding the keyboard
+ * dropped it to the page (docs/agents/accessibility.md, "A button that waits
+ * says why, and keeps its place"). The lock is said in words ("Closed" here,
+ * the session's banner offline) and shown by the cursor.
  *
  * The views and the writes are the Polls section's (usePollsTool), read from
  * the session tools (`cardPolls`): without them, nothing is drawn. A tap or a

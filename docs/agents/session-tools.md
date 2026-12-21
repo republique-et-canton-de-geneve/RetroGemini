@@ -809,9 +809,9 @@ facilitator-only, so its claim is dropped when the viewer stops facilitating
   1280px (one line), then at 390 and 320px (the column beside the number as
   wide as the topic, its polls with it, "Move On" and the chevron under it
   at the line's end, no word of an answer broken, the small card's long
-  answers beside their counts included, nothing past the side), and at
-  320px choosing another
-  answer moving no row and narrowing no answer's words), the Members tab's
+  answers and their counts included (beside them at 390px, under them at
+  320px), nothing past the side), and at 320px choosing another answer
+  moving no row and narrowing no answer's words), the Members tab's
   counts, the absent member's too, and a health check's poll with options
   of one's own; ten axe states
   (`session-polls-form`, `session-polls-custom-form`, `session-polls-open`,

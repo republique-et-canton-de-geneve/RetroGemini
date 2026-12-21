@@ -230,6 +230,32 @@ describe('choosing the topic to discuss in a retrospective', () => {
     expect(lastRetroWrite()?.discussionFocusId).toBe('t-b');
   });
 
+  // The button's press area is its `::after`, stretched over its nearest
+  // positioned ancestor, which must be the topic's header (`relative`). A box
+  // put inside the header for its layout (the number and the column, wrapped
+  // on a phone) stays unpositioned: positioned, it would bound the press area,
+  // and a press on the header's second line, beside "Move on" or on the
+  // chevron, would bring nothing into focus. jsdom lays nothing out, so the
+  // boxes' classes are read, on any screen size.
+  it('stretches its press area over the whole header, the phone’s second line included', () => {
+    const anchors = (element: Element) => Array.from(element.classList).some((name) => {
+      const parts = name.split(':');
+      if (parts.includes('after') || parts.includes('before')) return false;
+      return /^(relative|absolute|fixed|sticky|transform|-?(translate|rotate|scale|skew)-.+|filter|blur-.+|backdrop-.+|contain-.+|will-change-transform)$/.test(parts.at(-1)!);
+    });
+    showRetro(facilitator);
+
+    for (const name of ['Pair more often', 'Write the release notes together']) {
+      const button = screen.getByRole('button', { name });
+      const header = (button.closest('[data-topic-id]') as HTMLElement).firstElementChild;
+      let box = button.parentElement;
+      while (box && !anchors(box)) box = box.parentElement;
+
+      expect(header).toHaveClass('relative');
+      expect(box).toBe(header);
+    }
+  });
+
   it('is plain text for a participant', () => {
     showRetro(alice);
     expect(screen.queryByRole('button', { name: 'Pair more often' })).toBeNull();

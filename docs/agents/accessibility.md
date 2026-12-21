@@ -388,8 +388,10 @@ nothing (the lint run's
 costs: the facilitator cannot drag-select a header's words, and a `title`
 under the press area shows no tooltip to them; nothing else lies there.
 Participants get the words, not the button: the focus is the facilitator's.
-`__tests__/discussFocusButton.test.tsx`, and both full-flow e2e specs press it
-with the keyboard (`healthcheck-discuss-facilitator`).
+`__tests__/discussFocusButton.test.tsx` (which also reads that no box between
+a topic's button and its header is positioned, on any screen size), and both
+full-flow e2e specs press it with the keyboard
+(`healthcheck-discuss-facilitator`).
 
 **A button that waits says why, and keeps its place** (the board options,
 *Session-shared* → *Vote options*). While "Must cast all votes" holds a

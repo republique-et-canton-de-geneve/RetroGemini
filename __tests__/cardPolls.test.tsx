@@ -315,7 +315,14 @@ describe('a poll on its card', () => {
     fireEvent.click(reveal);
     // The share in the French locale's own way (fr-CH writes no space before %).
     expect(within(frame).getByRole('radio', { name: 'Yes' })).toHaveAccessibleDescription(`2 réponses, ${formatPercent(2 / 3, 'fr-CH')}`);
-    expect(within(frame).getByRole('button', { name: `Masquer les résultats du sondage «\u00a0${WORDS}\u00a0»` })).toHaveTextContent('Masquer les résultats');
+    // Both words stay in the button, to keep its box: the one it says is the
+    // one neither hidden from sight nor from a screen reader.
+    const hide = within(frame).getByRole('button', { name: `Masquer les résultats du sondage «\u00a0${WORDS}\u00a0»` });
+    const words = Array.from(hide.querySelectorAll('.grid > span'));
+    expect(words.filter((word) => word.getAttribute('aria-hidden') !== 'true' && !word.classList.contains('invisible')).map((word) => word.textContent))
+      .toEqual(['Masquer les résultats']);
+    expect(words.filter((word) => word.getAttribute('aria-hidden') === 'true' && word.classList.contains('invisible')).map((word) => word.textContent))
+      .toEqual(['Afficher les résultats']);
   });
 
   it('takes the keyboard: Tab reaches the button, in the poll’s header, then the answers, the arrows move between the answers', async () => {
