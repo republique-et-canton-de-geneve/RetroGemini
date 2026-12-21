@@ -5,7 +5,7 @@ import { CHIP } from '../../dashboard/dashboardLook';
 import { formatPercent } from '../../dashboard/insights/insightsFormat';
 import { WORD_BAR, WORD_TRACK } from '../../dashboard/insights/insightsLook';
 import PollDeleteDialog from './PollDeleteDialog';
-import { POLL_CONTROL, POLL_FOCUS_RING } from './pollLook';
+import { POLL_CONTROL, POLL_CONTROL_LOCKED, POLL_FOCUS_RING } from './pollLook';
 
 /**
  * One poll of the Polls tab (docs/agents/session-tools.md): its question, who
@@ -22,6 +22,14 @@ import { POLL_CONTROL, POLL_FOCUS_RING } from './pollLook';
  * Closing takes "Close poll" away, and moves the poll below the open ones:
  * the focus it held goes to the poll's results button, which stays, once the
  * closed poll is drawn (a node React moves loses the focus), never to the page.
+ *
+ * A control that cannot act (an answer of a closed poll, every control while
+ * the session is not live) stays in the tab order, `aria-disabled`, and a
+ * press there changes nothing: disabled, the one holding the keyboard dropped
+ * it to the page when the poll was closed by someone else or the connection
+ * went (docs/agents/accessibility.md, "A button that waits says why, and
+ * keeps its place"). The poll says it is closed in words; offline, the panel
+ * says so above its polls.
  */
 
 export interface PollTallyView {
@@ -53,7 +61,7 @@ const OPTION = 'inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5
 const OPTION_ON = 'border-indigo-600 bg-indigo-50 text-indigo-800 ring-1 ring-indigo-600';
 const OPTION_OFF = 'border-slate-300 bg-white text-slate-700 hover:border-slate-400 hover:bg-slate-50';
 const OPTION_CLOSED = 'cursor-not-allowed';
-const DANGER_CONTROL = `inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50 hover:border-rose-300 transition disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-600 ${POLL_FOCUS_RING}`;
+const DANGER_CONTROL = `inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50 hover:border-rose-300 transition ${POLL_FOCUS_RING}`;
 
 const PollCard: React.FC<Props> = ({ poll, tally, total, myAnswer, askedBy, mayControl, onCard = false, isLive, onAnswer, onReveal, onClose, onDelete }) => {
   const { t, tp, locale } = useTranslation();
@@ -64,6 +72,11 @@ const PollCard: React.FC<Props> = ({ poll, tally, total, myAnswer, askedBy, mayC
   const closed = poll.closed === true;
   const revealed = poll.revealed === true;
   const question = poll.question;
+  // An answer is taken while the poll is open and the session live; a
+  // control acts while the session is live.
+  const locked = closed || !isLive;
+  const control = isLive ? POLL_CONTROL : POLL_CONTROL_LOCKED;
+  const lockedControl = isLive ? undefined : true;
 
   // After the commit that draws the close: the card may have moved meanwhile.
   // A close that was not applied puts the request down, so a later close by
@@ -95,19 +108,25 @@ const PollCard: React.FC<Props> = ({ poll, tally, total, myAnswer, askedBy, mayC
         <span data-testid="poll-answered">{tp('polls.answered', tally.answered, { total })}</span>
       </p>
 
-      <fieldset className="mt-3" disabled={closed || !isLive}>
+      <fieldset className="mt-3">
         <legend className="sr-only">{t('polls.yourAnswer', { question })}</legend>
         <div className="flex flex-wrap gap-2">
           {poll.options.map((option) => {
             const chosen = option.id === myAnswer;
             return (
-              <label key={option.id} className={`${OPTION} ${chosen ? OPTION_ON : OPTION_OFF} ${closed || !isLive ? OPTION_CLOSED : 'cursor-pointer'}`}>
+              <label key={option.id} className={`${OPTION} ${chosen ? OPTION_ON : OPTION_OFF} ${locked ? OPTION_CLOSED : 'cursor-pointer'}`}>
                 <input
                   type="radio"
                   name={`${baseId}-answer`}
                   value={option.id}
                   checked={chosen}
-                  onChange={() => onAnswer(option.id)}
+                  aria-disabled={locked ? true : undefined}
+                  // Locked, a press is cancelled and a change is not written:
+                  // the radio checked stays the answer.
+                  onClick={locked ? (event) => event.preventDefault() : undefined}
+                  onChange={() => {
+                    if (!locked) onAnswer(option.id);
+                  }}
                   // Drawn by its pill; the brand accent all the same (fieldEdgeContrast.test.ts).
                   className="sr-only accent-indigo-600"
                 />
@@ -144,9 +163,11 @@ const PollCard: React.FC<Props> = ({ poll, tally, total, myAnswer, askedBy, mayC
           <button
             ref={revealRef}
             type="button"
-            className={POLL_CONTROL}
-            disabled={!isLive}
-            onClick={() => onReveal(!revealed)}
+            className={control}
+            aria-disabled={lockedControl}
+            onClick={() => {
+              if (isLive) onReveal(!revealed);
+            }}
             aria-label={revealed ? t('polls.hideNamed', { question }) : t('polls.revealNamed', { question })}
           >
             <span className="material-symbols-outlined text-base! leading-none" aria-hidden="true">{revealed ? 'visibility_off' : 'visibility'}</span>
@@ -155,9 +176,10 @@ const PollCard: React.FC<Props> = ({ poll, tally, total, myAnswer, askedBy, mayC
           {!closed && (
             <button
               type="button"
-              className={POLL_CONTROL}
-              disabled={!isLive}
+              className={control}
+              aria-disabled={lockedControl}
               onClick={() => {
+                if (!isLive) return;
                 setClosing(true);
                 onClose();
               }}
@@ -169,9 +191,11 @@ const PollCard: React.FC<Props> = ({ poll, tally, total, myAnswer, askedBy, mayC
           )}
           <button
             type="button"
-            className={DANGER_CONTROL}
-            disabled={!isLive}
-            onClick={() => setConfirming(true)}
+            className={isLive ? DANGER_CONTROL : POLL_CONTROL_LOCKED}
+            aria-disabled={lockedControl}
+            onClick={() => {
+              if (isLive) setConfirming(true);
+            }}
             aria-label={t('polls.deleteNamed', { question })}
           >
             <span className="material-symbols-outlined text-base! leading-none" aria-hidden="true">delete</span>

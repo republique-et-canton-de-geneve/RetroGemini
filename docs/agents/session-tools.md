@@ -323,8 +323,17 @@ viewed last, in the drawer or the dialog (the team agreements to begin with).
   cannot read, nor on the one being edited. On a **Discuss topic**, a card's
   topic draws its card's polls, a group's topic its group's, and each small
   card of the group its own, all lifted above the topic's stretched focus
-  button (`relative z-10`), as the topic's other controls are. A group's poll
-  is drawn on its Discuss topic only: the board's group has no tools button,
+  button (`relative z-10`), as the topic's other controls are. **Below sm
+  the topic's header wraps** (`flex-wrap sm:flex-nowrap`): its number and its
+  column (the topic's words, votes, polls and small cards) take the first
+  line, "Move On" and the chevron the end of the second. On one line beside
+  them, the column kept 70 to 130px of a 390px screen (less for the
+  facilitator, whose chevron says "Click to discuss"), and a poll's answers
+  broke letter by letter (WCAG 1.4.10). The box that holds the number and the
+  column is not positioned, so the focus button's `::after` still covers the
+  whole header, its second line included. From sm, one line, as before.
+  A group's poll is drawn on its Discuss topic only: the board's group has
+  no tools button,
   so only Discuss asks one. A health check draws no card, and nothing changes
   there. The views and the writes are the Polls section's, handed down by the
   controller (`cardPolls`: `of(place)`, `answer`, `reveal`, `total`,
@@ -339,10 +348,11 @@ viewed last, in the drawer or the dialog (the team agreements to begin with).
   cancels the card's or the group's drag at its start, read from the press
   `pressRef` holds). A click reaches no handler of the card (it has none), and
   on a Discuss topic none of the focus button's, which the poll lies above.
-  The keyboard: Tab reaches the radio group (the chosen answer, else the
-  first) and then the poll's one button; the arrows move between the answers,
-  answering as they move, as native radios do. No key the board listens to
-  (Escape puts a held card down) is kept from it.
+  The keyboard: Tab reaches the poll's one button, in its header, then the
+  radio group (the chosen answer, else the first), in the order they are
+  drawn; the arrows move between the answers, answering as they move, as
+  native radios do. No key the board listens to (Escape puts a held card
+  down) is kept from it.
 
 ## What each tool shows
 
@@ -404,28 +414,51 @@ viewed last, in the drawer or the dialog (the team agreements to begin with).
   un sondage" ("Sonder la salle" was "poll the room" word for word). The
   export says the same (`kudos.doc.*`).
 - **A poll on its card** (`CardPolls`), as TeamRetro draws one, compact for
-  a card 18rem wide: a white inset under the card's words, titled "Poll"
-  ("Sondage") beside the `how_to_vote` icon (aria-hidden), "Closed" ("Clos")
-  in a chip when it is; its question written only when it is not the card's
-  words as the card's tools prefill them (`cardDraftTexts`; a group's topic
-  compares its title), so the card's words are never written twice; its
-  options as **the full-width rows of one radio group**, native radios
-  (`accent-indigo-600`) in a fieldset named "Your answer to “{question}”"
-  (sr-only legend), each radio named by its label (`aria-labelledby`). The
-  viewer's answer is checked, ticked and outlined, never said by a colour
-  alone; every radio is disabled while the poll is closed or the session is
-  not live. **Results shown**, each row writes its count and share ("2 ·
-  67%", the radio described by "2 answers, 67%") over an aria-hidden bar of
-  its share (`bg-indigo-200`, its width never transitioned); **hidden**, no
-  count at all and one line says so ("Results hidden for now."). Its foot:
-  "n of m participants answered", counting only those still in the session,
-  and, for its author and the facilitator only, **one button**, Show or Hide
-  results, named after the question (`polls.revealNamed`, `polls.hideNamed`;
-  `pollLook`'s `POLL_CONTROL`, as in the side panel). Closing and deleting
-  stay in the side panel; "Asked by" and who answered what are never written
-  on a card. Every text measures 4.5:1 at least, on white and over the bar
-  (`__tests__/cardPolls.test.tsx`); long words wrap (`wrap-break-word`, the
-  fieldset `min-w-0`), so a narrow card grows taller, never wider.
+  a card 18rem wide: a white inset under the card's words, its header the
+  title "Poll" ("Sondage") beside the `how_to_vote` icon (aria-hidden),
+  "Closed" ("Clos") in a chip when it is, and the poll's one button; its
+  question written only when it is not the card's words as the card's tools
+  prefill them (`cardDraftTexts`; a group's topic compares its title), so the
+  card's words are never written twice; its options as **the full-width rows
+  of one radio group**, native radios (`accent-indigo-600`) in a fieldset
+  named "Your answer to “{question}”" (sr-only legend), each radio named by
+  its label (`aria-labelledby`). The viewer's answer is checked, ticked and
+  outlined, never said by a colour alone. **The tick has a corner of its
+  own on every row** (`pr-7`, the tick placed in it), as the kudos tiles keep
+  theirs: drawn beside the chosen answer only, it took 24px from its words,
+  and choosing a long answer rewrapped it and moved the rows below.
+  **Results shown**, each row writes its count and share ("2 · 67%", the
+  radio described by "2 answers, 67%") over an aria-hidden bar of its share
+  (`bg-indigo-200`, its width never transitioned), beside the answer's words
+  while they keep 5rem (`basis-20`), else under them at the row's end (the
+  row wraps): in a group's small card on a 320px phone, 53px were left
+  beside "1 · 100%" and "Strongly disagree" broke inside both its words;
+  **hidden**, no count at all and one line says so ("Results hidden for
+  now."). Its foot: "n of m
+  participants answered", counting only those still in the session.
+  **The one button**, for its author and the facilitator only, is Show or
+  Hide results, named after the question (`polls.revealNamed`,
+  `polls.hideNamed`; `pollLook`'s `POLL_CONTROL`, as in the side panel), at
+  the end of the header's line, where nothing above it changes when it is
+  pressed; both its words share one grid cell, the one not said `invisible`
+  and aria-hidden, so it keeps its place and its size whichever it says. In
+  the foot, under the line that goes once the results are shown, it jumped
+  up by that line when pressed (22px, 38px in French, where the line wraps),
+  and a second press at the same place missed it. **A poll that takes no
+  answer** (closed, or the session not live) keeps its radios, and offline
+  its button, in the tab order, `aria-disabled`, never `disabled`: a press or
+  a key there writes nothing and the radio checked stays the answer (the
+  press is cancelled, a change is not written). Disabled, the control
+  holding the keyboard dropped it to the page as the poll closed under it or
+  the connection went (*Accessibility*, "A button that waits says why, and
+  keeps its place"). The lock is said in words, "Closed" on the poll and the
+  session's banner offline, and shown by the cursor; the locked button is
+  `POLL_CONTROL_LOCKED`, slate-600 on slate-100, measured. Closing and
+  deleting stay in the side panel; "Asked by" and who answered what are never
+  written on a card. Every text measures 4.5:1 at least, on white and over
+  the bar (`__tests__/cardPolls.test.tsx`); long words wrap
+  (`wrap-break-word`, the fieldset `min-w-0`), so a narrow card grows taller,
+  never wider.
 - **The side panel says a poll is on a card**, in words, a chip "On a card"
   ("Sur une carte"), only while that card, or its group, is still in the
   session (`placeStillThere`, shown to the viewer or not), and never quotes
@@ -442,6 +475,10 @@ viewed last, in the drawer or the dialog (the team agreements to begin with).
   answer as radio pills in a fieldset named after the question, and, once
   revealed, the results as a list named after the question whose items write
   out each option's count and share (the bars are decoration, aria-hidden).
+  As on a card, a closed poll's answers, and offline its Show or Hide, Close
+  and Delete, stay in the tab order, `aria-disabled`, a press writing nothing
+  (`PollCard`; "Closed" says the one, the offline line above the polls the
+  other, the cursor shows both).
 - **Who answered what is never shown**, in any session, to anyone, the
   facilitator included. The results stay hidden from everyone, the author
   included, until revealed.
@@ -615,6 +652,17 @@ facilitator-only, so its claim is dropped when the viewer stops facilitating
 - **The arrows answer as they move** in a card's poll, as in the side panel:
   a native radio group checks the radio the arrow reaches, and each is a
   write.
+- **Results shown, the counts take room**: each row's count and share sits
+  beside its words, or under them in a narrow row, so showing the results
+  can rewrap a long answer or put a count on a line of its own, and move
+  the rows below once, as the line "Results hidden for now." goes. With the
+  results shown, a vote that changes a count can move its row the same way.
+  The tick's corner keeps choosing an answer from moving anything while the
+  results are hidden; the button sits above all of it. A word longer than a
+  narrow row (an option of one's own) still breaks rather than overflow.
+- **Offline, "New poll" and the poll form are still `disabled`** (the side
+  panel): a field typed in when the connection goes loses the keyboard to
+  the page. The offline line says why; a poll's own controls keep it.
 - **A tool's drawer at 1024px leaves the Icebreaker 624px**: its rows of
   buttons wrap and the longest French question scrolls in its field until the
   drawer shows the participants again or is collapsed.
@@ -630,14 +678,20 @@ facilitator-only, so its claim is dropped when the viewer stops facilitating
   harness: nothing without the tools or on a card no poll was asked from;
   the rows of one radio group, open polls first, the question only when it
   is not the card's words; answering (checked, ticked, outlined, written
-  through the session); no count while hidden and the line that says so;
-  each count and share with its bar once shown; "n of m" without who left;
-  the one button for the author and the facilitator only, and none for
-  another participant; closed, and not live; another person's answer
-  arriving; French; the keyboard (Tab, the arrows, the button); where a
-  tap or a drag starts (`inCardPolls`); every text's contrast, over the bar
-  too. And the side panel's "On a card", only while the card or the group
-  is there, never quoting the card, in both languages.
+  through the session); the tick's corner kept on every row, the chosen
+  row's padding the others'; no count while hidden and the line that says
+  so; each count and share with its bar once shown; "n of m" without who
+  left; the one button for the author and the facilitator only, in the
+  header beside the title and "Closed", before the answers and the hidden
+  line, its two words in one grid cell, and none for another participant;
+  closed, and not live, the radios and the button `aria-disabled`, never
+  disabled, a press or a key writing nothing and the radio checked staying
+  the answer, the locked button's colours measured; the keyboard kept where
+  it was as the poll locks and unlocks; another person's answer arriving;
+  French; the keyboard (Tab to the button, then the answers, the arrows);
+  where a tap or a drag starts (`inCardPolls`); every text's contrast, over
+  the bar too. And the side panel's "On a card", only while the card or the
+  group is there, never quoting the card, in both languages.
 - `__tests__/cardPollsBoard.test.tsx` — the retrospective screen: a card's
   poll under its words in Brainstorm, Group (a grouped card too), Vote and
   on the open board, none on the board's group, on a card its viewer cannot
@@ -647,8 +701,11 @@ facilitator-only, so its claim is dropped when the viewer stops facilitating
   card, a group), the card's words still dragging it; the own-change ledger
   keeping an answer through a state that healed it away (and re-sending
   it); on Discuss, a card's topic, a group's topic and each small card with
-  their own polls, and an answer taken above the facilitator's focus button
-  without bringing the topic into focus.
+  their own polls, every one of them lifted above the facilitator's focus
+  button (`relative` and `z-10`, both: jsdom does no hit testing, so it reads
+  the classes, and `e2e/kudos-polls.spec.ts` presses them), and an answer
+  taken there that no handler around the poll turns into a focus change (it
+  cannot tell whether the stretched button lies above the poll).
 - `__tests__/kudosRecipients.test.ts` — whom a kudos goes to: everyone still
   in a named session, then the team's other members, a member who left among
   them and never a guest who left, one plain list while every member is
@@ -687,8 +744,11 @@ facilitator-only, so its claim is dropped when the viewer stops facilitating
   alert said again on a second try, preset labels in the
   template language, options of one's own, "n of m" with a participant who
   left, the offline notice in both languages, the author's and the
-  facilitator's controls, the focus kept on a poll its viewer closes, the
-  delete confirmation, entries this release cannot read kept on write.
+  facilitator's controls, the focus kept on a poll its viewer closes, a
+  closed poll's answers `aria-disabled` and writing nothing, the keyboard
+  kept on a poll that locks (on an answer once someone else closes it, on
+  Show, Close and Delete once offline, each pressed in vain), the delete
+  confirmation, entries this release cannot read kept on write.
 - `__tests__/cardTools.test.tsx` — the drafts (one line, cut without halving
   an emoji), whom a card offers kudos to, what still shows to its viewer
   (`cardStillShown`: a card or a group hidden by a board or a Brainstorm,
@@ -730,17 +790,30 @@ facilitator-only, so its claim is dropped when the viewer stops facilitating
   (*kudos and polls*).
 - `e2e/kudos-polls.spec.ts` — a retrospective with a participant, from the
   rail (ask, answer, "n of m" live, show, close with the focus kept on the
-  poll, delete; the facilitator's Polls button counting the poll, and the
-  header's button with its badge at 320px; a proposal and a kudos news on the
+  poll and its answers `aria-disabled`, delete; the facilitator's Polls
+  button counting the poll, and the header's button with its badge at
+  320px; a proposal and a kudos news on the
   facilitator's rail, said in the live region and cleared once their section
   is shown; the recipient list's two groups, and a kudos to a member who
   never joins, on both screens; the switch; a poll asked from a card, its
   question filled, that reaches the other screen, "On a card" in the
   facilitator's side panel, then drawn on the card on both screens in Group,
   answered there by the participant, its results shown there by the
-  facilitator, who answers too, each count following on both screens,
-  nothing held), the Members tab's counts, the absent member's too, and a
-  health check's poll with options of one's own; ten axe states
+  facilitator, the button's box the same before and after the press, who
+  answers too, each count following on both screens; a poll on the
+  agreement scale asked on a second card by the facilitator, answered and
+  its results shown; that card grouped from the keyboard with the first, a
+  poll asked on the group's topic in Discuss, its answer and its Show
+  results and the small card's Hide results pressed for real above the
+  focus button, which none of them toggles; the topic's header measured at
+  1280px (one line), then at 390 and 320px (the column beside the number as
+  wide as the topic, its polls with it, "Move On" and the chevron under it
+  at the line's end, no word of an answer broken, the small card's long
+  answers beside their counts included, nothing past the side), and at
+  320px choosing another
+  answer moving no row and narrowing no answer's words), the Members tab's
+  counts, the absent member's too, and a health check's poll with options
+  of one's own; ten axe states
   (`session-polls-form`, `session-polls-custom-form`, `session-polls-open`,
   `session-polls-results`, `session-polls-delete-dialog`, `session-kudos`,
   `session-kudos-off`, `session-rail-news`, `dashboard-members-kudos`, and

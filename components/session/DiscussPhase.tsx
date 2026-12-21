@@ -249,8 +249,17 @@ const DiscussPhase: React.FC<Props> = ({
             >
               {/* The facilitator brings a topic into focus with the button on
                   its words, stretched over this header (DiscussFocusButton);
-                  "Move on" sits above it. */}
-              <div className="relative p-4 flex items-start">
+                  "Move on" sits above it.
+                  On a phone the header wraps: the number and the topic's
+                  column (its words, votes, polls and cards) take the first
+                  line, "Move on" and the chevron the end of the second.
+                  Beside them on one line, the column kept 70 to 130px of a
+                  390px screen, and a poll's answers broke letter by letter.
+                  From sm, one line, as before. */}
+              <div className="relative p-4 flex flex-wrap sm:flex-nowrap items-start gap-y-3">
+                {/* Not positioned, so the stretched button still covers the
+                    whole header, the second line included. */}
+                <div className="flex items-start grow min-w-0 basis-full sm:basis-auto">
                 {/* The topic's number, so the room can name it (TopicNumber):
                     its place in the order every client sorts the same way.
                     A column of its own, so the title, the votes and the
@@ -361,9 +370,10 @@ const DiscussPhase: React.FC<Props> = ({
                     </ul>
                   )}
                 </div>
+                </div>
                 <button
                   onClick={() => handleToggleNextTopicVote(item.id)}
-                  className={`relative z-10 ml-4 flex items-center space-x-2 px-3 py-2 rounded-lg border text-xs font-semibold transition shrink-0 ${hasVotedNext ? 'bg-indigo-100 text-indigo-800 border-indigo-600 ring-1 ring-indigo-600' : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300 hover:bg-slate-50'}`}
+                  className={`relative z-10 ml-auto sm:ml-4 flex items-center space-x-2 px-3 py-2 rounded-lg border text-xs font-semibold transition shrink-0 ${hasVotedNext ? 'bg-indigo-100 text-indigo-800 border-indigo-600 ring-1 ring-indigo-600' : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300 hover:bg-slate-50'}`}
                   title={t('phases.discuss.moveOnTitle', { voted: nextTopicVotesCount, total: participantsCount })}
                   aria-pressed={hasVotedNext}
                 >

@@ -102,6 +102,23 @@ describe('a poll on its card', () => {
     expect(card).not.toHaveTextContent(/Asked by|Ben|Ana|Fatima/);
   });
 
+  // The tick has a corner of its own on every row, as the kudos tiles keep
+  // theirs: drawn only beside the chosen answer, it took 24px from its words,
+  // and choosing a long answer rewrapped it and pushed the rows below down.
+  it('keeps the tick’s corner on every row, so that choosing an answer never moves its words', () => {
+    show([poll('p1')]);
+    const radios = within(answerGroup(WORDS)).getAllByRole('radio');
+    const padding = (radio: HTMLElement) => rowOf(radio).className.split(/\s+/).filter((name) => /^p[lrxy]?-/.test(name)).sort();
+    for (const radio of radios) expect(padding(radio)).toContain('pr-7');
+    fireEvent.click(radios[1]);
+    expect(radios[1]).toBeChecked();
+    // The chosen row keeps the same room for its words as the others, the
+    // tick placed in its corner, out of the words' way.
+    expect(padding(radios[1])).toEqual(padding(radios[0]));
+    const tick = within(rowOf(radios[1])).getByText('check');
+    expect(tick.className.split(/\s+/)).toEqual(expect.arrayContaining(['absolute', 'right-2']));
+  });
+
   it('answers on the card: the answer is checked, ticked and outlined, and written through the session', () => {
     const sent = show([poll('p1')]);
     const no = within(answerGroup(WORDS)).getByRole('radio', { name: 'No' });
@@ -166,6 +183,40 @@ describe('a poll on its card', () => {
     expect(within(pollOf(WORDS)).getAllByRole('button')).toHaveLength(1);
   });
 
+  // Under the line that says the results are hidden, the button jumped up by
+  // that line once it was pressed (22px, 38px where the French line wraps),
+  // and a second press at the same place missed it. In the poll's header
+  // nothing above it changes, and its two words share one cell: it keeps its
+  // place and its size whichever it says (e2e/kudos-polls.spec.ts measures it).
+  it('puts its one button in the poll’s header, beside its title, its two words in one cell', () => {
+    const sent: Session[] = [];
+    render(<Harness initial={base([poll('p1', { closed: true })])} userId="ben" sent={sent} cards={[CARD]} cardPolls />);
+    const frame = pollOf(WORDS);
+    const reveal = within(frame).getByRole('button', { name: `Show results of the poll “${WORDS}”` });
+    const header = reveal.parentElement!;
+    expect(header).toContainElement(within(frame).getByText('Poll'));
+    expect(header).toContainElement(within(frame).getByText('Closed'));
+    // Above the answers and the line that says the results are hidden.
+    expect(reveal.compareDocumentPosition(answerGroup(WORDS)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(reveal.compareDocumentPosition(within(frame).getByText('Results hidden for now.')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    const words = (button: HTMLElement) => {
+      const show = within(button).getByText('Show results');
+      const hide = within(button).getByText('Hide results');
+      expect(show.parentElement).toBe(hide.parentElement);
+      expect(show.parentElement!.className.split(/\s+/)).toContain('grid');
+      for (const word of [show, hide]) expect(word.className.split(/\s+/)).toEqual(expect.arrayContaining(['col-start-1', 'row-start-1']));
+      const said = (word: HTMLElement) => !word.className.split(/\s+/).includes('invisible') && word.getAttribute('aria-hidden') !== 'true';
+      return { show: said(show), hide: said(hide) };
+    };
+    expect(words(reveal)).toEqual({ show: true, hide: false });
+    fireEvent.click(reveal);
+    expect(sent.at(-1)!.polls![0].revealed).toBe(true);
+    const hide = within(pollOf(WORDS)).getByRole('button', { name: `Hide results of the poll “${WORDS}”` });
+    expect(hide.parentElement).toContainElement(within(pollOf(WORDS)).getByText('Poll'));
+    expect(words(hide)).toEqual({ show: false, hide: true });
+  });
+
   it('offers to show the results to the facilitator', () => {
     const sent: Session[] = [];
     render(<Harness initial={base([poll('p1')])} userId="fac" facilitator sent={sent} cards={[CARD]} cardPolls />);
@@ -173,18 +224,71 @@ describe('a poll on its card', () => {
     expect(sent.at(-1)!.polls![0].revealed).toBe(true);
   });
 
-  it('says a closed poll is closed, in words, and takes no answer there', () => {
-    show([poll('p1', { closed: true })]);
+  // A locked control stays in the tab order, `aria-disabled`, never
+  // `disabled`: disabled, the radio or the button holding the keyboard
+  // dropped it to the page when the poll was closed from the side panel or
+  // the connection went (docs/agents/accessibility.md, "A button that waits
+  // says why, and keeps its place").
+  it('says a closed poll is closed, in words, and takes no answer there, its answers still in the tab order', () => {
+    const sent = show([poll('p1', { closed: true, answers: { ana: 'yes' } })]);
     const frame = pollOf(WORDS);
     expect(within(frame).getByText('Closed')).toBeInTheDocument();
-    for (const radio of within(frame).getAllByRole('radio')) expect(radio).toBeDisabled();
+    const [yes, no] = within(frame).getAllByRole('radio');
+    for (const radio of [yes, no]) {
+      expect(radio).not.toBeDisabled();
+      expect(radio).toHaveAttribute('aria-disabled', 'true');
+      expect(rowOf(radio).className.split(/\s+/)).toContain('cursor-not-allowed');
+    }
+    fireEvent.click(no);
+    fireEvent.click(within(rowOf(no)).getByText('No'));
+    expect(sent).toHaveLength(0);
+    expect(yes).toBeChecked();
+    expect(no).not.toBeChecked();
   });
 
-  it('takes no answer and shows no result while the session is not live', () => {
-    render(<Harness initial={base([poll('p1')])} userId="ben" live={false} cards={[CARD]} cardPolls />);
+  it('takes no answer and shows no result while the session is not live, its controls still in the tab order', () => {
+    const sent: Session[] = [];
+    render(<Harness initial={base([poll('p1')])} userId="ben" live={false} sent={sent} cards={[CARD]} cardPolls />);
     const frame = pollOf(WORDS);
-    for (const radio of within(frame).getAllByRole('radio')) expect(radio).toBeDisabled();
-    expect(within(frame).getByRole('button', { name: `Show results of the poll “${WORDS}”` })).toBeDisabled();
+    for (const radio of within(frame).getAllByRole('radio')) {
+      expect(radio).not.toBeDisabled();
+      expect(radio).toHaveAttribute('aria-disabled', 'true');
+      fireEvent.click(radio);
+      expect(radio).not.toBeChecked();
+    }
+    const reveal = within(frame).getByRole('button', { name: `Show results of the poll “${WORDS}”` });
+    expect(reveal).not.toBeDisabled();
+    expect(reveal).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(reveal);
+    expect(sent).toHaveLength(0);
+    expect(within(frame).getByText('Results hidden for now.')).toBeInTheDocument();
+    // Its look written whole, not as a variant: what is painted is measured.
+    expect(reveal.className.split(/\s+/)).toEqual(expect.arrayContaining(['cursor-not-allowed', 'bg-slate-100', 'text-slate-600']));
+    expect(effectivePair(within(reveal).getByText('Show results')).ratio).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('keeps the keyboard where it was when the poll locks: on an answer once it is closed, on its button once offline', () => {
+    let deliver: (session: Session) => void = () => undefined;
+    const props = { userId: 'ben', cards: [CARD], cardPolls: true, onSession: (set: (session: Session) => void) => { deliver = set; } };
+    const { rerender } = render(<Harness initial={base([poll('p1')])} {...props} />);
+    const yes = within(pollOf(WORDS)).getByRole('radio', { name: 'Yes' });
+    yes.focus();
+    // Closed from the side panel, or by someone else.
+    act(() => deliver(base([poll('p1', { closed: true })])));
+    expect(yes).toHaveFocus();
+    expect(yes).not.toBeDisabled();
+    expect(yes).toHaveAttribute('aria-disabled', 'true');
+
+    act(() => deliver(base([poll('p1')])));
+    const reveal = within(pollOf(WORDS)).getByRole('button', { name: `Show results of the poll “${WORDS}”` });
+    reveal.focus();
+    rerender(<Harness initial={base([poll('p1')])} {...props} live={false} />);
+    expect(reveal).toHaveFocus();
+    expect(reveal).not.toBeDisabled();
+    expect(reveal).toHaveAttribute('aria-disabled', 'true');
+    // Back online, it acts again.
+    rerender(<Harness initial={base([poll('p1')])} {...props} live />);
+    expect(reveal).not.toHaveAttribute('aria-disabled');
   });
 
   it('takes an answer someone else gives, and the count, as the session brings them', () => {
@@ -214,20 +318,37 @@ describe('a poll on its card', () => {
     expect(within(frame).getByRole('button', { name: `Masquer les résultats du sondage «\u00a0${WORDS}\u00a0»` })).toHaveTextContent('Masquer les résultats');
   });
 
-  it('takes the keyboard: Tab reaches the answers and the button, the arrows move between the answers', async () => {
+  it('takes the keyboard: Tab reaches the button, in the poll’s header, then the answers, the arrows move between the answers', async () => {
     const user = userEvent.setup();
     const sent: Session[] = [];
     render(<Harness initial={base([poll('p1')])} userId="ben" sent={sent} cards={[CARD]} cardPolls />);
+    const reveal = within(pollOf(WORDS)).getByRole('button', { name: `Show results of the poll “${WORDS}”` });
     const yes = within(pollOf(WORDS)).getByRole('radio', { name: 'Yes' });
     const no = within(pollOf(WORDS)).getByRole('radio', { name: 'No' });
-    for (let step = 0; step < 10 && document.activeElement !== yes; step += 1) await user.tab();
+    for (let step = 0; step < 10 && document.activeElement !== reveal; step += 1) await user.tab();
+    expect(reveal).toHaveFocus();
+    await user.tab();
     expect(yes).toHaveFocus();
     await user.keyboard('{ArrowDown}');
     expect(no).toHaveFocus();
     expect(no).toBeChecked();
     expect(sent.at(-1)!.polls![0].answers).toEqual({ ben: 'no' });
-    await user.tab();
-    expect(within(pollOf(WORDS)).getByRole('button', { name: `Show results of the poll “${WORDS}”` })).toHaveFocus();
+  });
+
+  it('writes nothing for the keys of a closed poll’s answers: the answer stays checked', async () => {
+    const user = userEvent.setup();
+    const sent: Session[] = [];
+    render(<Harness initial={base([poll('p1', { closed: true, answers: { ben: 'yes' } })])} userId="ben" sent={sent} cards={[CARD]} cardPolls />);
+    const yes = within(pollOf(WORDS)).getByRole('radio', { name: 'Yes' });
+    const no = within(pollOf(WORDS)).getByRole('radio', { name: 'No' });
+    yes.focus();
+    await user.keyboard('{ArrowDown}');
+    await user.keyboard(' ');
+    expect(sent).toHaveLength(0);
+    expect(yes).toBeChecked();
+    expect(no).not.toBeChecked();
+    // The keyboard is still in the poll, never on the page.
+    expect(pollOf(WORDS)).toContainElement(document.activeElement as HTMLElement);
   });
 
   it('keeps a tap, a press and a drag that start in it to itself: the board reads where they start', () => {
