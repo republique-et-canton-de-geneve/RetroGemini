@@ -236,12 +236,28 @@ that is what is claimed:
   (`voteRoundMoved`): its merge takes the server's votes, as when the vote
   model tightens, and drops its own finished claim, as a phase change does.
   Without it, a teammate's unconfirmed vote or finished mark looked like a
-  lost write of theirs and came back, re-sent, after the reset.
+  lost write of theirs and came back, re-sent, after the reset. Both ways: a
+  newer state at a lower round is the facilitator's own reset that never
+  landed, its claim expired or ended with the role, and the server's votes
+  replace the ones it took back on that screen.
+- **A state older than the one on screen, from before a reset the screen has
+  seen, is ignored whole** (`behindSeenVoteReset`, `_rev` compared only when
+  both states carry one, as the summary's rule): `mergeRemoteRetroSession`
+  returns the state on screen and re-sends nothing. With two pods, a broadcast
+  sent before the reset can arrive through the adapter after it. Read as a
+  reset, it dropped every claim and put the old votes and round back on
+  screen, and the next state moved the round on again, so a vote cast since
+  and refused meanwhile was never re-sent. Merged as it came, it would settle
+  the claim of a vote cast again on a card voted on before the reset. Ignored,
+  it settles no claim, the facilitator's reset included. It holds nothing the
+  screen lacks: the state on screen is built on a newer server state, which
+  already includes it.
 
-`__tests__/voteResetMerge.test.ts` holds the rules, an ordinary lost vote
-still re-sent between two resets included. A client from before the round
-does not read it, so its unconfirmed claims may be re-sent once after a reset
-(*Session-shared*, the stated residuals).
+`__tests__/voteResetMerge.test.ts` holds the rules, including an ordinary lost
+vote still re-sent between two resets, and a vote cast after a reset still
+re-sent when a state from before it arrives late. A client from before the
+round does not read it, so its unconfirmed claims may be re-sent once after a
+reset (*Session-shared*, the stated residuals).
 
 **The facilitator-only slices end with the role (51.0).** The settings, the
 review summary, the icebreaker's draw, the column order, the closed-action round and

@@ -574,7 +574,11 @@ them applies there: its Discuss lists every dimension of its template.
   from a lost race: the facilitator's client re-applies its own reset until
   the server holds its round, and every other client, seeing the round move,
   takes the server's votes and drops its unconfirmed finished mark
-  (*Real-time Events*, the ninth instance of the own-change ledger).
+  (*Real-time Events*, the ninth instance of the own-change ledger). A state
+  older than the one on screen from before a reset the screen has seen (a
+  broadcast another pod sent before it, arriving late) is ignored whole
+  (`behindSeenVoteReset`): it neither puts the old votes and round back nor
+  settles or drops a claim, so a vote cast since is still re-sent.
 
 ### What gets discussed
 
@@ -621,8 +625,11 @@ always in the page, polite, and visually hidden while there is no search.
   through what the reader may read: in Brainstorm the cards their reader can
   read (`canReadCard`), in Group and Vote every card, as those phases show
   every card. The entries kept in view (a held card, a card being edited or
-  written, a group whose title was focused) are the board's rules. The order
-  stays the phase's own: the sort is the open board's alone.
+  written, a group whose title was focused) are the board's rules. A card is
+  held to group it or, in Brainstorm, to move it to another column
+  (`movingItem`): either way it stays in view with its own control, the way
+  to put it down, while the columns offer it a place. The order stays the
+  phase's own: the sort is the open board's alone.
 - **Each phase starts with no search** (a layout effect on the phase, before
   paint): carried from Vote into Discuss, or from a board into a guided
   phase, it would hide cards there that nobody asked to hide.
@@ -656,13 +663,15 @@ The guards: `__tests__/voteOptions.test.ts`, `discussScope.test.ts`,
 `topicSearch.test.ts` (the rules), `voteResetMerge.test.ts` (the ledger:
 the claim, the re-application, the confirmation, never below the server's
 round, the expiry and the role handed on, a teammate dropping their own vote
-and mark, an ordinary race still re-sent, the settings claimed),
+and mark, an ordinary race still re-sent, an older state from before a seen
+reset ignored whole, the settings claimed),
 `sessionGuardRestore.test.ts` (*protects the board options and the round of a
 vote reset*), `sessionBoardOptions.test.tsx` (the checkbox, the waiting
 button and its words, the reset's dialog and its one write, the open board's
-reset, the guided search in each phase, its clearing at a phase change, the
-focus on entering Discuss), `discussBoardOptions.test.tsx` (the select, the
-heading and the chips, the numbers kept, the topic search, French),
+reset, the guided search in each phase, the card held to move kept in view,
+its clearing at a phase change, the focus on entering Discuss),
+`discussBoardOptions.test.tsx` (the select, the heading and the chips, the
+numbers kept, the topic search, French),
 `sessionOpenBoard.test.tsx` (the search cleared at a phase change) and
 `e2e/board-options.spec.ts` (two browsers: the setting and the reset reaching
 the participant, the topics set aside, both searches, and the axe audit of

@@ -3908,7 +3908,9 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
       // every card, so every card is read there.
       const readsEveryCard = mode === 'GROUP' || mode === 'VOTE';
       const readableCard = (ticket: RetroSession['tickets'][number]) => readsEveryCard || canReadCard(session, ticket, currentUser.id);
+      // Held to group (draggedTicket) or, in Brainstorm, to move (movingItem).
       const keptCard = (ticket: RetroSession['tickets'][number]) => ticket.id === draggedTicket?.id
+          || (movingItem?.kind === 'ticket' && movingItem.id === ticket.id)
           || ticket.id === editingTicketId
           || (searchKeptTicketIds.has(ticket.id) && readableCard(ticket));
       const isHeldEntry = (entry: ColumnEntry) => entry.kind === 'ticket'

@@ -1,7 +1,7 @@
 import { RetroSession, RetroSettings, HealthCheckSession, ActionItem, ActionImpactVote } from '../../types';
 import { restoreLostInvitees } from './sessionInvitees';
 import { dropAgreementDecisionClaims, mergeOwnAgreementChanges, registerOwnAgreementChanges } from './agreements/agreementLedger';
-import { mergeOwnVoteReset, registerOwnVoteReset, VOTE_ROUND_KEY, voteRoundMoved } from './boardOptions/voteResetLedger';
+import { behindSeenVoteReset, mergeOwnVoteReset, registerOwnVoteReset, VOTE_ROUND_KEY, voteRoundMoved } from './boardOptions/voteResetLedger';
 import { capVotes, keepOneVotePerItem, voteBudget } from '../../utils/voteBudget';
 import { readSpeakerDraw } from '../../utils/speakerDraw';
 
@@ -659,6 +659,9 @@ const mergeRemoteRetroSession = (
   settlePendingCreations(pending, incoming, now);
 
   if (!prev) return { merged: incoming, divergent: false };
+  // A state older than the one on screen, from before a reset of everyone's
+  // votes this screen has seen, is ignored whole (boardOptions/voteResetLedger.ts).
+  if (behindSeenVoteReset(incoming, prev, isOlderState(incoming, prev))) return { merged: prev, divergent: false };
 
   const userId = ctx.currentUserId;
   const ledger = ctx.ownChanges;

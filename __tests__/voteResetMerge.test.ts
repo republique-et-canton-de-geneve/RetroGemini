@@ -189,6 +189,67 @@ describe('a teammate’s screen when the reset arrives', () => {
   });
 });
 
+// With two pods, a broadcast another pod sent before the reset can arrive
+// through the adapter after the screen has seen the reset (realtime.md). Read
+// as a reset of its own, it dropped every claim and put the pre-reset votes and
+// round back on screen; the next state then moved the round on again, and a
+// vote cast since, refused meanwhile, was never re-sent.
+describe('a state older than the one on screen, from before a reset the screen has seen', () => {
+  it('neither takes the round back nor settles or drops a vote cast since, which the next heal re-sends', () => {
+    const before = retro({ _rev: 3 });
+    const afterReset = { ...reset(before), _rev: 5 };
+    // Bob votes on a again, as he did before the reset; his write is refused.
+    const mine = structuredClone(afterReset);
+    mine.tickets[0].votes = [BOB];
+    const ownChanges = claiming(afterReset, mine, BOB, false);
+    expect([...ownChanges.keys()]).toEqual(['ticketVotes:a']);
+
+    const late = merge(before, mine, BOB, ownChanges);
+
+    expect(late.merged.voteRound).toBe(1);
+    expect(allVotes(late.merged)).toEqual([[BOB], [], []]);
+    expect(late.merged.finishedUsers).toEqual([]);
+    expect(late.divergent).toBe(false);
+    expect(ownChanges.has('ticketVotes:a')).toBe(true);
+
+    // The heal of the refused vote: the reset, without Bob's vote.
+    const healed = merge({ ...afterReset, _rev: 6 }, late.merged, BOB, ownChanges);
+
+    expect(healed.merged.voteRound).toBe(1);
+    expect(healed.merged.tickets[0].votes).toEqual([BOB]);
+    expect(healed.divergent).toBe(true);
+  });
+
+  it('never settles the facilitator’s own reset, which the heal of a lost race still re-applies', () => {
+    const atFive = retro({ _rev: 5 });
+    const afterReset = reset(atFive);
+    const ownChanges = claiming(atFive, afterReset, FAC, true);
+
+    const late = merge(retro({ _rev: 3 }), afterReset, FAC, ownChanges);
+    expect(late.merged.voteRound).toBe(1);
+    expect(ownChanges.has('voteRound')).toBe(true);
+
+    // Bob's vote landed first: the reset was refused.
+    const lost = retro({ _rev: 6, tickets: atFive.tickets.map((t) => (t.id === 'a' ? { ...t, votes: [...t.votes, BOB] } : t)) });
+    const healed = merge(lost, late.merged, FAC, ownChanges);
+    expect(healed.merged.voteRound).toBe(1);
+    expect(allVotes(healed.merged)).toEqual([[], [], []]);
+    expect(healed.divergent).toBe(true);
+  });
+
+  it('still reads a newer state whose round is lower as the server’s word', () => {
+    const before = retro({ _rev: 5 });
+    const afterReset = reset(before);
+    const ownChanges = claiming(before, afterReset, FAC, true);
+
+    const handedOn = merge({ ...before, _rev: 6 }, afterReset, FAC, ownChanges, { facilitates: () => false });
+
+    expect(handedOn.merged.voteRound).toBeUndefined();
+    expect(handedOn.merged.tickets[0].votes).toEqual([BOB, FAC]);
+    expect(handedOn.merged.finishedUsers).toEqual(['carol', FAC]);
+  });
+});
+
 describe('the board options’ settings, as the merge sees them', () => {
   it('re-asserts the facilitator’s "every vote" and Discuss choice that a heal took back', () => {
     const before = retro();

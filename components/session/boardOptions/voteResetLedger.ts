@@ -30,9 +30,33 @@ export const registerOwnVoteReset = (
   if (isFacilitator && voteRoundOf(before) !== voteRoundOf(after)) claim(VOTE_ROUND_KEY);
 };
 
-/** Whether the two states lie on either side of a reset: the votes of the newer were taken back on purpose. */
+/**
+ * Whether the two states lie on either side of a reset: the votes of the newer
+ * were taken back on purpose. Both ways: a newer state at a lower round is a
+ * reset this screen made that never landed, its claim ended, and the server's
+ * votes replace the ones it took back here. An older state from before a reset
+ * this screen has seen never gets here (`behindSeenVoteReset`).
+ */
 export const voteRoundMoved = (incoming: Pick<RetroSession, 'voteRound'>, prev: Pick<RetroSession, 'voteRound'>): boolean =>
   voteRoundOf(incoming) !== voteRoundOf(prev);
+
+/**
+ * Whether `incoming`, older than the state on screen (`isOlder`, by the
+ * server's revision), is from before a reset this screen has already seen.
+ * With two pods, a broadcast another pod sent before the reset can arrive
+ * through the adapter after it (docs/agents/realtime.md). Such a state holds
+ * nothing the screen lacks, and its votes and finished marks are the ones the
+ * reset took back, so the merge ignores it whole. Read as a reset, it dropped
+ * every claim and put the old votes and round back on screen, and the next
+ * state moved the round on again: a vote cast since, and refused meanwhile, was
+ * never re-sent. Merged as it came, it would settle the claim of a vote cast
+ * again on a card voted on before the reset.
+ */
+export const behindSeenVoteReset = (
+  incoming: Pick<RetroSession, 'voteRound'>,
+  prev: Pick<RetroSession, 'voteRound'>,
+  isOlder: boolean,
+): boolean => isOlder && voteRoundOf(incoming) < voteRoundOf(prev);
 
 /**
  * Re-applies the facilitator's own reset onto `merged` (built from the

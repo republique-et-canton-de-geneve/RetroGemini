@@ -311,6 +311,18 @@ describe('searching a guided board', () => {
     expect(screen.queryByText('Coffee breaks')).toBeNull();
   });
 
+  it('keeps in view the card picked up to move in Brainstorm, with its own control, whatever the search finds', async () => {
+    const user = userEvent.setup();
+    renderSession(createRetro({ phase: 'BRAINSTORM' }), alice);
+    await user.click(await screen.findByRole('button', { name: 'Move the card Flaky deploys to another column.' }));
+    await user.type(screen.getByRole('searchbox', { name: 'Search the cards' }), 'meetings');
+
+    expect(cardTexts().sort()).toEqual(['t-a', 't-c']);
+    expect(screen.getByRole('button', { name: 'Selected to move: Flaky deploys. Activate or press Escape to cancel.' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Move here: move the selected card to To improve.' })).toBeTruthy();
+    expect(screen.getByText('1 result')).toBeTruthy();
+  });
+
   it('starts every phase with no search: the facilitator moves the room on to the whole board', async () => {
     const user = userEvent.setup();
     renderSession(createRetro({ phase: 'BRAINSTORM', _rev: 5 }), alice);
