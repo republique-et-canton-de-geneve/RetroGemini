@@ -45,7 +45,7 @@ const isPlainObject = (value) => value !== null && typeof value === 'object' && 
  * Node writes for a NUL and for a lone surrogate, and one such row fails every
  * read that projects the team records (docs/agents/data-persistence.md).
  */
-const oneLine = (value) => {
+export const oneLine = (value) => {
   let kept = '';
   // By code point: a pair of surrogates comes out whole, a lone one alone.
   for (const character of value) {

@@ -9,7 +9,7 @@ import ProposalVoteButtons from '../ProposalVoteButtons';
  * The team agreements tool of a session (docs/agents/agreements.md): the
  * agreements in force, a field to add one (the facilitator) or propose one
  * (everyone else), and the proposals with their straw votes and the
- * facilitator's decision. Presentational: SessionAgreements holds the writes.
+ * facilitator's decision. Presentational: useAgreementsTool holds the writes.
  */
 
 export type ProposalState = 'accepted' | 'rejected' | 'open';

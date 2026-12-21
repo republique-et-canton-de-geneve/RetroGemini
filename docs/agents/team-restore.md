@@ -66,7 +66,8 @@ and `server/services/teamRestore.js` (pure) decides the record it writes.
 - **Team agreements come back with the backup**, like the templates: they are
   the team's work, not how people get in, so `KEPT_FROM_CURRENT` does not list
   them, and a value that is not a list is refused (`TEAM_LISTS`; see *Team
-  agreements*).
+  agreements*). A session's kudos, polls and kudos switch live inside it, so
+  they come back with it (*Session tools*).
 - **The work comes back; how people get in does not.** The restored record is
   the backup's, less what `KEPT_FROM_CURRENT` keeps: its retrospectives,
   health checks, backlog, member rows, archived members, templates and

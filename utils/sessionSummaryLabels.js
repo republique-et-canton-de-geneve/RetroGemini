@@ -12,9 +12,14 @@
  * render a summary with the app's own translator (`t`, `tp`) and the server
  * with `summaryTranslator`, so the same document reads the same either way.
  *
+ * The words of the kudos and polls sections come from
+ * `sessionToolsSummaryLabels.js`, which has its own drift test.
+ *
  * French follows the dictionaries' typography: U+00A0 before a colon,
  * U+202F before ? ! ;.
  */
+
+import { SESSION_TOOLS_SUMMARY_LABELS } from './sessionToolsSummaryLabels.js';
 
 /** @typedef {'en' | 'fr'} SummaryLanguage */
 
@@ -86,7 +91,8 @@ const en = {
   'mood.question.safety.name': 'Psychological safety',
   'mood.question.collaboration.name': 'Team collaboration',
   'mood.question.workload.name': 'Workload',
-  'mood.question.confidence.name': 'Confidence'
+  'mood.question.confidence.name': 'Confidence',
+  ...SESSION_TOOLS_SUMMARY_LABELS.en
 };
 
 /** @type {Record<keyof typeof en, string>} */
@@ -147,7 +153,8 @@ const fr = {
   'mood.question.safety.name': 'Sécurité psychologique',
   'mood.question.collaboration.name': "Collaboration d'équipe",
   'mood.question.workload.name': 'Charge de travail',
-  'mood.question.confidence.name': 'Confiance'
+  'mood.question.confidence.name': 'Confiance',
+  ...SESSION_TOOLS_SUMMARY_LABELS.fr
 };
 
 /** Both languages' document words, keyed as the TypeScript dictionaries key them. */

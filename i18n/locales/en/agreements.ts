@@ -32,10 +32,13 @@ const agreements = {
   'agreements.error.forbidden': 'Only the facilitator can change the team’s agreements.',
   'agreements.error.empty': 'Write the agreement first.',
 
-  // In a session: the header button and the dialog.
-  'agreements.session.button': 'Team agreements',
+  // In a session: the tab of the session tools dialog, one word so that its
+  // three tabs fit a 320px phone (e2e/i18n.spec.ts), and the dialog.
+  'agreements.tools.tab': 'Agreements',
   // The dialog's title once it holds several tools, each a tab.
   'agreements.tools.title': 'Session tools',
+  // The session tools button's name: what it opens (docs/agents/session-tools.md).
+  'agreements.tools.button': 'Session tools: team agreements, polls and kudos',
   'agreements.session.close': 'Close',
   'agreements.session.intro':
     'The working norms your team has agreed on. Anyone can propose a new one: everyone gives a straw vote, and the facilitator decides.',

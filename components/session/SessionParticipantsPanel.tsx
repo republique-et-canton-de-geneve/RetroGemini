@@ -74,7 +74,7 @@ interface Props {
   memberLine?: (member: User) => ParticipantRowLine | null;
   /** The progress line under the roster. */
   footer: React.ReactNode;
-  /** Session tools drawn in the footer (team agreements' button), shared by both session types. */
+  /** Session tools drawn in the footer (the session tools button), shared by both session types. */
   tools?: React.ReactNode;
   /** The panel's title, with `{count}` for the people listed who have not left, when "Participants (n)" is not what the list is. */
   headingKey?: MessageKey;

@@ -19,6 +19,7 @@
  */
 
 import { DEFAULT_MOOD_QUESTION, isMoodQuestion, moodQuestionNameKey } from './moodQuestions.js';
+import { sessionToolBlocks } from './sessionToolsSummary.js';
 
 /** @typedef {import('./sessionSummary.js').SessionSummary} SessionSummary */
 /** @typedef {import('./sessionSummary.js').SummaryAction} SummaryAction */
@@ -273,7 +274,8 @@ const healthCheckBlocks = (summary, labels) => {
 };
 
 /**
- * The document of a summary, as blocks, in the language `labels` speaks.
+ * The document of a summary, as blocks, in the language `labels` speaks:
+ * the session's own sections, then its kudos and polls when it has some.
  *
  * @param {SessionSummary} summary
  * @param {SummaryLabels} labels
@@ -282,7 +284,8 @@ const healthCheckBlocks = (summary, labels) => {
 export const summaryBlocks = (summary, labels) => [
   { type: 'title', text: summary.name || kindLabel(summary, labels) },
   { type: 'fields', items: summaryFields(summary, labels) },
-  ...(summary.kind === 'retrospective' ? retroBlocks(summary, labels) : healthCheckBlocks(summary, labels))
+  ...(summary.kind === 'retrospective' ? retroBlocks(summary, labels) : healthCheckBlocks(summary, labels)),
+  ...sessionToolBlocks(summary, labels)
 ];
 
 // Control characters but the line breaks, which are handled on their own.

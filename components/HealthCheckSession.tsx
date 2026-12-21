@@ -62,7 +62,7 @@ import { applyRewording, newSessionAction, restoreOriginalText } from './session
 import { ActionCheckContext, type ActionCheckEnvironment } from './session/actionCheckContext';
 import SessionFacilitation from './session/SessionFacilitation';
 import SessionExportPanel from './sessionExport/SessionExportPanel';
-import SessionAgreements from './session/agreements/SessionAgreements';
+import SessionTools from './session/tools/SessionTools';
 import { AgreementsAcceptedHere } from './session/agreements/SessionAgreementLists';
 import { isSessionFacilitator, mayChooseSessionFacilitator, sessionFacilitatorIdOf } from '../utils/sessionFacilitator.js';
 
@@ -187,12 +187,18 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
   // as in a retrospective: put down whenever the session stops being live
   // (setIsLive below), so the roster a reconnection brings back is no news.
   const [rosterReceived, setRosterReceived] = useState(false);
+  // The server's first state since the session was last live is drawn, as in
+  // a retrospective (Session.tsx): a kudos received before it is no news.
+  const [serverStateApplied, setServerStateApplied] = useState(false);
   // Optimistic by default: pause editing only after a confirmed disconnect (see
   // Session.tsx) so the initial connecting window and tests still allow edits.
   const [isLive, setLiveState] = useState<boolean>(true);
   const setIsLive = useCallback((live: boolean) => {
     setLiveState(live);
-    if (!live) setRosterReceived(false);
+    if (!live) {
+      setRosterReceived(false);
+      setServerStateApplied(false);
+    }
   }, []);
   const isLiveRef = useRef<boolean>(true);
   // Set when the server refuses the join (audit H12). Unlike a disconnection
@@ -489,6 +495,7 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
 
       // Local cache only — the originator already persisted (see Session.tsx).
       dataService.applyRemoteHealthCheckSession(team.id, normalizedSession);
+      setServerStateApplied(true);
     });
 
     const unsubJoin = syncService.onMemberJoined(({ userId, userName }) => {
@@ -958,21 +965,22 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
         onUpdate={(mutate) => updateSession((draft) => mutate(draft.settings))}
       />
       {/* The right-hand cluster uses the retro header's breakpoints, which make
-          room for the timer down to 320px (e2e/i18n.spec.ts measures both). */}
-      <div className="flex shrink-0 justify-end items-center gap-1 sm:gap-2">
+          room for the timer down to 320px and for a two-digit count from md
+          to lg (e2e/i18n.spec.ts measures both). */}
+      <div className="flex shrink-0 justify-end items-center gap-1 sm:gap-2 md:max-lg:gap-1.5">
         {/* Real-time sync indicator. As in the retro header, the reassuring
             "live" chip steps aside on the narrowest phones; a lost connection,
             a refused join or a stalled sync always shows (the chip decides). */}
         <SessionSyncChip isLive={isLive} joinDeniedReason={deniedReason} />
-        <SessionAgreements session={session} sessionKind="healthcheck" teamAgreements={team.agreements} currentUserId={currentUser.id}
-          people={participants} isFacilitator={isFacilitator} isLive={isLive && !deniedReason} updateSession={updateSession} panelCollapsed={participantsPanelCollapsed} />
+        <SessionTools session={session} sessionKind="healthcheck" teamAgreements={team.agreements} members={team.members} currentUserId={currentUser.id}
+          people={participants} isFacilitator={isFacilitator} isLive={isLive && !deniedReason} ready={serverStateApplied} updateSession={updateSession} panelCollapsed={participantsPanelCollapsed} />
 
         {/* Participant progress, shown when the panel is collapsed or on
             smaller screens. A count, never a control, as in the retro header:
             below lg the panel is not drawn, and from lg its rail has its own
             button. Expanded, the panel shows from lg (in rem), and the count
             steps aside by that same breakpoint, as in the retro header. Below
-            360px a facilitator's gives way to the agreements' button, as there. */}
+            360px a facilitator's gives way to the session tools button, as there. */}
         <div className={`${isFacilitator ? 'hidden min-[360px]:flex' : 'flex'}${participantsPanelCollapsed ? '' : ' lg:hidden'} items-center gap-0.5 sm:gap-1 h-8 rounded-full border border-slate-200 bg-white px-1.5 sm:px-2.5`}>
           <span className="material-symbols-outlined text-lg! leading-none text-slate-600" aria-hidden="true">groups</span>
           <span className="text-xs font-semibold tabular-nums text-slate-700">
@@ -1018,7 +1026,7 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
         {/* The viewer's own avatar opens the avatar picker, by the retro
             header's rule (AGENTS.md, *Avatars*): at every width for a participant,
             from 440px for a facilitator, whose header also carries the
-            invite button, play and the agreements' button. */}
+            invite button, play and the session tools button. */}
         <ViewerAvatarButton
           user={currentUser}
           avatarId={ownAvatar.avatarIdOf(currentUser.id)}
@@ -1955,8 +1963,8 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
           facilitatorId={sessionFacilitatorIdOf(session)}
           onChooseFacilitator={mayChooseFacilitator ? () => setChoosingFacilitator(true) : undefined}
           tools={
-            <SessionAgreements session={session} sessionKind="healthcheck" teamAgreements={team.agreements} currentUserId={currentUser.id}
-              people={participants} isFacilitator={isFacilitator} isLive={isLive && !deniedReason} updateSession={updateSession} placement="panel" />
+            <SessionTools session={session} sessionKind="healthcheck" teamAgreements={team.agreements} members={team.members} currentUserId={currentUser.id}
+              people={participants} isFacilitator={isFacilitator} isLive={isLive && !deniedReason} ready={serverStateApplied} updateSession={updateSession} placement="panel" />
           }
           onToggleLeft={handleToggleParticipantLeft}
           getMemberDisplay={getMemberDisplay}

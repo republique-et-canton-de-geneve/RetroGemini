@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
-import SessionAgreements from '../components/session/agreements/SessionAgreements';
+import SessionTools from '../components/session/tools/SessionTools';
 import ProposalActionRow from '../components/session/ProposalActionRow';
 import { AgreementsAcceptedHere, AgreementsReminder } from '../components/session/agreements/SessionAgreementLists';
 import { dataService } from '../services/dataService';
@@ -9,9 +9,10 @@ import type { SessionAgreementFields, TeamAgreement } from '../types';
 
 /**
  * Team agreements in a session, one component for both session types
- * (docs/agents/agreements.md): everyone reads them in the tools dialog,
- * proposes one and gives a straw vote; the facilitator adds directly, accepts
- * through the route and rejects in the session.
+ * (docs/agents/agreements.md): everyone reads them in the session tools
+ * dialog (docs/agents/session-tools.md), proposes one and gives a straw vote;
+ * the facilitator adds directly, accepts through the route and rejects in the
+ * session.
  */
 
 vi.mock('../services/dataService', () => ({
@@ -28,7 +29,7 @@ const people = [{ id: 'fac', name: 'Fatima' }, { id: 'ana', name: 'Ana' }];
 const Harness: React.FC<{ initial: Session; userId: string; facilitator: boolean; sent: Session[]; placement?: 'header' | 'panel'; live?: boolean; kind?: 'retrospective' | 'healthcheck' }> = ({ initial, userId, facilitator, sent, placement, live = true, kind = 'retrospective' }) => {
   const [session, setSession] = useState<Session>(initial);
   return (
-    <SessionAgreements
+    <SessionTools
       placement={placement}
       session={session}
       sessionKind={kind}
@@ -48,19 +49,21 @@ const Harness: React.FC<{ initial: Session; userId: string; facilitator: boolean
 };
 
 const open = () => {
-  fireEvent.click(screen.getByRole('button', { name: 'Team agreements' }));
-  return screen.getByRole('dialog', { name: 'Team agreements' });
+  fireEvent.click(screen.getByRole('button', { name: /^Session tools/ }));
+  return screen.getByRole('dialog', { name: 'Session tools' });
 };
 
 describe('team agreements in a session', () => {
   beforeEach(() => write.mockReset());
 
-  it('opens a dialog every participant reads, without a tab strip for one tool', () => {
+  it('opens the session tools every participant reads on the team agreements’ tab, beside polls and kudos', () => {
     render(<Harness initial={{ id: 's1', name: 'Sprint 12', teamAgreements: [agreement('a1'), agreement('a2', { archivedAt: 3 })] }} userId="ana" facilitator={false} sent={[]} />);
     const dialog = open();
     expect(within(dialog).getByText('Rule a1')).toBeInTheDocument();
     expect(within(dialog).queryByText('Rule a2')).not.toBeInTheDocument();
-    expect(within(dialog).queryByRole('tablist')).not.toBeInTheDocument();
+    const tabs = within(within(dialog).getByRole('tablist')).getAllByRole('tab');
+    expect(tabs.map((tab) => tab.textContent?.replace(/^[a-z_]+/, ''))).toEqual(['Agreements', 'Polls', 'Kudos']);
+    expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
@@ -70,7 +73,8 @@ describe('team agreements in a session', () => {
     // header leaves out (the phase bar needs the header's width there).
     render(<Harness initial={{ id: 's1', name: 'Sprint 12' }} userId="fac" facilitator placement="panel" sent={[]} />);
     const opener = screen.getByTestId('session-agreements-panel-button');
-    expect(opener).toHaveTextContent('Team agreements');
+    expect(opener).toHaveTextContent('Session tools');
+    expect(opener).toHaveAccessibleName('Session tools: team agreements, polls and kudos');
     expect(opener).toHaveAttribute('aria-haspopup', 'dialog');
     expect(screen.queryByTestId('session-agreements-button')).not.toBeInTheDocument();
     const dialog = open();

@@ -219,6 +219,21 @@ export const BASELINE: Record<string, number> = {
   'mood-welcome-question': 0,
   'mood-question-dialog': 0,
   'mood-results-participant': 0,
+  // e2e/kudos-polls.spec.ts: the session tools' polls and kudos
+  // (docs/agents/session-tools.md), each scoped: the form that asks a poll,
+  // with a preset and with options of one's own; an open poll with its
+  // results hidden, then shown; the dialog that deletes one; the kudos tab
+  // with a kudos given; the kudos turned off, as a participant reads them; and
+  // the Dashboard's Members tab with the kudos a member received, whole.
+  // Joined at zero.
+  'session-polls-form': 0,
+  'session-polls-custom-form': 0,
+  'session-polls-open': 0,
+  'session-polls-results': 0,
+  'session-polls-delete-dialog': 0,
+  'session-kudos': 0,
+  'session-kudos-off': 0,
+  'dashboard-members-kudos': 0,
 };
 
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];

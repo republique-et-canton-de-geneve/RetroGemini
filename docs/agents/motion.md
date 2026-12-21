@@ -38,7 +38,12 @@ rules:
   its `MOTION_HOOKS` table (`data-ticket-id`, `data-group-id`,
   `data-column-count`, `data-reaction`, `data-vote-count`, and the card text's
   `.whitespace-pre-wrap`). The participants panel does the same for people
-  (`components/session/usePanelMotion.ts`, with `arrivedPeople`).
+  (`components/session/usePanelMotion.ts`, with `arrivedPeople`), and the
+  session tools button for a kudos the viewer receives: it rings (`fx-ring`,
+  a shadow on its pseudo-element, the button never moves), read from two
+  states of the session's kudos and never for the server's first state after
+  a (re)connection nor for the quiet seconds after it
+  (`components/session/tools/useKudosArrivals.ts`; *Session tools*).
 - **A class is put on for one animation and taken off**
   (`components/common/motion/effects.ts` → `playEffect`: at the element's own
   `animationend`, with a timeout as a net; the lengths the net waits for,

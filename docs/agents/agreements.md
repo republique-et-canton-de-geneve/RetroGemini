@@ -13,7 +13,8 @@ team again by every later session.
 | The routes, the only writers of the team's list | `server/routes/teamAgreementRoutes.js` (registered from `registerTeamRoutes`) |
 | The client calls | `services/agreementsApi.ts`, through `dataService.writeAgreements` |
 | The Dashboard's Agreements tab (after Actions) | `components/dashboard/agreements/` |
-| The session button, the tools dialog, the panel, the lists in the steps | `components/session/agreements/` |
+| The panel and the lists in the steps; the tool's writes (`useAgreementsTool`) | `components/session/agreements/` |
+| The session tools button and dialog, shared with polls and kudos | `components/session/tools/` (see *Session tools*) |
 | The straw vote: the action proposals' own vote control | `components/session/ProposalVoteButtons.tsx` |
 | The own-change ledger slices | `components/session/agreements/agreementLedger.ts`, called from `mergeRemoteSession.ts` |
 | The types | the end of `types.ts` (`TeamAgreement`, `AgreementProposal`, `SessionAgreementFields`) |
@@ -99,9 +100,11 @@ team again by every later session.
 
 ## In the session (one behaviour for both types)
 
-- A **"Team agreements" button** in the header (`SessionAgreements`, written
-  once and placed by `SessionHeader` through its `toolsButton` slot and by the
-  health check's header): an icon, its label from 2xl like the tips button's.
+- The **session tools button** in the header (`SessionTools`, written once and
+  placed by `SessionHeader` through its `toolsButton` slot and by the health
+  check's header; *Session tools*): an icon, its label ("Session tools") from
+  2xl like the tips button's, its name "Session tools: team agreements, polls
+  and kudos", plus what awaits the viewer.
   Where it is drawn is measured by the header-fit checks of `e2e/i18n.spec.ts`:
   - at every width, for everyone: the facilitator accepts, rejects and adds
     in its dialog, and below lg nothing else opens it. A facilitator's header
@@ -121,10 +124,12 @@ team again by every later session.
     header says what is going on, and nothing can be written meanwhile. It
     comes back with "Live".
   It opens the **session tools dialog** (`SessionToolsDialog`,
-  a `ModalDialog` portalled to the body: the headers are stacking contexts).
-  The dialog takes a list of tools and draws a tab strip (WAI-ARIA tabs, arrow
-  keys) only when it holds more than one; with one it is named after it. Polls
-  and kudos are meant to join it as tabs.
+  a `ModalDialog` portalled to the body: the headers are stacking contexts),
+  "Session tools", whose first tab is the team agreements' ("Agreements",
+  one word so that the three tabs fit a 320px phone), then Polls and Kudos
+  (*Session tools*). The dialog takes a list of tools and draws a tab
+  strip (WAI-ARIA tabs, arrow keys) only when it holds more than one; with one
+  it is named after it.
 - The panel (`AgreementsPanel`): the agreements in force; a field to **add**
   (the facilitator) or **propose** (anyone else); the proposals, each with who
   proposed it (never in an anonymous session, for anyone, the facilitator
@@ -262,7 +267,7 @@ All fields are new and optional; none changes meaning.
 - `__tests__/agreementsApi.test.ts` — the client: the route's refusals final,
   anything else retried across a rollout, the answered list in the cache.
 - `__tests__/dashboardAgreementsTab.test.tsx`, `__tests__/sessionAgreements.test.tsx`
-  (the dialog, proposals, votes, decisions, nobody named in an anonymous
+  (the dialog's agreements tab, proposals, votes, decisions, nobody named in an anonymous
   session of either type, the straw vote drawn by the action proposals'
   control, the header's button at every width, the panel's button and the
   header's step aside); the facilitator's count and avatar in

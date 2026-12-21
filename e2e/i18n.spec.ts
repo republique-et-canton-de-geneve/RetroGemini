@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 import { dismissAnnouncementsIfPresent } from './helpers/announcements';
 import { ICEBREAKER_QUESTIONS } from '../i18n/content/icebreakers';
 
@@ -131,11 +131,19 @@ test.describe('headers fit in both languages', () => {
 
   // The fonts are awaited first (AGENTS.md, *Headers are measured*): a header measured in the
   // fallback font before Geist arrives says nothing about the one people see.
-  const measure = (page: Page) =>
-    page.evaluate(async () => {
+  // With `count`, the participants' count reads that instead while the header
+  // is measured (a two-digit "12/15", wider than any count a test session
+  // reaches), and reads its own value again before the measurement returns:
+  // the text node React holds is changed in place, never replaced.
+  const measure = (page: Page, count?: string) =>
+    page.evaluate(async (count) => {
       await document.fonts.ready;
       const header = document.querySelector('header')!;
       const width = window.innerWidth;
+      const countText = [...header.querySelectorAll('span.material-symbols-outlined')]
+        .find(s => s.textContent?.trim() === 'groups')?.nextElementSibling?.firstChild ?? null;
+      const ownCount = countText?.nodeValue ?? null;
+      if (count && countText) countText.nodeValue = count;
       const inView = (el: Element | null | undefined) => {
         if (!el) return false;
         const r = el.getBoundingClientRect();
@@ -167,13 +175,13 @@ test.describe('headers fit in both languages', () => {
       // in a session below 440px, with their avatar).
       const hint = document.querySelector('[data-avatar-hint]');
       const hintShown = !!hint && hint.getBoundingClientRect().height > 0;
-      return {
+      const measured = {
         overflow: header.scrollWidth - header.clientWidth,
         hint: hintShown ? inView(hint) && [...hint!.querySelectorAll('button')].every(inView) : null,
         hintOverflow: hintShown ? hint!.scrollWidth - hint!.clientWidth : null,
         pageOverflow: document.documentElement.scrollWidth - width,
         avatar: avatarShown ? inView(avatar) : null,
-        // The session tools' button (team agreements): null where not drawn.
+        // The session tools' button (team agreements, polls, kudos): null where not drawn.
         // From lg, while the participants panel is expanded, the panel's
         // footer draws it instead of the header.
         agreements: (() => {
@@ -210,8 +218,11 @@ test.describe('headers fit in both languages', () => {
           .find(el => /cloud_off|sync_problem|lock/.test(el.textContent ?? ''))),
         barHidden: barShown ? bar!.scrollWidth - bar!.clientWidth : null,
         activeInView,
+        countText: countText?.nodeValue ?? null,
       };
-    });
+      if (count && countText) countText.nodeValue = ownCount;
+      return measured;
+    }, count);
 
   // The timer at its widest: 99:59 is the most it accepts (MAX_TIMER_SECONDS),
   // and five characters is what a 15-minute retro Group phase shows anyway.
@@ -263,20 +274,32 @@ test.describe('headers fit in both languages', () => {
           // The health check's header follows the same rule.
           if (width >= 440) expect(m.avatar, `own avatar in view, ${where}`).toBe(true);
           else expect(m.avatar, `own avatar left to the Dashboard below 440px, ${where}`).toBeNull();
-          // The team agreements' button shows at every width, the facilitator's
-          // only way to that dialog below lg (docs/agents/agreements.md). From
+          // The session tools' button shows at every width, the facilitator's
+          // only way to that dialog below lg (docs/agents/session-tools.md). From
           // lg, while the participants panel is expanded, the panel's footer
           // draws it, not the header; from md to lg it steps aside while the
           // sync chip's label says something other than "Live".
           if (width >= 1024) {
-            expect(m.agreements, `team agreements button left to the panel, ${where}`).toBeNull();
-            expect(m.panelAgreements, `team agreements button in the participants panel, ${where}`).toBe(true);
+            expect(m.agreements, `session tools button left to the panel, ${where}`).toBeNull();
+            expect(m.panelAgreements, `session tools button in the participants panel, ${where}`).toBe(true);
           } else if (width >= 768 && state === 'chip shown') {
-            expect(m.agreements, `team agreements button stepped aside for the chip, ${where}`).toBeNull();
-          } else expect(m.agreements, `team agreements button in view, ${where}`).toBe(true);
+            expect(m.agreements, `session tools button stepped aside for the chip, ${where}`).toBeNull();
+          } else expect(m.agreements, `session tools button in view, ${where}`).toBe(true);
           // Below 360px the facilitator's count gives way to that button.
           if (width < 360) expect(m.count, `participants' count left out below 360px, ${where}`).toBeNull();
           else if (width < 1024) expect(m.count, `participants' count in view, ${where}`).toBe(true);
+          // A two-digit count ("12/15", 12 of 15 finished) still fits, beside
+          // the session tools button, wherever the count is drawn.
+          if (m.count) {
+            const wide = await measure(page, '12/15');
+            expect(wide.countText, `two-digit count drawn, ${where}`).toBe('12/15');
+            expect(wide.overflow, `header overflow with a two-digit count, ${where}`).toBe(0);
+            expect(wide.count, `two-digit count in view, ${where}`).toBe(true);
+            expect(wide.agreements, `session tools button beside a two-digit count, ${where}`).toBe(m.agreements);
+            expect(wide.switcher, `language switcher beside a two-digit count, ${where}`).toBe(true);
+            expect(wide.invite, `invite beside a two-digit count, ${where}`).toBe(true);
+            expect((await measure(page)).countText, `own count back, ${where}`).toBe(m.countText);
+          }
           if (state === 'chip shown') {
             if (width >= 400) expect(m.chip, `sync chip in view, ${where}`).toBe(true);
             else expect(m.banner, `sync banner in view instead of the chip, ${where}`).toBe(true);
@@ -345,6 +368,45 @@ test.describe('headers fit in both languages', () => {
     await page.setViewportSize({ width: 1280, height: 900 });
   };
 
+  // The six kinds of kudos are radio tiles, an icon and a word each: with the
+  // longest single word chosen, every word stays inside its tile and clear of
+  // the chosen tile's tick, the longest on one line, and the Kudos tab scrolls
+  // only downwards, from the narrowest phone to the dialog's full width. 520px
+  // is where a second column starts; 640px is where the dialog's padding grows.
+  // With two columns at 320px and three from 640px, "Congratulations" ran out
+  // of its tile, over its tick and off the tab (27px at 320px).
+  const KUDOS_WIDTHS = [320, 390, 520, 640, 1280];
+  const assertKudosKindsFit = async (page: Page, dialog: Locator, where: string, longest: string) => {
+    await dialog.getByRole('tab', { name: 'Kudos' }).click();
+    await dialog.getByText(longest, { exact: true }).click();
+    await expect(dialog.getByRole('radio', { name: longest })).toBeChecked();
+    for (const width of KUDOS_WIDTHS) {
+      await page.setViewportSize({ width, height: 700 });
+      const m = await dialog.getByRole('tabpanel').evaluate((panel, chosenWord) => {
+        const textOf = (node: Element) => {
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          return range;
+        };
+        const spill: string[] = [];
+        for (const word of panel.querySelectorAll('[data-kudos-kind-word]')) {
+          const tile = word.closest('label')!.getBoundingClientRect();
+          const text = textOf(word).getBoundingClientRect();
+          const tick = word.closest('label')!.querySelector('[data-kudos-kind-tick]')?.getBoundingClientRect();
+          const out = text.left < tile.left - 0.5 || text.right > tile.right + 0.5 || (tick !== undefined && text.right > tick.left + 0.5);
+          if (out) spill.push(word.textContent ?? '');
+        }
+        const chosen = [...panel.querySelectorAll('[data-kudos-kind-word]')].find((word) => word.textContent === chosenWord);
+        return { overflow: panel.scrollWidth - panel.clientWidth, spill, lines: chosen ? textOf(chosen).getClientRects().length : 0 };
+      }, longest);
+      const at = `${where} at ${width}px`;
+      expect(m.overflow, `kudos tab overflow, ${at}`).toBe(0);
+      expect(m.spill, `kudos words out of their tiles or over the tick, ${at}`).toEqual([]);
+      expect(m.lines, `"${longest}" on one line, ${at}`).toBe(1);
+    }
+    await page.setViewportSize({ width: 320, height: 700 });
+  };
+
   // The facilitator accepts, rejects and adds agreements in the session tools
   // dialog: on the narrowest phone too, its button is what a tap reaches, the
   // dialog opens with the field that adds one, and Escape gives the focus back.
@@ -352,12 +414,30 @@ test.describe('headers fit in both languages', () => {
     await page.setViewportSize({ width: 320, height: 700 });
     const opener = page.getByTestId('session-agreements-button');
     await opener.click();
-    const dialog = page.getByRole('dialog', { name: 'Team agreements' });
-    await expect(dialog, `team agreements dialog opens, ${where} at 320px`).toBeVisible();
+    const dialog = page.getByRole('dialog', { name: 'Session tools' });
+    await expect(dialog, `session tools dialog opens, ${where} at 320px`).toBeVisible();
+    // Its three tabs fit the phone: none is cut off by the dialog's edge.
+    const tabsFit = await dialog.getByRole('tablist').evaluate((list) => list.scrollWidth <= list.clientWidth);
+    expect(tabsFit, `session tools tabs fit, ${where} at 320px`).toBe(true);
     await expect(dialog.getByRole('textbox', { name: 'Add an agreement' })).toBeVisible();
+    await assertKudosKindsFit(page, dialog, where, 'Congratulations');
     await page.keyboard.press('Escape');
     await expect(dialog).toHaveCount(0);
     await expect(opener).toBeFocused();
+    // In French too, the longer language: one word a tab ("Accords d’équipe"
+    // overflowed by about 55px in this font).
+    await page.getByTestId('language-option-fr').click();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
+    await opener.click();
+    const french = page.getByRole('dialog', { name: 'Outils de la session' });
+    await expect(french, `session tools dialog opens, ${where} at 320px (fr)`).toBeVisible();
+    const frenchTabsFit = await french.getByRole('tablist').evaluate((list) => list.scrollWidth <= list.clientWidth);
+    expect(frenchTabsFit, `session tools tabs fit, ${where} at 320px (fr)`).toBe(true);
+    await assertKudosKindsFit(page, french, `${where} (fr)`, 'Impressionnant');
+    await page.keyboard.press('Escape');
+    await expect(french).toHaveCount(0);
+    await page.getByTestId('language-option-en').click();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
     await page.setViewportSize({ width: 1280, height: 900 });
   };
 
@@ -418,11 +498,11 @@ test.describe('headers fit in both languages', () => {
       await guest.getByRole('button', { name: 'Join Retrospective' }).click();
       await expect(guest.getByRole('heading', { name: 'Icebreaker' })).toBeVisible({ timeout: 15_000 });
       await assertPickerOpens(guest, 'retro, participant', [320, 390]);
-      // A participant's header keeps the team agreements' button at every width.
+      // A participant's header keeps the session tools button at every width.
       await guest.setViewportSize({ width: 320, height: 844 });
       await guest.getByTestId('language-option-fr').click();
       const narrow = await measure(guest);
-      expect(narrow.agreements, 'team agreements button in view, retro, participant at 320px (fr)').toBe(true);
+      expect(narrow.agreements, 'session tools button in view, retro, participant at 320px (fr)').toBe(true);
       expect(narrow.overflow, 'header overflow, retro, participant at 320px (fr)').toBe(0);
     } finally {
       await guestContext.close();

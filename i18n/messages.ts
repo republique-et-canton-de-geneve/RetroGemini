@@ -29,7 +29,9 @@ import insightsEn from './locales/en/insights';
 import inviteEn from './locales/en/invite';
 import jiraEn from './locales/en/jira';
 import loginEn from './locales/en/login';
+import kudosEn from './locales/en/kudos';
 import phasesEn from './locales/en/phases';
+import pollsEn from './locales/en/polls';
 import sessionEn from './locales/en/session';
 import moodEn from './locales/en/mood';
 import sharedEn from './locales/en/shared';
@@ -56,7 +58,9 @@ import insightsFr from './locales/fr/insights';
 import inviteFr from './locales/fr/invite';
 import jiraFr from './locales/fr/jira';
 import loginFr from './locales/fr/login';
+import kudosFr from './locales/fr/kudos';
 import phasesFr from './locales/fr/phases';
+import pollsFr from './locales/fr/polls';
 import sessionFr from './locales/fr/session';
 import moodFr from './locales/fr/mood';
 import sharedFr from './locales/fr/shared';
@@ -86,7 +90,9 @@ export const NAMESPACES = {
   invite: [inviteEn, inviteFr],
   jira: [jiraEn, jiraFr],
   login: [loginEn, loginFr],
+  kudos: [kudosEn, kudosFr],
   phases: [phasesEn, phasesFr],
+  polls: [pollsEn, pollsFr],
   session: [sessionEn, sessionFr],
   mood: [moodEn, moodFr],
   shared: [sharedEn, sharedFr],
@@ -116,7 +122,9 @@ export const en = {
   ...inviteEn,
   ...jiraEn,
   ...loginEn,
+  ...kudosEn,
   ...phasesEn,
+  ...pollsEn,
   ...sessionEn,
   ...moodEn,
   ...sharedEn,
@@ -149,7 +157,9 @@ export const fr: Messages = {
   ...inviteFr,
   ...jiraFr,
   ...loginFr,
+  ...kudosFr,
   ...phasesFr,
+  ...pollsFr,
   ...sessionFr,
   ...moodFr,
   ...sharedFr,
