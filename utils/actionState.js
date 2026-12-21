@@ -67,6 +67,23 @@ const sameState = (a, b) =>
   a.done === b.done && (a.assigneeId ?? null) === (b.assigneeId ?? null) && a.text === b.text;
 
 /**
+ * The action `next`, stamped with `now` when its state differs from
+ * `previous`, its earlier copy, or when there is none; returned as it is
+ * otherwise, and when it is not an object.
+ *
+ * @template T
+ * @param {unknown} previous
+ * @param {T} next
+ * @param {string} now
+ * @returns {T}
+ */
+export const stampActionStateChange = (previous, next, now) => {
+  if (!next || typeof next !== 'object') return next;
+  if (previous && typeof previous === 'object' && sameState(previous, next)) return next;
+  return { ...next, stateChangedAt: now };
+};
+
+/**
  * Stamps, with `now`, each action of `next` whose state differs from its copy
  * in `previous`, or that `previous` does not hold; the others are returned as
  * they are. A `next` that is not a list is returned as it is.
@@ -84,10 +101,7 @@ export const stampActionStateChanges = (previous, next, now) => {
       .filter((action) => action && typeof action === 'object')
       .map((action) => [action.id, action])
   );
-  return next.map((action) => {
-    if (!action || typeof action !== 'object') return action;
-    const earlier = before.get(action.id);
-    if (earlier && sameState(earlier, action)) return action;
-    return { ...action, stateChangedAt: now };
-  });
+  return next.map((action) =>
+    stampActionStateChange(action && typeof action === 'object' ? before.get(action.id) : undefined, action, now)
+  );
 };

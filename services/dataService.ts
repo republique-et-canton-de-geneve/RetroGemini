@@ -36,7 +36,7 @@ import { getRetroTemplatePresets } from '../i18n/content/retroTemplates';
 import { getDefaultIcebreaker, localizeIcebreaker } from '../i18n/content/icebreakers';
 import { HEALTH_CHECK_LIBRARY_MODELS } from '../i18n/content/healthCheckModels';
 import { writeTeamAgreements, type AgreementAction } from './agreementsApi';
-import { recordStateIsNewer, stampActionStateChanges, withoutDisplayFields } from '../utils/actionState.js';
+import { recordStateIsNewer, stampActionStateChange, withoutDisplayFields } from '../utils/actionState.js';
 import {
   SESSION_REVOKED,
   clearSessionRevoked,
@@ -1642,7 +1642,7 @@ export const dataService = {
     // change of state is stamped (utils/actionState.js).
     const action = withoutDisplayFields(shown);
     const stamped = (stored: ActionItem, next: ActionItem): ActionItem =>
-      stampActionStateChanges([stored], [next], new Date().toISOString())![0];
+      stampActionStateChange(stored, next, new Date().toISOString());
 
     const idx = team.globalActions.findIndex(a => a.id === action.id);
     if(idx !== -1) {

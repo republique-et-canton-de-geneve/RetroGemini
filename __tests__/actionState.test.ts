@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   ACTION_DISPLAY_FIELDS,
   recordStateIsNewer,
+  stampActionStateChange,
   stampActionStateChanges,
   withoutDisplayFields
 } from '../utils/actionState.js';
+import type { ActionItem } from '../types';
 
 /**
  * The rules of an action's copies (docs/agents/data-persistence.md →
@@ -12,9 +14,9 @@ import {
  * stores, and which copy's state is the newer.
  */
 
-const action = (overrides: Record<string, unknown> = {}) => ({
+const action = (overrides: Record<string, unknown> = {}): ActionItem => ({
   id: 'a1', text: 'Pair more', assigneeId: null, done: false, type: 'new', proposalVotes: {}, ...overrides
-});
+}) as ActionItem;
 
 describe('a display copy', () => {
   it('drops the fields a screen adds for display, and nothing else', () => {
@@ -59,6 +61,20 @@ describe("an action's state, between the record and a session", () => {
     // A list that is not one is left as it is.
     expect(stampActionStateChanges(before, undefined, now)).toBeUndefined();
     expect(stampActionStateChanges(undefined, [action()], now)[0].stateChangedAt).toBe(now);
+  });
+});
+
+describe('one action written back', () => {
+  const now = new Date(2026, 11, 20, 10, 30).toISOString();
+
+  it('is stamped when its state changed, and returned as it is otherwise', () => {
+    const stored = action({ stateChangedAt: new Date(2026, 11, 20, 10, 1).toISOString() });
+    const same = action({ stateChangedAt: stored.stateChangedAt, impactRatings: { u1: 3 } });
+    expect(stampActionStateChange(stored, same, now)).toBe(same);
+    expect(stampActionStateChange(stored, action({ done: true }), now)).toMatchObject({ done: true, stateChangedAt: now });
+    expect(stampActionStateChange(stored, action({ assigneeId: 'u2' }), now).stateChangedAt).toBe(now);
+    expect(stampActionStateChange(undefined, action(), now).stateChangedAt).toBe(now);
+    expect(stampActionStateChange(stored, null, now)).toBeNull();
   });
 });
 

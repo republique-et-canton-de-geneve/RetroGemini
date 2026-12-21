@@ -25,7 +25,7 @@ const createStore = () => {
   const sessions = new Map<string, Record<string, unknown>>();
   const index = new Map<string, string>();
   return {
-    ...createTeamAuthStateDouble(async (teamId: string) => teams.get(teamId) || null),
+    ...createTeamAuthStateDouble((teamId: string) => teams.has(teamId)),
     loadTeam: async (teamId: string) => teams.get(teamId) || null,
     loadTeamRaw: async (teamId: string) => teams.get(teamId) || null,
     teamExists: async (teamId: string) => teams.has(teamId),

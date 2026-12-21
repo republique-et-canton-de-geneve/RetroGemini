@@ -44,7 +44,7 @@ const dayOf = (year: number, month: number, date: number): number | null => {
 
 /** What the native parser makes of text holding a four-digit year and another number, else null. */
 const nativeDate = (text: string): number | null => {
-  const numbers = text.match(NUMBERS) ?? [];
+  const numbers: string[] = text.match(NUMBERS) ?? [];
   if (numbers.length < 2 || !numbers.some((number) => number.length === 4)) return null;
   const parsed = Date.parse(text);
   return Number.isFinite(parsed) ? parsed : null;

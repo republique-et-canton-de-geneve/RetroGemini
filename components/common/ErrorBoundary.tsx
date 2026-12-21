@@ -39,6 +39,10 @@ const ErrorFallback = ({ onReload }: { onReload: () => void }) => {
 
 const reloadPage = () => window.location.reload();
 
+/** Vitest runs the unit tests in Vite's `test` mode. */
+const inUnitTests = (): boolean =>
+  (import.meta as ImportMeta & { env?: { MODE?: string } }).env?.MODE === 'test';
+
 class ErrorBoundary extends Component<Props, State> {
   state: State = { error: null };
 
@@ -53,7 +57,7 @@ class ErrorBoundary extends Component<Props, State> {
   render(): ReactNode {
     const { error } = this.state;
     if (!error) return this.props.children;
-    if (this.props.surfaceErrors ?? import.meta.env.MODE === 'test') throw error;
+    if (this.props.surfaceErrors ?? inUnitTests()) throw error;
     return <ErrorFallback onReload={this.props.onReload ?? reloadPage} />;
   }
 }
