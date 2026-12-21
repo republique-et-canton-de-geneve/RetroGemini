@@ -155,6 +155,7 @@ import { useAiEnabled } from './session/useAiEnabled';
 import { applyRewording, newSessionAction, restoreOriginalText } from './session/actionRewording';
 import { ActionCheckContext, type ActionCheckEnvironment } from './session/actionCheckContext';
 import { reconciledNameAndDate } from '../utils/memberName.js';
+import { moodForAi } from '../utils/moodQuestions.js';
 import { isAnonymousSession, sessionAvatarOf, stampOwnAvatarEntry, viewerInitials } from './session/sessionAvatars';
 
 const generateLocalId = () => randomId();
@@ -2080,7 +2081,8 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
           tickets: session.tickets,
           groups: session.groups,
           actions: session.actions,
-          happiness: session.happiness,
+          // The opening question asked, never leftover sprint answers (docs/agents/mood.md).
+          ...moodForAi(session),
           roti: session.roti
         }
       })

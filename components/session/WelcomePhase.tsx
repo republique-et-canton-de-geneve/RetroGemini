@@ -1,4 +1,4 @@
-import React, { useId, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from '../../i18n/I18nContext';
 import { RetroSession, User } from '../../types';
 import { moodAnswersOf, moodQuestionOf, writeMoodAnswer, writeMoodQuestion } from '../../utils/moodQuestions.js';
@@ -40,6 +40,20 @@ const WelcomePhase: React.FC<Props> = ({
   const scores = Object.entries(answers).filter(([userId]) => !leftSet.has(userId)).map(([, score]) => score);
   const voterCount = scores.length;
   const revealed = session.settings.revealHappiness;
+  // Only the facilitator changes the question, and only until the results
+  // are revealed: what is shown then is the result of one question.
+  const mayChangeQuestion = isFacilitator && !revealed;
+  const headingRef = useRef<HTMLHeadingElement>(null);
+
+  // The right can go while the dialog is open (the results revealed from the
+  // facilitator's other screen, the role handed on): the dialog goes with it,
+  // and does not come back by itself should the right return. Its link went
+  // too, so the focus it would have gone back to lands on the step's heading.
+  useEffect(() => {
+    if (!choosingQuestion || mayChangeQuestion) return;
+    setChoosingQuestion(false);
+    if (!document.activeElement || document.activeElement === document.body) headingRef.current?.focus();
+  }, [choosingQuestion, mayChangeQuestion]);
 
   return (
     // Positioned, as every phase box that scrolls on its own: nothing
@@ -50,10 +64,10 @@ const WelcomePhase: React.FC<Props> = ({
     // its top, where no scroll reaches.
     <div className="relative flex flex-col items-center h-full p-8 overflow-y-auto bg-slate-50">
       <div className="my-auto w-full flex flex-col items-center">
-        <h2 className="text-2xl font-semibold tracking-tight text-slate-900 mb-2 text-center">{t(copy.title)}</h2>
+        <h2 ref={headingRef} tabIndex={-1} className="text-2xl font-semibold tracking-tight text-slate-900 mb-2 text-center outline-hidden">{t(copy.title)}</h2>
         {/* Polite: a participant hears the new question when the facilitator changes it. */}
         <p id={questionId} aria-live="polite" className="text-slate-600 mb-8 text-center">{t(copy.text)}</p>
-        {isFacilitator && !revealed && (
+        {mayChangeQuestion && (
           <button type="button" onClick={() => setChoosingQuestion(true)} className={`${LINK_BUTTON} -mt-5 mb-8`}>
             <span className="material-symbols-outlined text-lg! leading-none" aria-hidden="true">edit</span>
             {t('mood.change.open')}
@@ -98,14 +112,20 @@ const WelcomePhase: React.FC<Props> = ({
         )}
       </div>
 
-      {choosingQuestion && (
+      {choosingQuestion && mayChangeQuestion && (
         <MoodQuestionDialog
           current={question}
           answeredCount={voterCount}
           onCancel={() => setChoosingQuestion(false)}
           onChoose={(next) => {
             setChoosingQuestion(false);
-            if (next !== question) updateSession((draft) => writeMoodQuestion(draft, next));
+            // Checked again on the session the write is built on: results
+            // revealed meanwhile keep the question they were counted on.
+            if (next !== question) {
+              updateSession((draft) => {
+                if (!draft.settings.revealHappiness) writeMoodQuestion(draft, next);
+              });
+            }
           }}
         />
       )}

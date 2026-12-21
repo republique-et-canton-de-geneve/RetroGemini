@@ -47,26 +47,39 @@ const makeSession = (overrides: Partial<RetroSession> = {}, settings: Partial<Re
   ...overrides
 });
 
-/** Renders the step with an `updateSession` that applies each updater, as Session.tsx does. */
-const renderWelcome = (session: RetroSession, user: User = facilitator, { french = false } = {}) => {
+/**
+ * Renders the step with an `updateSession` that applies each updater, as
+ * Session.tsx does: on the last write, or on `writeOn` (the session as it
+ * stands when the write is built), or on the session shown. `show` draws the
+ * step again with what another screen changed.
+ */
+const renderWelcome = (
+  session: RetroSession,
+  user: User = facilitator,
+  { french = false, writeOn }: { french?: boolean; writeOn?: RetroSession } = {}
+) => {
   const writes: RetroSession[] = [];
   const updateSession = vi.fn((updater: (draft: RetroSession) => void) => {
-    const draft = JSON.parse(JSON.stringify(writes.at(-1) ?? session)) as RetroSession;
+    const draft = JSON.parse(JSON.stringify(writes.at(-1) ?? writeOn ?? session)) as RetroSession;
     updater(draft);
     writes.push(draft);
   });
-  const ui = (
-    <WelcomePhase
-      session={session}
-      currentUser={user}
-      participantsCount={3}
-      isFacilitator={user.role === 'facilitator'}
-      updateSession={updateSession}
-      onNext={vi.fn()}
-    />
-  );
-  const view = render(french ? <LanguageProvider initialLanguage="fr">{ui}</LanguageProvider> : ui);
-  return { ...view, writes, updateSession };
+  const ui = (current: RetroSession, viewer: User) => {
+    const step = (
+      <WelcomePhase
+        session={current}
+        currentUser={viewer}
+        participantsCount={3}
+        isFacilitator={viewer.role === 'facilitator'}
+        updateSession={updateSession}
+        onNext={vi.fn()}
+      />
+    );
+    return french ? <LanguageProvider initialLanguage="fr">{step}</LanguageProvider> : step;
+  };
+  const view = render(ui(session, user));
+  const show = (next: RetroSession, viewer: User = user) => view.rerender(ui(next, viewer));
+  return { ...view, writes, updateSession, show };
 };
 
 const choices = () => within(screen.getByRole('group', { name: /How|Comment|Votre|Quelle|À quel/ })).getAllByRole('button');
@@ -200,6 +213,48 @@ describe('the facilitator’s choice of question', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Happiness check' }));
     fireEvent.click(screen.getByRole('button', { name: 'Ask this question' }));
     expect(writes.at(-1)?.settings).not.toHaveProperty('moodQuestion');
+  });
+
+  it('closes, writing nothing, when the results are revealed from another screen while it is open', () => {
+    // The facilitator has the dialog open on the laptop, and reveals the
+    // results from the phone: the results shown are the sprint question's.
+    const { show, updateSession } = renderWelcome(makeSession({ happiness: { 'p-1': 4 } }));
+    fireEvent.click(screen.getByRole('button', { name: 'Change question' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('radio', { name: 'Energy level' }));
+
+    show(makeSession({ happiness: { 'p-1': 4 } }, { revealHappiness: true }));
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Ask this question' })).toBeNull();
+    expect(updateSession).not.toHaveBeenCalled();
+    // The link that opened it went with the reveal: the focus lands on the
+    // step's heading rather than on the page's body.
+    expect(screen.getByRole('heading', { name: 'Happiness Check' })).toHaveFocus();
+  });
+
+  it('closes when the facilitator’s role goes while it is open, and does not come back with it', () => {
+    const session = makeSession();
+    const { show } = renderWelcome(session);
+    fireEvent.click(screen.getByRole('button', { name: 'Change question' }));
+
+    show(session, { ...facilitator, role: 'participant' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    show(session, facilitator);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Change question' })).toBeInTheDocument();
+  });
+
+  it('keeps the question the results were revealed on, when the reveal reaches the session as the choice is written', () => {
+    const { writes } = renderWelcome(makeSession(), facilitator, {
+      writeOn: makeSession({}, { revealHappiness: true })
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Change question' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Energy level' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Ask this question' }));
+
+    expect(writes.at(-1)?.settings).not.toHaveProperty('moodQuestion');
+    expect(writes.at(-1)?.settings.revealHappiness).toBe(true);
   });
 });
 

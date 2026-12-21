@@ -4,16 +4,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import LanguageProvider from '../i18n/LanguageProvider';
 import Dashboard from '../components/Dashboard';
 import { dataService } from '../services/dataService';
-import { initialMoodQuestion } from '../components/dashboard/newRetroMoodQuestion';
 import type { Language } from '../i18n/languages';
 import type { RetroSession, Team, User } from '../types';
 
 /**
  * The opening question chosen as the retrospective is created
  * (docs/agents/mood.md): the "Start New Retrospective" dialog offers it among
- * the new session's settings, starting from the question the team's latest
- * guided retrospective asked, so a team that tracks its energy keeps tracking
- * it. An open board has no Welcome step, and the field steps aside for it.
+ * the new session's settings, on the sprint question each time it opens, the
+ * default the owner's brief names: a question chosen once for one
+ * retrospective is not carried into the next. An open board has no Welcome
+ * step, and the field steps aside for it.
  */
 
 vi.mock('../services/dataService', () => ({
@@ -82,17 +82,6 @@ const openDialog = (label: RegExp) => {
   return screen.getByRole('dialog');
 };
 
-describe('the question a new retrospective starts with', () => {
-  it('is the one the team’s latest guided retrospective asked, an open board skipped', () => {
-    const board = retro('board', { phase: 'OPEN_BOARD', status: 'IN_PROGRESS' }, { moodQuestion: 'safety' });
-    expect(initialMoodQuestion([board, retro('r2', {}, { moodQuestion: 'workload' }), retro('r1')])).toBe('workload');
-    expect(initialMoodQuestion([retro('r2'), retro('r1', {}, { moodQuestion: 'energy' })])).toBe('sprint');
-    expect(initialMoodQuestion([board])).toBe('sprint');
-    expect(initialMoodQuestion([])).toBe('sprint');
-    expect(initialMoodQuestion([retro('r3', {}, { moodQuestion: 'weather' })])).toBe('sprint');
-  });
-});
-
 describe('Start New Retrospective — opening question', () => {
   beforeEach(() => {
     globalThis.fetch = vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve({}) }) as never;
@@ -126,14 +115,23 @@ describe('Start New Retrospective — opening question', () => {
     expect(vi.mocked(dataService.createSession).mock.calls[0][3]).toEqual({ isAnonymous: false, templateLanguage: 'en', moodQuestion: 'confidence' });
   });
 
-  it('starts from the latest retrospective’s question, and asks the sprint question without a setting', () => {
+  it('starts on the sprint question whatever the latest retrospective asked, and asks it without a setting', () => {
     renderDashboard(buildTeam([retro('r2', {}, { moodQuestion: 'energy' })]));
     const dialog = openDialog(/New Retrospective$/);
-    const field = within(dialog).getByRole('combobox', { name: 'Opening question' });
-    expect(field).toHaveValue('energy');
-    fireEvent.change(field, { target: { value: 'sprint' } });
+    expect(within(dialog).getByRole('combobox', { name: 'Opening question' })).toHaveValue('sprint');
     fireEvent.click(within(dialog).getByTestId('retro-template-start_stop_continue'));
     expect(vi.mocked(dataService.createSession).mock.calls[0][3]).toEqual({ isAnonymous: false, templateLanguage: 'en' });
+  });
+
+  it('starts on the sprint question again each time the dialog opens', () => {
+    renderDashboard(buildTeam());
+    const dialog = openDialog(/New Retrospective$/);
+    fireEvent.change(within(dialog).getByRole('combobox', { name: 'Opening question' }), { target: { value: 'workload' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close new retrospective dialog' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    const again = openDialog(/New Retrospective$/);
+    expect(within(again).getByRole('combobox', { name: 'Opening question' })).toHaveValue('sprint');
   });
 
   it('steps aside for an open board, which asks no opening question', () => {

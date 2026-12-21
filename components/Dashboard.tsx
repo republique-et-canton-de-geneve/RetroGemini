@@ -28,7 +28,6 @@ import StarRating from './common/StarRating';
 import { isActionImpactRatingEnabled } from './session/closedActionsForRating';
 import SessionFacilitatorField from './dashboard/SessionFacilitatorField';
 import NewRetroMoodQuestionField from './dashboard/NewRetroMoodQuestionField';
-import { initialMoodQuestion } from './dashboard/newRetroMoodQuestion';
 import { DEFAULT_MOOD_QUESTION, type MoodQuestionId } from '../utils/moodQuestions.js';
 import SessionExportButton from './sessionExport/SessionExportButton';
 import { groupHealthChecksByTemplate } from './dashboard/healthCheckUtils';
@@ -248,7 +247,7 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
   // A guided retrospective, or an open board (utils/openBoard.ts): every card
   // activity on one screen, kept open. Reset each time the dialog opens.
   const [boardType, setBoardType] = useState<'guided' | 'open'>('guided');
-  // The Welcome step's opening question (docs/agents/mood.md), set again each time the dialog opens.
+  // The Welcome step's opening question (docs/agents/mood.md): the sprint question each time the dialog opens.
   const [newRetroMoodQuestion, setNewRetroMoodQuestion] = useState<MoodQuestionId>(DEFAULT_MOOD_QUESTION);
   const [showRetroTemplateBuilder, setShowRetroTemplateBuilder] = useState(false);
   const [retroTemplateName, setRetroTemplateName] = useState('');
@@ -331,7 +330,7 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
     setIsAnonymous(false);
     setNewSessionFacilitatorId('');
     setBoardType('guided');
-    setNewRetroMoodQuestion(initialMoodQuestion(team.retrospectives));
+    setNewRetroMoodQuestion(DEFAULT_MOOD_QUESTION);
     setShowNewRetroModal(true);
   };
 

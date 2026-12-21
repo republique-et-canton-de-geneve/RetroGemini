@@ -1,9 +1,9 @@
 /**
  * The opening question of a retrospective's Welcome step
  * (docs/agents/mood.md): the rules the Welcome step, the participants panel,
- * the header, the Insights tab and the meeting export all read the question
- * through. Plain JavaScript, so the summary e-mail the server builds reads
- * the question exactly as the screens do.
+ * the header, the Insights tab, the meeting export and the AI requests all
+ * read the question through. Plain JavaScript, so the summary e-mail and the
+ * AI prompts the server builds read the question exactly as the screens do.
  *
  * ## Stored fields
  *
@@ -126,3 +126,37 @@ export const writeMoodQuestion = (draft, question) => {
  * @param {MoodQuestionId} question
  */
 export const moodQuestionNameKey = (question) => `mood.question.${question}.name`;
+
+/**
+ * The opening check as it is sent to the AI summary and the release analysis
+ * (server/services/aiService.js). `happiness` holds the sprint question's
+ * answers, as it always has, but only while that question is asked: the
+ * sprint answers given before the facilitator changed the question, or by a
+ * browser of the previous release, are never sent as the retrospective's
+ * mood. Another question's answers go in `moodCheck`, with the question,
+ * which a pod of the previous release ignores. Every valid answer to the
+ * question asked is sent, as the happiness vote always was.
+ *
+ * @param {unknown} session
+ * @returns {{ happiness: Record<string, number>, moodCheck?: { question: MoodQuestionId, answers: Record<string, number> } }}
+ */
+export const moodForAi = (session) => {
+  const question = moodQuestionOf(session);
+  const answers = moodAnswersOf(session, question);
+  return question === DEFAULT_MOOD_QUESTION ? { happiness: answers } : { happiness: {}, moodCheck: { question, answers } };
+};
+
+/**
+ * `moodCheck` read back on the server, which trusts nothing a client sends: a
+ * question this release knows, other than the sprint one (whose answers come
+ * as `happiness`, so never twice), and its valid scores. Null when there is no
+ * such check.
+ *
+ * @param {unknown} value
+ * @returns {{ question: MoodQuestionId, scores: number[] } | null}
+ */
+export const readMoodCheck = (value) => {
+  if (!isPlainObject(value) || !isMoodQuestion(value.question) || value.question === DEFAULT_MOOD_QUESTION) return null;
+  const scores = Object.values(isPlainObject(value.answers) ? value.answers : {}).filter(isMoodScore);
+  return scores.length > 0 ? { question: value.question, scores } : null;
+};

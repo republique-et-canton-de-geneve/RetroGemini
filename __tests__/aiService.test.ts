@@ -310,6 +310,45 @@ describe('aiService', () => {
       });
       expect(result).toBe('Action-focused retro.');
     });
+
+    // The Welcome step asked another question than the sprint one
+    // (docs/agents/mood.md, `moodForAi`): its answers come as `moodCheck`,
+    // named, with the end of the scale that is good, since "Workload: 2/5"
+    // alone does not say it.
+    const promptFor = async (sessionData: Record<string, unknown>) => {
+      mockDataStore.loadGlobalSettings.mockResolvedValue({
+        ai: { enabled: true, apiUrl: 'https://llm.example.com/v1' }
+      });
+      setupMockResponse(200, JSON.stringify({ choices: [{ message: { content: 'Summary.' } }] }));
+      await aiService.generateRetroSummary({
+        name: 'Sprint 43 Retro',
+        columns: [{ id: 'col1', title: 'Went Well' }],
+        tickets: [{ id: 't1', colId: 'col1', text: 'Good teamwork', groupId: null }],
+        ...sessionData
+      });
+      const reqObj = mockRequest.mock.results[0].value;
+      return JSON.parse(reqObj.write.mock.calls[0][0]).messages[1].content as string;
+    };
+
+    it('names the opening question another than the sprint one, with its average and its scale', async () => {
+      const content = await promptFor({
+        happiness: {},
+        moodCheck: { question: 'workload', answers: { u1: 2, u2: 3, u3: 'x', u4: 9 } }
+      });
+      expect(content).toContain('## Opening check (Workload): 2.5/5 average (2 votes, 5 = best)');
+      expect(content).not.toContain('Team Happiness');
+    });
+
+    it.each([
+      ['the sprint question, whose answers come as happiness', { question: 'sprint', answers: { u1: 5 } }],
+      ['a question this release does not know', { question: 'weather', answers: { u1: 5 } }],
+      ['no valid score', { question: 'energy', answers: { u1: 'high', u2: 6 } }],
+      ['no answers', { question: 'energy' }],
+      ['not an object', 'energy']
+    ])('reads no opening check from %s', async (_what, moodCheck) => {
+      const content = await promptFor({ happiness: {}, moodCheck });
+      expect(content).not.toContain('Opening check');
+    });
   });
 
   // A lone UTF-16 surrogate the AI server escaped alone (half an emoji) would

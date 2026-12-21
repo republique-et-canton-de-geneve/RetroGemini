@@ -56,7 +56,11 @@ dropped. That client always shows the sprint question and writes its answer to
 person as not having answered, until their browser loads the new release. A
 pod of the previous release does not protect `settings.moodQuestion`, so
 during the rollout a participant's write that pod serves can change the
-question. Both end with the last old pod and the last old browser.
+question. The AI summary and the release analysis carry another question's
+answers in a new optional request field, `moodCheck`, which that pod ignores,
+and a facilitator's browser of the previous release still sends the sprint
+answers as happiness whatever the question. All of this ends with the last old
+pod and the last old browser.
 
 ### Architecture for High Availability
 - **Multi-pod support**: Use Redis or PostgreSQL Socket.IO adapter for cross-pod communication

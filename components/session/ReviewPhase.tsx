@@ -8,6 +8,7 @@ import { dataService } from '../../services/dataService';
 import { noteRevokedResponse } from '../../services/sessionRevocation';
 import { getTicketOriginColumn } from '../../utils/retroGrouping';
 import { ticketQuote } from '../../utils/textCut';
+import { moodForAi } from '../../utils/moodQuestions.js';
 import { ROTI_FOLLOW_UP_LINK_ID } from './retroConstants';
 import TicketOriginBadge from './TicketOriginBadge';
 import JiraActionControl from '../jira/JiraActionControl';
@@ -312,7 +313,8 @@ const ReviewPhase: React.FC<Props> = ({
             tickets: session.tickets,
             groups: session.groups,
             actions: session.actions,
-            happiness: session.happiness,
+            // The opening question asked, never leftover sprint answers (docs/agents/mood.md).
+            ...moodForAi(session),
             roti: session.roti
           }
         })

@@ -269,6 +269,31 @@ describe('aiService.generateReleaseAnalysis', () => {
     expect(userContent).toContain('Slow CI pipeline');
   });
 
+  // Each retrospective's opening check, under the question it asked
+  // (docs/agents/mood.md, `moodForAi`): the sprint question's answers as
+  // happiness, as before; another question's named, with its scale.
+  it('labels each retrospective’s opening check with the question it asked', async () => {
+    mockDataStore.loadGlobalSettings.mockResolvedValue({
+      ai: { enabled: true, apiUrl: 'https://llm.example.com/v1' }
+    });
+    setupMockResponse(200, JSON.stringify({ choices: [{ message: { content: 'OK' } }] }));
+
+    await aiService.generateReleaseAnalysis({
+      retrospectives: [
+        buildRetro({ id: 'r1', name: 'Sprint 169' }),
+        buildRetro({ id: 'r2', name: 'Sprint 170', happiness: {}, moodCheck: { question: 'energy', answers: { u1: 4 } } }),
+        buildRetro({ id: 'r3', name: 'Sprint 171', happiness: {}, moodCheck: { question: 'sprint', answers: { u1: 1 } } })
+      ]
+    });
+
+    const reqObj = mockRequest.mock.results[0].value;
+    const userContent = JSON.parse(reqObj.write.mock.calls[0][0]).messages[1].content;
+    expect(userContent).toContain('Team happiness: 4.5/5 (2 votes)');
+    expect(userContent).toContain('Opening check (Energy level): 4.0/5 (1 vote, 5 = best)');
+    // The sprint question's answers come as happiness, never as a check.
+    expect(userContent.match(/Opening check/g)).toHaveLength(1);
+  });
+
   it('keeps forcing the release analysis directive in default mode', async () => {
     mockDataStore.loadGlobalSettings.mockResolvedValue({
       ai: { enabled: true, apiUrl: 'https://llm.example.com/v1' }

@@ -86,7 +86,7 @@ test.describe('The opening question', () => {
 
     await facilitator.getByRole('button', { name: 'New Retrospective' }).click();
     const openingQuestion = facilitator.getByRole('combobox', { name: 'Opening question' });
-    // A team's first retrospective asks the sprint question, as every retrospective did before.
+    // Every new retrospective starts on the sprint question, the default.
     await expect(openingQuestion).toHaveValue('sprint');
     await openingQuestion.selectOption({ label: 'Energy level' });
     await facilitator.getByTestId('retro-template-start_stop_continue').click();
