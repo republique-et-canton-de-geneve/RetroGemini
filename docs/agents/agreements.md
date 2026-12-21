@@ -14,7 +14,7 @@ team again by every later session.
 | The client calls | `services/agreementsApi.ts`, through `dataService.writeAgreements` |
 | The Dashboard's Agreements tab (after Actions) | `components/dashboard/agreements/` |
 | The panel and the lists in the steps; the tool's writes (`useAgreementsTool`) | `components/session/agreements/` |
-| The session tools button and dialog, shared with polls and kudos | `components/session/tools/` (see *Session tools*) |
+| The side panel's rail and drawer, the header's button and the dialog, shared with polls and kudos | `components/session/tools/`, `components/session/SessionPanelRail.tsx` (see *Session tools*) |
 | The straw vote: the action proposals' own vote control | `components/session/ProposalVoteButtons.tsx` |
 | The own-change ledger slices | `components/session/agreements/agreementLedger.ts`, called from `mergeRemoteSession.ts` |
 | The types | the end of `types.ts` (`TeamAgreement`, `AgreementProposal`, `SessionAgreementFields`) |
@@ -110,36 +110,42 @@ team again by every later session.
 
 ## In the session (one behaviour for both types)
 
-- The **session tools button** in the header (`SessionTools`, written once and
-  placed by `SessionHeader` through its `toolsButton` slot and by the health
-  check's header; *Session tools*): an icon, its label ("Session tools") from
-  2xl like the tips button's, its name "Session tools: team agreements, polls
-  and kudos", plus what awaits the viewer.
-  Where it is drawn is measured by the header-fit checks of `e2e/i18n.spec.ts`:
-  - at every width, for everyone: the facilitator accepts, rejects and adds
-    in its dialog, and below lg nothing else opens it. A facilitator's header
-    also carries the invite button and the timer's play, so there their
+- **Where the session shows them** (*Session tools*): from lg in the side
+  panel's drawer, from the rail's Agreements button, for everyone; below lg
+  through the **session tools button** in the header (`SessionToolsButton`,
+  written once and placed by `SessionHeader` through its `toolsButton` slot
+  and by the health check's header), which opens the **session tools dialog**
+  (`SessionToolsDialog`, a `ModalDialog` portalled to the body: the headers
+  are stacking contexts), "Session tools", whose first tab is the team
+  agreements' ("Agreements", one word so that the three tabs fit a 320px
+  phone), then Polls and Kudos. The dialog takes a list of tools and draws a
+  tab strip (WAI-ARIA tabs, arrow keys) only when it holds more than one; with
+  one it is named after it. A card's tools open it on the card's words, the
+  agreement's field filled (*Session tools*, *Tools from a card*). Where the
+  header's button is drawn is measured by the header-fit checks of
+  `e2e/i18n.spec.ts`:
+  - below lg, for everyone: the facilitator accepts, rejects and adds in its
+    dialog, and below lg nothing else opens it. A facilitator's header also
+    carries the invite button and the timer's play, so there their
     participants' count gives way below 360px and their own avatar below
     440px (*Avatars*; the Dashboard's top bar offers it at every width). The
     check measures 320, 360, 400 and 440px, the narrowest width of each step,
     where it has the least room (13px to spare at 360px in DejaVu Sans), and
     opens the dialog at 320px;
-  - from lg, while the participants panel is expanded, the panel's footer
-    draws it instead, full width and labelled (`placement="panel"`, through
-    `SessionParticipantsPanel`'s `tools` slot): the phase bar needs the
-    header's width there, and the button cost it 22px at 1280px in French;
+  - from lg it is not drawn: the rail opens the agreements, and the phase bar
+    needs the header's width there (the button cost it 22px at 1280px in
+    French);
   - from md to lg it steps aside while the sync chip says something other
     than "Live" (offline, signed out, not saving): the chip's label takes its
     room there (25px at 768px in French), the full-width banner under the
     header says what is going on, and nothing can be written meanwhile. It
     comes back with "Live".
-  It opens the **session tools dialog** (`SessionToolsDialog`,
-  a `ModalDialog` portalled to the body: the headers are stacking contexts),
-  "Session tools", whose first tab is the team agreements' ("Agreements",
-  one word so that the three tabs fit a 320px phone), then Polls and Kudos
-  (*Session tools*). The dialog takes a list of tools and draws a tab
-  strip (WAI-ARIA tabs, arrow keys) only when it holds more than one; with one
-  it is named after it.
+- **News** (*Session tools*, *News*): a proposal someone else makes, a
+  decision the viewer has not seen and an agreement in force they have not
+  looked at in this session are counted on the rail's Agreements button and
+  the header's badge until the agreements are on screen; a proposal someone
+  else makes is also said in the live region ("{name} proposed an agreement:
+  {text}", nobody named in an anonymous session).
 - The panel (`AgreementsPanel`): the agreements in force; a field to **add**
   (the facilitator) or **propose** (anyone else); the proposals, each with who
   proposed it (never in an anonymous session, for anyone, the facilitator
@@ -280,21 +286,22 @@ All fields are new and optional; none changes meaning.
   anything else retried across a rollout, each add's own request id carried by
   every re-send, the answered list in the cache.
 - `__tests__/dashboardAgreementsTab.test.tsx`, `__tests__/sessionAgreements.test.tsx`
-  (the dialog's agreements tab, proposals, votes, decisions, nobody named in an anonymous
+  (the agreements tool, proposals, votes, decisions, nobody named in an anonymous
   session of either type, the straw vote drawn by the action proposals'
-  control, the header's button at every width, the panel's button and the
-  header's step aside); the facilitator's count and avatar in
+  control, a proposal said in the live region); the header's button below lg
+  and its news in `__tests__/sessionTools.test.tsx`, the rail in
+  `__tests__/sessionSidePanel.test.tsx`; the facilitator's count and avatar in
   `__tests__/sessionHeaderLook.test.tsx`, `__tests__/healthCheckLook.test.tsx`
   and `__tests__/avatarScreensWiring.test.tsx`; the Dashboard's tab count in
   `__tests__/currentItemState.test.tsx` and `__tests__/dashboardLook.test.tsx`.
 - `e2e/agreements.spec.ts` — the Dashboard tab, a retrospective with a
-  participant (propose, vote, accept, reject, add, the Open Actions reminder,
-  the Review list) and a health check; five axe states
-  (`dashboard-agreements`, `agreements-delete-dialog`,
-  `session-agreements-dialog`, `session-agreements-facilitator`,
+  participant (propose, vote, accept, reject, add, in the side panel's
+  drawer; the Open Actions reminder, the Review list) and a health check;
+  five axe states (`dashboard-agreements`, `agreements-delete-dialog`,
+  `session-agreements-participant`, `session-agreements-facilitator`,
   `retro-open-actions-agreements`). The header-fit checks of `e2e/i18n.spec.ts`
-  measure the headers with the new button: in view at every width below lg,
-  left to the participants panel from lg, stepped aside for the sync chip from
+  measure the headers with the button: in view at every width below lg,
+  not drawn from lg (the rail's words measured there), stepped aside for the sync chip from
   md to lg, the facilitator's count from 360px and avatar from 440px, a
   participant's header at 320px, and the dialog opened by a facilitator at
   320px in both session types; `e2e/no-stray-scrollbars.spec.ts` measures the

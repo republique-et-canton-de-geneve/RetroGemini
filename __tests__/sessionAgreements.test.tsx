@@ -1,18 +1,18 @@
-import React, { useState } from 'react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
-import SessionTools from '../components/session/tools/SessionTools';
+import React from 'react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import ProposalActionRow from '../components/session/ProposalActionRow';
 import { AgreementsAcceptedHere, AgreementsReminder } from '../components/session/agreements/SessionAgreementLists';
 import { dataService } from '../services/dataService';
-import type { SessionAgreementFields, TeamAgreement } from '../types';
+import type { TeamAgreement } from '../types';
+import { ToolsHarness, type HarnessSession as Session } from './helpers/sessionToolsHarness';
 
 /**
  * Team agreements in a session, one component for both session types
- * (docs/agents/agreements.md): everyone reads them in the session tools
- * dialog (docs/agents/session-tools.md), proposes one and gives a straw vote;
- * the facilitator adds directly, accepts through the route and rejects in the
- * session.
+ * (docs/agents/agreements.md): everyone reads them among the session tools
+ * (docs/agents/session-tools.md), proposes one and gives a straw vote; the
+ * facilitator adds directly, accepts through the route and rejects in the
+ * session. A proposal someone else makes is said in the screen's live region.
  */
 
 vi.mock('../services/dataService', () => ({
@@ -20,41 +20,26 @@ vi.mock('../services/dataService', () => ({
 }));
 const write = vi.mocked(dataService.writeAgreements);
 
-type Session = SessionAgreementFields & { id: string; name: string; settings?: { isAnonymous?: boolean } };
 const agreement = (id: string, extra: Partial<TeamAgreement> = {}): TeamAgreement => ({ id, text: `Rule ${id}`, createdAt: 1, ...extra });
 const people = [{ id: 'fac', name: 'Fatima' }, { id: 'ana', name: 'Ana' }];
 
-// A session held in state, written through the same updater shape both
-// session screens pass down; `sent` keeps every state written.
-const Harness: React.FC<{ initial: Session; userId: string; facilitator: boolean; sent: Session[]; placement?: 'header' | 'panel'; live?: boolean; kind?: 'retrospective' | 'healthcheck' }> = ({ initial, userId, facilitator, sent, placement, live = true, kind = 'retrospective' }) => {
-  const [session, setSession] = useState<Session>(initial);
-  return (
-    <SessionTools
-      placement={placement}
-      session={session}
-      sessionKind={kind}
-      teamAgreements={[agreement('team-copy')]}
-      currentUserId={userId}
-      people={people}
-      isFacilitator={facilitator}
-      isLive={live}
-      updateSession={(updater) => {
-        const draft = structuredClone(session);
-        updater(draft);
-        sent.push(draft);
-        setSession(draft);
-      }}
-    />
-  );
-};
+// The viewer's copy of the team's list holds one agreement, for a session
+// that holds no copy of its own.
+const Harness: React.FC<Omit<React.ComponentProps<typeof ToolsHarness>, 'people' | 'teamAgreements'> & { facilitator: boolean }> = (props) => (
+  <ToolsHarness people={people} teamAgreements={[agreement('team-copy')]} {...props} />
+);
 
 const open = () => {
-  fireEvent.click(screen.getByRole('button', { name: /^Session tools/ }));
+  fireEvent.click(screen.getByTestId('session-agreements-button'));
   return screen.getByRole('dialog', { name: 'Session tools' });
 };
 
 describe('team agreements in a session', () => {
   beforeEach(() => write.mockReset());
+  afterEach(() => {
+    vi.useRealTimers();
+    localStorage.clear();
+  });
 
   it('opens the session tools every participant reads on the team agreements’ tab, beside polls and kudos', () => {
     render(<Harness initial={{ id: 's1', name: 'Sprint 12', teamAgreements: [agreement('a1'), agreement('a2', { archivedAt: 3 })] }} userId="ana" facilitator={false} sent={[]} />);
@@ -68,29 +53,20 @@ describe('team agreements in a session', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it("draws the participants panel's button with its name in words, opening the same dialog", () => {
-    // From lg, while the panel is expanded, its footer draws the button the
-    // header leaves out (the phase bar needs the header's width there).
-    render(<Harness initial={{ id: 's1', name: 'Sprint 12' }} userId="fac" facilitator placement="panel" sent={[]} />);
-    const opener = screen.getByTestId('session-agreements-panel-button');
-    expect(opener).toHaveTextContent('Session tools');
-    expect(opener).toHaveAccessibleName('Session tools: team agreements, polls and kudos');
-    expect(opener).toHaveAttribute('aria-haspopup', 'dialog');
-    expect(screen.queryByTestId('session-agreements-button')).not.toBeInTheDocument();
-    const dialog = open();
-    expect(within(dialog).getByText('Rule team-copy')).toBeInTheDocument();
-  });
-
-  // The facilitator accepts, rejects and adds from the dialog: below 360px
-  // their header hid the button and nothing else opened it there, while the
-  // participants panel draws its own only from lg. The facilitator's count
-  // and avatar give way instead (SessionHeader, e2e/i18n.spec.ts at 320px).
-  it.each([true, false])("draws the header's button at every width, facilitator %s", (facilitator) => {
-    render(<Harness initial={{ id: 's1', name: 'Sprint 12' }} userId={facilitator ? 'fac' : 'ana'} facilitator={facilitator} sent={[]} />);
-    const tokens = screen.getByTestId('session-agreements-button').className.split(/\s+/);
-    expect(tokens).toContain('flex');
-    expect(tokens).not.toContain('hidden');
-    expect(tokens.filter((token) => /^min-\[\d+px\]:/.test(token))).toEqual([]);
+  it('says a proposal someone else makes in the live region, naming them outside an anonymous session', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    for (const anonymous of [false, true]) {
+      vi.setSystemTime(10_000);
+      let setSession: (session: Session) => void = () => undefined;
+      const initial: Session = { id: 's1', name: 'Sprint 12', settings: { isAnonymous: anonymous } };
+      const { unmount } = render(<Harness initial={initial} userId="fac" facilitator onSession={(set) => { setSession = set; }} />);
+      vi.setSystemTime(20_000);
+      act(() => setSession({ ...initial, agreementProposals: [{ id: 'p1', text: 'Cameras on', authorId: 'ana', createdAt: 2 }] }));
+      expect(screen.getByTestId('session-tools-announcer')).toHaveTextContent(
+        anonymous ? /^New agreement proposal: Cameras on$/ : /^Ana proposed an agreement: Cameras on$/
+      );
+      unmount();
+    }
   });
 
   // The straw vote is the action proposal's vote control, not a copy of it
@@ -123,15 +99,6 @@ describe('team agreements in a session', () => {
     );
     const actionBox = [...container.querySelectorAll('button')].find((button) => button.textContent?.includes('thumb_up'))!.parentElement!;
     expect(straw.outerHTML).toBe(actionBox.outerHTML);
-  });
-
-  it("steps the header's button aside from md to lg while the sync chip says the viewer is not live", () => {
-    // The chip's label takes its room there (e2e/i18n.spec.ts measures it).
-    const { unmount } = render(<Harness initial={{ id: 's1', name: 'Sprint 12' }} userId="fac" facilitator sent={[]} live={false} />);
-    expect(screen.getByTestId('session-agreements-button').className).toContain('md:max-lg:hidden');
-    unmount();
-    render(<Harness initial={{ id: 's1', name: 'Sprint 12' }} userId="fac" facilitator sent={[]} />);
-    expect(screen.getByTestId('session-agreements-button').className).not.toContain('md:max-lg:hidden');
   });
 
   it('lets a participant propose an agreement and vote on it, the same choice again taking the vote back', () => {

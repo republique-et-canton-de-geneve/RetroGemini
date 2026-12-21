@@ -19,7 +19,8 @@ import PollsPanel, { type PollView } from './PollsPanel';
 
 /**
  * The polls tool of a session (docs/agents/session-tools.md): its writes, and
- * the panel the dialog shows in its tab. Anyone adds a poll and their own
+ * the panel the side panel's drawer and the dialog show (in card mode, the
+ * new poll's form open with the card's words as its question). Anyone adds a poll and their own
  * answer to the session's `polls` list; its author or the facilitator shows
  * or hides its results, closes it or deletes it. Who may control a poll is a
  * rule of the screens, the author being the id the poll stores (self-asserted,
@@ -142,7 +143,7 @@ export function usePollsTool<S extends PollsSession>({
     id: 'polls',
     label: t('polls.tab'),
     icon: 'how_to_vote',
-    render: () => (
+    render: (draft) => (
       <PollsPanel
         polls={views}
         total={activeIds.size}
@@ -153,6 +154,8 @@ export function usePollsTool<S extends PollsSession>({
         onReveal={reveal}
         onClose={close}
         onDelete={remove}
+        initialQuestion={draft?.question}
+        onDraftUsed={draft?.onUsed}
       />
     )
   };

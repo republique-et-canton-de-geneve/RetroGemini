@@ -1,6 +1,6 @@
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import Session from '../components/Session';
 import HealthCheckSession from '../components/HealthCheckSession';
 import { syncService } from '../services/syncService';
@@ -8,12 +8,14 @@ import type { HealthCheckSession as HealthCheckSessionType, RetroSession, Sessio
 
 /**
  * The session tools of both screens, wired to the server's states
- * (docs/agents/session-tools.md): a kudos the viewer receives is said in the
- * polite live region once the server's first state is drawn and its quiet
- * seconds are over, and never before. Each screen tells its session tools
- * when that first state is drawn (`ready`), and puts it down when the session
- * stops being live: without the first, kudos stay silent; without the second,
- * the state a reconnection brings back announces the kudos given meanwhile.
+ * (docs/agents/session-tools.md): held once per screen, so the header's
+ * button and the side panel's rail count the same news and one live region
+ * speaks. A kudos the viewer receives is said there once the server's first
+ * state is drawn and its quiet seconds are over, and never before. Each
+ * screen tells its session tools when that first state is drawn (`ready`),
+ * and puts it down when the session stops being live: without the first,
+ * kudos stay silent; without the second, the state a reconnection brings
+ * back announces the kudos given meanwhile.
  */
 
 const handlers: {
@@ -172,13 +174,14 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+  localStorage.clear();
 });
 
 describe.each<Kind>(['retro', 'health check'])('kudos received on the %s screen', (kind) => {
   it('says a kudos the viewer receives once the server’s first state is drawn and its quiet seconds are over', () => {
     renderScreen(kind);
-    const announcer = screen.getByTestId('kudos-announcer');
-    expect(screen.getAllByTestId('kudos-announcer')).toHaveLength(1);
+    const announcer = screen.getByTestId('session-tools-announcer');
+    expect(screen.getAllByTestId('session-tools-announcer')).toHaveLength(1);
 
     // The first state: what it holds is no news.
     fromServer(kind, { _rev: 2 });
@@ -189,9 +192,24 @@ describe.each<Kind>(['retro', 'health check'])('kudos received on the %s screen'
     expect(announcer).toHaveTextContent('Fran sent you kudos: Great job');
   });
 
+  it('holds the tools once: the header’s button and the side panel’s rail count the same news', () => {
+    renderScreen(kind);
+    expect(screen.getAllByTestId('session-agreements-button')).toHaveLength(1);
+    expect(screen.getAllByTestId('session-rail')).toHaveLength(1);
+    fromServer(kind, { _rev: 2, kudos: [fromFran] });
+    const kudosItem = within(screen.getByTestId('session-rail')).getByRole('button', { name: /^Kudos/ });
+    expect(kudosItem).toHaveAccessibleName('Kudos, 1 new');
+    expect(screen.getByTestId('session-tools-badge')).toHaveTextContent('1');
+    // Shown in the drawer, it is seen everywhere at once.
+    act(() => { kudosItem.click(); });
+    expect(within(screen.getByTestId('session-tool-drawer')).getByTestId('session-kudos')).toHaveTextContent('Great job for you');
+    expect(kudosItem).toHaveAccessibleName('Kudos');
+    expect(screen.queryByTestId('session-tools-badge')).not.toBeInTheDocument();
+  });
+
   it('says nothing of the kudos the first state after a reconnection brings, however late it comes', () => {
     renderScreen(kind);
-    const announcer = screen.getByTestId('kudos-announcer');
+    const announcer = screen.getByTestId('session-tools-announcer');
     fromServer(kind, { _rev: 2 });
     vi.setSystemTime(1_010_000);
     act(() => { handlers.connection?.(false); });

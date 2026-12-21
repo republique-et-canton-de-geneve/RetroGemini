@@ -39,6 +39,21 @@ const agreements = {
   'agreements.tools.title': 'Session tools',
   // The session tools button's name: what it opens (docs/agents/session-tools.md).
   'agreements.tools.button': 'Session tools: team agreements, polls and kudos',
+  // What changed that the viewer has not seen, said after a tool's name or
+  // the button's: the badge's number in words (docs/agents/session-tools.md, *News*).
+  'agreements.tools.news_one': '{count} new',
+  'agreements.tools.news_other': '{count} new',
+  // The side panel's rail: its four buttons, as a group.
+  'agreements.tools.rail': 'Side panel',
+  // The tools of one card, or of a Discuss topic: its button and the dialog it opens.
+  'agreements.tools.card': 'Card tools',
+  // The card's button says what it offers there (its title).
+  'agreements.tools.cardHint': 'Poll the room or propose an agreement',
+  'agreements.tools.cardHintKudos': 'Poll the room, send kudos or propose an agreement',
+  'agreements.tools.cardHintFacilitator': 'Poll the room or add an agreement',
+  'agreements.tools.cardHintKudosFacilitator': 'Poll the room, send kudos or add an agreement',
+  // The card dialog's tab: one word, so its three tabs fit a 320px phone.
+  'agreements.tools.cardTab': 'Agreement',
   'agreements.session.close': 'Close',
   'agreements.session.intro':
     'The working norms your team has agreed on. Anyone can propose a new one: everyone gives a straw vote, and the facilitator decides.',
@@ -61,6 +76,9 @@ const agreements = {
   'agreements.session.reconsiderNamed': 'Reconsider the proposal “{text}”',
   'agreements.session.voteGroup': 'Straw vote on “{text}”',
   'agreements.session.offline': 'Proposals and votes are paused while the session is not live.',
+  // Said in the session's polite live region when someone else proposes one.
+  'agreements.session.announce': '{name} proposed an agreement: {text}',
+  'agreements.session.announceAnonymous': 'New agreement proposal: {text}',
 
   // Where a session reminds the team of its agreements.
   'agreements.reminder.title': 'Team agreements',

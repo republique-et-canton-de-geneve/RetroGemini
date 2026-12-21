@@ -41,6 +41,10 @@ interface Props {
   disabled: boolean;
   onSend: (kind: KudosKind, toId: string, message: string) => KudosSendResult;
   onToggle: (disabled: boolean) => void;
+  /** The recipient already chosen: a card's author, in card mode. */
+  initialRecipientId?: string;
+  /** Told once a kudos went to that recipient, so they are not chosen again. */
+  onDraftUsed?: () => void;
 }
 
 const FOCUS_RING = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600';
@@ -49,11 +53,14 @@ const FOCUS_RING = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus
 // The tick has a corner of its own, kept on every tile (pr-7), so choosing one
 // never moves its word, and a word wider than its tile wraps rather than spill.
 const KIND_TILE = 'relative flex items-center gap-2 rounded-lg border py-2 pl-3 pr-7 text-sm font-semibold cursor-pointer transition has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-indigo-600';
-// One column on a phone, two from 520px, never three: the longest word,
-// "Congratulations" (about 108px, 127px in the wide fallback font), fits a
-// tile beside its tick from there with room to spare (e2e/i18n.spec.ts
-// measures it, in both languages, from 320px to the dialog's full width).
-const KIND_GRID = 'grid grid-cols-1 min-[520px]:grid-cols-2 gap-2';
+// One column in a narrow room, two once the panel's own width reaches 28rem
+// (a 520px phone's dialog, never the side panel's drawer), never three: the
+// longest word, "Congratulations" (about 108px, 127px in the wide fallback
+// font), fits a tile beside its tick from there with room to spare. By the
+// panel's width, not the window's (a size container: the dialog's tab panel,
+// the drawer's body), so the drawer at 1280px keeps one column
+// (e2e/i18n.spec.ts measures both, in both languages).
+const KIND_GRID = 'grid grid-cols-1 @md:grid-cols-2 gap-2';
 const KIND_ON = 'border-indigo-600 bg-indigo-50 text-indigo-800 ring-1 ring-indigo-600';
 const KIND_OFF = 'border-slate-300 bg-white text-slate-700 hover:border-slate-400 hover:bg-slate-50';
 
@@ -68,12 +75,14 @@ const KudosPanel: React.FC<Props> = ({
   isLive,
   disabled,
   onSend,
-  onToggle
+  onToggle,
+  initialRecipientId,
+  onDraftUsed
 }) => {
   const { t } = useTranslation();
   const baseId = useId().replace(/:/g, '');
   const [kind, setKind] = useState<KudosKind>('thanks');
-  const [toId, setToId] = useState('');
+  const [toId, setToId] = useState(initialRecipientId ?? '');
   const [message, setMessage] = useState('');
   // Numbered per send, so a notice is replaced rather than left as it was:
   // the same words set again would not be read again.
@@ -93,6 +102,7 @@ const KudosPanel: React.FC<Props> = ({
       setNotice({ tone: 'status', text: t('kudos.sent', { name: recipient.name }), id: sends.current });
       setToId('');
       setMessage('');
+      onDraftUsed?.();
     } else if (result === 'full') {
       setNotice({ tone: 'error', text: t('kudos.full'), id: sends.current });
     } else {

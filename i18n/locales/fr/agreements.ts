@@ -41,6 +41,15 @@ const agreements: Record<keyof typeof en, string> = {
   'agreements.tools.title': 'Outils de la session',
   // The session tools button's name: what it opens (docs/agents/session-tools.md).
   'agreements.tools.button': 'Outils de la session\u00a0: accords d’équipe, sondages et kudos',
+  'agreements.tools.news_one': '{count} nouveauté',
+  'agreements.tools.news_other': '{count} nouveautés',
+  'agreements.tools.rail': 'Panneau latéral',
+  'agreements.tools.card': 'Outils de la carte',
+  'agreements.tools.cardHint': 'Sonder la salle ou proposer un accord',
+  'agreements.tools.cardHintKudos': 'Sonder la salle, envoyer des kudos ou proposer un accord',
+  'agreements.tools.cardHintFacilitator': 'Sonder la salle ou ajouter un accord',
+  'agreements.tools.cardHintKudosFacilitator': 'Sonder la salle, envoyer des kudos ou ajouter un accord',
+  'agreements.tools.cardTab': 'Accord',
   'agreements.session.close': 'Fermer',
   'agreements.session.intro':
     'Les règles de fonctionnement sur lesquelles votre équipe s’est accordée. Chacun peut en proposer une nouvelle\u00a0: tout le monde donne son avis, et le facilitateur tranche.',
@@ -63,6 +72,8 @@ const agreements: Record<keyof typeof en, string> = {
   'agreements.session.reconsiderNamed': 'Reconsidérer la proposition «\u00a0{text}\u00a0»',
   'agreements.session.voteGroup': 'Avis sur «\u00a0{text}\u00a0»',
   'agreements.session.offline': 'Les propositions et les avis sont suspendus tant que la session n’est pas en direct.',
+  'agreements.session.announce': '{name} a proposé un accord\u00a0: {text}',
+  'agreements.session.announceAnonymous': 'Nouvelle proposition d’accord\u00a0: {text}',
 
   // Where a session reminds the team of its agreements.
   'agreements.reminder.title': 'Accords d’équipe',

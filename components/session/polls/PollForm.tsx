@@ -20,14 +20,16 @@ import { DANGER_ICON_BUTTON, ERROR_NOTICE, FIELD, FIELD_LABEL, GHOST_BUTTON, LIN
 
 interface Props {
   disabled: boolean;
+  /** The question it opens with: a card's words, in card mode. */
+  initialQuestion?: string;
   onCreate: (question: string, preset: PollPreset, options: string[]) => MessageKey | null;
   onCancel: () => void;
 }
 
-const PollForm: React.FC<Props> = ({ disabled, onCreate, onCancel }) => {
+const PollForm: React.FC<Props> = ({ disabled, initialQuestion = '', onCreate, onCancel }) => {
   const { t } = useTranslation();
   const baseId = useId().replace(/:/g, '');
-  const [question, setQuestion] = useState('');
+  const [question, setQuestion] = useState(initialQuestion);
   const [preset, setPreset] = useState<PollPreset>('yesNo');
   const [options, setOptions] = useState<string[]>(['', '']);
   const [error, setError] = useState<MessageKey | null>(null);
@@ -57,7 +59,7 @@ const PollForm: React.FC<Props> = ({ disabled, onCreate, onCancel }) => {
   };
 
   return (
-    <form onSubmit={submit} className="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-3 sm:p-4" aria-labelledby={`${baseId}-title`} data-testid="poll-form">
+    <form onSubmit={submit} className="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-3 @sm:p-4" aria-labelledby={`${baseId}-title`} data-testid="poll-form">
       <h3 id={`${baseId}-title`} className="text-sm font-semibold text-slate-900">{t('polls.formTitle')}</h3>
       <div className="space-y-1.5">
         <label htmlFor={`${baseId}-question`} className={FIELD_LABEL}>{t('polls.question')}</label>

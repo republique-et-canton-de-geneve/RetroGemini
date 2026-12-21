@@ -21,6 +21,7 @@ import TopicNumber from './TopicNumber';
 import { moveOnVoters } from './moveOnVoters';
 import ActionCheckSwitch from './ActionCheckSwitch';
 import BoardSearch from './BoardSearch';
+import CardToolsButton from './tools/CardToolsButton';
 import DiscussScopeSelect from './boardOptions/DiscussScopeSelect';
 import { NoneVotedNotice, SetAsideBadge, SetAsideHeading } from './boardOptions/DiscussSetAside';
 
@@ -237,7 +238,8 @@ const DiscussPhase: React.FC<Props> = ({
               data-topic-id={item.id}
               // The topic in focus takes the brand's edge and halo over its
               // tint; the halo is a ring, so focusing a topic moves nothing.
-              className={`bg-white rounded-xl border shadow-xs transition-shadow ${
+              // A named group: its hover shows the topic's tools button.
+              className={`group/topic bg-white rounded-xl border shadow-xs transition-shadow ${
                 isActive
                   ? 'border-indigo-600 ring-4 ring-indigo-600/15'
                   : `border-slate-200 ${isFacilitator ? 'hover:shadow-md' : ''}`
@@ -311,6 +313,17 @@ const DiscussPhase: React.FC<Props> = ({
                       </span>
                     )}
                     {itemOriginColumn && <TicketOriginBadge column={itemOriginColumn} />}
+                    {/* The topic's tools, as on a card of the board
+                        (docs/agents/session-tools.md, *Tools from a card*):
+                        a group's title, or a card's words and its author.
+                        Above the stretched focus button, as "Move on"; its
+                        negative margin keeps the row's height, shown or not. */}
+                    <CardToolsButton
+                      card={{ text: item.text, authorId: item.type === 'ticket' ? item.ref.authorId : undefined }}
+                      ink={tones?.ink}
+                      reveal="topic"
+                      className="relative z-10 -my-1"
+                    />
                   </div>
 
                   {/* Each card of the group is its own small white card: as

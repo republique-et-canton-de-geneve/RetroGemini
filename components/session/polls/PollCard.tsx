@@ -70,7 +70,7 @@ const PollCard: React.FC<Props> = ({ poll, tally, total, myAnswer, askedBy, mayC
   }, [closing, closed]);
 
   return (
-    <article aria-labelledby={`${baseId}-question`} className="rounded-lg border border-slate-200 bg-white px-3 py-3 sm:px-4" data-poll-id={poll.id}>
+    <article aria-labelledby={`${baseId}-question`} className="rounded-lg border border-slate-200 bg-white px-3 py-3 @sm:px-4" data-poll-id={poll.id}>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <h4 id={`${baseId}-question`} className="min-w-0 text-sm font-semibold text-slate-900 wrap-break-word">{question}</h4>
         <div className="flex flex-wrap gap-1.5">

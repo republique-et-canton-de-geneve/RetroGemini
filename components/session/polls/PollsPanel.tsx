@@ -28,6 +28,10 @@ interface Props {
   /** How many polls the session holds, deleted ones aside. */
   count: number;
   isLive: boolean;
+  /** A card's words (card mode): the form is open with them as its question. */
+  initialQuestion?: string;
+  /** Told once that form is used or put away, so it is not opened again. */
+  onDraftUsed?: () => void;
   onCreate: (question: string, preset: PollPreset, options: string[]) => MessageKey | null;
   onAnswer: (pollId: string, optionId: string) => void;
   onReveal: (pollId: string, revealed: boolean) => void;
@@ -35,10 +39,10 @@ interface Props {
   onDelete: (pollId: string) => void;
 }
 
-const PollsPanel: React.FC<Props> = ({ polls, total, count, isLive, onCreate, onAnswer, onReveal, onClose, onDelete }) => {
+const PollsPanel: React.FC<Props> = ({ polls, total, count, isLive, initialQuestion, onDraftUsed, onCreate, onAnswer, onReveal, onClose, onDelete }) => {
   const { t } = useTranslation();
   const baseId = useId().replace(/:/g, '');
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState(initialQuestion !== undefined);
   const [focusNew, setFocusNew] = useState(false);
   const newButtonRef = useRef<HTMLButtonElement | null>(null);
   const full = count >= POLLS_PER_SESSION_MAX;
@@ -58,15 +62,18 @@ const PollsPanel: React.FC<Props> = ({ polls, total, count, isLive, onCreate, on
       {creating ? (
         <PollForm
           disabled={!isLive || full}
+          initialQuestion={initialQuestion}
           onCancel={() => {
             setCreating(false);
             setFocusNew(true);
+            onDraftUsed?.();
           }}
           onCreate={(question, preset, options) => {
             const error = onCreate(question, preset, options);
             if (!error) {
               setCreating(false);
               setFocusNew(true);
+              onDraftUsed?.();
             }
             return error;
           }}

@@ -270,6 +270,7 @@ const phases: Record<keyof typeof en, string> = {
   'phases.participants.title': 'Participants ({count})',
   'phases.participants.connectedTitle': 'Connectés en ce moment ({count})',
   'phases.participants.footerConnected': 'Seules les personnes connectées en ce moment sont affichées.',
+  'phases.participants.rail': 'Participants',
   'phases.participants.expand': 'Déployer le panneau',
   'phases.participants.collapse': 'Réduire le panneau',
   'phases.participants.online': 'En ligne',

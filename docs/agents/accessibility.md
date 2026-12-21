@@ -391,6 +391,30 @@ that is always in the page. `__tests__/sessionBoardOptions.test.tsx` and
 `e2e/board-options.spec.ts` audits the three states (`retro-vote-must-cast-all`,
 `retro-vote-reset-dialog`, `retro-discuss-set-aside`).
 
+**A toggle that goes away hands the focus to the one that takes its place**
+(the side panel, *Session tools*). "Collapse panel" sits in the drawer's
+header and goes with the drawer, and "Expand panel" sits on the rail and goes
+once the drawer is back: the panel focuses the button that replaces the one
+pressed, in an effect after the render that draws it, and only a button that
+is there, so a press the panel did not follow moves nothing. The panel's one
+toggle used to keep the focus by staying where it was; a focus left on a
+removed button falls to the page's top. A rail button stays where it is, and
+keeps the focus. **A count on a badge is hidden and said in the name**: the
+rail's news badge and the header's are `aria-hidden`, and the button's name
+says the count in words after its word ("Agreements, 2 new",
+`agreements.tools.news`), given whole in its `aria-label`. **Never compose
+such a name from a word and an `sr-only` span**: `sr-only` is absolutely
+placed, so the span is a box of its own, and Chromium, which puts a space
+between boxes, read "Polls , 1 new", even with both inside one inline span
+(jsdom loads no style sheet and reads "Polls, 1 new", so only
+`e2e/kudos-polls.spec.ts` catches it). The badge's figure, though
+`aria-hidden`, is text on screen: axe's `label-content-name-mismatch` reads
+every text node of the button joined with nothing between boxes, so a space
+(a run of spaces alone, which a flex box does not draw) sits between the
+word and the badge, or the button reads "Polls1", a word its name lacks.
+`__tests__/sessionSidePanel.test.tsx` holds the focus, the names and that
+reading of them.
+
 **An icon is not a name, and `title` does not rescue it (audit H52).** A button
 whose only content is `<span className="material-symbols-outlined">delete</span>`
 is announced as **"delete"**: in the accessible-name algorithm a button's content

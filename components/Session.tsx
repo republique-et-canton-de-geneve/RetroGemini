@@ -101,7 +101,10 @@ import SessionHeader from './session/SessionHeader';
 import RetroTipsPanel from './session/RetroTipsPanel';
 import OpenActionsPhase from './session/OpenActionsPhase';
 import ReviewPhase from './session/ReviewPhase';
-import SessionTools from './session/tools/SessionTools';
+import SessionToolsButton from './session/tools/SessionToolsButton';
+import CardToolsButton from './session/tools/CardToolsButton';
+import { SessionToolsContext } from './session/tools/sessionToolsContext';
+import { useSessionTools } from './session/tools/useSessionTools';
 import ClosePhase from './session/ClosePhase';
 import type { RotiFollowUpJira } from './session/RotiFollowUpActions';
 import IcebreakerPhase from './session/IcebreakerPhase';
@@ -153,7 +156,6 @@ import AvatarPicker from './common/AvatarPicker';
 import AvatarDiscoveryHint from './common/AvatarDiscoveryHint';
 import { useAvatarDiscoveryHint } from './common/useAvatarDiscoveryHint';
 import { useOwnAvatar } from './session/useOwnAvatar';
-import { useParticipantsPanelCollapse } from './session/useParticipantsPanelCollapse';
 import { fitFieldToContent, useFieldFitsContent } from './session/useFieldFitsContent';
 import { useSessionJoinName } from './session/useSessionJoinName';
 import { useAiEnabled } from './session/useAiEnabled';
@@ -935,9 +937,6 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
     press.dispatching = null;
     press.leave = null;
   }, []);
-  // Local to this browser, and expanded for everyone at first, as in a health
-  // check (useParticipantsPanelCollapse).
-  const { collapsed: localParticipantsPanelCollapsed, toggle: toggleParticipantsPanel } = useParticipantsPanelCollapse();
   const [isRetroTipsOpen, setIsRetroTipsOpen] = useState(false);
 
   // Sync maxVotesInput with session changes
@@ -2114,6 +2113,25 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
       })
       .catch(() => {});
   }, [session?.phase, aiEnabled, isFacilitator]);
+
+  // The session tools, held once for the whole screen (docs/agents/session-tools.md):
+  // the side panel's rail and drawer, the header's button below lg, the
+  // cards' tools buttons, the dialog and the one live region that says what
+  // arrived. The side panel's section is local to this browser, and opens on
+  // the participants for everyone, as in a health check.
+  const sessionTools = useSessionTools({
+    session,
+    sessionKind: 'retrospective',
+    teamAgreements: team.agreements,
+    members: team.members,
+    currentUserId: currentUser.id,
+    people: getParticipants(),
+    isFacilitator,
+    isLive: isLive && !deniedReason,
+    ready: serverStateApplied,
+    updateSession
+  });
+  const localParticipantsPanelCollapsed = sessionTools.controller.section !== 'participants';
 
   if (!session) return <div>{tr('session.notFound')}</div>;
   const participants = getParticipants();
@@ -3457,11 +3475,12 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
             )}
 
             {/* One foot row: the reactions, the control that adds one, the
-                comments, and at its end the author's signature (with the Vote
-                phase's pill after it). The corner Delete covers the last 24px
-                of the card's content (right-2 and w-7, on its p-3), so the
-                row stops 28px short, the row's own 4px gap before the Delete:
-                no reaction, no Comments and no signature lies under it. The
+                comments, the card's tools, and at its end the author's
+                signature (with the Vote phase's pill after it). The corner
+                Delete covers the last 24px of the card's content (right-2 and
+                w-7, on its p-3), so the row stops 28px short, the row's own
+                4px gap before the Delete: no reaction, no Comments, no tools
+                and no signature lies under it. The
                 Delete asks nothing, and a tap meant for Comments deleted the
                 card. */}
             {visible && !isEditing && (
@@ -3572,6 +3591,10 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
                             )}
                         </button>
                     </div>
+                    {/* The card's tools (docs/agents/session-tools.md, *Tools
+                        from a card*): a poll, kudos or an agreement started
+                        from its words. Shown as its first comment's control is. */}
+                    <CardToolsButton card={{ text: t.text, authorId: t.authorId }} ink={cardTonesOf?.ink} />
                     {/* The row ends with the author's signature, then the
                         Vote phase's pill: one group pushed to the end, so a
                         column's pills stay lined up on its right edge whatever
@@ -4848,6 +4871,7 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
 
   return (
     <ActionCheckContext.Provider value={actionCheckEnvironment}>
+    <SessionToolsContext.Provider value={sessionTools.controller}>
     <div className="flex flex-col h-full bg-slate-50">
         <SessionHeader
           session={session}
@@ -4871,10 +4895,7 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
           viewerAvatarMarked={avatarHint.shown}
           viewerAvatarRef={avatarHint.openerRef}
           viewerOffersName={!!onRename}
-          toolsButton={
-            <SessionTools session={session} sessionKind="retrospective" teamAgreements={team.agreements} members={team.members} currentUserId={currentUser.id}
-              people={participants} isFacilitator={isFacilitator} isLive={isLive && !deniedReason} ready={serverStateApplied} updateSession={updateSession} panelCollapsed={localParticipantsPanelCollapsed} />
-          }
+          toolsButton={<SessionToolsButton isLive={isLive && !deniedReason} />}
         />
         <SessionConnectionBanner
           isLive={isLive}
@@ -5102,16 +5123,10 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
             currentUser={currentUser}
             isFacilitator={isFacilitator}
             ratingEnabled={isActionImpactRatingEnabled(dataService.getTeam(team.id) || team)}
-            isCollapsed={localParticipantsPanelCollapsed}
             activityUsers={activityUsers}
-            onToggleCollapse={toggleParticipantsPanel}
             onInvite={() => setShowInvite(true)}
             facilitatorId={sessionFacilitatorIdOf(session)}
             onChooseFacilitator={mayChooseFacilitator ? () => setChoosingFacilitator(true) : undefined}
-            tools={
-              <SessionTools session={session} sessionKind="retrospective" teamAgreements={team.agreements} members={team.members} currentUserId={currentUser.id}
-                people={participants} isFacilitator={isFacilitator} isLive={isLive && !deniedReason} ready={serverStateApplied} updateSession={updateSession} placement="panel" />
-            }
             onToggleLeft={handleToggleParticipantLeft}
             getMemberDisplay={getMemberDisplay}
             isLive={isLive}
@@ -5155,7 +5170,9 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
             disabled={!isLive || !!deniedReason}
             onRename={onRename}
         />
+        {sessionTools.overlay}
     </div>
+    </SessionToolsContext.Provider>
     </ActionCheckContext.Provider>
   );
 };

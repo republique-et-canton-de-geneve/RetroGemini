@@ -98,7 +98,9 @@ at the bottom of the board; nobody saw the fifth. Two layers, in this order:
 
 - **Fit first, and fill.** From `md` up the columns share the board's whole
   width (`md:grow md:basis-0`, at least 16rem each, no upper bound), so five
-  fit beside the participants panel on a wide screen and three or two leave no
+  fit beside the side panel on a wide screen (the participants' drawer and its
+  rail, or a session tool's wider drawer: `e2e/retro-wide-board.spec.ts`
+  measures both at 1920px) and three or two leave no
   empty band on the right (39.0: a 24rem cap left a third of a 1920px screen
   empty with three columns). Inside a column the cards are a grid of as many
   18rem-or-wider cards per row as fit (`repeat(auto-fill, minmax(min(100%,

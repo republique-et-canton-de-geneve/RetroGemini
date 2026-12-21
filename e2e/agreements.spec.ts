@@ -4,10 +4,11 @@ import { audit } from './helpers/axe';
 
 /**
  * Team agreements (docs/agents/agreements.md): the facilitator keeps them on
- * the Dashboard; in a retrospective and a health check everyone reads them,
- * proposes one and gives a straw vote, and the facilitator accepts or rejects
- * it, everyone seeing it live; the Open Actions step reminds the team of them,
- * and the Review steps list the ones the session accepted.
+ * the Dashboard; in a retrospective and a health check everyone reads them in
+ * the side panel's drawer, proposes one and gives a straw vote, and the
+ * facilitator accepts or rejects it, everyone seeing it live; the Open
+ * Actions step reminds the team of them, and the Review steps list the ones
+ * the session accepted.
  */
 
 const PASSWORD = 'agreements-e2e-password';
@@ -32,18 +33,19 @@ const addOnDashboard = async (page: Page, text: string) => {
   await expect(tab.getByRole('region', { name: 'In force' }).getByText(text, { exact: true })).toBeVisible({ timeout: 10_000 });
 };
 
-// The session tools dialog (docs/agents/session-tools.md) opens on its team
-// agreements tab while no poll awaits the viewer.
+// The team agreements in the side panel's drawer (docs/agents/session-tools.md),
+// from their button on the rail.
 const openAgreements = async (page: Page) => {
-  await page.getByRole('button', { name: /^Session tools/ }).click();
-  const dialog = page.getByRole('dialog', { name: 'Session tools' });
-  await expect(dialog).toBeVisible();
-  await expect(dialog.getByRole('tab', { name: 'Agreements' })).toHaveAttribute('aria-selected', 'true');
-  return dialog;
+  const button = page.getByTestId('session-rail').getByRole('button', { name: /^Agreements/ });
+  await button.click();
+  await expect(button).toHaveAttribute('aria-pressed', 'true');
+  const drawer = page.getByTestId('session-tool-drawer');
+  await expect(drawer).toHaveAttribute('data-tool', 'agreements');
+  return drawer;
 };
 
 const proposalRow = (page: Page, text: string) =>
-  page.getByRole('dialog', { name: 'Session tools' }).locator('[data-agreement-proposal]').filter({ hasText: text });
+  page.getByTestId('session-tool-drawer').locator('[data-agreement-proposal]').filter({ hasText: text });
 
 test('the facilitator keeps the team agreements on the Dashboard', async ({ page }, testInfo) => {
   await createTeam(page, `E2E-Agreements-${Date.now()}`);
@@ -125,41 +127,43 @@ test.describe('team agreements in a retrospective', () => {
     await expect(participant.getByRole('heading', { name: 'Icebreaker' })).toBeVisible({ timeout: 15_000 });
 
     // Everyone reads the team's agreements; a participant proposes one.
-    const participantDialog = await openAgreements(participant);
-    await expect(participantDialog.getByText('We start on time')).toBeVisible();
-    await participantDialog.getByLabel('Propose an agreement').fill('Cameras on');
-    await participantDialog.getByRole('button', { name: 'Propose' }).click();
+    const participantDrawer = await openAgreements(participant);
+    await expect(participantDrawer.getByText('We start on time')).toBeVisible();
+    await participantDrawer.getByLabel('Propose an agreement').fill('Cameras on');
+    await participantDrawer.getByRole('button', { name: 'Propose' }).click();
     await expect(proposalRow(participant, 'Cameras on').getByText('Waiting for the facilitator')).toBeVisible();
 
     // The facilitator sees it live, and the straw vote.
-    const facilitatorDialog = await openAgreements(facilitator);
+    const facilitatorDrawer = await openAgreements(facilitator);
     await expect(proposalRow(facilitator, 'Cameras on').getByText(`Proposed by ${PARTICIPANT_NAME}`)).toBeVisible({ timeout: 10_000 });
     await proposalRow(participant, 'Cameras on').getByRole('button', { name: 'Vote for' }).click();
     await expect(proposalRow(participant, 'Cameras on').getByRole('button', { name: '1 vote for' })).toHaveAttribute('aria-pressed', 'true');
     await expect(proposalRow(facilitator, 'Cameras on').getByRole('button', { name: '1 vote for' })).toHaveAttribute('aria-pressed', 'false', { timeout: 10_000 });
-    await audit(participant, test.info(), 'session-agreements-dialog', { scope: participantDialog });
+    await audit(participant, test.info(), 'session-agreements-participant', { scope: participantDrawer });
 
     // Accepted: it joins the team's agreements, for everyone.
-    await facilitatorDialog.getByRole('button', { name: 'Accept the proposal “Cameras on”' }).click();
+    await facilitatorDrawer.getByRole('button', { name: 'Accept the proposal “Cameras on”' }).click();
     await expect(proposalRow(participant, 'Cameras on').getByText('Accepted')).toBeVisible({ timeout: 10_000 });
-    await expect(participantDialog.getByTestId('session-agreements').getByText('Cameras on')).toBeVisible();
+    await expect(participantDrawer.getByTestId('session-agreements').getByText('Cameras on')).toBeVisible();
 
     // Rejected: it stays, struck through and said in words.
-    await participantDialog.getByLabel('Propose an agreement').fill('No laptops');
-    await participantDialog.getByRole('button', { name: 'Propose' }).click();
-    await facilitatorDialog.getByRole('button', { name: 'Reject the proposal “No laptops”' }).click({ timeout: 10_000 });
+    await participantDrawer.getByLabel('Propose an agreement').fill('No laptops');
+    await participantDrawer.getByRole('button', { name: 'Propose' }).click();
+    await facilitatorDrawer.getByRole('button', { name: 'Reject the proposal “No laptops”' }).click({ timeout: 10_000 });
     await expect(proposalRow(participant, 'No laptops').getByText('Rejected')).toBeVisible({ timeout: 10_000 });
     await expect(proposalRow(participant, 'No laptops').getByText('No laptops', { exact: true })).toHaveClass(/line-through/);
 
     // The facilitator adds one directly.
-    await facilitatorDialog.getByLabel('Add an agreement').fill('Rotate the note taker');
-    await facilitatorDialog.getByRole('button', { name: 'Add' }).click();
-    await expect(participantDialog.getByTestId('session-agreements').getByText('Rotate the note taker')).toBeVisible({ timeout: 10_000 });
-    await audit(facilitator, test.info(), 'session-agreements-facilitator', { scope: facilitatorDialog });
+    await facilitatorDrawer.getByLabel('Add an agreement').fill('Rotate the note taker');
+    await facilitatorDrawer.getByRole('button', { name: 'Add' }).click();
+    await expect(participantDrawer.getByTestId('session-agreements').getByText('Rotate the note taker')).toBeVisible({ timeout: 10_000 });
+    await audit(facilitator, test.info(), 'session-agreements-facilitator', { scope: facilitatorDrawer });
 
-    await participantDialog.getByRole('button', { name: 'Close' }).click();
-    await facilitatorDialog.getByRole('button', { name: 'Close' }).click();
-    await expect(participantDialog).toHaveCount(0);
+    // "Collapse panel" closes the drawer; the rail stays.
+    await participantDrawer.getByRole('button', { name: 'Collapse panel' }).click();
+    await facilitatorDrawer.getByRole('button', { name: 'Collapse panel' }).click();
+    await expect(participantDrawer).toHaveCount(0);
+    await expect(participant.getByRole('button', { name: 'Expand panel' })).toBeFocused();
 
     // The Open Actions step reminds the team of its agreements.
     await facilitator.getByRole('button', { name: 'OPEN ACTIONS', exact: true }).click();
@@ -182,12 +186,13 @@ test('a health check reads and adds team agreements, and lists the ones it accep
   await page.getByRole('button', { name: 'Start Health Check', exact: true }).click();
   await expect(page.getByText('Rate each health dimension')).toBeVisible({ timeout: 10_000 });
 
-  const dialog = await openAgreements(page);
-  await expect(dialog.getByText('Your team has no agreements yet.')).toBeVisible();
-  await dialog.getByLabel('Add an agreement').fill('Ask for help early');
-  await dialog.getByRole('button', { name: 'Add' }).click();
-  await expect(dialog.getByTestId('session-agreements').getByText('Ask for help early')).toBeVisible({ timeout: 10_000 });
-  await dialog.getByRole('button', { name: 'Close' }).click();
+  const drawer = await openAgreements(page);
+  await expect(drawer.getByText('Your team has no agreements yet.')).toBeVisible();
+  await drawer.getByLabel('Add an agreement').fill('Ask for help early');
+  await drawer.getByRole('button', { name: 'Add' }).click();
+  await expect(drawer.getByTestId('session-agreements').getByText('Ask for help early')).toBeVisible({ timeout: 10_000 });
+  await drawer.getByRole('button', { name: 'Collapse panel' }).click();
+  await expect(drawer).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Next: Discuss' }).click();
   await page.getByRole('button', { name: 'Next: Review' }).click();

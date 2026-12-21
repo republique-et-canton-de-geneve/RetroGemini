@@ -3,24 +3,30 @@ import { dismissAnnouncementsIfPresent } from './helpers/announcements';
 import { audit } from './helpers/axe';
 
 /**
- * Kudos and quick polls, two tools of the session tools dialog a
- * retrospective and a health check share (docs/agents/session-tools.md).
+ * Kudos and quick polls, two of the session tools a retrospective and a
+ * health check share (docs/agents/session-tools.md). From lg each opens in
+ * the side panel's drawer, from its button on the rail; below lg the header's
+ * button opens the tools dialog.
  *
- * In a retrospective, a participant asks a poll; the facilitator's button says
- * in words that it awaits their answer, also on a 320px phone, and opens on
- * it; each answers, the "n of m participants answered" line follows live, the
- * author shows the results (counts and shares written out), the facilitator
- * closes the poll and deletes it after confirming. The participant thanks the
- * facilitator with a kudos, which the facilitator's screen reader is told;
- * the facilitator turns kudos off and the kudos given stay readable. The
- * Dashboard's Members tab then counts the kudos each member received. A health
- * check offers the same tools: a poll with options of one's own, answered and
- * shown.
+ * In a retrospective, a participant asks a poll; the facilitator's rail counts
+ * it as news on its Polls button (and, on a 320px phone, the header's button
+ * says it in words), and the drawer shows it; each answers, the "n of m
+ * participants answered" line follows live, the author shows the results
+ * (counts and shares written out), the facilitator closes the poll and
+ * deletes it after confirming. The participant proposes an agreement and
+ * thanks the facilitator with a kudos: each is news on the facilitator's
+ * rail until its section is on screen, and the facilitator's screen reader
+ * is told; the facilitator turns kudos off and the kudos given stay
+ * readable. A poll asked from a card opens with the card's words and
+ * reaches the other screen. The Dashboard's Members tab then counts the
+ * kudos each member received. A health check offers the same tools: a poll
+ * with options of one's own, answered and shown.
  */
 
 const PASSWORD = 'kudos-polls-e2e-password';
 const PARTICIPANT_NAME = 'Pat Polls';
 const QUESTION = 'Ship on Friday?';
+const CARD_TEXT = 'Deploys on Friday keep breaking the weekend';
 
 const createTeam = async (page: Page, name: string) => {
   await page.goto('/');
@@ -34,22 +40,27 @@ const createTeam = async (page: Page, name: string) => {
   await dismissAnnouncementsIfPresent(page);
 };
 
-/** The session tools button: in the header, or from lg in the participants panel. */
-const toolsButton = (page: Page) => page.getByRole('button', { name: /^Session tools/ });
+type Section = 'Participants' | 'Agreements' | 'Polls' | 'Kudos';
 
-const openTools = async (page: Page) => {
-  await toolsButton(page).click();
-  const dialog = page.getByRole('dialog', { name: 'Session tools' });
-  await expect(dialog).toBeVisible();
-  return dialog;
+/** A section's button on the side panel's rail (from lg), named by its word and, with news, its count. */
+const railButton = (page: Page, section: Section) =>
+  page.getByTestId('session-rail').getByRole('button', { name: new RegExp(`^${section}`) });
+
+/** Shows a tool in the side panel's drawer, from its rail button. */
+const openSection = async (page: Page, section: Exclude<Section, 'Participants'>) => {
+  await railButton(page, section).click();
+  await expect(railButton(page, section)).toHaveAttribute('aria-pressed', 'true');
+  const drawer = page.getByTestId('session-tool-drawer');
+  await expect(drawer).toHaveAttribute('data-tool', section.toLowerCase());
+  return drawer;
 };
 
-const pollCard = (dialog: Locator, question: string) => dialog.getByRole('article', { name: question });
-const answerGroup = (dialog: Locator, question: string) => dialog.getByRole('group', { name: `Your answer to “${question}”` });
+const pollCard = (within: Locator, question: string) => within.getByRole('article', { name: question });
+const answerGroup = (within: Locator, question: string) => within.getByRole('group', { name: `Your answer to “${question}”` });
 
 /** Chooses an answer by its visible pill, as a pointer does: the radio inside is visually hidden. */
-const answer = async (dialog: Locator, question: string, option: string) => {
-  const group = answerGroup(dialog, question);
+const answer = async (within: Locator, question: string, option: string) => {
+  const group = answerGroup(within, question);
   await group.getByText(option, { exact: true }).click();
   await expect(group.getByRole('radio', { name: option })).toBeChecked();
 };
@@ -97,30 +108,29 @@ test.describe('kudos and polls in a retrospective', () => {
     await expect(participant.getByRole('heading', { name: 'Icebreaker' })).toBeVisible({ timeout: 15_000 });
 
     // ---- A participant asks a poll ----------------------------------------
-    const participantDialog = await openTools(participant);
-    await participantDialog.getByRole('tab', { name: 'Polls' }).click();
-    await expect(participantDialog.getByText('No polls yet.')).toBeVisible();
-    await participantDialog.getByRole('button', { name: 'New poll' }).click();
-    await expect(participantDialog.getByLabel('Question')).toBeFocused();
-    await participantDialog.getByLabel('Question').fill(QUESTION);
-    await expect(participantDialog.getByLabel('Answers')).toHaveValue('yesNo');
-    await audit(participant, test.info(), 'session-polls-form', { scope: participantDialog });
-    await participantDialog.getByRole('button', { name: 'Create the poll' }).click();
-    const participantPoll = pollCard(participantDialog, QUESTION);
+    const participantPolls = await openSection(participant, 'Polls');
+    await expect(participantPolls.getByText('No polls yet.')).toBeVisible();
+    await participantPolls.getByRole('button', { name: 'New poll' }).click();
+    await expect(participantPolls.getByLabel('Question')).toBeFocused();
+    await participantPolls.getByLabel('Question').fill(QUESTION);
+    await expect(participantPolls.getByLabel('Answers')).toHaveValue('yesNo');
+    await audit(participant, test.info(), 'session-polls-form', { scope: participantPolls });
+    await participantPolls.getByRole('button', { name: 'Create the poll' }).click();
+    const participantPoll = pollCard(participantPolls, QUESTION);
     await expect(participantPoll.getByText('Asked by you')).toBeVisible();
     await expect(participantPoll.getByTestId('poll-answered')).toHaveText('0 of 2 participants answered');
-    await expect(participantDialog.getByRole('button', { name: 'New poll' })).toBeFocused();
+    await expect(participantPolls.getByRole('button', { name: 'New poll' })).toBeFocused();
 
-    // ---- The facilitator's button says the poll awaits them ---------------
-    await expect(toolsButton(facilitator)).toHaveAccessibleName(
-      'Session tools: team agreements, polls and kudos. 1 poll awaits your answer',
-      { timeout: 10_000 }
-    );
-    await expect(toolsButton(facilitator).getByTestId('session-tools-badge')).toHaveText('1');
-    // On the narrowest phone too: the header's button, with its badge, in view.
+    // ---- The facilitator's rail counts it as news --------------------------
+    // The drawer shows the participants; the Polls button says it in words,
+    // its badge says it in figures, and the header's button is not drawn from lg.
+    await expect(railButton(facilitator, 'Polls')).toHaveAccessibleName('Polls, 1 new', { timeout: 10_000 });
+    await expect(railButton(facilitator, 'Polls').getByTestId('rail-badge')).toHaveText('1');
+    await expect(facilitator.getByTestId('session-agreements-button')).toBeHidden();
+    // On the narrowest phone, the header's button, with its badge, in view.
     await facilitator.setViewportSize({ width: 320, height: 900 });
     const headerButton = facilitator.getByTestId('session-agreements-button');
-    await expect(headerButton).toHaveAccessibleName(/1 poll awaits your answer$/);
+    await expect(headerButton).toHaveAccessibleName('Session tools: team agreements, polls and kudos. 1 new');
     const narrow = await facilitator.evaluate(() => {
       const header = document.querySelector('header')!;
       const box = document.querySelector('[data-testid="session-agreements-button"]')!.getBoundingClientRect();
@@ -134,35 +144,35 @@ test.describe('kudos and polls in a retrospective', () => {
     expect(narrow).toEqual({ overflow: 0, button: true, badge: true });
     await facilitator.setViewportSize({ width: 1280, height: 900 });
 
-    // It opens on the poll; the facilitator answers.
-    const facilitatorDialog = await openTools(facilitator);
-    await expect(facilitatorDialog.getByRole('tab', { name: 'Polls' })).toHaveAttribute('aria-selected', 'true');
-    const facilitatorPoll = pollCard(facilitatorDialog, QUESTION);
+    // The facilitator answers in the drawer: nothing is news any more.
+    const facilitatorPolls = await openSection(facilitator, 'Polls');
+    const facilitatorPoll = pollCard(facilitatorPolls, QUESTION);
     await expect(facilitatorPoll.getByText(`Asked by ${PARTICIPANT_NAME}`)).toBeVisible();
-    await answer(facilitatorDialog, QUESTION, 'Yes');
+    await answer(facilitatorPolls, QUESTION, 'Yes');
     await expect(facilitatorPoll.getByTestId('poll-answered')).toHaveText('1 of 2 participants answered');
     await expect(participantPoll.getByTestId('poll-answered')).toHaveText('1 of 2 participants answered', { timeout: 10_000 });
-    await expect(toolsButton(facilitator)).toHaveAccessibleName('Session tools: team agreements, polls and kudos');
+    await expect(railButton(facilitator, 'Polls')).toHaveAccessibleName('Polls');
+    await expect(facilitator.getByTestId('rail-badge')).toHaveCount(0);
     // Hidden until shown, for everyone, its author included.
     await expect(facilitatorPoll.getByText('Results hidden')).toBeVisible();
     await expect(facilitatorPoll.getByTestId('poll-results')).toHaveCount(0);
-    await audit(facilitator, test.info(), 'session-polls-open', { scope: facilitatorDialog });
+    await audit(facilitator, test.info(), 'session-polls-open', { scope: facilitatorPolls });
 
     // ---- The participant answers, and shows the results -------------------
-    await answer(participantDialog, QUESTION, 'No');
+    await answer(participantPolls, QUESTION, 'No');
     await expect(facilitatorPoll.getByTestId('poll-answered')).toHaveText('2 of 2 participants answered', { timeout: 10_000 });
     await participantPoll.getByRole('button', { name: `Show results of the poll “${QUESTION}”` }).click();
-    const results = facilitatorDialog.getByRole('list', { name: `Results of “${QUESTION}”` });
+    const results = facilitatorPolls.getByRole('list', { name: `Results of “${QUESTION}”` });
     await expect(results.getByRole('listitem')).toHaveText([/^Yes\s*1 answer, 50%$/, /^No\s*1 answer, 50%$/], { timeout: 10_000 });
     await expect(facilitatorPoll.getByText('Results shown')).toBeVisible();
-    await audit(facilitator, test.info(), 'session-polls-results', { scope: facilitatorDialog });
+    await audit(facilitator, test.info(), 'session-polls-results', { scope: facilitatorPolls });
 
     // ---- The facilitator closes it, then deletes it -----------------------
     await facilitatorPoll.getByRole('button', { name: `Close poll “${QUESTION}”` }).click();
     // "Close poll" goes with the close: the focus stays on the poll, never on the page.
     await expect(facilitatorPoll.getByRole('button', { name: `Hide results of the poll “${QUESTION}”` })).toBeFocused();
     await expect(participantPoll.getByText('Closed', { exact: true })).toBeVisible({ timeout: 10_000 });
-    await expect(answerGroup(participantDialog, QUESTION).getByRole('radio', { name: 'Yes' })).toBeDisabled();
+    await expect(answerGroup(participantPolls, QUESTION).getByRole('radio', { name: 'Yes' })).toBeDisabled();
     await facilitatorPoll.getByRole('button', { name: `Delete the poll “${QUESTION}”` }).click();
     const confirm = facilitator.getByRole('dialog', { name: 'Delete this poll?' });
     await expect(confirm).toBeVisible();
@@ -170,43 +180,87 @@ test.describe('kudos and polls in a retrospective', () => {
     await confirm.getByRole('button', { name: 'Delete' }).click();
     await expect(confirm).toHaveCount(0);
     await expect(participantPoll).toHaveCount(0, { timeout: 10_000 });
-    await expect(facilitatorDialog.getByText('No polls yet.')).toBeVisible();
+    await expect(facilitatorPolls.getByText('No polls yet.')).toBeVisible();
+
+    // ---- An agreement someone else proposes is news -----------------------
+    const participantAgreements = await openSection(participant, 'Agreements');
+    await participantAgreements.getByLabel('Propose an agreement').fill('Cameras on');
+    await participantAgreements.getByRole('button', { name: 'Propose' }).click();
+    await expect(railButton(facilitator, 'Agreements')).toHaveAccessibleName('Agreements, 1 new', { timeout: 10_000 });
+    await expect(railButton(facilitator, 'Agreements').getByTestId('rail-badge')).toHaveText('1');
+    await expect(facilitator.getByTestId('session-tools-announcer')).toHaveText(`${PARTICIPANT_NAME} proposed an agreement: Cameras on`);
+    await audit(facilitator, test.info(), 'session-rail-news', { scope: facilitator.getByTestId('session-rail') });
+    const facilitatorAgreements = await openSection(facilitator, 'Agreements');
+    await expect(facilitatorAgreements.getByText(`Proposed by ${PARTICIPANT_NAME}`)).toBeVisible();
+    await expect(railButton(facilitator, 'Agreements')).toHaveAccessibleName('Agreements');
+    await expect(facilitator.getByTestId('rail-badge')).toHaveCount(0);
 
     // ---- A kudos for the facilitator --------------------------------------
-    await participantDialog.getByRole('tab', { name: 'Kudos' }).click();
-    await facilitatorDialog.getByRole('tab', { name: 'Kudos' }).click();
-    await participantDialog.getByText('Great job', { exact: true }).click();
-    await expect(participantDialog.getByRole('radio', { name: 'Great job' })).toBeChecked();
-    await participantDialog.getByLabel('Recipient').selectOption({ label: 'Facilitator' });
-    await participantDialog.getByLabel('Message (optional)').fill('Thanks for the demo');
-    await participantDialog.getByRole('button', { name: 'Send kudos' }).click();
-    await expect(participantDialog.getByText('Kudos sent to Facilitator.')).toBeVisible();
+    const participantKudosTool = await openSection(participant, 'Kudos');
+    await participantKudosTool.getByText('Great job', { exact: true }).click();
+    await expect(participantKudosTool.getByRole('radio', { name: 'Great job' })).toBeChecked();
+    await participantKudosTool.getByLabel('Recipient').selectOption({ label: 'Facilitator' });
+    await participantKudosTool.getByLabel('Message (optional)').fill('Thanks for the demo');
+    await participantKudosTool.getByRole('button', { name: 'Send kudos' }).click();
+    await expect(participantKudosTool.getByText('Kudos sent to Facilitator.')).toBeVisible();
     // Each entry's text after its kind's icon, whose ligature is text too.
-    const participantKudos = participantDialog.getByTestId('session-kudos');
+    const participantKudos = participantKudosTool.getByTestId('session-kudos');
     await expect(participantKudos.getByRole('listitem')).toHaveText([/Great job for Facilitator\s*Thanks for the demo\s*From you$/]);
-    await audit(participant, test.info(), 'session-kudos', { scope: participantDialog });
+    await audit(participant, test.info(), 'session-kudos', { scope: participantKudosTool });
 
-    // The facilitator's screen reader is told, politely; the list names the sender.
-    await expect(facilitator.getByTestId('kudos-announcer')).toHaveText(`${PARTICIPANT_NAME} sent you kudos: Great job`, { timeout: 10_000 });
-    await expect(facilitatorDialog.getByTestId('session-kudos').getByRole('listitem')).toHaveText([
+    // The facilitator's screen reader is told, politely; the rail counts it
+    // until the kudos are on screen, where the list names the sender.
+    await expect(facilitator.getByTestId('session-tools-announcer')).toHaveText(`${PARTICIPANT_NAME} sent you kudos: Great job`, { timeout: 10_000 });
+    await expect(railButton(facilitator, 'Kudos')).toHaveAccessibleName('Kudos, 1 new');
+    const facilitatorKudosTool = await openSection(facilitator, 'Kudos');
+    await expect(railButton(facilitator, 'Kudos')).toHaveAccessibleName('Kudos');
+    await expect(facilitatorKudosTool.getByTestId('session-kudos').getByRole('listitem')).toHaveText([
       new RegExp(`Great job for you\\s*Thanks for the demo\\s*From ${PARTICIPANT_NAME}$`)
     ]);
 
     // ---- The facilitator turns kudos off; the kudos given stay ------------
-    const kudosSwitch = facilitatorDialog.getByRole('switch', { name: 'Kudos in this session' });
+    const kudosSwitch = facilitatorKudosTool.getByRole('switch', { name: 'Kudos in this session' });
     await expect(kudosSwitch).toHaveAttribute('aria-checked', 'true');
     await kudosSwitch.click();
     await expect(kudosSwitch).toHaveAttribute('aria-checked', 'false');
-    await expect(participantDialog.getByTestId('kudos-off')).toBeVisible({ timeout: 10_000 });
-    await expect(participantDialog.getByRole('button', { name: 'Send kudos' })).toHaveCount(0);
+    await expect(participantKudosTool.getByTestId('kudos-off')).toBeVisible({ timeout: 10_000 });
+    await expect(participantKudosTool.getByRole('button', { name: 'Send kudos' })).toHaveCount(0);
     await expect(participantKudos.getByRole('listitem')).toHaveCount(1);
-    await audit(participant, test.info(), 'session-kudos-off', { scope: participantDialog });
+    await audit(participant, test.info(), 'session-kudos-off', { scope: participantKudosTool });
 
-    await participantDialog.getByRole('button', { name: 'Close' }).click();
-    await facilitatorDialog.getByRole('button', { name: 'Close' }).click();
-    await expect(facilitatorDialog).toHaveCount(0);
-    // The focus goes back to the button that opened the dialog.
-    await expect(toolsButton(facilitator)).toBeFocused();
+    // The drawer closes from the button shown, the rail staying.
+    await railButton(facilitator, 'Kudos').click();
+    await expect(facilitator.getByTestId('session-tool-drawer')).toHaveCount(0);
+    await expect(facilitator.getByRole('button', { name: 'Expand panel' })).toBeVisible();
+
+    // ---- A poll asked from a card -----------------------------------------
+    // The card's tools button opens the card's dialog, its words in a new
+    // poll; the poll reaches the facilitator's screen, news on the rail.
+    await facilitator.getByRole('button', { name: 'BRAINSTORM', exact: true }).click();
+    const idea = participant.getByRole('textbox', { name: 'Add an idea...' }).first();
+    await expect(idea).toBeVisible({ timeout: 15_000 });
+    await idea.fill(CARD_TEXT);
+    await idea.press('Enter');
+    const card = participant.locator('[data-ticket-id]', { hasText: CARD_TEXT });
+    await card.hover();
+    const cardTools = card.getByRole('button', { name: 'Card tools' });
+    await expect(cardTools).toHaveAttribute('title', 'Poll the room or propose an agreement');
+    await cardTools.click();
+    const cardDialog = participant.getByRole('dialog', { name: 'Card tools' });
+    await expect(cardDialog.getByTestId('card-tools-quote')).toHaveText(CARD_TEXT);
+    // Kudos are off, and the card is the participant's own: a poll and an agreement.
+    await expect(cardDialog.getByRole('tab')).toHaveText([/Poll$/, /Agreement$/]);
+    await expect(cardDialog.getByLabel('Question')).toHaveValue(CARD_TEXT);
+    await expect(cardDialog.getByLabel('Question')).toBeFocused();
+    await cardDialog.getByRole('button', { name: 'Create the poll' }).click();
+    // It stays on its tab, the poll shown.
+    await expect(pollCard(cardDialog, CARD_TEXT).getByText('Asked by you')).toBeVisible();
+    await participant.keyboard.press('Escape');
+    await expect(cardDialog).toHaveCount(0);
+    await expect(cardTools).toBeFocused();
+    await expect(railButton(facilitator, 'Polls')).toHaveAccessibleName('Polls, 1 new', { timeout: 10_000 });
+    const facilitatorCardPoll = pollCard(await openSection(facilitator, 'Polls'), CARD_TEXT);
+    await expect(facilitatorCardPoll.getByText(`Asked by ${PARTICIPANT_NAME}`)).toBeVisible();
 
     // ---- The Dashboard counts the kudos each member received --------------
     await facilitator.getByRole('button', { name: 'Leave the retrospective' }).click();
@@ -226,32 +280,37 @@ test('a health check offers the same tools: a poll with options of one’s own',
   await page.getByRole('button', { name: 'Start Health Check', exact: true }).click();
   await expect(page.getByText('Rate each health dimension')).toBeVisible({ timeout: 10_000 });
 
-  const dialog = await openTools(page);
-  await expect(dialog.getByRole('tab')).toHaveText([/Agreements$/, /Polls$/, /Kudos$/]);
-  await dialog.getByRole('tab', { name: 'Kudos' }).click();
+  // The same rail: the participants, then each tool.
+  await expect(page.getByRole('group', { name: 'Side panel' }).getByRole('button')).toHaveText([
+    /Participants$/,
+    /Agreements$/,
+    /Polls$/,
+    /Kudos$/
+  ]);
+  const kudosTool = await openSection(page, 'Kudos');
   // Alone in the session: nobody to thank yet.
-  await expect(dialog.getByText('Nobody else is in the session yet.')).toBeVisible();
+  await expect(kudosTool.getByText('Nobody else is in the session yet.')).toBeVisible();
 
-  await dialog.getByRole('tab', { name: 'Polls' }).click();
-  await dialog.getByRole('button', { name: 'New poll' }).click();
-  await dialog.getByLabel('Question').fill('Lunch?');
-  await dialog.getByLabel('Answers').selectOption('custom');
-  await dialog.getByLabel('Option 1', { exact: true }).fill('Pizza');
-  await dialog.getByLabel('Option 2', { exact: true }).fill('Sushi');
-  await dialog.getByRole('button', { name: 'Add an option' }).click();
-  await expect(dialog.getByLabel('Option 3', { exact: true })).toBeFocused();
-  await dialog.getByLabel('Option 3', { exact: true }).fill('pizza ');
-  await dialog.getByRole('button', { name: 'Create the poll' }).click();
-  await expect(dialog.getByRole('alert')).toHaveText('Two options say the same thing.');
-  await dialog.getByLabel('Option 3', { exact: true }).fill('Salad');
-  await audit(page, test.info(), 'session-polls-custom-form', { scope: dialog });
-  await dialog.getByRole('button', { name: 'Create the poll' }).click();
+  const drawer = await openSection(page, 'Polls');
+  await drawer.getByRole('button', { name: 'New poll' }).click();
+  await drawer.getByLabel('Question').fill('Lunch?');
+  await drawer.getByLabel('Answers').selectOption('custom');
+  await drawer.getByLabel('Option 1', { exact: true }).fill('Pizza');
+  await drawer.getByLabel('Option 2', { exact: true }).fill('Sushi');
+  await drawer.getByRole('button', { name: 'Add an option' }).click();
+  await expect(drawer.getByLabel('Option 3', { exact: true })).toBeFocused();
+  await drawer.getByLabel('Option 3', { exact: true }).fill('pizza ');
+  await drawer.getByRole('button', { name: 'Create the poll' }).click();
+  await expect(drawer.getByRole('alert')).toHaveText('Two options say the same thing.');
+  await drawer.getByLabel('Option 3', { exact: true }).fill('Salad');
+  await audit(page, test.info(), 'session-polls-custom-form', { scope: drawer });
+  await drawer.getByRole('button', { name: 'Create the poll' }).click();
 
-  await answer(dialog, 'Lunch?', 'Sushi');
-  const poll = pollCard(dialog, 'Lunch?');
+  await answer(drawer, 'Lunch?', 'Sushi');
+  const poll = pollCard(drawer, 'Lunch?');
   await expect(poll.getByTestId('poll-answered')).toHaveText('1 of 1 participants answered');
   await poll.getByRole('button', { name: 'Show results of the poll “Lunch?”' }).click();
-  await expect(dialog.getByRole('list', { name: 'Results of “Lunch?”' }).getByRole('listitem')).toHaveText([
+  await expect(drawer.getByRole('list', { name: 'Results of “Lunch?”' }).getByRole('listitem')).toHaveText([
     /^Pizza\s*0 answers, 0%$/,
     /^Sushi\s*1 answer, 100%$/,
     /^Salad\s*0 answers, 0%$/

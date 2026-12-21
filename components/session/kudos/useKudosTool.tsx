@@ -8,7 +8,8 @@ import KudosPanel, { type KudosSendResult } from './KudosPanel';
 
 /**
  * The kudos tool of a session (docs/agents/session-tools.md): its writes, and
- * the panel the dialog shows in its tab. Anyone adds their own kudos to the
+ * the panel the side panel's drawer and the dialog show (in card mode, the
+ * card's author already chosen). Anyone adds their own kudos to the
  * session's `kudos` list; the own-change ledger keeps it through a healed
  * snapshot (tools/sessionToolsLedger.ts). The facilitator's switch is
  * `settings.kudosDisabled`, which the server keeps facilitator-only.
@@ -77,7 +78,7 @@ export function useKudosTool<S extends KudosSession>({
     id: 'kudos',
     label: t('kudos.tab'),
     icon: 'celebration',
-    render: () => (
+    render: (draft) => (
       <KudosPanel
         kudos={newestFirst}
         recipients={recipients}
@@ -90,6 +91,8 @@ export function useKudosTool<S extends KudosSession>({
         disabled={off}
         onSend={send}
         onToggle={toggle}
+        initialRecipientId={draft?.recipientId}
+        onDraftUsed={draft?.onUsed}
       />
     )
   };

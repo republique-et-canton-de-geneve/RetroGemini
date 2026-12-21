@@ -49,15 +49,18 @@ change to it lands in both.**
   waiting list as "Participant 3" comes online would say who Participant 3 is.
   Invitees are written with `recordInvitees` and survive a lost
   write race through `restoreLostInvitees`, called by **both** merges. The
-  collapsed state is local to each browser in both — the health check used to
-  sync it, so the facilitator collapsing the panel collapsed it for everyone.
-  Both screens hold it with `useParticipantsPanelCollapse`, which opens the
-  panel expanded for everyone (54.0, a field request): it used to open
-  expanded for the facilitator only, so a participant had to find the rail's
-  button to see who is here, who is done and who is typing
+  participants are one section of the **side panel** (*Session tools*): from
+  lg a rail at its right edge, always drawn, offers the participants and each
+  session tool, and a drawer to its left shows one. The section shown is
+  local to each browser in both — the health check used to sync the panel's
+  collapse, so the facilitator collapsing it collapsed it for everyone. Both
+  screens hold it in their session tools (`useSessionTools`), which open the
+  drawer on the participants for everyone (54.0, a field request): the panel
+  used to open expanded for the facilitator only, so a participant had to
+  find the rail's button to see who is here, who is done and who is typing
   (`sessionFacilitatorScreens.test.tsx` → *the participants panel*). From
-  `lg`, an expanded panel means no count in the header, for a participant as
-  for the facilitator: the panel says it. The count steps aside by the
+  `lg`, the participants shown means no count in the header, for a
+  participant as for the facilitator: the panel says it. The count steps aside by the
   panel's own breakpoint (`lg:hidden` while the panel is expanded), never by
   the window's width in pixels: `lg` is in rem, 1280px at a 20px default
   font, and from 1024 to 1279px the old `window.innerWidth < 1024` hid both
@@ -156,15 +159,18 @@ change to it lands in both.**
   `__tests__/sessionParticipantActivity.test.tsx` pins each of them, and the
   focus report of both fields.
 
-  The collapsed rail shows the count. Neither line is a live region: other
-  people's typing and votes change too often to be announced. The panel, and
-  with it the typing line, the rail and the Vote phase's votes left, is drawn
-  from `lg` (64rem, 1024 CSS px at the default font) up (`hidden lg:flex`, as before 43.0); below it the
-  header chip shows a count only (who is done in a guided phase, who is
-  connected on an open board). At every width that count is a status, never a
-  control: from `lg`, while the panel is collapsed, the panel's rail expands
-  it with its own button, which the keyboard reaches and which keeps the focus
-  as it toggles (`__tests__/sessionHeaderLook.test.tsx` → *the participants'
+  The rail shows the count while the participants are not shown. Neither
+  line is a live region: other people's typing and votes change too often to
+  be announced. The side panel, and with it the typing line, the rail and the
+  Vote phase's votes left, is drawn from `lg` (64rem, 1024 CSS px at the
+  default font) up (`hidden lg:flex`, as before 43.0); below it the header
+  chip shows a count only (who is done in a guided phase, who is connected on
+  an open board). At every width that count is a status, never a control:
+  from `lg`, while the participants are not shown, the rail's Participants
+  button (or "Expand panel", while the drawer is closed) shows them, and the
+  focus goes from "Collapse panel" to "Expand panel" and back as the drawer
+  closes and opens (`__tests__/sessionSidePanel.test.tsx`,
+  `__tests__/sessionHeaderLook.test.tsx` → *the participants'
   count*, `__tests__/healthCheckLook.test.tsx` → *the participants' count in
   the header*). Below 2xl its caption ("finished", "voted", "connected",
   "participants") steps out of sight, never out of the accessibility tree
@@ -417,26 +423,28 @@ change to it lands in both.**
     `dashboardSessionFacilitator.test.tsx` (the creation dialogs) and
     `e2e/session-facilitator.spec.ts` (two browsers: the hand-over, the member
     named moving the phase, the take-back; axe on both new states).
-- **One session tools button and dialog** — `components/session/tools/` (see
-  *Session tools*), with the team agreements (`components/session/agreements/`,
-  *Team agreements*), quick polls (`components/session/polls/`) and kudos
-  (`components/session/kudos/`) as its tabs. `SessionTools` draws the header's
-  session tools button and the dialog it opens, in both headers (the retro's
-  through `SessionHeader`'s `toolsButton` slot): at every width, for
-  everyone, a facilitator's count giving way below 360px and their avatar
-  below 440px; from lg, while the participants panel is expanded, in the
-  panel's footer
-  (`SessionParticipantsPanel`'s `tools` slot) instead; and from md to lg it
-  steps aside while the sync chip's label says something other than "Live".
-  The straw vote is the action proposals' own control
-  (`components/session/ProposalVoteButtons.tsx`, which `ProposalActionRow`
-  draws too). `AgreementsReminder` (a retrospective's Open Actions step) and
-  `AgreementsAcceptedHere` (a retrospective's Review step, a health check's
-  review) list them. The dialog takes a list of tools and becomes tabs when it
-  holds more than one. A poll's "n of m participants answered" and its
-  results leave out who the facilitator marked as having left, and a kudos
-  in an anonymous session is sent to the team's members, never to the live
-  roster, as invitees are counted and never named.
+- **One set of session tools** — `components/session/tools/` (see *Session
+  tools*), with the team agreements (`components/session/agreements/`, *Team
+  agreements*), quick polls (`components/session/polls/`) and kudos
+  (`components/session/kudos/`). Each screen holds them once
+  (`useSessionTools`, read through `SessionToolsContext`): from lg the side
+  panel's rail opens each in the drawer; below lg the header's button
+  (`SessionToolsButton`, through `SessionHeader`'s `toolsButton` slot in the
+  retro) opens the tabbed dialog, for everyone, a facilitator's count giving
+  way below 360px and their avatar below 440px, and from md to lg it steps
+  aside while the sync chip's label says something other than "Live". A
+  retrospective's card and each Discuss topic open the dialog on their own
+  words (`CardToolsButton`). What changed that the viewer has not seen is
+  news on the rail and on the header's button, and one polite live region
+  says what arrived for them. The straw vote is the action proposals' own
+  control (`components/session/ProposalVoteButtons.tsx`, which
+  `ProposalActionRow` draws too). `AgreementsReminder` (a retrospective's
+  Open Actions step) and `AgreementsAcceptedHere` (a retrospective's Review
+  step, a health check's review) list them. The dialog takes a list of tools
+  and becomes tabs when it holds more than one. A poll's "n of m participants
+  answered" and its results leave out who the facilitator marked as having
+  left, and a kudos in an anonymous session is sent to the team's members,
+  never to the live roster, as invitees are counted and never named.
 - **One timer** — `utils/sessionTimer.ts` (the rules, pure and
   coverage-gated), `components/session/useSessionTimer.ts` (the countdown, the
   expiry write, the alarm, the editor) and `components/session/SessionTimer.tsx`

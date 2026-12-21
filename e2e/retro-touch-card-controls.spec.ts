@@ -499,10 +499,15 @@ test('a drag from a card\u2019s editor moves the card dragged in one write, and 
     expect(sent.length - before).toBe(1);
     expect(sent.at(-1)).toContain('Too many meetings on Mondays');
 
-    // The card edited, by its own edge, outside its field.
+    // The card edited, by its own edge, outside its field: the middle of its
+    // bottom padding, blank whatever the radius of its corners. A press 4px
+    // from the corner lay 14.1px from the centre of its 14px curve, in the
+    // card or out of it by a fraction of a pixel as the column's width went,
+    // and the column took it once the side panel's rail narrowed the board
+    // (docs/agents/session-tools.md).
     await edit('Too many meetings on Mondays', ' again');
     const edited = (await card(page, 'Too many meetings on Mondays').boundingBox())!;
-    await dragToOtherColumn({ x: edited.x + edited.width - 4, y: edited.y + edited.height - 4 });
+    await dragToOtherColumn({ x: edited.x + edited.width / 2, y: edited.y + edited.height - 4 });
     await expect(columns(page).nth(1).getByText('Too many meetings on Mondays again', { exact: true })).toBeVisible();
     await expect(editors).toHaveCount(0, { timeout: 1_000 });
   } finally {
