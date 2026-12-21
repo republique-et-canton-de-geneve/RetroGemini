@@ -1,5 +1,6 @@
 import { test, expect, Page, BrowserContext } from '@playwright/test';
 import { dismissAnnouncementsIfPresent } from './helpers/announcements';
+import { audit } from './helpers/axe';
 
 /**
  * Full health check E2E flow using "Bilan de santé (FR)" template:
@@ -258,9 +259,17 @@ test.describe('Full Health Check Flow', () => {
     const challengeCard = facilitator.locator('[data-dimension-id]').filter({ hasText: 'Challenge' });
     await expect(challengeCard.getByText('4.5')).toBeVisible({ timeout: 5_000 });
 
-    // Click on "Autonomie" to expand and check distribution and comments
+    // The facilitator chooses the dimension with the button on its name, which
+    // says whether it is open; a participant reads the name as plain text.
+    const autonomieButton = autonomieCard.getByRole('button', { name: 'Autonomie' });
+    await expect(autonomieButton).toHaveAttribute('aria-expanded', 'false');
+    await expect(participant.locator('[data-dimension-id]').filter({ hasText: 'Autonomie' }).getByRole('button', { name: 'Autonomie' })).toHaveCount(0);
+
+    // Click on "Autonomie" to expand and check distribution and comments: a
+    // press anywhere on its header presses that button.
     await autonomieCard.locator('.p-4').first().click();
     await waitForSync(500);
+    await expect(autonomieButton).toHaveAttribute('aria-expanded', 'true');
 
     // Verify "Vote Distribution" section is visible
     await expect(facilitator.getByText('Vote Distribution')).toBeVisible({ timeout: 5_000 });
@@ -376,11 +385,19 @@ test.describe('Full Health Check Flow', () => {
     // Collapse Autonomie by clicking its header again
     await autonomieCard.locator('.p-4').first().click();
     await waitForSync(500);
+    await expect(autonomieButton).toHaveAttribute('aria-expanded', 'false');
 
-    // Click on "Lien avec l'organisation" dimension to expand it
+    // Open "Lien avec l'organisation" from the keyboard: its name is a button
+    // (it was a header with a click handler and no keyboard path).
     const lienOrgCard = facilitator.locator('[data-dimension-id]').filter({ hasText: "Lien avec l'organisation" });
-    await lienOrgCard.locator('.p-4').first().click();
+    const lienOrgButton = lienOrgCard.getByRole('button', { name: "Lien avec l'organisation" });
+    await lienOrgButton.focus();
+    await facilitator.keyboard.press('Enter');
     await waitForSync(500);
+    await expect(lienOrgButton).toHaveAttribute('aria-expanded', 'true');
+    await expect(lienOrgButton).toBeFocused();
+    // The facilitator's dimensions, one open, audited: a screen no spec walked.
+    await audit(facilitator, test.info(), 'healthcheck-discuss-facilitator', { scope: facilitator.locator('[data-dimension-id]').first().locator('xpath=..') });
 
     // Verify the comment from the participant is visible
     await expect(facilitator.getByText('Communication with management could improve')).toBeVisible({ timeout: 5_000 });

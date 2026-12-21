@@ -41,6 +41,7 @@ const renderRow = (vote: 'up' | 'neutral' | 'down') =>
       onAccept={vi.fn()}
       onDelete={vi.fn()}
       showVoteTypes={false}
+      anonymous={false}
     />,
   );
 
@@ -122,6 +123,7 @@ describe('ProposalActionRow - what each vote button is called', () => {
           onAccept={vi.fn()}
           onDelete={vi.fn()}
           showVoteTypes={false}
+          anonymous={false}
         />
       </LanguageProvider>,
     );

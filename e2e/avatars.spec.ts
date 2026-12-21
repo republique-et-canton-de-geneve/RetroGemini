@@ -8,8 +8,8 @@ import { audit } from './helpers/axe';
  * server (the team's map, and the live session's entry the route stamps), it
  * survives a reload of both, it shows on the dashboard's Members tab, clearing
  * it brings the initials back, an anonymous retrospective shows no picture
- * anywhere, and a save the server refuses keeps its error on screen and
- * changes nothing.
+ * anywhere and signs no comment with a name, and a save the server refuses
+ * keeps its error on screen and changes nothing.
  */
 
 const TEAM_PASSWORD = 'avatar-e2e-password';
@@ -220,6 +220,28 @@ test.describe('avatars', () => {
     // Nor does a card sign with its author's name.
     await expect(card(facilitator, 'An anonymous thought').getByTestId('ticket-signature')).toHaveCount(0);
     await expect(card(facilitator, 'An anonymous thought')).not.toContainText(GUEST);
+
+    // Nor does a comment: the guest comments on their own card, which named
+    // them, and so the card's author too. Each comment is "Anonymous" on a
+    // neutral disc for the others, the writer's own "You".
+    await card(guest, 'An anonymous thought').getByTestId('ticket-comment-btn').click();
+    const guestDialog = guest.getByTestId('ticket-comments-modal');
+    await expect(guestDialog).toBeVisible({ timeout: 5_000 });
+    await guest.getByTestId('add-comment-input').fill('I wrote this one');
+    await guest.getByTestId('submit-comment-btn').click();
+    await expect(guestDialog.getByTestId('comment-author')).toHaveText(['You'], { timeout: 5_000 });
+    await guest.keyboard.press('Escape');
+
+    await expect(card(facilitator, 'An anonymous thought').getByTestId('comment-count')).toHaveText('1', { timeout: 10_000 });
+    await card(facilitator, 'An anonymous thought').getByTestId('ticket-comment-btn').click();
+    const dialog = facilitator.getByTestId('ticket-comments-modal');
+    await expect(dialog.getByText('I wrote this one')).toBeVisible({ timeout: 5_000 });
+    await expect(dialog.getByTestId('comment-author')).toHaveText(['Anonymous']);
+    await expect(dialog.getByTestId('ticket-comment')).not.toContainText(GUEST);
+    await expect(dialog.getByTestId('ticket-comment').getByText('BE', { exact: true })).toHaveCount(0);
+    await audit(facilitator, test.info(), 'retro-comments-anonymous', { scope: facilitator.getByRole('dialog') });
+    await facilitator.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
   });
 });
 

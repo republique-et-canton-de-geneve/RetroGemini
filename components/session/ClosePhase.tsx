@@ -3,6 +3,7 @@ import { useTranslation } from '../../i18n/I18nContext';
 import { localizeDecimal } from '../../i18n/formatNumber';
 import { RetroSession, User } from '../../types';
 import RotiFollowUpActions, { type RotiFollowUpJira } from './RotiFollowUpActions';
+import { isAnonymousSession } from './sessionAvatars';
 import SessionExportPanel from '../sessionExport/SessionExportPanel';
 
 // The average keeps its one-decimal `toFixed` rounding, so English output is
@@ -142,6 +143,7 @@ const ClosePhase: React.FC<Props> = ({
             isFacilitator={isFacilitator}
             assignableMembers={assignableMembers}
             showVoteTypes={showVoteTypes}
+            anonymous={isAnonymousSession(session)}
             proposalText={closeProposalText}
             onProposalTextChange={setCloseProposalText}
             onVoteProposal={handleVoteProposal}

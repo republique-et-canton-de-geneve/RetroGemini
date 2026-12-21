@@ -337,6 +337,7 @@ describe('in the proposal row', () => {
             onAccept={() => {}}
             onDelete={() => {}}
             showVoteTypes={false}
+            anonymous={false}
             surface={surface}
           />
         </ActionCheckContext.Provider>
@@ -369,6 +370,7 @@ describe('in the proposal row', () => {
         onAccept={() => {}}
         onDelete={() => {}}
         showVoteTypes={false}
+        anonymous={false}
       />
     );
     expect(container.querySelector('[data-action-check]')).toBeNull();

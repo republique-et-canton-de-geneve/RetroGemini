@@ -1,5 +1,6 @@
 import { test, expect, Page, BrowserContext, Locator } from '@playwright/test';
 import { dismissAnnouncementsIfPresent } from './helpers/announcements';
+import { audit } from './helpers/axe';
 
 /**
  * Full retrospective E2E flow:
@@ -682,7 +683,11 @@ test.describe('Full Retrospective Flow', () => {
     await expect(participant.getByTestId('topic-unique-voters').first()).toContainText('2 voters');
 
     // The first topic is auto-expanded when entering the Discuss phase (sorted by votes)
-    // No need to click — "Stop long meetings" (3 votes) is already expanded
+    // No need to click — "Stop long meetings" (3 votes) is already expanded.
+    // The facilitator's way to a topic is the button on its words, which says
+    // which topic is open; a participant reads the words as plain text.
+    await expect(facilitator.getByRole('button', { name: 'Stop long meetings', exact: true })).toHaveAttribute('aria-expanded', 'true');
+    await expect(participant.getByRole('button', { name: 'Stop long meetings', exact: true })).toHaveCount(0);
 
     // The participant drafts a proposal: the line above the facilitator's list names
     // who is proposing an action, and goes back to nobody once the draft is gone.
@@ -744,6 +749,33 @@ test.describe('Full Retrospective Flow', () => {
     // Every non-facilitator participant voted -> the progress badge turns complete
     await expect(facilitator.locator('[data-vote-progress="complete"]').first()).toBeVisible({ timeout: 5_000 });
     await expect(facilitator.getByText('1/1 voted')).toBeVisible({ timeout: 5_000 });
+
+    // Who voted, from the keyboard: the count is a button that opens the list
+    // (it opened on a mouse hover only), and Escape closes it, the focus back
+    // on the count.
+    const voterButton = facilitator.getByRole('button', { name: '1/1 voted, show who voted' });
+    await voterButton.focus();
+    await facilitator.keyboard.press('Enter');
+    const voterList = facilitator.getByRole('group', { name: 'Who voted' });
+    await expect(voterList).toContainText(PARTICIPANT_NAME, { timeout: 5_000 });
+    await expect(voterButton).toHaveAttribute('aria-expanded', 'true');
+    // The proposal with its list open, audited: the list joined the audit with its keyboard path.
+    await audit(facilitator, test.info(), 'retro-discuss-voter-list', { scope: facilitator.locator('[data-proposal-row]').first() });
+    await facilitator.keyboard.press('Escape');
+    await expect(voterList).toHaveCount(0);
+    await expect(voterButton).toBeFocused();
+
+    // The proposal's words, from the keyboard: Enter opens its field, Escape
+    // closes it and gives the focus back to the words.
+    const proposalWords = facilitator.getByRole('button', { name: 'Schedule weekly code reviews, edit the proposal' });
+    await proposalWords.focus();
+    await facilitator.keyboard.press('Enter');
+    const proposalField = facilitator.locator('[data-proposal-row] input[type="text"]').first();
+    await expect(proposalField).toBeFocused();
+    await expect(proposalField).toHaveValue('Schedule weekly code reviews');
+    await facilitator.keyboard.press('Escape');
+    await expect(proposalField).toHaveCount(0);
+    await expect(proposalWords).toBeFocused();
 
     // Facilitator also votes thumb_up on the proposal
     const facilitatorThumbUp = facilitator.locator('.bg-slate-100.rounded-lg').locator('button').filter({ has: facilitator.locator('span:text("thumb_up")') }).first();

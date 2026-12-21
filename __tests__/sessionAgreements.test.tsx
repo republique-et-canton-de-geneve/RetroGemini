@@ -114,6 +114,7 @@ describe('team agreements in a session', () => {
         onAccept={vi.fn()}
         onDelete={vi.fn()}
         showVoteTypes={false}
+        anonymous={false}
       />
     );
     const actionBox = [...container.querySelectorAll('button')].find((button) => button.textContent?.includes('thumb_up'))!.parentElement!;

@@ -31,7 +31,8 @@ const defaultProps = {
   onVote: vi.fn(),
   onAccept: vi.fn(),
   onDelete: vi.fn(),
-  showVoteTypes: false
+  showVoteTypes: false,
+  anonymous: false
 };
 
 describe('ProposalActionRow - vote progress (facilitator excluded)', () => {
