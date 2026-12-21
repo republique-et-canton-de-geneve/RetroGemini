@@ -74,6 +74,7 @@ const phases = {
   'phases.tips.closePanel': 'Hide retro tips',
   'phases.tips.hide': 'Hide',
   'phases.tips.purpose': 'Purpose',
+  'phases.tips.suggestedTimebox': 'Suggested timebox',
   'phases.tips.fallbackPurpose':
     'Use the current stage to keep the conversation focused and move the retrospective forward.',
   'phases.tips.fallbackTimebox': 'Adjust to team size',

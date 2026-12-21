@@ -112,6 +112,8 @@ test.describe('Full Retrospective Flow', () => {
     await expect(retroTipsPanel).toBeVisible({ timeout: 5_000 });
     await expect(retroTipsPanel).toContainText('Icebreaker');
     await expect(retroTipsPanel).toContainText('Purpose');
+    // The suggested timebox the panel announced since 16.0: the icebreaker's five minutes.
+    await expect(retroTipsPanel.getByTestId('retro-tips-current-stage')).toContainText(/Suggested timebox\s*5 min/);
     await expect(retroTipsPanel).not.toContainText('Timer resets to');
     await retroTipsPanel.getByRole('button', { name: 'Hide retro tips' }).click();
     await expect(retroTipsPanel).toHaveCount(0);

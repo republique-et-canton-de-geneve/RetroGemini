@@ -56,6 +56,7 @@ const phases: Record<keyof typeof en, string> = {
   'phases.tips.closePanel': 'Masquer les conseils de rétro',
   'phases.tips.hide': 'Masquer',
   'phases.tips.purpose': 'Objectif',
+  'phases.tips.suggestedTimebox': 'Durée suggérée',
   'phases.tips.fallbackPurpose':
     "Utilisez l'étape en cours pour garder la conversation ciblée et faire avancer la rétrospective.",
   'phases.tips.fallbackTimebox': "À adapter à la taille de l'équipe",

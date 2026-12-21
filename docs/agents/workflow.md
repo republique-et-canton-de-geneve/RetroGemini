@@ -8,7 +8,7 @@
 1. Read the existing code to understand patterns
 2. Check `types.ts` for data structures
 3. Review similar existing features for patterns
-4. If you change retrospective guidance or timebox suggestions, keep `components/session/retroTips.ts`, the related tests, and the automatic phase timer defaults aligned with the intended session flow. A health check's phase timeboxes are `HEALTH_CHECK_PHASE_TIMER_SECONDS` in `utils/sessionTimer.ts`, pinned by `__tests__/sessionTimer.test.ts`. Any value up to 99:59 fits both headers: the header-fit e2e measures them with the timer set to 99:59
+4. If you change retrospective guidance or timebox suggestions, keep `components/session/retroTips.ts`, the related tests, and the automatic phase timer defaults aligned with the intended session flow. The facilitator's tips panel (`RetroTipsPanel.tsx`) shows each step's suggested timebox under its purpose, labelled as a suggestion: the timer, not the panel, holds the time (`__tests__/retroTipsPanel.test.tsx`). A health check's phase timeboxes are `HEALTH_CHECK_PHASE_TIMER_SECONDS` in `utils/sessionTimer.ts`, pinned by `__tests__/sessionTimer.test.ts`. Any value up to 99:59 fits both headers: the header-fit e2e measures them with the timer set to 99:59
 
 ### When Fixing a Bug (TDD Approach)
 1. **Write a failing test first**: Reproduce the bug with a unit test or e2e test that fails, confirming the bug exists
