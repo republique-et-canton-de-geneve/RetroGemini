@@ -128,3 +128,5 @@ Each file of `docs/agents/` keeps its area's rules, decisions, stated residuals 
 | the built-in templates, health check models, icebreaker questions, the name draw | `content-library.md` |
 | the Dashboard's Insights tab: its figures, trends and most-used words | `insights.md` |
 | team agreements: the Dashboard tab, the session tools dialog, the agreement routes | `agreements.md` |
+| the session tools: kudos and quick polls, their button, their export | `session-tools.md` |
+| the Happiness Check's opening question: its answers, the question dialog, its charts, its export and what the AI is sent | `mood.md` |

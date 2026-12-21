@@ -83,7 +83,11 @@ import { evaluateLintBudget } from './lintBudget.mjs';
 // and deleting a stored backup, deleting a feedback) are dialogs of the page
 // (components/admin/ConsoleConfirmation.tsx); the Jira card's fifth, judged and
 // kept with a disable, went with them, and so did its disable.
-const BUDGET = 78;
+// 78 -> 72: the Discuss headers of both session types and a proposal's words
+// were clickable `<div>`s and `<span>`s (click-events-have-key-events and
+// no-static-element-interactions each); they are buttons now
+// (components/session/DiscussFocusButton.tsx, ProposalActionRow.tsx).
+const BUDGET = 72;
 
 const eslint = new ESLint();
 const results = await eslint.lintFiles(['.']);
