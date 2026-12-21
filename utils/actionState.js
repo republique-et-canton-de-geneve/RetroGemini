@@ -85,23 +85,33 @@ export const stampActionStateChange = (previous, next, now) => {
 
 /**
  * Stamps, with `now`, each action of `next` whose state differs from its copy
- * in `previous`, or that `previous` does not hold; the others are returned as
- * they are. A `next` that is not a list is returned as it is.
+ * in `previous`, and each one `previous` does not hold, unless `additions` is
+ * false; the others are returned as they are. A `next` that is not a list is
+ * returned as it is.
+ *
+ * An action new to a list is a creation in a session's own list, but a copy
+ * in a snapshot of the team's actions, built from the browser's cache: its
+ * state did not change in that write, and stamped with it, a copy of an older
+ * cache would outrank the record's newer change. Such a list passes
+ * `additions: false`, and a copy keeps the stamp it carries.
  *
  * @template {object} T
  * @param {unknown} previous
  * @param {T[] | undefined} next
  * @param {string} now
+ * @param {{ additions?: boolean }} [options]
  * @returns {T[] | undefined}
  */
-export const stampActionStateChanges = (previous, next, now) => {
+export const stampActionStateChanges = (previous, next, now, { additions = true } = {}) => {
   if (!Array.isArray(next)) return next;
   const before = new Map(
     (Array.isArray(previous) ? previous : [])
       .filter((action) => action && typeof action === 'object')
       .map((action) => [action.id, action])
   );
-  return next.map((action) =>
-    stampActionStateChange(action && typeof action === 'object' ? before.get(action.id) : undefined, action, now)
-  );
+  return next.map((action) => {
+    const earlier = action && typeof action === 'object' ? before.get(action.id) : undefined;
+    if (!earlier && !additions) return action;
+    return stampActionStateChange(earlier, action, now);
+  });
 };

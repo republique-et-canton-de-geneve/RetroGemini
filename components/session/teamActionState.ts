@@ -41,7 +41,14 @@ export const applyTeamActionState = (action: ActionItem, state: TeamActionState)
 type ActionLists = Partial<Pick<RetroSession, 'actions' | 'openActionsSnapshot' | 'historyActionsSnapshot'>>
   | Partial<Pick<HealthCheckSession, 'actions'>>;
 
-const STAMPED_LISTS = ['actions', 'openActionsSnapshot', 'historyActionsSnapshot'] as const;
+// An action new to the session's own list is created by the write; one new to
+// a snapshot is a copy of the team's, built from the cache, whose state the
+// write did not change (utils/actionState.js → `additions`).
+const STAMPED_LISTS = [
+  { list: 'actions', additions: true },
+  { list: 'openActionsSnapshot', additions: false },
+  { list: 'historyActionsSnapshot', additions: false }
+] as const;
 
 /**
  * Stamps, in `after`, each action whose state this write changed from
@@ -52,7 +59,7 @@ const STAMPED_LISTS = ['actions', 'openActionsSnapshot', 'historyActionsSnapshot
 export const stampSessionActionChanges = (before: ActionLists, after: ActionLists, now = new Date().toISOString()): void => {
   const from = before as Record<string, unknown>;
   const to = after as Record<string, unknown>;
-  for (const list of STAMPED_LISTS) {
-    if (Array.isArray(to[list])) to[list] = stampActionStateChanges(from[list], to[list] as ActionItem[], now);
+  for (const { list, additions } of STAMPED_LISTS) {
+    if (Array.isArray(to[list])) to[list] = stampActionStateChanges(from[list], to[list] as ActionItem[], now, { additions });
   }
 };

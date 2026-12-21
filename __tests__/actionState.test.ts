@@ -78,6 +78,46 @@ describe('one action written back', () => {
   });
 });
 
+describe("a snapshot of the team's actions", () => {
+  const at = (minute: number) => new Date(2026, 11, 20, 10, minute).toISOString();
+
+  // The facilitator's client builds the Open actions and Review snapshots
+  // from its cache of the record, which can predate a change made since on
+  // the Dashboard. A copy put into a snapshot is no change of its state: it
+  // was stamped with the time of the write, and the reconcile on opening the
+  // session then kept the stale copy over the record's newer change (review
+  // of the lane).
+  it("keeps the stamp a copy carries, so the record's newer change still wins on opening", async () => {
+    const { applyTeamActionState, stampSessionActionChanges, teamActionState } = await import('../components/session/teamActionState');
+    // Closed and reassigned on the Dashboard at 10:05.
+    const record = action({ done: true, assigneeId: 'u9', stateChangedAt: at(5) });
+    // The cache's copy predates it; the snapshots are built from it at 10:10.
+    const stale = action();
+    const stamped = action({ id: 'a2', stateChangedAt: at(1) });
+    const before = { openActionsSnapshot: [] as ActionItem[], historyActionsSnapshot: [] as ActionItem[] };
+    const after = { openActionsSnapshot: [stale, stamped], historyActionsSnapshot: [stale] };
+    stampSessionActionChanges(before, after, at(10));
+
+    expect(after.openActionsSnapshot[0]).toBe(stale);
+    expect(after.openActionsSnapshot[1]).toBe(stamped);
+    expect(after.historyActionsSnapshot[0]).toBe(stale);
+    for (const copy of [after.openActionsSnapshot[0], after.historyActionsSnapshot[0]]) {
+      expect(applyTeamActionState(copy, teamActionState(record))).toMatchObject({ done: true, assigneeId: 'u9' });
+    }
+
+    // A change made to an entry of the snapshot is stamped, and wins over an older record.
+    const toggled = { openActionsSnapshot: [{ ...stale, done: true }] };
+    stampSessionActionChanges({ openActionsSnapshot: [stale] }, toggled, at(12));
+    expect(toggled.openActionsSnapshot[0].stateChangedAt).toBe(at(12));
+    expect(applyTeamActionState(toggled.openActionsSnapshot[0], teamActionState(record))).toMatchObject({ done: true, assigneeId: null });
+
+    // In the session's own list, an action it did not hold is created by the write.
+    const created = { actions: [action({ id: 'new' })] };
+    stampSessionActionChanges({ actions: [] }, created, at(12));
+    expect(created.actions[0].stateChangedAt).toBe(at(12));
+  });
+});
+
 describe('a session opened with an older cache', () => {
   // Session.tsx reconciles a session's actions with the browser's cache of
   // the team record on opening; the cache is refreshed only on entering the
