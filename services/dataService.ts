@@ -7,6 +7,7 @@ import { PARTICIPANT_PALETTE } from '../utils/participantColors';
 import { isJiraIssueKey, isJiraIssueTypeId, isJiraLinked, isJiraParentScope, isJiraUncertain, jiraUserEntries } from '../utils/jira.js';
 import { isAvatarId, mergeMemberAvatars } from '../utils/avatars.js';
 import { cleanMemberName, isNameTime } from '../utils/memberName.js';
+import { readCustomHealthCheckTemplates } from '../utils/healthCheckTemplate.js';
 import {
   DEFAULT_TIMER_SECONDS,
   createTimerSettings,
@@ -2366,8 +2367,8 @@ export const dataService = {
     const team = getAuthenticatedTeam();
     if (!team || team.id !== teamId) return defaults;
 
-    const customTemplates = team.customHealthCheckTemplates || [];
-    return [...defaults, ...customTemplates];
+    // As the record holds them, minus what would hide one from Settings or break a screen.
+    return [...defaults, ...readCustomHealthCheckTemplates(team.customHealthCheckTemplates)];
   },
 
   createHealthCheckSession: (
@@ -2381,7 +2382,7 @@ export const dataService = {
     if (!team || team.id !== teamId) throw new Error('Team not found');
 
     // Find the template
-    const allTemplates = [...HEALTH_CHECK_TEMPLATES, ...(team.customHealthCheckTemplates || [])];
+    const allTemplates = [...HEALTH_CHECK_TEMPLATES, ...readCustomHealthCheckTemplates(team.customHealthCheckTemplates)];
     const template = allTemplates.find(t => t.id === templateId);
     if (!template) throw new Error('Template not found');
 

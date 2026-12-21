@@ -100,6 +100,7 @@ const dashboard: Record<keyof typeof en, string> = {
   'dashboard.hcTemplate.goodPlaceholder': 'Description positive (à quoi cela ressemble quand tout va bien)',
   'dashboard.hcTemplate.badPlaceholder': 'Description négative (à quoi cela ressemble quand cela va mal)',
   'dashboard.hcTemplate.addDimension': 'Ajouter une dimension',
+  'dashboard.hcTemplate.dimensionLimit': 'Un modèle compte au plus {max} dimensions.',
 
   // Session cards (retrospectives and health checks)
   'dashboard.session.resume': 'Reprendre',

@@ -102,6 +102,7 @@ const dashboard = {
   'dashboard.hcTemplate.goodPlaceholder': 'Good description (what it looks like when things are good)',
   'dashboard.hcTemplate.badPlaceholder': 'Bad description (what it looks like when things are bad)',
   'dashboard.hcTemplate.addDimension': 'Add Dimension',
+  'dashboard.hcTemplate.dimensionLimit': 'A template holds at most {max} dimensions.',
 
   // Session cards (retrospectives and health checks)
   'dashboard.session.resume': 'Resume',

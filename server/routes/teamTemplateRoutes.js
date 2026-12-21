@@ -1,5 +1,6 @@
 import rateLimit from 'express-rate-limit';
 import { valuesEqual } from '../services/sessionGuard.js';
+import { toStoredHealthCheckTemplate } from '../../utils/healthCheckTemplate.js';
 
 /**
  * Custom retro and health-check templates, one at a time (incident ISS).
@@ -39,13 +40,9 @@ const isSameRetroTemplate = (stored, requested) =>
   isPlainObject(stored) &&
   valuesEqual({ name: stored.name, cols: stored.cols }, { name: requested.name, cols: requested.cols });
 
-const toStoredHealthCheckTemplate = (template) => {
-  if (!isPlainObject(template)) return null;
-  if (typeof template.id !== 'string' || !template.id) return null;
-  if (typeof template.name !== 'string' || !template.name.trim()) return null;
-  if (!Array.isArray(template.dimensions)) return null;
-  return { ...template, name: template.name.trim() };
-};
+// A health-check template is stored by the rule the Dashboard's editor shows
+// too (utils/healthCheckTemplate.js): its own fields only, each text one clean
+// line within its limit, at most fifty dimensions, each with its own id.
 
 // --- whole lists from a client before these routes (rolling update) --------
 // The previous release's Dashboard stays open in browser tabs through a
