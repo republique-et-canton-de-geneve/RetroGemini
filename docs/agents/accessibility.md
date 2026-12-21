@@ -376,10 +376,14 @@ retrospective and the dimensions of a health check). The title is the
 button, which says its state with `aria-expanded`; its `after:absolute
 after:inset-0` covers the `relative` header, so a click anywhere on the header
 still presses it, and the header's other controls are lifted above it with
-`relative z-10` so they keep their own press (no `stopPropagation`). Inside a
-heading, the button goes in the heading (`<h3><button>`), never the other way
-round. Both headers were clickable `div`s, which the keyboard never reached
-and a screen reader announced as nothing (the lint run's
+`relative z-10` so they keep their own press (no `stopPropagation`). A box
+put inside the header for its layout stays unpositioned, or it becomes the
+press area's box: the one that holds a Discuss topic's number and column,
+so the header can wrap on a phone (*Session tools*, *Tools from a card*), is
+a plain flex box. Inside a heading, the button goes in the heading
+(`<h3><button>`), never the other way round. Both headers were clickable
+`div`s, which the keyboard never reached and a screen reader announced as
+nothing (the lint run's
 `click-events-have-key-events` and `no-static-element-interactions`). What it
 costs: the facilitator cannot drag-select a header's words, and a `title`
 under the press area shows no tooltip to them; nothing else lies there.
@@ -394,6 +398,14 @@ participant's "I'm Finished" back, the button stays in the tab order with
 the screen reader's list of buttons), a press of it does nothing, and its
 reason is a visible line beside it ("Place your 3 remaining votes to finish")
 that is also its `aria-describedby`: read with the button, seen without it.
+A poll that takes no answer does the same, on its card and in the side panel
+(*Session tools*): closed, its radios, and offline its buttons, stay in the
+tab order with `aria-disabled`, a press or a key there writes nothing (the
+radio checked stays the answer), the lock is said in words ("Closed", the
+offline line, the session's banner) and shown by the cursor. Disabled, the
+control holding the keyboard dropped it to the page when someone else closed
+the poll or the connection went (`__tests__/cardPolls.test.tsx`,
+`__tests__/sessionTools.test.tsx`).
 The other new states follow the rules above: the reset's confirmation is a
 `ModalDialog` whose focus starts on the safe choice ("Keep the votes"); the
 topics the facilitator sets aside are said by a heading and a chip in words,

@@ -4,5 +4,16 @@
  */
 export const POLL_FOCUS_RING = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600';
 
+const POLL_CONTROL_BOX = `inline-flex items-center gap-1 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-semibold transition ${POLL_FOCUS_RING}`;
+
 /** Show or hide the results, close the poll. */
-export const POLL_CONTROL = `inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:border-slate-400 transition disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-600 ${POLL_FOCUS_RING}`;
+export const POLL_CONTROL = `${POLL_CONTROL_BOX} bg-white text-slate-700 hover:bg-slate-50 hover:border-slate-400`;
+
+/**
+ * The same control while it cannot act (the session not live). It keeps the
+ * keyboard: `aria-disabled`, never `disabled`, which drops the focus it holds
+ * to the page (docs/agents/accessibility.md, "A button that waits says why,
+ * and keeps its place"). Its look is written whole, not as a variant, so that
+ * a test measures what is painted.
+ */
+export const POLL_CONTROL_LOCKED = `${POLL_CONTROL_BOX} cursor-not-allowed bg-slate-100 text-slate-600`;

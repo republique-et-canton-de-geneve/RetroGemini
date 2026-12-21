@@ -297,14 +297,36 @@ describe('a poll on a Discuss topic', () => {
     expect(within(cardTopic).queryByRole('group', { name: 'Your answer to “Tooling”' })).toBeNull();
   });
 
-  it('takes an answer above the facilitator’s focus button, and brings no topic into focus', () => {
+  // The facilitator's focus button is stretched over the topic's header
+  // (`after:absolute after:inset-0`), and the polls lie in that header: each
+  // must be lifted above it, `relative` and `z-10` both. A z-index lifts only
+  // a positioned box: with `z-10` alone, the poll's rows (positioned
+  // themselves) still took a press, while its title and its button lay under
+  // the stretched button, whose press brought the topic into focus instead.
+  // jsdom does no hit testing, so the classes are what this suite can hold;
+  // e2e/kudos-polls.spec.ts presses a topic's poll and a small card's in a
+  // browser, which refuses a press on a control something covers.
+  it('lifts every poll of a topic above the facilitator’s focus button, the topic’s and each small card’s', () => {
+    show(facilitator, retro('DISCUSS'));
+    const lifted = [...document.querySelectorAll<HTMLElement>('[data-topic-id] [data-card-polls]')];
+    // Alice's card's topic, the group's topic and Bruno's first card in it.
+    expect(lifted).toHaveLength(3);
+    expect(lifted).toContain(pollFrame(topic('t-a'), 'Pair more often').closest('[data-card-polls]'));
+    expect(lifted).toContain(pollFrame(topic('g-1'), 'Tooling').closest('[data-card-polls]'));
+    expect(lifted).toContain(pollFrame(topic('g-1'), 'Pin the versions?').closest('[data-card-polls]'));
+    for (const polls of lifted) expect(polls.className.split(/\s+/)).toEqual(expect.arrayContaining(['relative', 'z-10']));
+  });
+
+  // What jsdom can say of a press there: an answer given on a topic is
+  // written, and nothing around the poll brings the topic into focus (no
+  // handler of the header or the topic takes the click on its way up). Not
+  // that the poll lies above the focus button: the click goes to the radio
+  // whatever covers it (above).
+  it('takes an answer given on a topic, and nothing around the poll brings the topic into focus', () => {
     show(facilitator, retro('DISCUSS'));
     const focus = within(topic('t-a')).getByRole('button', { name: 'Pair more often', expanded: false });
     fireEvent.click(radio(topic('t-a'), 'Pair more often', 'Yes'));
     expect(answersOf(writes().at(-1), 'p-a')).toEqual({ fac: 'yes' });
     expect(focus).toHaveAttribute('aria-expanded', 'false');
-    // Above the stretched button, as the topic's other controls.
-    expect(pollFrame(topic('t-a'), 'Pair more often').closest('[data-card-polls]')!.className).toMatch(/\brelative\b.*\bz-10\b|\bz-10\b.*\brelative\b/);
-    expect(pollFrame(topic('g-1'), 'Pin the versions?').closest('[data-card-polls]')!.className).toMatch(/\bz-10\b/);
   });
 });

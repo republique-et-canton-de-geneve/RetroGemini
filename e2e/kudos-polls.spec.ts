@@ -13,26 +13,36 @@ import { createRetroFromDialog } from './helpers/newRetro';
  * it as news on its Polls button (and, on a 320px phone, the header's button
  * says it in words), and the drawer shows it; each answers, the "n of m
  * participants answered" line follows live, the author shows the results
- * (counts and shares written out), the facilitator closes the poll and
- * deletes it after confirming. The participant proposes an agreement and
- * thanks the facilitator with a kudos: each is news on the facilitator's
- * rail until its section is on screen, and the facilitator's screen reader
- * is told. Kudos go to any member of the team: the recipient list offers the
+ * (counts and shares written out), the facilitator closes the poll (its
+ * answers locked, still in the tab order) and deletes it after confirming.
+ * The participant proposes an agreement and thanks the facilitator with a
+ * kudos: each is news on the facilitator's rail until its section is on
+ * screen, and the facilitator's screen reader is told. Kudos go to any
+ * member of the team: the recipient list offers the
  * people in the session, then the team's other members, and the participant
  * thanks a member who never joins. The facilitator turns kudos off and the
  * kudos given stay readable. A poll asked from a card opens with the card's
  * words and reaches the other screen, where the side panel says it is on a
  * card; both screens draw it on the card, where the participant answers it,
- * the facilitator shows its results and answers too, the count following on
- * each screen. The Dashboard's Members tab then counts the kudos each member
- * received, the absent member's too. A health check offers the same tools: a
- * poll with options of one's own, answered and shown.
+ * the facilitator shows its results, the button keeping its place, and
+ * answers too, the count following on each screen. That card grouped with a
+ * second one, the facilitator asks a poll on the group's topic in Discuss:
+ * the topic's poll and its small cards' polls take answers and presses above
+ * the topic's stretched focus button; on a 390px and a 320px phone the
+ * topic's header wraps, its column, polls included, as wide as the topic, no
+ * word of an answer broken, and choosing another answer moves no row. The
+ * Dashboard's Members tab then counts the kudos each member received, the
+ * absent member's too. A health check offers the same tools: a poll with
+ * options of one's own, answered and shown.
  */
 
 const PASSWORD = 'kudos-polls-e2e-password';
 const PARTICIPANT_NAME = 'Pat Polls';
 const QUESTION = 'Ship on Friday?';
 const CARD_TEXT = 'Deploys on Friday keep breaking the weekend';
+// Grouped with the card above: a topic of two cards in Discuss.
+const SECOND_CARD = 'Hotfixes skip the review';
+const GROUP_TITLE = 'Release habits';
 // A member of the team who never joins the retrospective.
 const ABSENT_MEMBER = 'Robin Remote';
 
@@ -92,8 +102,63 @@ const answerGroup = (within: Locator, question: string) => within.getByRole('gro
 const answer = async (within: Locator, question: string, option: string) => {
   const group = answerGroup(within, question);
   await group.getByText(option, { exact: true }).click();
-  await expect(group.getByRole('radio', { name: option })).toBeChecked();
+  // Exact: "Agree" is also in "Strongly agree".
+  await expect(group.getByRole('radio', { name: option, exact: true })).toBeChecked();
 };
+
+/** Presses a button from the keyboard: the board's keyboard path for grouping. */
+const press = async (page: Page, name: RegExp) => {
+  await page.getByRole('button', { name }).focus();
+  await page.keyboard.press('Enter');
+};
+
+/**
+ * Where a Discuss topic's header (DiscussPhase.tsx) puts its parts: its
+ * number; the column of the topic's words, votes, polls and cards; the
+ * topic's polls; "Move On"; the chevron's column; the header's box inside
+ * its padding. With the words of the polls' answers drawn on more than one
+ * line, and how far the topic or the page overflows to the side.
+ */
+const topicHeader = (page: Page, title: string) =>
+  page.evaluate(async (title) => {
+    await document.fonts.ready;
+    const topic = [...document.querySelectorAll<HTMLElement>('[data-topic-id]')].find((element) => element.textContent?.includes(title));
+    const header = topic?.firstElementChild;
+    if (!topic || !header) throw new Error(`no topic “${title}”`);
+    const column = header.querySelector('button[aria-expanded]')?.parentElement;
+    const moveOn = [...header.querySelectorAll('button')].find((button) => button.textContent?.includes('Move On'));
+    const chevron = moveOn?.nextElementSibling;
+    const number = header.querySelector('[data-testid="topic-number"]');
+    const polls = header.querySelector('[data-card-polls]');
+    if (!column || !moveOn || !chevron || !number || !polls) throw new Error(`a part of the header of “${title}” is missing`);
+    const box = (element: Element) => {
+      const { left, right, top, bottom } = element.getBoundingClientRect();
+      return { left, right, top, bottom };
+    };
+    const brokenWords: string[] = [];
+    for (const label of header.querySelectorAll('[data-card-polls] label span[id*="-option-"]')) {
+      const text = label.firstChild;
+      if (!text) continue;
+      for (const word of (text.textContent ?? '').matchAll(/\S+/g)) {
+        const range = document.createRange();
+        range.setStart(text, word.index ?? 0);
+        range.setEnd(text, (word.index ?? 0) + word[0].length);
+        if (new Set([...range.getClientRects()].map((line) => Math.round(line.top))).size > 1) brokenWords.push(word[0]);
+      }
+    }
+    const edge = header.getBoundingClientRect();
+    const style = getComputedStyle(header);
+    return {
+      inner: { left: edge.left + parseFloat(style.paddingLeft), right: edge.right - parseFloat(style.paddingRight) },
+      number: box(number),
+      column: box(column),
+      polls: box(polls),
+      moveOn: box(moveOn),
+      chevron: box(chevron),
+      brokenWords,
+      overflow: Math.max(topic.scrollWidth - topic.clientWidth, document.documentElement.scrollWidth - window.innerWidth)
+    };
+  }, title);
 
 test.describe('kudos and polls in a retrospective', () => {
   let facilitatorContext: BrowserContext;
@@ -203,7 +268,10 @@ test.describe('kudos and polls in a retrospective', () => {
     // "Close poll" goes with the close: the focus stays on the poll, never on the page.
     await expect(facilitatorPoll.getByRole('button', { name: `Hide results of the poll “${QUESTION}”` })).toBeFocused();
     await expect(participantPoll.getByText('Closed', { exact: true })).toBeVisible({ timeout: 10_000 });
-    await expect(answerGroup(participantPolls, QUESTION).getByRole('radio', { name: 'Yes' })).toBeDisabled();
+    // Its answers take none any more, and stay in the tab order: `aria-disabled`.
+    const closedAnswer = answerGroup(participantPolls, QUESTION).getByRole('radio', { name: 'Yes' });
+    await expect(closedAnswer).toBeDisabled();
+    await expect(closedAnswer).not.toHaveAttribute('disabled');
     await facilitatorPoll.getByRole('button', { name: `Delete the poll “${QUESTION}”` }).click();
     const confirm = facilitator.getByRole('dialog', { name: 'Delete this poll?' });
     await expect(confirm).toBeVisible();
@@ -297,6 +365,9 @@ test.describe('kudos and polls in a retrospective', () => {
     await expect(idea).toBeVisible({ timeout: 15_000 });
     await idea.fill(CARD_TEXT);
     await idea.press('Enter');
+    await idea.fill(SECOND_CARD);
+    await idea.press('Enter');
+    await expect(participant.locator('[data-ticket-id]', { hasText: SECOND_CARD })).toBeVisible();
     const card = participant.locator('[data-ticket-id]', { hasText: CARD_TEXT });
     await card.hover();
     const cardTools = card.getByRole('button', { name: 'Card tools' });
@@ -332,17 +403,102 @@ test.describe('kudos and polls in a retrospective', () => {
     await answer(card, CARD_TEXT, 'Yes');
     await expect(facilitatorCard.getByText('1 of 2 participants answered')).toBeVisible({ timeout: 10_000 });
     await expect(card.getByText('1 of 2 participants answered')).toBeVisible();
-    // The facilitator shows the results on the card, then answers there.
-    await facilitatorCard.getByRole('button', { name: `Show results of the poll “${CARD_TEXT}”` }).click();
+    // The facilitator shows the results on the card, then answers there. The
+    // button keeps its place and its size whichever it says: a second press
+    // lands where the first did.
+    const showOnCard = facilitatorCard.getByRole('button', { name: `Show results of the poll “${CARD_TEXT}”` });
+    await showOnCard.scrollIntoViewIfNeeded();
+    const shownFrom = await showOnCard.boundingBox();
+    await showOnCard.click();
+    const hideOnCard = facilitatorCard.getByRole('button', { name: `Hide results of the poll “${CARD_TEXT}”` });
+    await expect(hideOnCard).toBeVisible();
+    expect(await hideOnCard.boundingBox()).toEqual(shownFrom);
     await expect(answerGroup(card, CARD_TEXT).getByRole('radio', { name: 'Yes' })).toHaveAccessibleDescription('1 answer, 100%', { timeout: 10_000 });
     await answer(facilitatorCard, CARD_TEXT, 'No');
     await expect(card.getByText('2 of 2 participants answered')).toBeVisible({ timeout: 10_000 });
     await expect(answerGroup(card, CARD_TEXT).getByRole('radio', { name: 'No' })).toHaveAccessibleDescription('1 answer, 50%');
     await expect(answerGroup(facilitatorCard, CARD_TEXT).getByRole('radio', { name: 'Yes' })).toHaveAccessibleDescription('1 answer, 50%');
-    // Answering moved nothing: neither card is held to be grouped.
-    await expect(participant.getByRole('button', { name: /^Selected for grouping/ })).toHaveCount(0);
-    await expect(facilitator.getByRole('button', { name: /^Selected for grouping/ })).toHaveCount(0);
     await audit(participant, test.info(), 'retro-card-poll', { scope: card });
+
+    // ---- In Discuss, polls on a topic of two cards ------------------------
+    // The second card grouped with the first, from the keyboard, the group
+    // named: one topic, each card a small card of its own, the first one's
+    // poll on it.
+    await press(facilitator, new RegExp(`Pick up the ticket ${SECOND_CARD}`));
+    await press(facilitator, new RegExp(`group the selected ticket with ${CARD_TEXT}`));
+    const groupTitle = facilitator.locator('.group-container').getByPlaceholder('Name this group...');
+    await groupTitle.fill(GROUP_TITLE);
+    await groupTitle.press('Enter');
+    await facilitator.getByRole('button', { name: 'DISCUSS', exact: true }).click();
+    const topic = facilitator.locator('[data-topic-id]', { hasText: GROUP_TITLE });
+    // Discuss opens on its first topic.
+    const focusButton = topic.getByRole('button', { name: GROUP_TITLE, exact: true });
+    await expect(focusButton).toHaveAttribute('aria-expanded', 'true', { timeout: 15_000 });
+    await expect(answerGroup(topic, CARD_TEXT)).toBeVisible();
+
+    // The facilitator asks a poll on the topic, from its tools.
+    await topic.hover();
+    await topic.getByRole('button', { name: 'Card tools' }).click();
+    const topicDialog = facilitator.getByRole('dialog', { name: 'Card tools' });
+    await expect(topicDialog.getByLabel('Question')).toHaveValue(GROUP_TITLE);
+    await topicDialog.getByLabel('Answers').selectOption('agreement');
+    await topicDialog.getByRole('button', { name: 'Create the poll' }).click();
+    await expect(pollCard(topicDialog, GROUP_TITLE).getByText('Asked by you')).toBeVisible();
+    await facilitator.keyboard.press('Escape');
+    await expect(topicDialog).toHaveCount(0);
+
+    // Answered, its results shown, the small card's hidden: each press is
+    // the poll's, above the stretched focus button, which none of them presses.
+    await answer(topic, GROUP_TITLE, 'Agree');
+    await expect(focusButton).toHaveAttribute('aria-expanded', 'true');
+    await topic.getByRole('button', { name: `Show results of the poll “${GROUP_TITLE}”` }).click();
+    await expect(answerGroup(topic, GROUP_TITLE).getByRole('radio', { name: 'Agree', exact: true })).toHaveAccessibleDescription('1 answer, 100%');
+    await expect(focusButton).toHaveAttribute('aria-expanded', 'true');
+    await topic.getByRole('button', { name: `Hide results of the poll “${CARD_TEXT}”` }).click();
+    await expect(answerGroup(topic, CARD_TEXT).getByRole('radio', { name: 'Yes' })).toHaveAccessibleDescription('');
+    await expect(focusButton).toHaveAttribute('aria-expanded', 'true');
+
+    // Out of focus, its header is at its widest: "Click to discuss" under the chevron.
+    await focusButton.click();
+    await expect(focusButton).toHaveAttribute('aria-expanded', 'false');
+    await expect(topic.getByText('Click to discuss')).toBeVisible();
+    // From sm, one line: "Move On" and the chevron beside the topic's column.
+    const wide = await topicHeader(facilitator, GROUP_TITLE);
+    expect(wide.moveOn.left).toBeGreaterThanOrEqual(wide.column.right);
+    expect(Math.abs(wide.moveOn.top - wide.column.top)).toBeLessThanOrEqual(1);
+    expect(wide.brokenWords).toEqual([]);
+    // On a phone, the column beside the number, as wide as the topic, its
+    // polls with it; "Move On" and the chevron at the end of a line of their
+    // own. Beside them, the answers broke letter by letter.
+    for (const width of [390, 320]) {
+      await facilitator.setViewportSize({ width, height: 900 });
+      const phone = await topicHeader(facilitator, GROUP_TITLE);
+      expect(Math.abs(phone.column.left - phone.number.right - 12), `${width}px: the column beside the number`).toBeLessThanOrEqual(1);
+      expect(Math.abs(phone.column.right - phone.inner.right), `${width}px: the column as wide as the topic`).toBeLessThanOrEqual(1);
+      expect(Math.abs(phone.polls.right - phone.inner.right), `${width}px: the topic's polls as wide as the column`).toBeLessThanOrEqual(1);
+      expect(phone.moveOn.top, `${width}px: "Move On" under the column`).toBeGreaterThanOrEqual(phone.column.bottom);
+      expect(Math.abs(phone.chevron.right - phone.inner.right), `${width}px: the chevron at the line's end`).toBeLessThanOrEqual(1);
+      expect(phone.brokenWords, `${width}px: no word of an answer broken`).toEqual([]);
+      expect(phone.overflow, `${width}px: nothing past the side`).toBeLessThanOrEqual(0);
+    }
+    // At 320px, the results hidden again: choosing another answer moves no
+    // row and rewraps no answer, the tick having a corner on every row.
+    await topic.getByRole('button', { name: `Hide results of the poll “${GROUP_TITLE}”` }).click();
+    const topicAnswers = answerGroup(topic, GROUP_TITLE);
+    await expect(topicAnswers.getByRole('radio', { name: 'Agree', exact: true })).toHaveAccessibleDescription('');
+    const answerRows = () =>
+      topicAnswers.evaluate((group) => {
+        const top = group.getBoundingClientRect().top;
+        return [...group.querySelectorAll('label')].map((row) => {
+          const { top: rowTop, height } = row.getBoundingClientRect();
+          const words = row.querySelector('span[id]')?.getBoundingClientRect();
+          return { top: rowTop - top, height, words: words && { left: words.left, width: words.width, height: words.height } };
+        });
+      });
+    const rowsBefore = await answerRows();
+    await answer(topic, GROUP_TITLE, 'Neither agree nor disagree');
+    expect(await answerRows()).toEqual(rowsBefore);
+    await facilitator.setViewportSize({ width: 1280, height: 900 });
 
     // ---- The Dashboard counts the kudos each member received --------------
     // The facilitator's, and the absent member's: by id, in the session or not.

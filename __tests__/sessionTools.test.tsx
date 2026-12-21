@@ -535,7 +535,14 @@ describe('quick polls', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Close poll “Ship on Friday p1?”' }));
     expect(sent.at(-1)!.polls![0].closed).toBe(true);
     expect(within(dialog).getByText('Closed')).toBeInTheDocument();
-    expect(within(dialog).getByRole('radio', { name: 'No' })).toBeDisabled();
+    // Closed, it takes no answer, its answers still in the tab order.
+    const written = sent.length;
+    const yes = within(dialog).getByRole('radio', { name: 'Yes' });
+    expect(yes).toHaveAttribute('aria-disabled', 'true');
+    expect(yes).not.toBeDisabled();
+    fireEvent.click(yes);
+    expect(sent).toHaveLength(written);
+    expect(within(dialog).getByRole('radio', { name: 'No' })).toBeChecked();
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Delete the poll “Ship on Friday p1?”' }));
     const confirm = screen.getByRole('dialog', { name: 'Delete this poll?' });
@@ -576,6 +583,45 @@ describe('quick polls', () => {
     fireEvent.click(close);
     expect(within(dialog).getAllByRole('article').map((card) => card.getAttribute('data-poll-id'))).toEqual(['p1', 'p2']);
     expect(within(dialog).getByRole('button', { name: 'Show results of the poll “Ship on Friday p2?”' })).toHaveFocus();
+  });
+
+  // A control that locks while it holds the keyboard keeps it: `aria-disabled`,
+  // never `disabled`, which drops the focus to the page
+  // (docs/agents/accessibility.md, "A button that waits says why, and keeps
+  // its place"). The poll on a card does the same (cardPolls.test.tsx).
+  it('keeps the keyboard on a poll that locks: on an answer once it is closed, on its controls once offline', () => {
+    let deliver: (session: Session) => void = () => undefined;
+    const sent: Session[] = [];
+    const props = { userId: 'ana', sent, onSession: (set: (session: Session) => void) => { deliver = set; } };
+    const { rerender } = render(<Harness initial={base({ polls: [poll('p1', { authorId: 'ana' })] })} {...props} />);
+    const dialog = openTab('Polls');
+    const yes = within(dialog).getByRole('radio', { name: 'Yes' });
+    yes.focus();
+    // Closed by someone else.
+    act(() => deliver(base({ polls: [poll('p1', { authorId: 'ana', closed: true })] })));
+    expect(yes).toHaveFocus();
+    expect(yes).not.toBeDisabled();
+    expect(yes).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(yes);
+    expect(sent).toHaveLength(0);
+    expect(yes).not.toBeChecked();
+
+    act(() => deliver(base({ polls: [poll('p1', { authorId: 'ana' })] })));
+    const close = within(dialog).getByRole('button', { name: 'Close poll “Ship on Friday p1?”' });
+    close.focus();
+    rerender(<Harness initial={base()} {...props} live={false} />);
+    expect(close).toHaveFocus();
+    for (const name of ['Show results of the poll “Ship on Friday p1?”', 'Close poll “Ship on Friday p1?”', 'Delete the poll “Ship on Friday p1?”']) {
+      const control = within(dialog).getByRole('button', { name });
+      expect(control).not.toBeDisabled();
+      expect(control).toHaveAttribute('aria-disabled', 'true');
+      fireEvent.click(control);
+    }
+    expect(sent).toHaveLength(0);
+    expect(screen.queryByRole('dialog', { name: 'Delete this poll?' })).not.toBeInTheDocument();
+    // Offline, an answer is not taken either.
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'No' }));
+    expect(sent).toHaveLength(0);
   });
 
   it('lets the facilitator control a poll someone else asked, and names its author outside an anonymous session', () => {
