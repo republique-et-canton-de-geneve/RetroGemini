@@ -202,6 +202,15 @@ export const BASELINE: Record<string, number> = {
   'retro-discuss-voter-list': 0,
   'healthcheck-discuss-facilitator': 0,
   'retro-comments-anonymous': 0,
+  // e2e/board-options.spec.ts (docs/agents/session-shared.md, *Vote options*
+  // and *What gets discussed*): a participant's Vote bar while "Must cast all
+  // votes" holds "I'm Finished" back, with a search of the cards typed, scoped;
+  // the facilitator's dialog that resets everyone's votes, scoped; and a
+  // participant's Discuss step with topics set aside and a search of the
+  // topics typed, whole. Joined at zero.
+  'retro-vote-must-cast-all': 0,
+  'retro-vote-reset-dialog': 0,
+  'retro-discuss-set-aside': 0,
 };
 
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];

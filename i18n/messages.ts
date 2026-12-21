@@ -34,6 +34,7 @@ import sessionEn from './locales/en/session';
 import sharedEn from './locales/en/shared';
 import libraryEn from './locales/en/library';
 import templatesEn from './locales/en/templates';
+import boardOptionsEn from './locales/en/boardOptions';
 import adminFr from './locales/fr/admin';
 import adminTeamsFr from './locales/fr/adminTeams';
 import adminFeedbacksFr from './locales/fr/adminFeedbacks';
@@ -59,6 +60,7 @@ import sessionFr from './locales/fr/session';
 import sharedFr from './locales/fr/shared';
 import libraryFr from './locales/fr/library';
 import templatesFr from './locales/fr/templates';
+import boardOptionsFr from './locales/fr/boardOptions';
 
 /** Namespace name -> [English, French]. The name is also every key's prefix. */
 export const NAMESPACES = {
@@ -87,6 +89,7 @@ export const NAMESPACES = {
   shared: [sharedEn, sharedFr],
   library: [libraryEn, libraryFr],
   templates: [templatesEn, templatesFr],
+  boardOptions: [boardOptionsEn, boardOptionsFr],
 } as const;
 
 export const en = {
@@ -115,6 +118,7 @@ export const en = {
   ...sharedEn,
   ...libraryEn,
   ...templatesEn,
+  ...boardOptionsEn,
 };
 
 export type MessageKey = keyof typeof en;
@@ -146,4 +150,5 @@ export const fr: Messages = {
   ...sharedFr,
   ...libraryFr,
   ...templatesFr,
+  ...boardOptionsFr,
 };

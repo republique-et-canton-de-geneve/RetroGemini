@@ -50,6 +50,10 @@ import { capVotes, keepOneVotePerItem, mayAddVote, voteBudget, votesCastByVoter,
 import ShowAuthorsDialog from './session/ShowAuthorsDialog';
 import BoardSettingsDialog from './session/BoardSettingsDialog';
 import BoardViewControls from './session/BoardViewControls';
+import BoardSearch from './session/BoardSearch';
+import ResetVotesControl from './session/boardOptions/ResetVotesControl';
+import { MUST_CAST_ALL_HINT_ID, MustCastAllVotesHint, MustCastAllVotesToggle } from './session/boardOptions/MustCastAllVotes';
+import { countAllVotes, resetAllVotes, votesToPlaceBeforeFinishing } from '../utils/voteOptions';
 import BoardVoteControl from './session/BoardVoteControl';
 import GuidedVoteControl from './session/GuidedVoteControl';
 import VoteBudget from './session/VoteBudget';
@@ -103,7 +107,7 @@ import type { RotiFollowUpJira } from './session/RotiFollowUpActions';
 import IcebreakerPhase from './session/IcebreakerPhase';
 import WelcomePhase from './session/WelcomePhase';
 import DiscussPhase from './session/DiscussPhase';
-import { discussTopics } from './session/discussTopics';
+import { discussSelection, discussTopics } from './session/discussTopics';
 import TicketCommentsModal from './session/TicketCommentsModal';
 import { hasOpenModalDialog } from './common/modalDialogStack';
 import AiGroupSuggestionsModal, { AiSuggestedGroup } from './session/AiGroupSuggestionsModal';
@@ -769,6 +773,21 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
     setBoardSearch(query);
     setSearchKeptGroupIds(kept => (kept.size === 0 ? kept : new Set()));
     setSearchKeptTicketIds(kept => (kept.size === 0 ? kept : new Set()));
+  };
+  // The search is on every board bar, the guided ones included (BoardSearch),
+  // and each phase starts with none: the facilitator moves the room on to the
+  // whole board, and a search carried over would hide cards there with no one
+  // having asked. Before paint, so the next phase is never drawn filtered.
+  useLayoutEffect(() => {
+    setBoardSearch('');
+    setSearchKeptGroupIds(kept => (kept.size === 0 ? kept : new Set()));
+    setSearchKeptTicketIds(kept => (kept.size === 0 ? kept : new Set()));
+  }, [session?.phase]);
+  // A card its reader writes during a search stays in view until the search
+  // changes, as one opened for editing does: not matching, it left its
+  // writer's screen as it was added.
+  const keepWrittenCardInSearch = (ticketId: string) => {
+    if (normalizeForSearch(boardSearch) !== '') setSearchKeptTicketIds(kept => new Set([...kept, ticketId]));
   };
   // The settings belong to the board: a board turned into a guided retro from
   // another facilitator tab closes them here too, with the confirmation opened
@@ -1806,6 +1825,9 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
   // number. Unlimited votes, no number and the open board (whose phase is not
   // VOTE) keep the budget, as before.
   const votesLeft = (session?.phase === 'VOTE' ? votesLeftToPlace(session, currentUser.id, myVotesCast) : null) ?? budgetLeft;
+  // The votes the reader must still place before "I'm Finished" can be
+  // pressed, while the facilitator asks for every vote (utils/voteOptions.ts).
+  const votesToPlaceFirst = session ? votesToPlaceBeforeFinishing(session.settings, votesLeft) : 0;
   // What the vote buttons offer: a number left in the votes field for the
   // click now leaving it counts already, as it will in that click's write
   // (updateSession folds it in, and mayAddVote judges the vote on the result).
@@ -1844,14 +1866,15 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
           return () => clearTimeout(timer);
       }
 
-      // Auto UN-FINISH if votes become available (e.g. user removed a vote, or maxVotes increased)
-      if (votesLeft > 0 && wasAutoFinished) {
+      // Auto UN-FINISH if votes become available (e.g. user removed a vote, or
+      // maxVotes increased), and a mark "Must cast all votes" no longer allows.
+      if (votesLeft > 0 && (wasAutoFinished || (wasFinished && votesToPlaceFirst > 0))) {
            updateSession(s => {
                s.finishedUsers = s.finishedUsers.filter(id => id !== currentUser.id);
                s.autoFinishedUsers = (s.autoFinishedUsers || []).filter(id => id !== currentUser.id);
            });
       }
-  }, [votesLeft, session?.phase, currentUser.id, session?.finishedUsers, session?.autoFinishedUsers]);
+  }, [votesLeft, votesToPlaceFirst, session?.phase, currentUser.id, session?.finishedUsers, session?.autoFinishedUsers]);
 
 
   // Initialize review actions when entering OPEN_ACTIONS phase
@@ -2232,11 +2255,13 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
       // the Discuss phase. Not on the way back from an open board while the
       // topic the discussion was on is still one: turning the retro back must
       // not move it. The board may have grouped or deleted it, and a focus on
-      // nothing expands nothing.
+      // nothing expands nothing. Under the facilitator's choice of topics, the
+      // first one it takes up — topic 1 whenever it takes one — or none when
+      // it sets every topic aside (utils/discussScope.ts).
       const topics = discussTopics(s);
       const keepsFocus = fromBoard && topics.some(topic => topic.id === s.discussionFocusId);
       if (p === 'DISCUSS' && !keepsFocus && topics.length > 0) {
-        s.discussionFocusId = topics[0].id;
+        s.discussionFocusId = discussSelection(s).discussed[0]?.id ?? null;
       }
   });
 
@@ -3404,7 +3429,7 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
                             onClick={(e) => {
                                 e.stopPropagation();
                                 setEditingTicketId(t.id);
-                                if (isBoard) setSearchKeptTicketIds(kept => (kept.has(t.id) ? kept : new Set([...kept, t.id])));
+                                setSearchKeptTicketIds(kept => (kept.has(t.id) ? kept : new Set([...kept, t.id])));
                             }}
                             // The hue's ink on a tinted card, as the comment
                             // button: an icon a phone always shows must be seen
@@ -3851,39 +3876,48 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
   const renderColumns = (mode: BoardMode) => {
       const isFinished = session.finishedUsers?.includes(currentUser.id);
       const isBoard = mode === 'BOARD';
+      // "Must cast all votes" holds "I'm Finished" back (utils/voteOptions.ts).
+      const finishWaits = mode === 'VOTE' && !isFinished && votesToPlaceFirst > 0;
 
-      // The entries of each column as this person looks at it: on a board,
-      // searched and sorted (utils/boardView.ts); a guided phase keeps the
-      // order the cards were written in. What a search finds is counted for
-      // the bar's status, which says it to a screen reader too. The card or
+      // The entries of each column as this person looks at it: searched on
+      // every board (utils/boardView.ts, BoardSearch), and sorted on the open
+      // board; a guided phase keeps the order the cards were written in. What
+      // a search finds is counted for the bar's status, which says it to a
+      // screen reader too. The card or
       // group held right now stays in view whatever the search finds: its own
       // control is the way to put it down, and a hold on something off screen
       // would go on offering targets for it. So does a card whose editor was
-      // opened during the search, and its group, until the search changes
+      // opened during the search, or that its reader wrote during it, and its
+      // group, until the search changes
       // (searchKeptTicketIds): a teammate's edit took it out of the search,
       // its field with the focus. So does a group whose title was
       // focused during the search, until the search changes, while its reader
-      // can read it (searchKeptGroupIds).
+      // can read it (searchKeptGroupIds). The Group and Vote phases show
+      // every card, so every card is read there.
+      const readsEveryCard = mode === 'GROUP' || mode === 'VOTE';
+      const readableCard = (ticket: RetroSession['tickets'][number]) => readsEveryCard || canReadCard(session, ticket, currentUser.id);
+      // Held to group (draggedTicket) or, in Brainstorm, to move (movingItem).
       const keptCard = (ticket: RetroSession['tickets'][number]) => ticket.id === draggedTicket?.id
+          || (movingItem?.kind === 'ticket' && movingItem.id === ticket.id)
           || ticket.id === editingTicketId
-          || (searchKeptTicketIds.has(ticket.id) && canReadCard(session, ticket, currentUser.id));
+          || (searchKeptTicketIds.has(ticket.id) && readableCard(ticket));
       const isHeldEntry = (entry: ColumnEntry) => entry.kind === 'ticket'
           ? keptCard(entry.ticket)
           : (movingItem?.kind === 'group' && movingItem.id === entry.group.id)
-              || (searchKeptGroupIds.has(entry.group.id) && canReadGroup(session, entry.group.id, currentUser.id))
+              || (searchKeptGroupIds.has(entry.group.id) && (readsEveryCard || canReadGroup(session, entry.group.id, currentUser.id)))
               || session.tickets.some(t => t.groupId === entry.group.id && keptCard(t));
       let boardSearchFound = 0;
       const entriesByColumn = new Map(session.columns.map(col => {
           const entries = getColumnEntries(session, col.id);
-          if (!isBoard) return [col.id, entries] as const;
-          const found = filterBoardEntries(entries, session, boardSearch, t => canReadCard(session, t, currentUser.id));
+          const found = filterBoardEntries(entries, session, boardSearch, readableCard);
           boardSearchFound += found.length;
           const shown = found.length === entries.length
               ? found
               : entries.filter(entry => found.includes(entry) || isHeldEntry(entry));
+          if (!isBoard) return [col.id, shown] as const;
           return [col.id, sortBoardEntries(shown, session, effectiveBoardSort(boardSort, session.settings))] as const;
       }));
-      const boardSearchResults = isBoard && normalizeForSearch(boardSearch) !== '' ? boardSearchFound : null;
+      const boardSearchResults = normalizeForSearch(boardSearch) !== '' ? boardSearchFound : null;
 
       // The controls a guided phase bar and the open board's bar share.
       const renderSuggestGroupsButton = () => (
@@ -3938,6 +3972,12 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
                     <span className="whitespace-nowrap">{tr('session.board.unlimitedVotes')}</span>
                 </label>
                 {renderMaxVotesStepper(tr('session.board.maxVotes'), tr('session.board.maxVotesInput'))}
+                <MustCastAllVotesToggle
+                    checked={!!session.settings.mustCastAllVotes}
+                    disabled={!isLive}
+                    onChange={(checked) => updateSession(s => { s.settings.mustCastAllVotes = checked; })}
+                />
+                <ResetVotesControl votes={countAllVotes(session)} clearsFinished disabled={!isLive} onReset={() => updateSession(resetAllVotes)} />
            </div>
       );
 
@@ -4029,6 +4069,10 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
                            {renderVotesRemaining()}
                        </div>
                    )}
+                   {/* The board's search, the viewer's own (BoardSearch). */}
+                   <div className="flex flex-wrap items-center gap-2">
+                       <BoardSearch search={boardSearch} onSearch={searchBoard} resultCount={boardSearchResults} />
+                   </div>
 
                    {mode === 'BRAINSTORM' && isFacilitator && (
                        <>
@@ -4050,9 +4094,15 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
                    hid it at 1024 and 1280px (e2e/i18n.spec.ts measures it). */}
                <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
                    {(mode === 'BRAINSTORM' || mode === 'VOTE') && (
-                       <div className="flex items-center">
+                       <div className="flex flex-wrap items-center justify-end gap-2">
+                            {/* Why it waits, in words (utils/voteOptions.ts): its description. */}
+                            {finishWaits && <MustCastAllVotesHint count={votesToPlaceFirst} />}
                             <button
+                                // Kept in the tab order, and said to be off, with its reason.
+                                aria-disabled={finishWaits || undefined}
+                                aria-describedby={finishWaits ? MUST_CAST_ALL_HINT_ID : undefined}
                                 onClick={(e) => {
+                                    if (finishWaits) return;
                                     const button = e.currentTarget;
                                     const written = updateSession(s => {
                                         if(!s.finishedUsers) s.finishedUsers = [];
@@ -4079,7 +4129,9 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
                                         ? (mode === 'VOTE' && votesLeft === 0
                                             ? 'bg-slate-100 border-slate-200 text-slate-600 cursor-not-allowed'
                                             : 'bg-emerald-50 border-emerald-300 text-emerald-800 hover:bg-emerald-100')
-                                        : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300 hover:bg-slate-50'
+                                        : finishWaits
+                                            ? 'bg-slate-100 border-slate-200 text-slate-600 cursor-not-allowed'
+                                            : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300 hover:bg-slate-50'
                                 }`}
                             >
                                 {isFinished && <span className="material-symbols-outlined text-lg! leading-none" aria-hidden="true">check</span>}
@@ -4263,7 +4315,7 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
                                                             // must not take it from whatever is being typed.
                                                             onFocus={() => {
                                                                 setFocusGroupId(null);
-                                                                if (isBoard) setSearchKeptGroupIds(kept => (kept.has(g.id) ? kept : new Set([...kept, g.id])));
+                                                                setSearchKeptGroupIds(kept => (kept.has(g.id) ? kept : new Set([...kept, g.id])));
                                                             }}
                                                             onBlur={() => {
                                                                 setFocusGroupId(null);
@@ -4651,6 +4703,7 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
                                                     if(val) {
                                                         const ticketId = generateLocalId();
                                                         registerPendingCreation(pendingCreationsRef.current, ticketId, 'ticket');
+                                                        keepWrittenCardInSearch(ticketId);
                                                         updateSession(s => s.tickets.push({
                                                             id: ticketId, colId: col.id, text: val, authorId: currentUser.id, groupId: null, votes: []
                                                         }));
@@ -4674,6 +4727,7 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
                                                     if(val) {
                                                         const ticketId = generateLocalId();
                                                         registerPendingCreation(pendingCreationsRef.current, ticketId, 'ticket');
+                                                        keepWrittenCardInSearch(ticketId);
                                                         updateSession(s => s.tickets.push({
                                                             id: ticketId, colId: col.id, text: val, authorId: currentUser.id, groupId: null, votes: []
                                                         }));
@@ -4878,6 +4932,7 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
             onOneVotePerItem={handleToggleOneVote}
             maxVotesControl={renderMaxVotesStepper(tr('session.openBoard.votesPerPerson'), tr('session.openBoard.votesPerPerson'), 'dialog')}
             colorByControl={renderColorBySelect('dialog')}
+            resetVotesControl={<ResetVotesControl votes={countAllVotes(session)} clearsFinished={false} disabled={!isLive} onReset={() => updateSession(resetAllVotes)} />}
           />
         )}
         {confirmingShowAuthors && isFacilitator && isOpenBoard(session) && (

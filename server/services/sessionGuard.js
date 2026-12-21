@@ -64,7 +64,12 @@ const PROTECTED_SESSION_FIELDS = [
   // agreement routes write both through the session compare-and-swap, the
   // facilitator's client after them; proposals and votes stay everyone's.
   'teamAgreements',
-  'agreementDecisions'
+  'agreementDecisions',
+  // How many times the facilitator reset everyone's votes (utils/voteOptions.ts).
+  // The merges read a new round as every vote taken back
+  // (components/session/boardOptions/voteResetLedger.ts): a participant who
+  // could move it would make every screen drop its own unconfirmed votes.
+  'voteRound'
 ];
 
 // settings.* keys reserved to the facilitator. Retrospectives and health checks
@@ -103,7 +108,14 @@ const PROTECTED_SETTINGS_FIELDS = [
   // server/services/proposalReviews.js; absent means on): the facilitator's
   // call, in retros and health checks alike. A participant who could write it
   // would switch the check off for everyone, or on against that call.
-  'aiActionReview'
+  'aiActionReview',
+  // "I'm finished" waits until every vote is placed (utils/voteOptions.ts), and
+  // which topics the Discuss step takes up (utils/discussScope.ts): a
+  // participant who could write them would finish with votes in hand, or
+  // choose for the room what it discusses.
+  'mustCastAllVotes',
+  'discussScope',
+  'discussTopCount'
 ];
 
 // Deep structural equality, insensitive to object key order, with null and

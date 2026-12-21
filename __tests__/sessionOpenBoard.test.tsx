@@ -730,21 +730,27 @@ describe('Open board — every hold and every drop', () => {
       expect(document.querySelector('.group-container')).toBeNull();
     });
 
-    it('keeps no group focused in the Group phase in a board search left on through it', async () => {
+    // Each phase starts with no search (the guided bars search too,
+    // BoardSearch): the board's goes with it, and a group focused in the
+    // Group phase is kept by no later search on the board.
+    it('keeps no group focused in the Group phase in a later board search', async () => {
       const user = userEvent.setup();
+      const searchbox = () => screen.getByRole('searchbox', { name: 'Search the cards' }) as HTMLInputElement;
       renderBoard(groupedBoard({ _rev: 5 }), alice);
       await screen.findByDisplayValue('Delivery');
-      await user.type(screen.getByRole('searchbox', { name: 'Search the cards' }), 'meetings');
+      await user.type(searchbox(), 'meetings');
       expect(titleField()).toBeNull();
 
       // The facilitator turns the board into a guided retro, where Alice
-      // clicks into the title, and back into a board: the search is still on.
+      // clicks into the title, and back into a board.
       act(() => sessionUpdateListener?.(groupedBoard({ _rev: 6, phase: 'GROUP' })));
+      await waitFor(() => expect(searchbox().value).toBe(''));
       await user.click(await screen.findByDisplayValue('Delivery'));
       await user.tab();
       act(() => sessionUpdateListener?.(groupedBoard({ _rev: 7 })));
+      await waitFor(() => expect(searchbox().value).toBe(''));
 
-      await waitFor(() => expect((screen.getByRole('searchbox', { name: 'Search the cards' }) as HTMLInputElement).value).toBe('meetings'));
+      await user.type(searchbox(), 'meetings');
       expect(screen.getByText('1 result')).toBeTruthy();
       expect(titleField()).toBeNull();
     });
@@ -953,21 +959,26 @@ describe('Open board — every hold and every drop', () => {
         expect(document.activeElement).not.toBe(document.body);
       });
 
-      it('keeps no card edited in a guided phase in a board search left on through it', async () => {
+      // As the group above: each phase starts with no search, and a card
+      // edited in a guided phase is kept by no later search on the board.
+      it('keeps no card edited in a guided phase in a later board search', async () => {
         const user = userEvent.setup();
+        const searchbox = () => screen.getByRole('searchbox', { name: 'Search the cards' }) as HTMLInputElement;
         renderBoard(createBoard({ _rev: 5 }), alice);
         await screen.findByText('Flaky deploys');
-        await user.type(screen.getByRole('searchbox', { name: 'Search the cards' }), 'meetings');
+        await user.type(searchbox(), 'meetings');
         expect(screen.queryByText('Flaky deploys')).toBeNull();
 
         // The board turned into a guided Brainstorm, where Alice opens and
-        // leaves the editor of a card the search does not find, and back.
+        // leaves the editor of a card, and back.
         act(() => sessionUpdateListener?.(createBoard({ _rev: 6, phase: 'BRAINSTORM' })));
+        await waitFor(() => expect(searchbox().value).toBe(''));
         await user.click(within(await waitFor(() => cardElement('Flaky deploys'))).getByRole('button', { name: 'Edit ticket' }));
         await user.keyboard('{Enter}');
         act(() => sessionUpdateListener?.(createBoard({ _rev: 7 })));
+        await waitFor(() => expect(searchbox().value).toBe(''));
 
-        await waitFor(() => expect((screen.getByRole('searchbox', { name: 'Search the cards' }) as HTMLInputElement).value).toBe('meetings'));
+        await user.type(searchbox(), 'meetings');
         expect(screen.getByText('1 result')).toBeTruthy();
         expect(screen.queryByText('Flaky deploys')).toBeNull();
       });

@@ -39,11 +39,12 @@ the colours of what the audit cannot open (last row).
 | axe-core, the content library | The same rules on four states of the content library (docs/agents/content-library.md): the "Start New Retrospective" dialog with a search typed, audited on its own: the field named "Find a template", described by the status line under it, which says in words how many templates match ("1 template matches.") or that none does, and the templates sorted under headings by kind, each a button holding its name, its description and its columns; the facilitator's Icebreaker with a name drawn, the whole page: the "Draw a name" button, its "Start over", the status line that names who answers next and how many are left to draw, and the field that picks the category of the "Random" question, named "Question category"; a participant's Icebreaker, the whole page, its status line naming who was drawn ("Your turn to answer!" on the screen of the person drawn); and the "Start Health Check" dialog with a built-in model chosen, audited on its own: the models grouped by language, the team's own last, the chosen model's description and dimensions under the field, which they describe. The same spec checks that Escape empties the search before it closes anything, that Tab and Enter start a template, that a draw leaves "Draw a name" where it was, on a computer and on a phone, that "Start over" pressed from the keyboard hands the focus to "Draw a name" as it hides, and that a reload keeps who was drawn | `e2e/content-library.spec.ts` |
 | axe-core, team agreements | The same rules on five states: the Dashboard's Agreements tab, whole, with agreements in force and archived (each row's buttons named after its agreement); the dialog that deletes one; a session's team agreements dialog as a participant, scoped, with a proposal and its straw vote (three buttons named in words with their counts, the viewer's choice said by `aria-pressed`, a group named after the proposal); the same dialog as its facilitator, with an accepted proposal and a rejected one (struck through and said in words, "Rejected"); and the Open Actions step's reminder of the agreements, scoped. `__tests__/sessionAgreements.test.tsx` and `__tests__/dashboardAgreementsTab.test.tsx` check the names and states the audit cannot read | `e2e/agreements.spec.ts` |
 | axe-core, Discuss and comments | The same rules on three states, each audited on its own: a retrospective's proposal in Discuss with its list of who voted opened from the keyboard (the count a button that says whether the list is open, the list a group named "Who voted" that the keyboard can scroll); the health check facilitator's Discuss dimensions with one opened from the keyboard (each dimension's name a button inside its heading, its state said by `aria-expanded`); and a card's comments in an anonymous retrospective, every comment signed "Anonymous" on the neutral disc. `__tests__/proposalVoterList.test.tsx`, `__tests__/discussFocusButton.test.tsx` and `__tests__/ticketCommentsAnonymity.test.tsx` check the keyboard paths, the focus and the names the audit cannot read | `e2e/retro-full-flow.spec.ts`, `e2e/healthcheck-full-flow.spec.ts`, `e2e/avatars.spec.ts` |
+| axe-core, board options | The same rules on three states: a participant's Vote bar, scoped, while "Must cast all votes" holds "I'm Finished" back (kept in the tab order with `aria-disabled`, its reason said in words and tied to it by `aria-describedby`) and a search of the cards typed (its count said by a polite status); the facilitator's dialog that resets everyone's votes, scoped (focus starts on "Keep the votes"); and a participant's Discuss step, whole, with topics set aside (a heading and a badge in words, never a fading alone) and a search of the topics typed. `__tests__/sessionBoardOptions.test.tsx` and `__tests__/discussBoardOptions.test.tsx` check the names, descriptions and states the audit cannot read | `e2e/board-options.spec.ts` |
 | `eslint-plugin-jsx-a11y` | Accessibility rules across the whole React tree, inside the repository's two-way lint budget | `eslint.config.js`, `scripts/lint.mjs` |
 | Measured colour pairs, in the unit suites | What a screen paints, measured with axe-core's own colour engine against the colours the build actually ships: Tailwind's palette and then the application's own theme tokens (`index.css`), a translucent background blended over the one behind it, and a colour the helper cannot name (an arbitrary value, a gradient, an opacity) refused rather than guessed. Each token's job is stated as a pair (muted text, a control's edge, the brand on its tints, the initials of each person's tone); a card's colours are measured for hundreds of column colours, the facilitator's and random ones; every field's edge in `components/` is read from the source and measured against its fill. This is the layer that reaches what the e2e audit never opens: a hover, a tooltip, a state only one kind of link shows | `__tests__/helpers/tailwindTheme.ts`, `__tests__/lookTokens.test.ts`, `__tests__/cardTones.test.ts`, `__tests__/fieldEdgeContrast.test.ts`, `__tests__/participantColors.test.ts` and the `*Look.test.tsx` suites |
 
 **Current measurement (2026-12-20): zero serious or critical axe violations
-on every audited state — 82 in all: sixteen in the main flows, eight console
+on every audited state — 85 in all: sixteen in the main flows, eight console
 states, the console's settings cards when their stored values could not be
 read, the console's AI card in three states, four console dialogs and its
 five confirmations (changing the Jira address, deleting a feedback, clearing
@@ -64,10 +65,13 @@ dashboard's Insights tab in its two states (a team with no session yet, and
 one with a history), five states of the team agreements: the
 Dashboard's tab, the dialog that deletes one, the session's dialog as a
 participant and as its facilitator, and the Open Actions step's reminder,
-and three states of the Discuss and comments screens: a retrospective's
+three states of the Discuss and comments screens: a retrospective's
 proposal with its list of who voted opened from the keyboard, the health
 check facilitator's Discuss dimensions with one open, and a card's comments
-in an anonymous retrospective.** The main
+in an anonymous retrospective,
+and three states of a retrospective's board options: a participant's Vote
+bar while every vote must be cast, the dialog that resets everyone's votes,
+and the Discuss step with topics set aside.** The main
 screens have been at zero since 2026-08-25 (nine then, ten now),
 the Jira screens since 2026-10-20 (five, seven since 41.0, nine since 50.0, ten since 51.0, eleven since 54.0), the import card
 since 41.0, the four multi-participant states and the console since
@@ -85,7 +89,8 @@ three states with a key saved since they joined (2026-12-20), the four
 states that share a session's results since they joined, the content
 library's four states since they joined, the Insights tab's two states
 since they joined, the team agreements' five states since they joined, and
-the three Discuss and comments states since they joined (2026-12-20). The cap
+the three Discuss and comments states since they joined, and
+the board options' three states since they joined (2026-12-20). The cap
 for every state is one table, `BASELINE` in `e2e/helpers/axe.ts`, and each
 `color-contrast` finding is printed with its colour pairs and ratios, so a fix
 can be checked against the surface it lands on. The lint run reports 5 accessibility warnings (recounted 2026-12-20, six fewer since the Discuss headers of both session types and a proposal's words became buttons), listed by

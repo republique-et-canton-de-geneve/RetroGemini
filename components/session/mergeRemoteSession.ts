@@ -1,6 +1,7 @@
 import { RetroSession, RetroSettings, HealthCheckSession, ActionItem, ActionImpactVote } from '../../types';
 import { restoreLostInvitees } from './sessionInvitees';
 import { dropAgreementDecisionClaims, mergeOwnAgreementChanges, registerOwnAgreementChanges } from './agreements/agreementLedger';
+import { behindSeenVoteReset, mergeOwnVoteReset, registerOwnVoteReset, VOTE_ROUND_KEY, voteRoundMoved } from './boardOptions/voteResetLedger';
 import { capVotes, keepOneVotePerItem, voteBudget } from '../../utils/voteBudget';
 import { readSpeakerDraw } from '../../utils/speakerDraw';
 
@@ -154,8 +155,8 @@ const ownKey = {
 } as const;
 
 // The settings a facilitator changes one click at a time — the open board's
-// settings dialog and the Vote phase's bar. Facilitator-only content
-// (`sessionGuard.js`), claimed like the review summary.
+// settings dialog, the Vote phase's bar and the Discuss bar. Facilitator-only
+// content (`sessionGuard.js`), claimed like the review summary.
 const CLAIMED_SETTINGS = [
   'isAnonymous',
   'revealBrainstorm',
@@ -164,7 +165,10 @@ const CLAIMED_SETTINGS = [
   'voteCountHidden',
   'unlimitedVotes',
   'maxVotes',
-  'oneVotePerTicket'
+  'oneVotePerTicket',
+  'mustCastAllVotes',
+  'discussScope',
+  'discussTopCount'
 ] as const satisfies readonly (keyof RetroSettings)[];
 type ClaimedSetting = (typeof CLAIMED_SETTINGS)[number];
 
@@ -175,13 +179,17 @@ const FACILITATOR_ONLY_KEYS: readonly string[] = [
   ownKey.columnOrder,
   ownKey.reviewSummary,
   ownKey.speakerDraw,
+  VOTE_ROUND_KEY,
   ...CLAIMED_SETTINGS.map(key => ownKey.setting(key))
 ];
 
-// A setting as the screen reads it: unset is off, and an unset colour is by topic.
+// A setting as the screen reads it: unset is off, an unset colour is by topic,
+// and Discuss takes up every topic until told otherwise (utils/discussScope.ts).
 const settingOf = (settings: RetroSettings, key: ClaimedSetting): unknown => {
   if (key === 'maxVotes') return settings.maxVotes;
   if (key === 'colorBy') return settings.colorBy || 'topic';
+  if (key === 'discussScope') return settings.discussScope || 'all';
+  if (key === 'discussTopCount') return settings.discussTopCount ?? null;
   return !!settings[key];
 };
 
@@ -487,6 +495,9 @@ const registerOwnRetroChanges = (
     claim(ownKey.speakerDraw);
   }
 
+  // The facilitator's reset of everyone's votes (boardOptions/voteResetLedger.ts).
+  registerOwnVoteReset(before, after, isFacilitator, claim);
+
   // The facilitator's settings, one click each: two clicks within one round
   // trip are two writes from one revision, and the heal of the second took it
   // back. Only the facilitator's client claims, for the summary's reason.
@@ -648,6 +659,9 @@ const mergeRemoteRetroSession = (
   settlePendingCreations(pending, incoming, now);
 
   if (!prev) return { merged: incoming, divergent: false };
+  // A state older than the one on screen, from before a reset of everyone's
+  // votes this screen has seen, is ignored whole (boardOptions/voteResetLedger.ts).
+  if (behindSeenVoteReset(incoming, prev, isOlderState(incoming, prev))) return { merged: prev, divergent: false };
 
   const userId = ctx.currentUserId;
   const ledger = ctx.ownChanges;
@@ -702,9 +716,14 @@ const mergeRemoteRetroSession = (
   // is then the cleanup result, or votes are closed. A looser model took
   // nothing back, so a vote that lost its race against one is re-sent like any
   // other, and so is one under one vote per item, an open board's default.
+  // So does a reset of everyone's votes between the two states
+  // (boardOptions/voteResetLedger.ts): the newer state's votes are the ones
+  // left after it, and the facilitator's own reset is re-applied below.
+  const roundMoved = voteRoundMoved(incoming, prev);
   const tightened = (!!settings.oneVotePerTicket && !prev.settings.oneVotePerTicket)
     || voteBudget(settings) < voteBudget(prev.settings)
-    || (!!settings.votingDisabled && !prev.settings.votingDisabled);
+    || (!!settings.votingDisabled && !prev.settings.votingDisabled)
+    || roundMoved;
   const preserveVotes = !tightened;
   // The vote slices re-asserted below, undone together when they would take
   // the voter past the budget (after both lists).
@@ -837,9 +856,10 @@ const mergeRemoteRetroSession = (
 
   // --- Own "I'm finished" flag. Only while the phase is unchanged: advancing
   // the phase legitimately clears the list for everyone, so a claim made
-  // before the change can never apply after it.
+  // before the change can never apply after it. A reset of everyone's votes
+  // clears it too, the same way.
   const ownFinishedLocally = hasOwnEntry(prev.finishedUsers, userId);
-  if (incoming.phase !== prev.phase) {
+  if (incoming.phase !== prev.phase || roundMoved) {
     ledger.delete(ownKey.finished);
   } else if (
     ownValueWins(
@@ -1015,6 +1035,13 @@ const mergeRemoteRetroSession = (
       if (settings.oneVotePerTicket) keepOneVotePerItem(merged);
       if (!settings.unlimitedVotes) capVotes(merged, settings.maxVotes);
     }
+  }
+
+  // --- The facilitator's own reset of everyone's votes, re-applied whole while
+  // the server has not reached its round: last, over every vote and finished
+  // mark worked out above.
+  if (mergeOwnVoteReset(merged, prev, (key, matches) => ownValueWins(ledger, key, matches, now))) {
+    divergent = true;
   }
 
   // --- Own team-agreement proposals, straw votes and decisions.
