@@ -91,6 +91,12 @@ const polls = {
   'polls.deleteConfirm': 'Delete',
   // The card dialog's tab: one word.
   'polls.cardTab': 'Poll',
+  // A poll asked from a card: said of it in the Polls section, never quoting
+  // the card, and drawn on the card itself (CardPolls), under its words.
+  'polls.onCard': 'On a card',
+  'polls.card.title': 'Poll',
+  'polls.card.hidden': 'Results hidden for now.',
+  'polls.card.result': '{count} · {share}',
   // Said in the session's polite live region when someone else asks one.
   'polls.announce': '{name} asked a poll: {question}',
   'polls.announceAnonymous': 'New poll: {question}',

@@ -436,7 +436,8 @@ change to it lands in both.**
   way below 360px and their avatar below 440px, and from md to lg it steps
   aside while the sync chip's label says something other than "Live". A
   retrospective's card and each Discuss topic open the dialog on their own
-  words (`CardToolsButton`). What changed that the viewer has not seen is
+  words (`CardToolsButton`), and draw the polls asked there, answered on
+  them (`CardPolls`). What changed that the viewer has not seen is
   news on the rail and on the header's button, and one polite live region
   says what arrived for them. The straw vote is the action proposals' own
   control (`components/session/ProposalVoteButtons.tsx`, which

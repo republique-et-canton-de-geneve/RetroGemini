@@ -71,7 +71,8 @@ Eleven rules:
   down with nothing said; *Delete group* and the title field are offered on a
   group its viewer can read only (its title is still shown); the comments,
   the editor and the tools (*Session tools*, `cardStillShown`) of a card
-  hidden since they were opened close; and the votes a
+  hidden since they were opened close, and its polls are no longer drawn on
+  it (`CardPolls`: under a readable card's words only); and the votes a
   viewer gave a card or group before it was hidden stay theirs to take back
   (they count against a limit, and taking one back tells nothing), though no
   vote is added. **Its words never reach the page**: a hidden card shows a

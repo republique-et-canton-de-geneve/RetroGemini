@@ -179,3 +179,39 @@ export const pollsInOrder = (polls) =>
   readPolls(polls)
     .slice()
     .sort((a, b) => Number(a.closed === true) - Number(b.closed === true) || b.createdAt - a.createdAt);
+
+// A card's or a group's id, as a poll stores the place it was asked from.
+const isPlaceId = (value) => typeof value === 'string' && value.length > 0 && value.length <= 128;
+
+/**
+ * Where a poll was asked from (docs/agents/session-tools.md, *Tools from a
+ * card*): the card (`ticketId`) or the Discuss topic's group (`groupId`), on
+ * which it is drawn and answered. A poll writes at most one. Anything else —
+ * an id that is not a string of 1 to 128 characters, or both fields at once —
+ * reads as no place: the poll is still read (`readPolls` does not look at
+ * them), and shows in the side panel only.
+ *
+ * @returns {{ ticketId: string } | { groupId: string } | null}
+ */
+export const pollPlace = (poll) => {
+  if (!isPlainObject(poll)) return null;
+  const { ticketId, groupId } = poll;
+  if (ticketId !== undefined && groupId !== undefined) return null;
+  if (ticketId !== undefined) return isPlaceId(ticketId) ? { ticketId } : null;
+  if (groupId !== undefined) return isPlaceId(groupId) ? { groupId } : null;
+  return null;
+};
+
+/**
+ * The polls asked from one place, a card (`{ ticketId }`) or a Discuss topic's
+ * group (`{ groupId }`), in the order the Polls tab lists them (`pollsInOrder`).
+ *
+ * @param {unknown} polls
+ * @param {{ ticketId?: string, groupId?: string }} place
+ */
+export const pollsAt = (polls, place) =>
+  pollsInOrder(polls).filter((poll) => {
+    const at = pollPlace(poll);
+    if (!at) return false;
+    return 'ticketId' in at ? at.ticketId === place.ticketId : at.groupId === place.groupId;
+  });

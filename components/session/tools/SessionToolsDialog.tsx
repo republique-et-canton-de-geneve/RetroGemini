@@ -1,6 +1,7 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from '../../../i18n/I18nContext';
+import type { PollPlace } from '../../../types';
 import ModalDialog from '../../common/ModalDialog';
 import { DIALOG_PANEL, DIALOG_TITLE, ICON_BUTTON } from '../../dashboard/dashboardLook';
 
@@ -21,6 +22,11 @@ import { DIALOG_PANEL, DIALOG_TITLE, ICON_BUTTON } from '../../dashboard/dashboa
 export interface ToolDraft {
   /** The new poll's question: the form opens with it. */
   question?: string;
+  /**
+   * The card, or the Discuss topic's group, every poll asked here is stored
+   * on, and drawn on (CardPolls). Not a draft: it stays once the words are used.
+   */
+  pollPlace?: PollPlace;
   /** The text of the field that adds or proposes an agreement. */
   agreement?: string;
   /** The kudos' recipient, already chosen. */

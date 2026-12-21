@@ -7,18 +7,20 @@ agreements (*Team agreements*), **quick polls** and **kudos**. From lg they
 live in the **side panel**, beside the participants: a rail at its right edge,
 always drawn, and a drawer that shows one section. Below lg one header button
 opens them in a tabbed dialog. A card, and a Discuss topic, opens them on its
-own words (*Tools from a card*). What changed in a tool that the viewer has
+own words, and a poll asked there belongs to it: drawn and answered on it,
+as TeamRetro draws one (*Tools from a card*). What changed in a tool that the viewer has
 not seen is **news**, counted on the rail and on the header's button, and
 what arrives for the viewer is said in one polite live region. Everything here
 is written once, in `components/session/`, and behaves the same in both
 session types (*Session shared*).
 
 Not in scope, by the product owner's decision: kudos e-mails, achievement
-badges, a poll attached to a card (a card's tools start a poll with its
-words; the poll keeps no link to the card), multiple-choice polls. Planning
-poker, daily standups, a priority or due date on actions, a parking lot,
-presentation mode, a trash, team tags or archiving and reminder e-mails were
-declined: build none of them.
+badges, multiple-choice polls. Planning poker, daily standups, a priority or
+due date on actions, a parking lot, presentation mode, a trash, team tags or
+archiving and reminder e-mails were declined: build none of them. (A poll
+attached to a card was listed here until 2026-12-21, when the product owner
+asked for one: the poll a card's tools ask was a title nobody read as a
+poll. It is now drawn on its card, *Tools from a card*.)
 
 | Piece | Where |
 |---|---|
@@ -29,23 +31,24 @@ declined: build none of them.
 | The side panel: the drawer, the rail, a tool's drawer | `components/session/SessionParticipantsPanel.tsx`, `SessionPanelRail.tsx`, `tools/SessionToolDrawer.tsx` |
 | The header's button (below lg) | `components/session/tools/SessionToolsButton.tsx` |
 | The tabbed dialog, in both modes | `components/session/tools/SessionToolsDialog.tsx` |
-| Tools from a card: the drafts and the kudos rule (pure), the button | `components/session/tools/cardTools.ts`, `CardToolsButton.tsx`; drawn by `Session.tsx` (a card's foot row) and `DiscussPhase.tsx` (each topic) |
+| Tools from a card: the drafts, the kudos rule and a poll's place (pure), the button | `components/session/tools/cardTools.ts` (`cardDraftTexts`, `cardKudosRecipient`, `cardPlace`, `placeStillThere`), `CardToolsButton.tsx`; drawn by `Session.tsx` (a card's foot row) and `DiscussPhase.tsx` (each topic) |
+| A poll on its card: the polls drawn there, where a tap or a drag there belongs | `components/session/polls/CardPolls.tsx`, `cardPollsArea.ts` (`inCardPolls`); drawn by `Session.tsx` (`renderTicketCard`) and `DiscussPhase.tsx` (a topic, each card of a group); read through the controller's `cardPolls` |
 | The own-change ledger slices | `components/session/tools/sessionToolsLedger.ts`, called from `mergeRemoteSession.ts` |
 | Kudos: the kinds, the panel, the writes | `components/session/kudos/` (`kudosKinds`, `KudosPanel`, `useKudosTool`) |
-| Polls: the form, a poll, the delete dialog, the panel, the writes | `components/session/polls/` (`PollForm`, `PollCard`, `PollDeleteDialog`, `PollsPanel`, `usePollsTool`) |
+| Polls: the form, a poll, the delete dialog, the panel, the writes, a control's look | `components/session/polls/` (`PollForm`, `PollCard`, `PollDeleteDialog`, `PollsPanel`, `usePollsTool`, `pollLook`) |
 | The agreements tool's writes, as a tool | `components/session/agreements/useAgreementsTool.tsx` |
 | The Dashboard's count of kudos received | `components/dashboard/MemberKudosCount.tsx`, `useKudosReceived.ts` |
 | The meeting export | `utils/sessionToolsSummary.js`, `utils/sessionToolsSummaryLabels.js` |
 | The facilitator's switch, server-side | `PROTECTED_SETTINGS_FIELDS` in `server/services/sessionGuard.js` |
-| The types | the end of `types.ts` (`SessionKudos`, `SessionPoll`, `SessionToolFields`) and `kudosDisabled` in both settings types |
-| The strings | `i18n/locales/{en,fr}/kudos.ts`, `polls.ts`; the button, the rail, the news and the card's tools in `agreements.ts` (`agreements.tools.*`); the rail's first word in `phases.ts` (`phases.participants.rail`) |
+| The types | the end of `types.ts` (`SessionKudos`, `SessionPoll`, `PollPlace`, `SessionToolFields`) and `kudosDisabled` in both settings types |
+| The strings | `i18n/locales/{en,fr}/kudos.ts`, `polls.ts` (a poll on its card: `polls.card.*`, `polls.onCard`); the button, the rail, the news and the card's tools in `agreements.ts` (`agreements.tools.*`); the rail's first word in `phases.ts` (`phases.participants.rail`) |
 
 ## The data
 
 All fields are optional and additive; none changes the meaning of an older one.
-The side panel, the news and the card's tools add **no** stored or wire field:
-the section shown is a screen's state, and what was seen is this browser's
-(*News*).
+The side panel and the news add **no** stored or wire field: the section shown
+is a screen's state, and what was seen is this browser's (*News*). The card's
+tools add one, on a poll: the place it was asked from.
 
 - **`kudos`**, on a retrospective and a health check:
   `{ id, kind, fromId, toId, message?, createdAt }`. `kind` is one of six
@@ -63,6 +66,16 @@ the section shown is a screen's state, and what was seen is this browser's
   five-point agreement, likelihood, satisfaction, XS to XL, 0 to 5) or
   `custom`, two to ten options of one's own, each at most 60 characters, no
   two the same once case and spaces are set aside (`cleanPollOptions`).
+- **`ticketId?`, `groupId?` on a poll** (since 2026-12-21): the card a
+  poll was asked from, or the Discuss topic's group, on which it is drawn and
+  answered (*Tools from a card*). A poll writes at most one; a poll asked
+  from the side panel or the header's dialog writes none. `pollPlace` reads
+  an id that is not a string of 1 to 128 characters, or both fields at once,
+  as **no place**: the poll is still read (`readPolls` does not look at
+  them) and shows in the side panel only, never hidden. `pollsAt` lists one
+  place's polls in the Polls section's order (`pollsInOrder`). A card's id
+  is written once, by the poll's author, and never rewritten: the poll keeps
+  it after its card is deleted, and is drawn nowhere then.
 - **Read, never rewritten.** `readKudos` and `readPolls` filter what is well
   formed and keep the stored order; a write appends to, or changes one entry
   of, the **stored** list, so an entry this release cannot read (a newer
@@ -98,15 +111,16 @@ Every person writes the session, as they write a card (D2 in
 Both session screens call `useSessionTools` **once** (`Session.tsx`,
 `HealthCheckSession.tsx`, before their early return so the hooks keep their
 order) and hand its controller down through `SessionToolsContext`. What draws
-the tools reads it: the side panel's rail and drawer, the header's button and
-each card's tools button. So there is one count of news, one dialog and one
+the tools reads it: the side panel's rail and drawer, the header's button,
+each card's tools button and the polls drawn on a card. So there is one count of news, one dialog and one
 live region per screen: a kudos received is said once, whatever draws it
 (`__tests__/sessionToolsScreens.test.tsx` → *holds the tools once*). The screen
 draws the hook's `overlay` once: the live region and the dialog.
 
 Without the provider (a panel drawn alone, a board in a unit test) the side
 panel offers the participants only, through its own `isCollapsed` and
-`onToggleCollapse`, and the header's and the card's buttons draw nothing.
+`onToggleCollapse`, and the header's and the card's buttons draw nothing,
+nor does a card's poll.
 
 ## The side panel: a rail and a drawer
 
@@ -283,8 +297,11 @@ viewed last, in the drawer or the dialog (the team agreements to begin with).
 - **A draft is offered once**: used or put away, it is gone from its tab.
   After a success the dialog stays on its tab and shows the result (the poll
   asked, the kudos sent, the proposal listed). Nothing is written while the
-  session is not live (each form's submit is disabled, as everywhere). Nothing
-  is stored about the card: the poll or the agreement keeps no link to it.
+  session is not live (each form's submit is disabled, as everywhere). An
+  agreement keeps no link to the card; **a poll keeps its place**: every poll
+  the Poll tab asks, the second one too, stores the card's id, or the
+  topic's group's (`cardPlace`, through `ToolDraft.pollPlace`, which is not
+  a draft: it stays once the words are used).
 - **It closes once its card is hidden or gone** (from another tab too): the
   card deleted, a topic's group gone, or the card hidden from its viewer by a
   board or a Brainstorm that hides the cards, a group read whole as on the
@@ -293,7 +310,33 @@ viewed last, in the drawer or the dialog (the team agreements to begin with).
   comments and editor close (*Open board*): it went on quoting the card
   whole, and a poll or an agreement sent from it would say what it holds.
   The card hands its id, or the topic's group its id (`ticketId`, `groupId`
-  on `CardContext`), read on the screen only, never written.
+  on `CardContext`): the dialog closes on it, and a poll asked there stores it.
+- **A poll is drawn on its card** (`CardPolls`), under the card's words and
+  above its foot row, wherever that row is drawn: Brainstorm, Group (a
+  grouped card too), Vote and the open board, never on a card its viewer
+  cannot read, nor on the one being edited. On a **Discuss topic**, a card's
+  topic draws its card's polls, a group's topic its group's, and each small
+  card of the group its own, all lifted above the topic's stretched focus
+  button (`relative z-10`), as the topic's other controls are. A group's poll
+  is drawn on its Discuss topic only: the board's group has no tools button,
+  so only Discuss asks one. A health check draws no card, and nothing changes
+  there. The views and the writes are the Polls section's, handed down by the
+  controller (`cardPolls`: `of(place)`, `answer`, `reveal`, `total`,
+  `isLive`), never a second copy of their rules; without the tools nothing
+  is drawn.
+- **Its controls are the poll's, never the card's.** A tap that ends in a
+  card's poll is left to it, as a tap on a button is (`inCardPolls`, which the
+  card's and the group container's `onTouchEnd` read beside
+  `closest('button, textarea, input')`): the row's label checks its radio,
+  and the card is not picked up, held or moved, its group neither. A press
+  that begins there and is dragged on moves nothing (`refusesPollDrag`
+  cancels the card's or the group's drag at its start, read from the press
+  `pressRef` holds). A click reaches no handler of the card (it has none), and
+  on a Discuss topic none of the focus button's, which the poll lies above.
+  The keyboard: Tab reaches the radio group (the chosen answer, else the
+  first) and then the poll's one button; the arrows move between the answers,
+  answering as they move, as native radios do. No key the board listens to
+  (Escape puts a held card down) is kept from it.
 
 ## What each tool shows
 
@@ -325,6 +368,33 @@ viewed last, in the drawer or the dialog (the team agreements to begin with).
   never the live roster: a name joining the list as "Participant 5" comes
   online would say who Participant 5 is (the invitees rule of *Session
   shared*). The recipient is named, as an action's assignee is.
+- **A poll on its card** (`CardPolls`), as TeamRetro draws one, compact for
+  a card 18rem wide: a white inset under the card's words, titled "Poll"
+  ("Sondage") beside the `how_to_vote` icon (aria-hidden), "Closed" ("Clos")
+  in a chip when it is; its question written only when it is not the card's
+  words as the card's tools prefill them (`cardDraftTexts`; a group's topic
+  compares its title), so the card's words are never written twice; its
+  options as **the full-width rows of one radio group**, native radios
+  (`accent-indigo-600`) in a fieldset named "Your answer to “{question}”"
+  (sr-only legend), each radio named by its label (`aria-labelledby`). The
+  viewer's answer is checked, ticked and outlined, never said by a colour
+  alone; every radio is disabled while the poll is closed or the session is
+  not live. **Results shown**, each row writes its count and share ("2 ·
+  67%", the radio described by "2 answers, 67%") over an aria-hidden bar of
+  its share (`bg-indigo-200`, its width never transitioned); **hidden**, no
+  count at all and one line says so ("Results hidden for now."). Its foot:
+  "n of m participants answered", counting only those still in the session,
+  and, for its author and the facilitator only, **one button**, Show or Hide
+  results, named after the question (`polls.revealNamed`, `polls.hideNamed`;
+  `pollLook`'s `POLL_CONTROL`, as in the side panel). Closing and deleting
+  stay in the side panel; "Asked by" and who answered what are never written
+  on a card. Every text measures 4.5:1 at least, on white and over the bar
+  (`__tests__/cardPolls.test.tsx`); long words wrap (`wrap-break-word`, the
+  fieldset `min-w-0`), so a narrow card grows taller, never wider.
+- **The side panel says a poll is on a card**, in words, a chip "On a card"
+  ("Sur une carte"), only while that card, or its group, is still in the
+  session (`placeStillThere`, shown to the viewer or not), and never quotes
+  the card: a card hidden from its viewer would say what it holds.
 - **Polls**: "New poll" opens the form (the question takes the focus; the
   focus comes back to "New poll" once the form is put away or a poll deleted,
   and stays on a poll its viewer closes, on that poll's Show or Hide results
@@ -390,7 +460,11 @@ own new kudos (`kudos:<id>`), own new poll (`poll:<id>`), own answer
 (`pollAnswer:<id>`), own reveal, hide, close or deletion of a poll
 (`pollControl:<id>`; a poll this screen no longer holds is taken out of a
 broadcast that still carries it) and the facilitator's switch
-(`kudosSwitch`). `mergeOwnToolChanges` re-applies a
+(`kudosSwitch`). An answer given, or results shown, on a card are the same
+writes through the same choke point (`usePollsTool`'s `answer` and `reveal`,
+handed to `CardPolls`), so the same slices keep them
+(`__tests__/cardPollsBoard.test.tsx` → *the own-change ledger*). A poll's
+place is part of the poll: its slice re-adds it whole. `mergeOwnToolChanges` re-applies a
 claimed slice over a broadcast that lacks it until the server agrees or the
 claim expires, and never touches anyone else's entries. A close is final
 whoever made it: the incoming closed state wins, and an answer is not
@@ -408,7 +482,11 @@ facilitator-only, so its claim is dropped when the viewer stops facilitating
   their recipient through the member map, a poll its author and each answer
   its participant (`rewriteSessionCommon`); an entry that is not one is
   carried as it is. Two ids of one person unified by the merge can turn a
-  kudos into one to oneself, which no screen shows.
+  kudos into one to oneself, which no screen shows. A poll's `ticketId` or
+  `groupId` is carried as it is (the poll is copied with `{ ...poll }`), and
+  stays right: a merge rewrites member ids, never a card's or a group's.
+- **The server** reads no poll: `server/services/sessionGuard.js` protects
+  `kudosDisabled` alone, so a poll's place travels as the rest of the poll.
 - **One-team restore** (*Team restore*) and **backups** carry sessions whole,
   so kudos, polls and the switch come back as the backup holds them.
 
@@ -423,9 +501,15 @@ facilitator-only, so its claim is dropped when the viewer stops facilitating
   claims for them. **Residual:** an own kudos, poll or answer written by this
   release can be lost if an older client's stale snapshot lands between the
   write and its broadcast and this client is gone before re-asserting it.
-- The side panel, the news and the card's tools store nothing: an older
-  client draws the old panel and button, and ignores what this release keeps
-  in `localStorage` (`retro-session-tools-seen`).
+- The side panel and the news store nothing: an older client draws the old
+  panel and button, and ignores what this release keeps in `localStorage`
+  (`retro-session-tools-seen`).
+- **A poll's place** (`ticketId`, `groupId`) is unknown to a client of the
+  previous release: it shows the poll in its side panel only, and keeps the
+  place when it writes the poll back (its writes copy the stored poll, and
+  it sends the whole blob it holds). **Residual:** during the rollout, a
+  poll asked from a card by an older client stores no place, and is drawn on
+  no card, only in the side panel, as before.
 - The header's button keeps its test ids (`session-agreements-button`,
   `session-tools-badge`); the panel footer's button
   (`session-agreements-panel-button`) is gone, the rail taking its place, and
@@ -464,16 +548,56 @@ facilitator-only, so its claim is dropped when the viewer stops facilitating
   from lg only in the drawer (the header's button is not drawn there).
 - **The reading order follows the screen**: the drawer comes before the
   rail, so from a rail button, Shift+Tab reaches the drawer's content.
-- A poll or an agreement started from a card keeps no link to it; the card's
-  words are copied once, and an edit of the card afterwards changes neither
-  (nor the dialog's quote, which only closes once the card is hidden or gone).
+- An agreement started from a card keeps no link to it, and a poll keeps the
+  card's id, never its words: the words are copied once into the question,
+  and an edit of the card afterwards changes neither (nor the dialog's quote,
+  which only closes once the card is hidden or gone). The card then writes
+  the question under its new words, which no longer repeat it.
+- **A poll whose card is gone** (deleted, or its group dissolved) is drawn on
+  no card: it stays in the side panel, without "On a card". A card hidden
+  from its viewer draws no poll for them either: they answer in the side
+  panel, where the poll's question reads as every poll's does, as before.
+- **A drag a touch screen starts with a long press** (where the browser
+  offers one) is not refused from a card's poll: the board refuses the drag
+  of a press the mouse began there (`pressRef` holds the mouse's press). A
+  tap there is the poll's on every screen.
+- **The arrows answer as they move** in a card's poll, as in the side panel:
+  a native radio group checks the radio the arrow reaches, and each is a
+  write.
 - **A tool's drawer at 1024px leaves the Icebreaker 624px**: its rows of
   buttons wrap and the longest French question scrolls in its field until the
   drawer shows the participants again or is collapsed.
 
 ## Guarding tests
 
-- `__tests__/sessionToolRules.test.ts` — the shared rules of both tools.
+- `__tests__/sessionToolRules.test.ts` — the shared rules of both tools, and
+  a poll's place (`pollPlace`: an id of 1 to 128 characters, malformed
+  values and both fields read as no place, a malformed place never hiding a
+  poll; `pollsAt`: one place's polls in the Polls section's order, a group
+  never taken for a card).
+- `__tests__/cardPolls.test.tsx` — a poll on its card, through the tools
+  harness: nothing without the tools or on a card no poll was asked from;
+  the rows of one radio group, open polls first, the question only when it
+  is not the card's words; answering (checked, ticked, outlined, written
+  through the session); no count while hidden and the line that says so;
+  each count and share with its bar once shown; "n of m" without who left;
+  the one button for the author and the facilitator only, and none for
+  another participant; closed, and not live; another person's answer
+  arriving; French; the keyboard (Tab, the arrows, the button); where a
+  tap or a drag starts (`inCardPolls`); every text's contrast, over the bar
+  too. And the side panel's "On a card", only while the card or the group
+  is there, never quoting the card, in both languages.
+- `__tests__/cardPollsBoard.test.tsx` — the retrospective screen: a card's
+  poll under its words in Brainstorm, Group (a grouped card too), Vote and
+  on the open board, none on the board's group, on a card its viewer cannot
+  read, nor on the card being edited; a tap on an answer answering and
+  picking up nothing (a card, a grouped card, a group in Brainstorm), the
+  card's words still picking it up; a drag from an answer moving nothing (a
+  card, a group), the card's words still dragging it; the own-change ledger
+  keeping an answer through a state that healed it away (and re-sending
+  it); on Discuss, a card's topic, a group's topic and each small card with
+  their own polls, and an answer taken above the facilitator's focus button
+  without bringing the topic into focus.
 - `__tests__/sessionToolsNews.test.ts` — the marks of each tool, an item
   counted once, the viewer's own writes, a pending poll, the facilitator's
   decisions and additions, what this browser keeps (per session and viewer,
@@ -509,7 +633,9 @@ facilitator-only, so its claim is dropped when the viewer stops facilitating
   focus; no Kudos tab for one's own card, a group, an anonymous session,
   kudos off or an author who left; a success staying on its tab, the draft
   used once; the facilitator's addition; nothing written offline, the offline
-  notice under the form; a full session opening on its polls, the words kept).
+  notice under the form; a full session opening on its polls, the words kept;
+  every poll the card's tab asks storing the card, or the topic's group, and
+  none for a poll asked from the session tools or a card that names none).
 - `__tests__/discussCardTools.test.tsx` — a Discuss topic's button (revealed
   by the topic's hover, above the focus button), a card's dialog and a
   group's (its title, no kudos), and the dialog closing once the retro goes
@@ -540,11 +666,16 @@ facilitator-only, so its claim is dropped when the viewer stops facilitating
   header's button with its badge at 320px; a proposal and a kudos news on the
   facilitator's rail, said in the live region and cleared once their section
   is shown; the switch; a poll asked from a card, its question filled, that
-  reaches the other screen), the Members tab's count, and a health check's
-  poll with options of one's own; nine axe states (`session-polls-form`,
-  `session-polls-custom-form`, `session-polls-open`, `session-polls-results`,
-  `session-polls-delete-dialog`, `session-kudos`, `session-kudos-off`,
-  `session-rail-news`, `dashboard-members-kudos`).
+  reaches the other screen, "On a card" in the facilitator's side panel,
+  then drawn on the card on both screens in Group, answered there by the
+  participant, its results shown there by the facilitator, who answers too,
+  each count following on both screens, nothing held), the Members tab's
+  count, and a health check's poll with options of one's own; ten axe states
+  (`session-polls-form`, `session-polls-custom-form`, `session-polls-open`,
+  `session-polls-results`, `session-polls-delete-dialog`, `session-kudos`,
+  `session-kudos-off`, `session-rail-news`, `dashboard-members-kudos`, and
+  `retro-card-poll`: the participant's card with its poll's results shown,
+  scoped).
 - `e2e/agreements.spec.ts` — the agreements in the drawer, for a participant
   and the facilitator, "Collapse panel" handing the focus to "Expand panel".
 - `e2e/accessibility-audit.spec.ts` — the participant's side panel with each

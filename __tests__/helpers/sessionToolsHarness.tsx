@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import SessionParticipantsPanel from '../../components/session/SessionParticipantsPanel';
+import CardPolls from '../../components/session/polls/CardPolls';
 import CardToolsButton from '../../components/session/tools/CardToolsButton';
 import SessionToolsButton from '../../components/session/tools/SessionToolsButton';
-import type { CardContext } from '../../components/session/tools/cardTools';
+import { cardPlace, type CardContext } from '../../components/session/tools/cardTools';
 import { SessionToolsContext } from '../../components/session/tools/sessionToolsContext';
 import { useSessionTools, type ToolsSession } from '../../components/session/tools/useSessionTools';
 import type { TeamAgreement, User } from '../../types';
@@ -12,7 +13,9 @@ import type { TeamAgreement, User } from '../../types';
  * (docs/agents/session-tools.md): `useSessionTools` called once, its
  * controller handed down through `SessionToolsContext` to the header's
  * button, the side panel (its rail and drawer) and the cards' tools buttons,
- * and its overlay (the dialog and the live region) drawn once.
+ * and its overlay (the dialog and the live region) drawn once. With
+ * `cardPolls`, each card draws the polls asked from it under its words, as
+ * the board and Discuss do (CardPolls).
  *
  * The session is held in state and written through the updater shape both
  * screens pass down; `sent` keeps every state written, and `onSession` hands
@@ -54,6 +57,8 @@ interface Props {
   panel?: boolean;
   /** Cards whose tools button is drawn, each in an element named by its words; `ink` paints a tinted card's. */
   cards?: (CardContext & { ink?: string })[];
+  /** Draws in each card the polls asked from it (CardPolls), above its tools button. */
+  cardPolls?: boolean;
   onSession?: (set: (session: HarnessSession) => void) => void;
 }
 
@@ -77,6 +82,7 @@ export const ToolsHarness: React.FC<Props> = ({
   members = HARNESS_MEMBERS,
   panel = false,
   cards = [],
+  cardPolls = false,
   onSession
 }) => {
   const [session, setSession] = useState<HarnessSession>(initial);
@@ -105,11 +111,15 @@ export const ToolsHarness: React.FC<Props> = ({
       <header>
         <SessionToolsButton isLive={live} />
       </header>
-      {cards.map(({ ink, ...card }) => (
-        <article key={card.text} aria-label={card.text}>
-          <CardToolsButton card={card} ink={ink} />
-        </article>
-      ))}
+      {cards.map(({ ink, ...card }) => {
+        const place = cardPlace(card);
+        return (
+          <article key={card.text} aria-label={card.text}>
+            {cardPolls && place && <CardPolls place={place} words={card.text} />}
+            <CardToolsButton card={card} ink={ink} />
+          </article>
+        );
+      })}
       {panel && (
         <SessionParticipantsPanel
           participants={users}

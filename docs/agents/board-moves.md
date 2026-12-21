@@ -79,7 +79,13 @@ Four rules:
   cannot be moved (a card in it hidden from its reader). A group that can be
   moved drags itself from its cards' words; under a selection made some other
   way first (Select All), both browsers start a drag of the selection at the
-  words instead, which the board refuses.
+  words instead, which the board refuses. **A poll drawn on a card is no
+  handle of the card, nor of its group** (*Session tools*, *Tools from a
+  card*): a press the mouse began in it and dragged on moves nothing
+  (`refusesPollDrag` cancels the drag at its start), and a tap that ends in
+  it is left to it, as a tap on a button is (`inCardPolls`, read by the
+  card's and the group container's `onTouchEnd`), so answering never picks
+  the card up (`__tests__/cardPollsBoard.test.tsx`).
 - **The "from ..." chip follows who moved the card.** A card moved by hand is
   re-homed and loses the chip (same rule as dropping one on a column in the
   Group phase); a card displaced *by its group* keeps naming the column it was

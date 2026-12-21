@@ -13,7 +13,7 @@ import { KUDOS_KIND_LOOK } from '../kudos/kudosKinds';
 import { useKudosTool } from '../kudos/useKudosTool';
 import { usePollsTool } from '../polls/usePollsTool';
 import { isAnonymousSession } from '../sessionAvatars';
-import { cardDraftTexts, cardKudosRecipient, type CardContext } from './cardTools';
+import { cardDraftTexts, cardKudosRecipient, cardPlace, placeStillThere, type CardContext } from './cardTools';
 import type { PanelSection, SessionToolView, SessionToolsController } from './sessionToolsContext';
 import SessionToolsDialog, { type SessionTool, type ToolDraft } from './SessionToolsDialog';
 import {
@@ -53,6 +53,9 @@ export type ToolsSession = AgreementSession & SessionToolFields & {
   leftUsers?: string[];
   templateLanguage?: string;
   templateId?: string;
+  /** A retrospective's cards and groups: whether the card a poll was asked from is still there. */
+  tickets?: unknown;
+  groups?: unknown;
 };
 
 interface Options<S extends ToolsSession> {
@@ -167,10 +170,11 @@ export function useSessionTools<S extends ToolsSession>({
     isFacilitator,
     isLive,
     contentLanguage,
+    placeExists: (place) => placeStillThere(current, place),
     updateSession
   });
   const kudos = useKudosTool({ session: current, currentUserId, recipients, nameOf, anonymous, isFacilitator, isLive, updateSession });
-  const specs: Record<ToolId, SessionTool> = { agreements: agreements.tool, polls, kudos };
+  const specs: Record<ToolId, SessionTool> = { agreements: agreements.tool, polls: polls.tool, kudos };
 
   // ---- Where the tools are on screen ----
 
@@ -368,12 +372,18 @@ export function useSessionTools<S extends ToolsSession>({
   } else if (dialog?.card) {
     const { draft, card } = dialog;
     const recipientId = kudosRecipientOf(card.authorId);
+    // Every poll its tab asks belongs to the card, or the topic's group, and
+    // is drawn there (CardPolls), the words used or not.
+    const pollPlace = cardPlace(card);
     const cardTabs: SessionTool[] = [
       {
         id: 'polls',
         label: t('polls.cardTab'),
-        icon: polls.icon,
-        render: () => polls.render(draft.question === undefined ? undefined : { question: draft.question, onUsed: () => dropDraft('question') })
+        icon: polls.tool.icon,
+        render: () => polls.tool.render({
+          ...(draft.question === undefined ? {} : { question: draft.question, onUsed: () => dropDraft('question') }),
+          ...(pollPlace ? { pollPlace } : {})
+        })
       },
       ...(recipientId ? [{
         id: 'kudos',
@@ -422,6 +432,7 @@ export function useSessionTools<S extends ToolsSession>({
     expandPanel: () => setSection(lastSectionRef.current),
     openTool,
     cardOffersKudos: (authorId) => kudosRecipientOf(authorId) !== null,
+    cardPolls: { of: polls.viewsAt, total: polls.total, isLive, answer: polls.answer, reveal: polls.reveal },
     isFacilitator,
     ringRef
   };

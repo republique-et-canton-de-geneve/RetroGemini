@@ -95,6 +95,12 @@ const polls: Record<keyof typeof en, string> = {
   'polls.cardTab': 'Sondage',
   'polls.announce': '{name} a lancé un sondage\u00a0: {question}',
   'polls.announceAnonymous': 'Nouveau sondage\u00a0: {question}',
+  // A poll asked from a card: said of it in the Polls section, never quoting
+  // the card, and drawn on the card itself (CardPolls), under its words.
+  'polls.onCard': 'Sur une carte',
+  'polls.card.title': 'Sondage',
+  'polls.card.hidden': 'Résultats masqués pour l’instant.',
+  'polls.card.result': '{count} · {share}',
   // The meeting export (utils/sessionToolsSummaryLabels.js re-declares these).
   'polls.doc.title': 'Sondages',
   'polls.doc.answered_one': 'Répondu par {count} participant',

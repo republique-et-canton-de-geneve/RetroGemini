@@ -86,7 +86,10 @@ claim it. **A tap a handler claims sends no emulated click**: the handler calls
 under the finger, and the mousedown and click a browser emulates for a tap then
 went to whatever control came there — on the open board a grouping tap deleted
 a card with no confirmation, added a vote or opened an editor, and took the
-focus off the new group's title. A scroll, or a tap on a control, keeps them.
+focus off the new group's title. A scroll, or a tap on a control, keeps them;
+so does a tap in a poll drawn on a card, every part of which is the poll's
+(`inCardPolls`: the label of an answer's row checks its radio through the
+click the browser emulates).
 **What the cancelled mousedown did besides is done by hand** (`actOnClaimedTap`
 in `Session.tsx`, the one path every claimed tap takes): before acting, the tap
 takes the focus out of the field being typed and closes the reaction picker.

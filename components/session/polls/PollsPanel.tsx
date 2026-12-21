@@ -19,6 +19,12 @@ export interface PollView {
   myAnswer: string | undefined;
   askedBy: string | null;
   mayControl: boolean;
+  /**
+   * Asked from a card, or a Discuss topic's group, that is still in the
+   * session: drawn and answered there too (CardPolls), which the poll says
+   * here in words, never quoting the card.
+   */
+  onCard: boolean;
 }
 
 interface Props {
@@ -122,6 +128,7 @@ const PollsPanel: React.FC<Props> = ({ polls, total, count, isLive, initialQuest
                 myAnswer={view.myAnswer}
                 askedBy={view.askedBy}
                 mayControl={view.mayControl}
+                onCard={view.onCard}
                 isLive={isLive}
                 onAnswer={(optionId) => onAnswer(view.poll.id, optionId)}
                 onReveal={(revealed) => onReveal(view.poll.id, revealed)}
