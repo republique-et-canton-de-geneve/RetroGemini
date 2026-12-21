@@ -268,9 +268,14 @@ describe('Participants panel in French', () => {
   });
 
   it('says the votes left in French, zero and one in the singular', () => {
+    // The card sits in a column of the board: a board with nothing to vote on
+    // leaves no vote to place (utils/voteBudget.ts → votesLeftToPlace).
     const voting = (votes: string[]) =>
       makeSession({
         phase: 'VOTE',
+        columns: [
+          { id: 'col-1', title: 'Went well', color: 'bg-emerald-500', border: 'border-emerald-500', icon: 'thumb_up', text: 'text-emerald-700', ring: 'ring-emerald-300' }
+        ],
         settings: { ...makeSession().settings, maxVotes: 3 },
         tickets: [{ ...ticket('fac'), votes }]
       });

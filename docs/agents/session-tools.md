@@ -394,7 +394,11 @@ broadcast that still carries it) and the facilitator's switch
 claimed slice over a broadcast that lacks it until the server agrees or the
 claim expires, and never touches anyone else's entries. A close is final
 whoever made it: the incoming closed state wins, and an answer is not
-re-applied to a poll the broadcast says is closed. The switch is
+re-applied to a poll the broadcast says is closed; and a broadcast older than
+the state on screen (`isOlderState`, two pods, as for the review summary in
+*Realtime*) never reopens a poll the screen holds closed, claimed or not. It
+re-sends nothing: the server holds the newer state (review of PR #608, a
+Codex finding; `__tests__/sessionToolsLedger.test.ts`). The switch is
 facilitator-only, so its claim is dropped when the viewer stops facilitating
 (`dropFacilitatorToolClaims`), as the agreements' decisions are.
 

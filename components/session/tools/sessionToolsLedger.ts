@@ -18,7 +18,10 @@ import { answerOf, readPolls } from '../../../utils/polls.js';
  *    broadcast that still carries it;
  *  - closing is final: a broadcast that closed the poll keeps it closed
  *    whatever control the viewer re-applies, and the viewer's answer is no
- *    longer re-applied to it.
+ *    longer re-applied to it; and a broadcast older than the state on screen
+ *    (several pods) never reopens a poll the screen holds closed, whoever
+ *    closed it. The server holds the newer state then, so nothing is re-sent
+ *    for it, as for the review summary in mergeRemoteSession.ts.
  */
 
 const kudosKey = (kudosId: string) => `kudos:${kudosId}`;
@@ -86,13 +89,16 @@ export const registerOwnToolChanges = (
  * Re-applies the viewer's claimed kudos and poll slices from `prev` onto
  * `merged` (built from the broadcast). `wins(key, matches)` is the ledger's own
  * rule (`ownValueWins`): `matches` says the broadcast already agrees, which
- * settles the claim. Returns whether anything was re-applied.
+ * settles the claim. `older` says the broadcast is older than `prev`
+ * (`isOlderState`): a poll `prev` holds closed then stays closed. Returns
+ * whether anything was re-applied, which a poll kept closed is not.
  */
 export const mergeOwnToolChanges = (
   merged: ToolSession,
   prev: ToolSession,
   userId: string,
-  wins: (key: string, matches: boolean) => boolean
+  wins: (key: string, matches: boolean) => boolean,
+  older = false
 ): boolean => {
   let changed = false;
 
@@ -111,6 +117,7 @@ export const mergeOwnToolChanges = (
   const mine = new Map((readPolls(prev.polls) as SessionPoll[]).map((poll) => [poll.id, poll]));
   const incomingPolls: unknown[] = Array.isArray(merged.polls) ? merged.polls : [];
   let pollsChanged = false;
+  let keptClosed = false;
 
   // A poll this screen no longer holds but the broadcast does: either new from
   // someone else (no claim: kept) or deleted here (claimed: taken out).
@@ -142,6 +149,12 @@ export const mergeOwnToolChanges = (
       next = { ...next, revealed: own.revealed === true, closed: own.closed === true || entry.closed === true };
       pollsChanged = true;
     }
+    // Closing is final: a broadcast older than the screen's state never
+    // reopens a poll, whoever closed it.
+    if (older && own.closed === true && next.closed !== true) {
+      next = { ...next, closed: true };
+      keptClosed = true;
+    }
     const ownAnswer = answerOf(own, userId);
     const shownAnswer = answerOf(entry, userId);
     if (entry.closed === true) {
@@ -157,10 +170,8 @@ export const mergeOwnToolChanges = (
     return next;
   });
 
-  if (pollsChanged) {
-    merged.polls = polls as SessionPoll[];
-    changed = true;
-  }
+  if (pollsChanged || keptClosed) merged.polls = polls as SessionPoll[];
+  if (pollsChanged) changed = true;
 
   // --- The facilitator's kudos switch.
   const ownSwitch = switchOf(prev);

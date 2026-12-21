@@ -169,7 +169,8 @@ describe('the current user\'s own row', () => {
 
   // 45.0: plain words in the brand's ink, measured on each surface they land on.
   it('the votes-left line clears 4.5:1 on the tinted row and on another row', () => {
-    renderPanel(makeSession({ phase: 'VOTE' }), [facilitator, me], me);
+    // A card to vote on: a board with nothing to vote on leaves no vote to place.
+    renderPanel(makeSession({ phase: 'VOTE', tickets: [ticket('t1', facilitator.id)] }), [facilitator, me], me);
     for (const [name, surface] of [['Mina', 'indigo-100'], ['Indigo', 'white']]) {
       const pair = effectivePair(within(rowOf(name)).getByText('5 votes left'));
       expect(pair.bg, name).toBe(surface);

@@ -77,11 +77,13 @@ change to it lands in both.**
   never below 0, and, with one vote per item, never more than the items that
   do not hold their vote yet (`votableItems`, what the Vote phase draws with a
   vote control: `getColumnEntries` over the columns, which a test compares);
-  nothing while votes are unlimited. The bar's "N votes remaining", the
-  automatic finish and the row all read that one number (`Session.tsx` counts
-  with `votesCastByVoter` too), so a person who voted on every item is
-  finished on their own instead of being shown "1 vote left" no item will
-  take; it is never a card's total. Once they finish, the row goes back to its
+  with several votes per item, 0 when the board holds nothing to vote on
+  (review of PR #608: "Must cast all votes" then held "I'm Finished" back for
+  votes no item could take); nothing while votes are unlimited. The bar's
+  "N votes remaining", the automatic finish and the row all read that one
+  number (`Session.tsx` counts with `votesCastByVoter` too), so a person who
+  voted on every item is finished on their own instead of being shown "1 vote
+  left" no item will take; it is never a card's total. Once they finish, the row goes back to its
   role and the check. The check, the only sign that a person is done, is a
   disc of emerald-700 (strong) or emerald-600 (soft) holding a white tick: 3:1
   on white and on the reader's `bg-indigo-100` row (1.4.11), where -500 and
@@ -667,7 +669,9 @@ them applies there: its Discuss lists every dimension of its template.
   nothing, and the checkbox stays as left for when the votes are limited
   again. The last vote placed finishes its voter on its own, as a spent budget
   always did: the option's whole effect is that nobody finishes early. A
-  participant already finished with votes left when it is turned on is
+  board with nothing to vote on asks for nothing: `votesLeftToPlace` gives 0
+  there, with one vote per item or several, so everyone is finished on their
+  own. A participant already finished with votes left when it is turned on is
   un-finished by their own client, as when the number is raised (the
   auto-finish effect of `Session.tsx`). Not enforced by the server: the vote
   rules (the budget, one vote per item) are the client's

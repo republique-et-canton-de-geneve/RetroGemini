@@ -60,11 +60,14 @@ export const votableItems = (
 /**
  * The votes `voterId`, who has cast `cast`, can still place in the guided Vote
  * phase: what is left of the number (`votesLeftFor`) and, with one vote per item,
- * never more than the items that do not hold their vote yet. `null` when there is
- * nothing to count down from. It is the one number the Vote phase shows and acts
- * on: each row of the participants panel, the person's own "N votes remaining",
- * and the automatic finish at 0 (review of 43.0: a person who had voted on every
- * item read "N votes left", every vote control was off, and nobody was finished).
+ * never more than the items that do not hold their vote yet; with several votes
+ * per item, none when the board holds nothing to vote on (review of PR #608:
+ * "I'm Finished" waited, while every vote was asked for, for votes no item
+ * could take). `null` when there is nothing to count down from. It is the one
+ * number the Vote phase shows and acts on: each row of the participants panel,
+ * the person's own "N votes remaining", and the automatic finish at 0 (review
+ * of 43.0: a person who had voted on every item read "N votes left", every vote
+ * control was off, and nobody was finished).
  * `items` defaults to `votableItems(session)`; a caller counting every voter
  * reads them once.
  */
@@ -77,7 +80,8 @@ export const votesLeftToPlace = (
   items: ReadonlyArray<{ votes: string[] }> = votableItems(session),
 ): number | null => {
   const left = votesLeftFor(session.settings, cast);
-  if (left === null || !session.settings.oneVotePerTicket) return left;
+  if (left === null) return left;
+  if (!session.settings.oneVotePerTicket) return items.length > 0 ? left : 0;
   return Math.min(left, items.filter((item) => !item.votes.includes(voterId)).length);
 };
 

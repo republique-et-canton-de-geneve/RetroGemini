@@ -1084,7 +1084,7 @@ const mergeRemoteRetroSession = (
     divergent = true;
   }
   // --- Own kudos, polls and answers, and the facilitator's kudos switch.
-  if (mergeOwnToolChanges(merged, prev, userId, (key, matches) => ownValueWins(ledger, key, matches, now))) {
+  if (mergeOwnToolChanges(merged, prev, userId, (key, matches) => ownValueWins(ledger, key, matches, now), isOlderState(incoming, prev))) {
     divergent = true;
   }
 
@@ -1212,7 +1212,7 @@ const mergeRemoteHealthCheckSession = (
     divergent = true;
   }
   // --- Own kudos, polls and answers, and the facilitator's kudos switch.
-  if (mergeOwnToolChanges(merged, prev, userId, (key, matches) => ownValueWins(ledger, key, matches, now))) {
+  if (mergeOwnToolChanges(merged, prev, userId, (key, matches) => ownValueWins(ledger, key, matches, now), isOlderState(incoming, prev))) {
     divergent = true;
   }
 

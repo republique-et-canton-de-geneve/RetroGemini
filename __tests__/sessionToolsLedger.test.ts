@@ -175,6 +175,34 @@ describe('polls in the own-change ledger', () => {
     expect(merged.polls?.[0]).toMatchObject({ closed: true, answers: { [ME]: 'no' } });
   });
 
+  // Review of PR #608 (Codex): with several pods, a broadcast older than the
+  // one on screen can arrive after it, and a poll someone else had closed
+  // showed open again until the next broadcast. Closing is final, claimed or
+  // not; the server holds the newer state, so nothing is re-sent.
+  it('keeps a poll closed under a broadcast older than the one on screen, and re-sends nothing', () => {
+    const shown = { ...retro({ polls: [poll('p1', { closed: true, answers: { [OTHER]: 'yes' } })] }), _rev: 7 };
+    const older = { ...retro({ polls: [poll('p1')] }), _rev: 6 };
+    const { merged, divergent } = mergeRemoteRetroSession(older, shown, retroCtx(new Map()), noPending());
+    expect(merged.polls?.[0]).toMatchObject({ id: 'p1', closed: true });
+    expect(divergent).toBe(false);
+
+    const shownCheck = { ...check({ polls: [poll('p1', { closed: true })] }), _rev: 4 };
+    const olderCheck = { ...check({ polls: [poll('p1')] }), _rev: 3 };
+    const checked = mergeRemoteHealthCheckSession(olderCheck, shownCheck, checkCtx(new Map()), noPending());
+    expect(checked.merged.polls?.[0]).toMatchObject({ id: 'p1', closed: true });
+    expect(checked.divergent).toBe(false);
+  });
+
+  it('takes a newer broadcast’s poll as it is, and an older one’s open poll the screen holds open', () => {
+    // Only what the screen holds closed is kept: a newer state is the server's word.
+    const shown = { ...retro({ polls: [poll('p1')] }), _rev: 7 };
+    const newer = { ...retro({ polls: [poll('p1', { revealed: true })] }), _rev: 8 };
+    expect(mergeRemoteRetroSession(newer, shown, retroCtx(new Map()), noPending()).merged.polls?.[0]).toMatchObject({ revealed: true });
+    const older = { ...retro({ polls: [poll('p1', { revealed: true })] }), _rev: 6 };
+    const kept = mergeRemoteRetroSession(older, shown, retroCtx(new Map()), noPending()).merged.polls?.[0];
+    expect(kept?.closed).not.toBe(true);
+  });
+
   it('takes a poll I deleted out of a broadcast that still carries it, and keeps a new poll of someone else’s', () => {
     const before = retro({ polls: [poll('p1', { authorId: ME })] });
     const after = retro({ polls: [] });

@@ -195,6 +195,20 @@ describe('votesLeftToPlace', () => {
     }
   });
 
+  // Review of PR #608 (Codex): with several votes per item and nothing on the
+  // board to vote on, the budget was still asked for before "I'm Finished",
+  // which then refused every press. No item, no vote left to place.
+  it('is 0 when the board holds nothing to vote on, with several votes per item as with one', () => {
+    for (const oneVotePerTicket of [false, true]) {
+      expect(votesLeftToPlace(vote({}, { maxVotes: 3, oneVotePerTicket }), 'u1', 0), `empty, ${oneVotePerTicket}`).toBe(0);
+      // A card or a group outside every column takes no vote either.
+      const stray = vote({ tickets: [ticket('t1', [], null, 'gone')], groups: [group('g1', [], 'gone')] }, { maxVotes: 3, oneVotePerTicket });
+      expect(votesLeftToPlace(stray, 'u1', 0), `stray, ${oneVotePerTicket}`).toBe(0);
+    }
+    // Unlimited votes still count nothing down.
+    expect(votesLeftToPlace(vote({}, { unlimitedVotes: true }), 'u1', 0)).toBeNull();
+  });
+
   it('counts every item for a voter on none', () => {
     const s = vote({ groups: fourTopics(() => ['u1']) }, { oneVotePerTicket: true });
     expect(votesLeftToPlace(s, 'u2', castOf(s, 'u2'))).toBe(4);
