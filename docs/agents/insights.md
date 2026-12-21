@@ -216,7 +216,11 @@ lists the tab. The text is the `insights.` namespace (`i18n/locales/*/insights.t
   colour, every text at 4.5:1 with every table open.
 - `e2e/insights.spec.ts`: a seeded team in Chromium, the keyboard path to a
   table, and the axe audit of both states, `dashboard-insights-empty` and
-  `dashboard-insights`, at zero.
+  `dashboard-insights`, at zero; then the Retros tab's ROTI, shown for a
+  finished retrospective, hidden for one left in progress until its
+  facilitator reveals it (`rotiShown`; the unit test is
+  `dashboardActionImpact.test.tsx` → *shows the ROTI of a retrospective in
+  progress only once it is revealed*).
 - `e2e/no-stray-scrollbars.spec.ts`: the seven French dashboard tabs fit from
   1024px.
 - Pinned by name since review: a health check carrying `tickets` or

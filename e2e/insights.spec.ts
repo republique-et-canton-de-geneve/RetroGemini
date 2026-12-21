@@ -134,6 +134,16 @@ const seedHistory = async (page: Page) => {
   expect(savedAction.ok()).toBe(true);
 };
 
+/** One more retrospective, posted through the route a session uses. */
+const postRetrospective = async (page: Page, build: (teamId: string) => { id: string }) => {
+  const saved = await page.evaluate(() => localStorage.getItem('retro-open-session'));
+  const { teamId, sessionToken } = JSON.parse(saved ?? '{}') as { teamId?: string; sessionToken?: string };
+  expect(teamId && sessionToken, 'the dashboard saved its session').toBeTruthy();
+  const retro = build(teamId!);
+  const response = await page.request.post(`/api/team/${teamId}/retrospective/${retro.id}`, { data: { sessionToken, retrospective: retro } });
+  expect(response.ok()).toBe(true);
+};
+
 /** A key figure's tile, found by its label: its value is its first `dd`. */
 const figure = (page: Page, label: string) => page.locator('dt').filter({ hasText: label }).locator('..');
 
@@ -200,5 +210,37 @@ test.describe('the Insights tab', () => {
     await period.getByRole('button', { name: 'All time' }).click();
     await expect(page.getByText("Since the team's first session")).toBeVisible();
     await expect(figure(page, 'Retrospectives held').locator('dd').first()).toHaveText('2');
+
+    // The Retrospectives tab reads the ROTI as this tab does: once the room
+    // has seen it, a finished session's or one its facilitator revealed,
+    // never one still hidden (`rotiShown`). Sprint Gamma was left in progress
+    // after its ROTI was answered, as the exit of earlier releases left a
+    // retrospective one step back from Close (docs/agents/session-shared.md).
+    const gamma = (teamId: string, revealRoti: boolean) => {
+      const base = retrospective(teamId, 'insights-gamma', 'Sprint Gamma', 2, {
+        status: 'IN_PROGRESS',
+        phase: 'REVIEW',
+        participants: ['p1', 'p2'].map(person),
+        roti: { p1: 2, p2: 1 }
+      });
+      return { ...base, settings: { ...base.settings, revealRoti } };
+    };
+    const retroRow = (name: string) => page.getByRole('heading', { level: 3, name, exact: true }).locator('..');
+    const openRetrospectives = async () => {
+      await page.reload();
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 15_000 });
+      await dismissAnnouncementsIfPresent(page);
+      await page.getByRole('button', { name: 'Retrospectives', exact: true }).click();
+    };
+
+    await postRetrospective(page, (teamId) => gamma(teamId, false));
+    await openRetrospectives();
+    await expect(retroRow('Sprint Alpha').getByRole('img', { name: 'ROTI, how the session went: 4 out of 5, from 3 answers' })).toBeVisible();
+    await expect(retroRow('Sprint Gamma')).toBeVisible();
+    await expect(retroRow('Sprint Gamma').getByRole('img', { name: /^ROTI/ })).toHaveCount(0);
+
+    await postRetrospective(page, (teamId) => gamma(teamId, true));
+    await openRetrospectives();
+    await expect(retroRow('Sprint Gamma').getByRole('img', { name: 'ROTI, how the session went: 1.5 out of 5, from 2 answers' })).toBeVisible();
   });
 });
