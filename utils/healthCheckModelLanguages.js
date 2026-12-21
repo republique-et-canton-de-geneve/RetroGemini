@@ -47,3 +47,28 @@ export const builtInHealthCheckModelLanguage = (templateId) =>
   typeof templateId === 'string' && Object.prototype.hasOwnProperty.call(BUILT_IN_HEALTH_CHECK_MODEL_LANGUAGES, templateId)
     ? BUILT_IN_HEALTH_CHECK_MODEL_LANGUAGES[templateId]
     : null;
+
+/**
+ * The built-in model the Start Health Check dialog offers a team that has run
+ * none yet, by the language of the screen: the default model, `team_health`.
+ * A team that ran one continues with the template it used last
+ * (`Dashboard.tsx`). Named here rather than built from the language, so a
+ * renamed template fails `__tests__/healthCheckModels.test.ts` instead of
+ * quietly offering the list's first.
+ */
+const DEFAULT_HEALTH_CHECK_MODEL_IDS = Object.freeze({
+  en: 'team_health_en',
+  fr: 'team_health_fr'
+});
+
+/**
+ * The default model's template id in a language, or `null` for a value that
+ * is not a language of the screens.
+ *
+ * @param {unknown} language
+ * @returns {string | null}
+ */
+export const defaultHealthCheckModelId = (language) =>
+  typeof language === 'string' && Object.prototype.hasOwnProperty.call(DEFAULT_HEALTH_CHECK_MODEL_IDS, language)
+    ? DEFAULT_HEALTH_CHECK_MODEL_IDS[language]
+    : null;

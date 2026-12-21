@@ -1,6 +1,6 @@
 import express from 'express';
 import { randomBytes } from 'crypto';
-import rateLimit from 'express-rate-limit';
+import { rateLimit } from 'express-rate-limit';
 import {
   getRestoreMaxBodyBytes,
   getRestoreMaxDecompressedBytes,

@@ -35,6 +35,37 @@ describe('actionSorting', () => {
       expect(getActionTimestamp(action)).toBe(expected);
     });
 
+    it('reads a Swiss session day day first, as the browser that wrote it meant', () => {
+      // `Date.parse` read "10.01.2026" as 1 October 2026.
+      expect(getActionTimestamp(makeAction({ originDate: '10.01.2026' }))).toBe(new Date(2026, 0, 10).getTime());
+      expect(getActionTimestamp(makeAction({ originDate: '5.11.2026' }))).toBe(new Date(2026, 10, 5).getTime());
+      const january = makeAction({ id: 'january', originDate: '10.01.2026' });
+      const june = makeAction({ id: 'june', originDate: '20.06.2026' });
+      expect(sortActionsByRecency([january, june]).map((a) => a.id)).toEqual(['june', 'january']);
+    });
+
+    it('reads a date-only ISO day as that day here, not midnight in Greenwich', () => {
+      expect(getActionTimestamp(makeAction({ originDate: '2026-01-10' }))).toBe(new Date(2026, 0, 10).getTime());
+    });
+
+    it('reads text that is no date, or a stored value that is not text, as no date, and never throws', () => {
+      expect(getActionTimestamp(makeAction({ originDate: 'Sprint 3' }))).toBe(0);
+      expect(getActionTimestamp(makeAction({ originDate: '1.2.3' }))).toBe(0);
+      for (const value of [{}, 42, ['2026-01-01'], null, true]) {
+        const action = makeAction({
+          createdAt: value as unknown as string,
+          originDate: value as unknown as string,
+          closedAt: value as unknown as string
+        });
+        expect(() => getActionTimestamp(action), String(value)).not.toThrow();
+        expect(getActionTimestamp(action), String(value)).toBe(0);
+        expect(getActionClosureTimestamp(action), String(value)).toBe(0);
+      }
+      // A value that is not text falls back to the next date that is.
+      expect(getActionTimestamp(makeAction({ createdAt: {} as unknown as string, originDate: '6/19/2026' })))
+        .toBe(new Date(2026, 5, 19).getTime());
+    });
+
     it('returns 0 when no usable date is available', () => {
       const action = makeAction({});
       expect(getActionTimestamp(action)).toBe(0);

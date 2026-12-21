@@ -1,4 +1,5 @@
 import { ActionItem } from '../../types';
+import { readStoredDate } from './storedDate';
 
 /**
  * An action enriched with the date of the session it originates from. Used as a
@@ -11,67 +12,15 @@ export interface SortableAction extends ActionItem {
 }
 
 /**
- * Parse a date string that may either be an ISO timestamp (modern actions) or a
- * locale-formatted day produced by `Date.toLocaleDateString()` (legacy session
- * dates, e.g. "6/19/2026" in en-US or "19/06/2026" in fr-FR). Returns epoch
- * milliseconds, or null when the value cannot be interpreted.
- *
- * Exported because `RetroSession.date` carries the same locale-formatted mess
- * and anything ordering retrospectives needs exactly this parser. Writing a
- * second one is how the two orderings drift apart.
- */
-export const parseDate = (value: string): number | null => {
-  // ISO timestamps and en-US style "M/D/YYYY" are handled natively.
-  const native = Date.parse(value);
-  if (!Number.isNaN(native)) return native;
-
-  // Fall back to a locale-tolerant parse for day-first formats that the native
-  // parser rejects (e.g. "19/06/2026", "19.06.2026", "19-06-2026").
-  const numbers = value.match(/\d+/g)?.map(Number);
-  if (!numbers || numbers.length < 3) return null;
-
-  // The year is the 4-digit group when present, otherwise assume it comes last.
-  let yearIndex = numbers.findIndex((n) => n >= 1000);
-  if (yearIndex === -1) yearIndex = 2;
-  const year = numbers[yearIndex];
-  const [first, second] = numbers.filter((_, i) => i !== yearIndex);
-
-  // Disambiguate day vs month: a value above 12 can only be the day. When both
-  // are ambiguous, assume day-first since en-US (month-first) is already parsed
-  // natively above.
-  let day: number;
-  let month: number;
-  if (first > 12) {
-    day = first;
-    month = second;
-  } else if (second > 12) {
-    month = first;
-    day = second;
-  } else {
-    day = first;
-    month = second;
-  }
-
-  const timestamp = new Date(year, (month || 1) - 1, day || 1).getTime();
-  return Number.isNaN(timestamp) ? null : timestamp;
-};
-
-/**
  * Compute a sortable creation timestamp for an action, preferring its precise
  * `createdAt` field and falling back to the originating session's date for
- * legacy actions. Actions with no usable date sort last (timestamp 0).
+ * legacy actions. Actions with no usable date sort last (timestamp 0). Each
+ * is read by `readStoredDate` (`storedDate.ts`): an ISO instant, or a day as
+ * the session creator's browser wrote it ("6/19/2026", "19.06.2026"), and no
+ * date for anything else, a value that is not text included.
  */
-export const getActionTimestamp = (action: SortableAction): number => {
-  if (action.createdAt) {
-    const fromCreatedAt = parseDate(action.createdAt);
-    if (fromCreatedAt != null) return fromCreatedAt;
-  }
-  if (action.originDate) {
-    const fromOrigin = parseDate(action.originDate);
-    if (fromOrigin != null) return fromOrigin;
-  }
-  return 0;
-};
+export const getActionTimestamp = (action: SortableAction): number =>
+  readStoredDate(action.createdAt) ?? readStoredDate(action.originDate) ?? 0;
 
 /**
  * Compute a sortable *closing* timestamp, preferring `closedAt` and falling
@@ -82,13 +31,8 @@ export const getActionTimestamp = (action: SortableAction): number => {
  * the moment was simply never recorded. Ordering those by creation keeps them
  * in a sensible relative order instead of collapsing them all onto 0.
  */
-export const getActionClosureTimestamp = (action: SortableAction): number => {
-  if (action.closedAt) {
-    const fromClosedAt = parseDate(action.closedAt);
-    if (fromClosedAt != null) return fromClosedAt;
-  }
-  return getActionTimestamp(action);
-};
+export const getActionClosureTimestamp = (action: SortableAction): number =>
+  readStoredDate(action.closedAt) ?? getActionTimestamp(action);
 
 /**
  * Return a new array of actions sorted with the most recent first, using

@@ -64,8 +64,11 @@ team again by every later session.
   explicitly (below).
 - **Who may call them** (`mayWriteAgreements`). The facilitator seat takes
   every action: the team password, or a session token minted by the password
-  or by single sign-on (`via` `team-password` or `sso`). With an invitation
-  link, the member the session names as its facilitator (51.0) only **adds**,
+  or by a facilitator's single sign-on link (`via` `team-password`, or `sso`
+  whose `role` claim is not `participant`; *Single sign-on*). With an
+  invitation link or a participant's single sign-on link (read as
+  `sso-participant`), the member the session names as its facilitator (51.0)
+  only **adds**,
   from that session (an agreement of their own or a proposal they accept): the
   request names `sessionId` and the actor, the record's entry for that session
   must name the actor as its `facilitatorId`, and the actor must be on the
@@ -209,10 +212,11 @@ All fields are new and optional; none changes meaning.
   link can claim the id of the member a session names as its facilitator, or
   name themselves in a session entry they write, and add agreements from that
   session, as they could drive the session itself; they cannot change or
-  delete one. A participant who signed in with single sign-on holds an `sso`
-  token like the facilitator's (`/api/oidc/enter` mints it for any linked
-  member, a participant link included), so the routes cannot tell them apart
-  (*Single sign-on*); the other team routes do not tell the door apart at all.
+  delete one. A participant who signed in with single sign-on is told apart
+  by the `role` claim `/api/auth/oidc/enter` signs in their token; an `sso`
+  token of the release before names no role and opens the seat until it
+  expires (seven days; *Single sign-on*, *Zero downtime*). The other team
+  routes do not tell the door apart at all.
 - The session's copy can stay **one write behind**. Two agreement writes close
   together (two facilitator seats, the Dashboard in another tab) each patch
   their own answered list into the sessions in progress, and the facilitator's
@@ -240,8 +244,10 @@ All fields are new and optional; none changes meaning.
 
 - `__tests__/agreementsRules.test.ts` — the shared rules.
 - `__tests__/teamAgreementRoutes.test.ts` — the credential rule (password,
-  `team-password` and `sso` tokens; an invitation link refused unless it is the
-  session's named facilitator, and then for adding only), validation, the
+  `team-password` and `sso` tokens; an `sso` token whose role is `participant`
+  refused like an invitation link, one without a role, from the release
+  before, accepted; an invitation link refused unless it is the session's
+  named facilitator, and then for adding only), validation, the
   limits, each route, the idempotent acceptance, the source name cut whole and
   cleaned, the live patch of the sessions in progress (a running health check
   told whatever retrospectives a record still holds in progress), and

@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'util';
-import rateLimit from 'express-rate-limit';
+import { rateLimit } from 'express-rate-limit';
 import {
   isJiraIssueKey,
   isJiraLogin,

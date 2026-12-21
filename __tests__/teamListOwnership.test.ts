@@ -73,9 +73,12 @@ const createMockDataStore = () => {
 
 const createMockTokenService = () => ({
   createSessionToken: (teamId: string) => `session-${teamId}`,
+  // The facilitator's token, as team creation mints it (`via: 'team-password'`):
+  // a session persist from it may change facilitator-only fields
+  // (persistedSessionGuard.js).
   validateSessionToken: (token: string) => {
     if (!token?.startsWith('session-')) return null;
-    return { teamId: token.slice('session-'.length), visitorId: null };
+    return { teamId: token.slice('session-'.length), visitorId: null, via: 'team-password' };
   },
   invalidateSessionToken: () => {},
   createInviteCredential: (teamId: string, epoch: number) => `invite-${teamId}-${epoch}`,

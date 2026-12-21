@@ -36,6 +36,7 @@ import { getRetroTemplatePresets } from '../i18n/content/retroTemplates';
 import { getDefaultIcebreaker, localizeIcebreaker } from '../i18n/content/icebreakers';
 import { HEALTH_CHECK_LIBRARY_MODELS } from '../i18n/content/healthCheckModels';
 import { writeTeamAgreements, type AgreementAction } from './agreementsApi';
+import { recordStateIsNewer, stampActionStateChange, withoutDisplayFields } from '../utils/actionState.js';
 import {
   SESSION_REVOKED,
   clearSessionRevoked,
@@ -564,11 +565,15 @@ const apiCall = async <T>(
 /**
  * Persist a retrospective to the server (granular update)
  */
-const persistRetrospective = async (teamId: string, retro: RetroSession): Promise<void> => {
+// `actorId`: the member saving, which the route judges facilitator-only
+// changes by (persistedSessionGuard.js, docs/agents/data-persistence.md →
+// *Session persists*). Absent, the credential decides.
+const persistRetrospective = async (teamId: string, retro: RetroSession, actorId?: string): Promise<void> => {
   if (!hasTeamCredentials()) return;
 
   const { error } = await apiCall(`/api/team/${teamId}/retrospective/${retro.id}`, {
-    retrospective: retro
+    retrospective: retro,
+    ...(actorId ? { actorId } : {})
   });
 
   if (error) {
@@ -579,11 +584,12 @@ const persistRetrospective = async (teamId: string, retro: RetroSession): Promis
 /**
  * Persist a health check to the server (granular update)
  */
-const persistHealthCheck = async (teamId: string, healthCheck: HealthCheckSession): Promise<void> => {
+const persistHealthCheck = async (teamId: string, healthCheck: HealthCheckSession, actorId?: string): Promise<void> => {
   if (!hasTeamCredentials()) return;
 
   const { error } = await apiCall(`/api/team/${teamId}/healthcheck/${healthCheck.id}`, {
-    healthCheck
+    healthCheck,
+    ...(actorId ? { actorId } : {})
   });
 
   if (error) {
@@ -1489,7 +1495,7 @@ export const dataService = {
     return session;
   },
 
-  updateSession: (teamId: string, session: RetroSession) => {
+  updateSession: (teamId: string, session: RetroSession, { actorId }: { actorId?: string } = {}) => {
     const team = getAuthenticatedTeam();
     if (!team || team.id !== teamId) return;
     const idx = team.retrospectives.findIndex(r => r.id === session.id);
@@ -1500,7 +1506,7 @@ export const dataService = {
       // action back to open. See reconcileRetroActionState.
       session = reconcileRetroActionState(team.retrospectives[idx], session);
       team.retrospectives[idx] = session;
-      queueSessionSave(`retrospective:${session.id}`, () => persistRetrospective(teamId, session));
+      queueSessionSave(`retrospective:${session.id}`, () => persistRetrospective(teamId, session, actorId));
     }
     absorbSessionImpactVotes(team, session);
   },
@@ -1627,14 +1633,21 @@ export const dataService = {
     return action;
   },
 
-  updateGlobalAction: (teamId: string, action: ActionItem) => {
+  updateGlobalAction: (teamId: string, shown: ActionItem) => {
     const team = getAuthenticatedTeam();
     if (!team || team.id !== teamId) return;
+
+    // The screens write back the copy they show: what they add for display is
+    // never stored, a display field an earlier release stored goes too, and a
+    // change of state is stamped (utils/actionState.js).
+    const action = withoutDisplayFields(shown);
+    const stamped = (stored: ActionItem, next: ActionItem): ActionItem =>
+      stampActionStateChange(stored, next, new Date().toISOString());
 
     const idx = team.globalActions.findIndex(a => a.id === action.id);
     if(idx !== -1) {
         const stored = team.globalActions[idx];
-        const merged = withStoredJiraLink(stored, mergeActionImpactState(stored, action) as ActionItem);
+        const merged = withStoredJiraLink(stored, mergeActionImpactState(stored, stamped(stored, withoutDisplayFields({ ...stored, ...action }))) as ActionItem);
         team.globalActions[idx] = merged;
         queuePersist(() => persistAction(teamId, merged));
         return;
@@ -1645,7 +1658,7 @@ export const dataService = {
         const retroIdx = retro.actions.findIndex(a => a.id === action.id);
         if (retroIdx !== -1) {
             const stored = retro.actions[retroIdx];
-            const merged = withStoredJiraLink(stored, mergeActionImpactState(stored, { ...stored, ...action }) as ActionItem);
+            const merged = withStoredJiraLink(stored, mergeActionImpactState(stored, stamped(stored, withoutDisplayFields({ ...stored, ...action }))) as ActionItem);
             retro.actions[retroIdx] = merged;
             queuePersist(() => persistAction(teamId, merged, retro.id));
             return;
@@ -1657,7 +1670,7 @@ export const dataService = {
         const hcIdx = hc.actions.findIndex(a => a.id === action.id);
         if (hcIdx !== -1) {
             const stored = hc.actions[hcIdx];
-            const merged = withStoredJiraLink(stored, mergeActionImpactState(stored, { ...stored, ...action }) as ActionItem);
+            const merged = withStoredJiraLink(stored, mergeActionImpactState(stored, stamped(stored, withoutDisplayFields({ ...stored, ...action }))) as ActionItem);
             hc.actions[hcIdx] = merged;
             queuePersist(() => persistAction(teamId, merged, undefined, hc.id));
             return;
@@ -1672,8 +1685,10 @@ export const dataService = {
     // Closing is the only moment a reliable `closedAt` exists, and this is the
     // path every close goes through (Dashboard, OpenActionsPhase, ReviewPhase).
     // `mergeActionImpactState` owns the stamp so client and server agree on it.
+    // A change of state, stamped; a display field an earlier release stored
+    // goes with it (utils/actionState.js).
     const flip = (stored: ActionItem): ActionItem =>
-      mergeActionImpactState(stored, { ...stored, done: !stored.done }) as ActionItem;
+      mergeActionImpactState(stored, withoutDisplayFields({ ...stored, done: !stored.done, stateChangedAt: new Date().toISOString() })) as ActionItem;
 
     const idx = team.globalActions.findIndex(a => a.id === actionId);
     if (idx !== -1) {
@@ -2419,7 +2434,7 @@ export const dataService = {
     return session;
   },
 
-  updateHealthCheckSession: (teamId: string, session: HealthCheckSession) => {
+  updateHealthCheckSession: (teamId: string, session: HealthCheckSession, { actorId }: { actorId?: string } = {}) => {
     const team = getAuthenticatedTeam();
     if (!team || team.id !== teamId) return;
 
@@ -2427,7 +2442,10 @@ export const dataService = {
 
     const idx = team.healthChecks.findIndex(h => h.id === session.id);
     if (idx !== -1) {
-      // Reconcile action done/assigneeId from current team data (source of truth).
+      // The cache's done and assignee stand only where they are newer than
+      // the session's (utils/actionState.js): imposed on every save, they
+      // undid an assignment the Close step had just made, which then never
+      // reached the team record.
       const existingActions = team.healthChecks[idx].actions;
       if (existingActions?.length) {
         const existingMap = new Map(existingActions.map(a => [a.id, a]));
@@ -2435,8 +2453,8 @@ export const dataService = {
           ...session,
           actions: session.actions.map(a => {
             const existing = existingMap.get(a.id);
-            if (existing) {
-              return { ...a, done: existing.done, assigneeId: existing.assigneeId };
+            if (existing && recordStateIsNewer(a, existing)) {
+              return { ...a, done: existing.done, assigneeId: existing.assigneeId, stateChangedAt: existing.stateChangedAt };
             }
             return a;
           })
@@ -2447,7 +2465,7 @@ export const dataService = {
       // and the loop above carries `done`/`assigneeId` but nothing else.
       session = reconcileHealthCheckActionState(team.healthChecks[idx], session);
       team.healthChecks[idx] = session;
-      queueSessionSave(`healthcheck:${session.id}`, () => persistHealthCheck(teamId, session));
+      queueSessionSave(`healthcheck:${session.id}`, () => persistHealthCheck(teamId, session, actorId));
     }
   },
 

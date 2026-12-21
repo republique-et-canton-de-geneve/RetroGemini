@@ -1,5 +1,6 @@
 import { randomBytes } from 'crypto';
-import rateLimit from 'express-rate-limit';
+import { rateLimit } from 'express-rate-limit';
+import { credentialOf, opensFacilitatorSeat } from '../services/facilitatorSeat.js';
 import {
   AGREEMENTS_MAX_ACTIVE,
   AGREEMENTS_MAX_STORED,
@@ -19,9 +20,10 @@ import { NO_OP_LIVE_SESSION_PATCH } from '../services/liveSessionRename.js';
  *
  * Each write is one `atomicUpdateTeam`, decided against the record as it is
  * under the lock. Who may write: the facilitator seat — the team password, or
- * a session token minted by the password or by single sign-on — takes every
- * action; the member a session names as its facilitator (51.0), who may hold
- * an invitation link, only adds, from that session. An invitation link never
+ * a session token minted by the password or by a facilitator's single sign-on
+ * link — takes every action; the member a session names as its facilitator
+ * (51.0), who may hold an invitation link or a participant's single sign-on
+ * link, only adds, from that session. An invitation link never
  * acts for the team's own facilitator. Not a privileged action
  * (docs/agents/audit-trail.md): an agreement is team content, like a template
  * or an action.
@@ -45,9 +47,6 @@ const isPlainObject = (value) => value !== null && typeof value === 'object' && 
 
 const newAgreementId = () => `agr_${randomBytes(9).toString('base64url')}`;
 
-// The credentials that open the team's facilitator seat. A token minted before
-// 47.0 names none (`null`) and has expired since.
-const FACILITATOR_SEATS = new Set(['team-password', 'sso']);
 
 const sessionEntryOf = (team, sessionId) => {
   for (const [list, kind] of [['retrospectives', 'retrospective'], ['healthChecks', 'healthcheck']]) {
@@ -67,7 +66,9 @@ const sessionEntryOf = (team, sessionId) => {
  * restore or delete.
  */
 const mayWriteAgreements = ({ action, team, credential, actorId, sessionId }) => {
-  if (FACILITATOR_SEATS.has(credential)) return true;
+  // The facilitator seat (server/services/facilitatorSeat.js): the password,
+  // or a token it or a facilitator's single sign-on link minted.
+  if (opensFacilitatorSeat(credential)) return true;
   if (action !== 'add') return false;
   if (!isSessionId(sessionId) || typeof actorId !== 'string' || !actorId) return false;
   const onRoster = (Array.isArray(team.members) ? team.members : []).some((member) => member?.id === actorId);
@@ -251,9 +252,7 @@ const registerTeamAgreementRoutes = ({
         const read = plan.read(body);
         if (read.error) return res.status(STATUS_OF[read.error]).json({ error: read.error });
 
-        const credential = via === 'team-password'
-          ? 'team-password'
-          : (tokenService?.validateSessionToken?.(sessionToken)?.via ?? null);
+        const credential = credentialOf({ authVia: via, sessionToken, tokenService });
 
         let outcome = null;
         let refusal = null;

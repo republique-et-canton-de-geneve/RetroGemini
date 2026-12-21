@@ -61,6 +61,16 @@ package at a time is **not a PR to fix, it is a PR that cannot pass**:
   what the group cannot cover: a hand-edit, a partial revert, or a conflict
   resolved one side at a time.
 
+### Deprecated entry points
+
+- **express-rate-limit.** Version 8 deprecates its default export: the first
+  limiter built from it prints a `WRN_ERL_DEPRECATED_DEFAULT_EXPORT`
+  deprecation warning at start-up, and the next major removes it. Every route
+  module imports the named export, `import { rateLimit } from
+  'express-rate-limit'`; `__tests__/rateLimitImport.test.ts` refuses a default
+  import anywhere under `server/`, so the next major is a version bump and
+  nothing else.
+
 ### Branch Protection Requirement
 For auto-merge to work, the repository must have a branch protection rule on `main` that requires status checks to pass. The checks to mark as required are:
 - **`CI Success`** — the single stable aggregate gate from `ci.yml` (see below)

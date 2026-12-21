@@ -15,7 +15,7 @@ The pieces, all under `components/dashboard/insights/`:
 | `insightsSessions.ts` | reads one retrospective or health check defensively; what each shows everyone (ROTI, mood, cards); who took part |
 | `insightsActions.ts` | the action figures and the actions created and closed per month |
 | `insightsPeriod.ts` | the periods, their first day, and `readTimestamp` (a stored date or nothing) |
-| `insightsDates.ts` | `readStoredDate`: a stored date read by the convention of the locale that wrote it |
+| `../storedDate.ts` | `readStoredDate`: a stored date read by the convention of the locale that wrote it; the Dashboard's one date reader, shared with the Actions tab's sort and the Retros tab's impact line |
 | `insightsWords.ts`, `insightsStopWords.ts` | the words of a card and the ranked list; the English and French stop words |
 | `insightsFormat.ts` | numbers, percents, days and months in the interface language |
 | `insightsScale.ts` | the axes, bar widths and month-label stride of the charts |
@@ -45,14 +45,19 @@ lists the tab. The text is the `insights.` namespace (`i18n/locales/*/insights.t
   branch was chosen by `'tickets' in session`.
 - **Placed by their day.** A session's `date` is
   `new Date().toLocaleDateString()` in its creator's browser, so its form is
-  that browser's locale. `readStoredDate` reads it by the convention of the
-  locales that write that form: year first is year, month, day; dots or
-  dashes with the year last are day first ("10.01.2026" is 10 January, which
-  V8's `Date.parse`, and so `actionSorting.ts → parseDate`, reads as
-  1 October); slashes are month first unless the first number cannot be a
-  month; anything else, ISO instants among them, goes to `parseDate`. Then
-  `readTimestamp` keeps a date only from 1 January 2020 (before the product)
-  to tomorrow: `Date.parse` reads text such as "Sprint 3" as 2001. A session
+  that browser's locale. `readStoredDate` (`components/dashboard/storedDate.ts`)
+  reads it by the convention of the locales that write that form: year first
+  is year, month, day; dots or dashes with the year last are day first
+  ("10.01.2026" is 10 January, which V8's `Date.parse` reads as 1 October);
+  slashes are month first unless the first number cannot be a month; three
+  numbers without a four-digit year are no date; anything else goes to the
+  native parser only when it holds a four-digit year and another number (an
+  ISO instant), so "Sprint 3", which `Date.parse` reads as 1 March 2001, is no
+  date; a value that is not text is none either, and nothing throws. It is the
+  Dashboard's one date reader: the Actions tab's sort (`actionSorting.ts`), the
+  Retros tab's impact line (`actionImpact.ts`) and the ratings round's order
+  (`closedActionsForRating.ts`) read with it too. Then `readTimestamp` keeps a
+  date only from 1 January 2020 (before the product) to tomorrow. A session
   with no readable day counts for **all time only**, and is drawn on no chart.
   An action's creation is its `createdAt`, else its session's day.
 - **The period starts on the first of a month**: on 20 December, 3 months is
@@ -71,7 +76,9 @@ lists the tab. The text is the `insights.` namespace (`i18n/locales/*/insights.t
   actions, and it stays out of the participants, the cards per retrospective
   and every per-session trend.
 - **Shown, never more.** A ROTI is read once revealed (`settings.revealRoti`)
-  or once the session is finished; a mood once revealed
+  or once the session is finished (`rotiShown`, `components/dashboard/retroRoti.ts`,
+  which the Retros tab's card follows too: it used to show a retrospective's
+  ROTI in progress as soon as one person had answered); a mood once revealed
   (`settings.revealHappiness`) or finished; a card's text once everyone could
   read it (`cardsVisibleToEveryone` for a board; a guided retrospective from
   Group on, or finished). A card nobody else saw yet counts in the number of
@@ -156,19 +163,18 @@ lists the tab. The text is the `insights.` namespace (`i18n/locales/*/insights.t
   as an en-US browser means it; nothing in the string tells them apart. A day
   after the 12th reads right. The guard drops impossible dates, not plausible
   wrong ones.
-- **The impact line keeps the Retros tab's reading.** `retroImpactSummaries`
-  places retrospectives with `parseDate`, so a Swiss day of the 1st to the
-  12th can give an action to another retrospective there; the Insights tab
-  draws that line as the Retros tab shows it.
 - **The dashboard's copy is the input.** The tab draws the record the
   dashboard fetched and the live updates it applies; a session changed
   elsewhere shows once the dashboard refreshes, like every other tab.
-- **The dashboard around the tab reads the raw record.** `parseDate`
-  (`actionSorting.ts`) calls `value.match` on a date that is not text, and
-  the dashboard calls it on the raw record (`retroImpactSummaries`, the
-  Actions tab's sort): a malformed record can blank the dashboard before the
-  Insights tab is drawn.
-  The tab itself only ever hands it text.
+- **The dashboard around the tab reads the raw record.** Its dates and the
+  lists of its body, of the impact line, of the Actions tab and of the health
+  check tab are read totally (`readStoredDate`; `entriesOf` and `recordOf` in
+  `storedEntries.ts`), and the session persist routes store the lists every
+  screen reads (*Data Persistence* → *Session persists*). A reader left
+  untotal elsewhere shows an error fallback instead of a blank page: the
+  Dashboard's, below the header, when its own body fails, the tab's, below
+  the tab bar, when a tab does (`components/common/ErrorBoundary.tsx`,
+  `session-shared.md` → *When a screen fails*).
 - **A large history is computed in the browser** at each team change
   (`useMemo` on the record and the period). Hundreds of sessions are
   milliseconds; no cache is kept.
@@ -198,6 +204,12 @@ lists the tab. The text is the `insights.` namespace (`i18n/locales/*/insights.t
   without dates): every figure, trend and rule above, by name.
 - `__tests__/insightsWords.test.ts`: the words of a card and the ranked list.
 - `__tests__/insightsScale.test.ts`: axes, bars and month labels.
+- `__tests__/storedDate.test.ts`: every form a browser writes, read the way it
+  meant; junk ("Sprint 3", "1.2.3") and values that are not text read as no
+  date, never a throw. `__tests__/actionSorting.test.ts` and
+  `__tests__/actionImpactRollup.test.ts` hold the same for the Actions tab's
+  sort and the impact line (a Swiss retrospective of the 1st to the 12th in
+  its own month; a malformed record read without throwing).
 - `__tests__/insightsTab.test.tsx`: the tab's place after Health Checks, the
   period, each figure's text, the charts' names, descriptions, legends and
   tables, the empty states, French.
@@ -205,7 +217,11 @@ lists the tab. The text is the `insights.` namespace (`i18n/locales/*/insights.t
   colour, every text at 4.5:1 with every table open.
 - `e2e/insights.spec.ts`: a seeded team in Chromium, the keyboard path to a
   table, and the axe audit of both states, `dashboard-insights-empty` and
-  `dashboard-insights`, at zero.
+  `dashboard-insights`, at zero; then the Retros tab's ROTI, shown for a
+  finished retrospective, hidden for one left in progress until its
+  facilitator reveals it (`rotiShown`; the unit test is
+  `dashboardActionImpact.test.tsx` → *shows the ROTI of a retrospective in
+  progress only once it is revealed*).
 - `e2e/no-stray-scrollbars.spec.ts`: the seven French dashboard tabs fit from
   1024px.
 - Pinned by name since review: a health check carrying `tickets` or

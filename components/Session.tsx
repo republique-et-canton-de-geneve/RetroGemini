@@ -2,7 +2,7 @@ import { appFetch } from '../services/publicPath';
 
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import { flushSync } from 'react-dom';
-import { Team, User, RetroSession, Ticket, ActionItem, ActionImpactVote, Group, ParticipantActivity, JiraLink, MemberAvatarChoice } from '../types';
+import { Team, User, RetroSession, Ticket, ActionItem, ActionImpactVote, Group, ParticipantActivity, MemberAvatarChoice } from '../types';
 import { dataService } from '../services/dataService';
 import { noteRevokedResponse } from '../services/sessionRevocation';
 import { syncService } from '../services/syncService';
@@ -141,7 +141,8 @@ import { useHoldOwnStateWhileStalled } from './session/useHoldOwnStateWhileStall
 import SyncStalledBanner from './session/SyncStalledBanner';
 import SessionFacilitation from './session/SessionFacilitation';
 import { isSessionFacilitator, mayChooseSessionFacilitator, sessionFacilitatorIdOf } from '../utils/sessionFacilitator.js';
-import { jiraLinkFields, mergeJiraLink, sameJiraLink, withJiraLinkFrom } from './jira/jiraLinkMerge';
+import { jiraLinkFields, mergeJiraLink, sameJiraLink } from './jira/jiraLinkMerge';
+import { applyTeamActionState, stampSessionActionChanges, teamActionState, type TeamActionState } from './session/teamActionState';
 import { avatarColorClasses } from '../utils/participantColors';
 import Avatar from './common/Avatar';
 import AvatarPicker from './common/AvatarPicker';
@@ -160,21 +161,7 @@ import { isAnonymousSession, sessionAvatarOf, stampOwnAvatarEntry, viewerInitial
 const generateLocalId = () => randomId();
 
 // What the team record says about an action, which a session's copy defers to
-// when the two are reconciled. The Jira link is the exception: the server
-// patches the live session row with it, a participant's cache never learns it,
-// and the browser that clicked learns it before the row is patched, so neither
-// copy may erase a link the other knows (finding A-5, jira/jiraLinkMerge.ts).
-type TeamActionState = { done: boolean; assigneeId: string | null; text: string; jira?: JiraLink };
-
-const teamActionState = (action: ActionItem): TeamActionState => ({
-  done: action.done,
-  assigneeId: action.assigneeId,
-  text: action.text,
-  jira: action.jira
-});
-
-const applyTeamActionState = (action: ActionItem, state: TeamActionState): ActionItem =>
-  withJiraLinkFrom({ ...action, done: state.done, assigneeId: state.assigneeId, text: state.text }, state.jira);
+// unless its own is newer (session/teamActionState.ts).
 
 interface Props {
   team: Team;
@@ -1658,8 +1645,9 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
     // them: sent in a write of its own right behind, it left from the same
     // revision as this one, and the server refused one of the two.
     stampOwnAvatarEntry(newSession, team, currentUser.id);
+    stampSessionActionChanges(baseSession, newSession);
     claimOwnChanges(updaterBase, newSession);
-    dataService.updateSession(team.id, newSession);
+    dataService.updateSession(team.id, newSession, { actorId: currentUser.id });
     dataService.persistParticipants(team.id, newSession.participants);
     setSession(newSession);
     // Sync to other clients via WebSocket
@@ -2147,7 +2135,7 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
       // earlier phase — which is where "View Summary" plus a click back through
       // the phases left it, putting a finished retro back in progress.
       leaving.status = effectiveSessionStatus(leaving);
-      dataService.updateSession(team.id, leaving);
+      dataService.updateSession(team.id, leaving, { actorId: currentUser.id });
       onExit();
   };
 

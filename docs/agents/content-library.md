@@ -71,7 +71,11 @@ stay where they were, below.
   ships `utils/` and not `i18n/`, reads it): the Jira issue's content language
   (`utils/jiraIssueContent.js`) and the AI review's (`server/services/proposalReviews.js`)
   read it, and so does the dialog. A model the table does not know is a team's
-  own, written in no particular language.
+  own, written in no particular language. The same file names the default
+  model of each screen language (`defaultHealthCheckModelId`), which the
+  dialog offers a team that has run no health check yet: a renamed template
+  fails `__tests__/healthCheckModels.test.ts` rather than letting the dialog
+  fall back, without a word, to the list's first.
 - **The dialog's field** (`components/library/HealthCheckModelSelect.tsx`)
   keeps its id and its label, lists the built-in models by language, the
   reader's first, the team's own last, and says under it what the chosen model

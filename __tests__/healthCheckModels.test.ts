@@ -6,6 +6,7 @@ import {
 import {
   BUILT_IN_HEALTH_CHECK_MODEL_LANGUAGES,
   builtInHealthCheckModelLanguage,
+  defaultHealthCheckModelId,
 } from '../utils/healthCheckModelLanguages.js';
 import { issueContentLanguage } from '../utils/jiraIssueContent.js';
 import { buildCheckContext } from '../server/services/proposalReviews.js';
@@ -113,6 +114,21 @@ describe('the list of built-in health check templates', () => {
     }
     for (const notBuiltIn of ['custom-1', '', undefined, null, 42, 'toString', '__proto__']) {
       expect(builtInHealthCheckModelLanguage(notBuiltIn)).toBeNull();
+    }
+  });
+
+  it('names, for every language of the screens, a built-in default model written in it', async () => {
+    // The Start Health Check dialog offers it to a team with none run yet. It
+    // used to build the id from the language (`team_health_${language}`): a
+    // renamed template made it fall back, without a word, to the list's first.
+    const templates = await builtInTemplates();
+    for (const language of SUPPORTED_LANGUAGES) {
+      const id = defaultHealthCheckModelId(language);
+      expect(templates.some(template => template.id === id), language).toBe(true);
+      expect(builtInHealthCheckModelLanguage(id), language).toBe(language);
+    }
+    for (const notALanguage of ['de', '', undefined, null, 'toString']) {
+      expect(defaultHealthCheckModelId(notALanguage)).toBeNull();
     }
   });
 });

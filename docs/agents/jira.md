@@ -216,8 +216,11 @@ Rules:
   (`retro.tickets` order), never an author (maintainer decision 2026-10-22,
   "never abbreviate"; `actionGroupCards`). It derives the card from the
   record, and uses a stored `contextText` only when the card or group no
-  longer exists — that value is whatever a screen stored, which may be cut at
-  50 characters or written in the reader's language. Jira's limits are the
+  longer exists — that value is whatever a screen stored before the display
+  fields stopped being stored (*Copies of an action* in *Data Persistence*:
+  no write stores one now, and the next write of an action drops one an
+  earlier release stored), which may be cut at 50 characters or written in
+  the reader's language. Jira's limits are the
   only cuts to what the action and its cards say: the summary at 255, and the
   description at 32,767 (`DESCRIPTION_MAX_LENGTH`, line breaks counted
   twice), where whole cards are dropped from the end and counted in a closing
