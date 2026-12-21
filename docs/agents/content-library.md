@@ -126,7 +126,9 @@ columns.
   first), `__tests__/retroTemplatePicker.test.tsx` (the radios, the search,
   the hidden choice, two templates of one name), and in a browser by `e2e/content-library.spec.ts` (the search and
   the keyboard path), `e2e/no-stray-scrollbars.spec.ts` (one box scrolls, the
-  title and Create stay put, at 1280, 390 and 320px), `e2e/i18n.spec.ts`
+  title and Create stay put, at 1280, 390 and 320px; on a phone held
+  sideways, at 844 × 390 and 568 × 320, the panel scrolls whole and no
+  control Tab reaches ends under the footer), `e2e/i18n.spec.ts`
   (nothing past the dialog's sides and the footer in view at 320, 768 and
   1280px, in both languages) and `e2e/accessibility-audit.spec.ts`
   (`dashboard-new-retro`, `dashboard-new-retro-custom`).

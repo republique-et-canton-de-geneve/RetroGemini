@@ -376,6 +376,54 @@ test.describe('the “Start New Retrospective” dialog', () => {
       }
     }
   });
+
+  /**
+   * A phone held sideways, below 30rem of height: the panel scrolls whole, its
+   * footer stuck to its bottom, and a scroll padding taller than that footer
+   * brings each control the keyboard reaches into view above it, never under
+   * it (WCAG 2.4.7). Below `sm` the footer's line sits over its buttons, so
+   * its padding is the taller one: both widths are measured.
+   */
+  test('on a phone held sideways the panel scrolls whole, and Tab never leaves a control under its footer', async ({ page }) => {
+    await createTeam(page, `E2E-New-Retro-Sideways-${Date.now()}`);
+    await switchToFrench(page);
+    await page.getByRole('button', { name: 'Nouvelle rétrospective' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Démarrer une nouvelle rétrospective' });
+    await expect(dialog).toBeVisible();
+
+    for (const size of [{ width: 844, height: 390 }, { width: 568, height: 320 }]) {
+      await page.setViewportSize(size);
+      const where = `at ${size.width} × ${size.height}`;
+      const boxes = await dialog.evaluate((panel) => {
+        const scrolls = (box: Element) => ['auto', 'scroll'].includes(getComputedStyle(box).overflowY) && box.scrollHeight > box.clientHeight;
+        return [panel, ...panel.querySelectorAll('*')].filter(scrolls).map((box) => box.getAttribute('data-testid') ?? box.getAttribute('role') ?? box.tagName.toLowerCase());
+      });
+      expect(boxes, `the boxes that scroll vertically, ${where}`).toEqual(['dialog']);
+
+      // Back to the top, then Tab through the dialog once around: every
+      // control reached outside the footer ends above the footer's top edge.
+      await dialog.evaluate((panel) => { panel.scrollTop = 0; });
+      await dialog.getByRole('textbox').first().focus();
+      const first = await page.evaluate(() => document.activeElement?.outerHTML ?? '');
+      const seen: string[] = [];
+      for (let press = 0; press < 80; press += 1) {
+        await page.keyboard.press('Tab');
+        const focused = await page.evaluate(() => document.activeElement?.outerHTML ?? '');
+        if (focused === first) break;
+        await expect.poll(() => dialog.evaluate((panel) => {
+          const control = document.activeElement;
+          const footer = panel.querySelector('[data-testid="new-retro-chosen-format"]')?.parentElement;
+          if (!control || !footer || footer.contains(control)) return 'in the footer or none';
+          const edges = control.getBoundingClientRect();
+          const top = Math.max(0, panel.getBoundingClientRect().top);
+          const footerTop = footer.getBoundingClientRect().top;
+          return edges.bottom <= footerTop + 0.5 && edges.top >= top - 0.5 ? 'in view' : `hidden: ${Math.round(edges.top)}–${Math.round(edges.bottom)} against ${Math.round(top)}–${Math.round(footerTop)}`;
+        }), `${focused.slice(0, 120)}, ${where}`).toMatch(/^(in view|in the footer or none)$/);
+        seen.push(focused);
+      }
+      expect(seen.length, `Tab went once around the dialog, ${where}`).toBeGreaterThan(5);
+    }
+  });
 });
 
 test.describe('a retrospective’s first phases on a phone', () => {
