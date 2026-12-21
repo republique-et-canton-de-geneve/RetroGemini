@@ -15,6 +15,8 @@ import { resetAllVotes, voteRoundOf } from '../../../utils/voteOptions';
  * purpose (`voteRoundMoved`): the merge then takes the server's votes, as when
  * the vote model tightens, and drops its own finished claim, as a phase
  * change does, rather than re-sending a vote or a mark the reset took back.
+ * What the facilitator placed after their own reset, while it is not yet on
+ * the server (`ownVoteResetPending`), is kept over it and re-sent with it.
  */
 
 /** The slice a reset claims: facilitator-only, so it ends with the role. */
@@ -59,21 +61,64 @@ export const behindSeenVoteReset = (
 ): boolean => isOlder && voteRoundOf(incoming) < voteRoundOf(prev);
 
 /**
+ * Whether the facilitator's own reset is claimed (`claimed`: an unexpired
+ * claim, read without settling it) and not yet on the server: `incoming` is
+ * at a lower round than the state on screen, so `mergeOwnVoteReset` will
+ * re-apply it. Every vote and finished mark of theirs on screen then came
+ * after the reset, which took theirs back too: the merge neither drops their
+ * claims nor re-sends them one by one, and the reset puts them back.
+ */
+export const ownVoteResetPending = (
+  incoming: Pick<RetroSession, 'voteRound'>,
+  prev: Pick<RetroSession, 'voteRound'>,
+  claimed: boolean,
+): boolean => claimed && voteRoundOf(incoming) < voteRoundOf(prev);
+
+/** What the facilitator placed after their own reset, on `prev` only: put back over the reset re-applied to `merged`. */
+const restoreOwnSinceReset = (
+  merged: RetroSession,
+  prev: Pick<RetroSession, 'tickets' | 'groups' | 'finishedUsers' | 'autoFinishedUsers' | 'phase'>,
+  userId: string,
+) => {
+  const own = (votes: string[]) => votes.filter((voter) => voter === userId);
+  const prevTickets = new Map(prev.tickets.map((ticket) => [ticket.id, ticket]));
+  const prevGroups = new Map(prev.groups.map((group) => [group.id, group]));
+  merged.tickets.forEach((ticket) => {
+    const before = prevTickets.get(ticket.id);
+    // A grouped card takes no vote of its own: its group does.
+    if (before && !ticket.groupId) ticket.votes = own(before.votes);
+  });
+  merged.groups.forEach((group) => {
+    const before = prevGroups.get(group.id);
+    if (before) group.votes = own(before.votes);
+  });
+  // A phase change clears the marks for everyone, as it does without a reset.
+  if (merged.phase !== prev.phase) return;
+  if (prev.finishedUsers?.includes(userId)) merged.finishedUsers = [userId];
+  if (prev.autoFinishedUsers?.includes(userId)) merged.autoFinishedUsers = [userId];
+};
+
+/**
  * Re-applies the facilitator's own reset onto `merged` (built from the
  * broadcast) while the server has not reached its round. `wins(key, matches)`
  * is the ledger's own rule (`ownValueWins`): a broadcast at that round or past
  * it settles the claim — never is the round taken back below the server's.
- * Returns whether anything was re-applied.
+ * With `keep`, the votes and finished mark of `keep.userId` on `prev`, all
+ * placed after the reset (`ownVoteResetPending`), are put back over it; the
+ * merge leaves `keep` out when the server's vote model tightened meanwhile,
+ * whose cleanup they then follow. Returns whether anything was re-applied.
  */
 export const mergeOwnVoteReset = (
   merged: RetroSession,
-  prev: Pick<RetroSession, 'voteRound'>,
+  prev: Pick<RetroSession, 'voteRound' | 'tickets' | 'groups' | 'finishedUsers' | 'autoFinishedUsers' | 'phase'>,
   wins: (key: string, matches: boolean) => boolean,
+  keep?: { userId: string },
 ): boolean => {
   if (!wins(VOTE_ROUND_KEY, voteRoundOf(merged) >= voteRoundOf(prev))) return false;
   merged.tickets = merged.tickets.map((ticket) => ({ ...ticket }));
   merged.groups = merged.groups.map((group) => ({ ...group }));
   resetAllVotes(merged);
   merged.voteRound = voteRoundOf(prev);
+  if (keep) restoreOwnSinceReset(merged, prev, keep.userId);
   return true;
 };

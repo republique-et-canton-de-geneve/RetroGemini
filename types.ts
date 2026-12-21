@@ -931,6 +931,8 @@ export interface TeamAgreement {
   /** Set when the team retired it; it is listed apart and no longer shown in sessions. */
   archivedAt?: number;
   source?: TeamAgreementSource;
+  /** The id of the add that made it, which a re-send of that add carries too (the route makes an add once per id). */
+  requestId?: string;
 }
 
 export type AgreementVote = 'up' | 'neutral' | 'down';

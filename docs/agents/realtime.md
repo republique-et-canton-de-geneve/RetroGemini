@@ -243,6 +243,18 @@ that is what is claimed:
   back to the facilitator's), and re-sent. A state at the claimed round or
   past it settles the claim: the round is never taken back below the
   server's.
+- **What the facilitator placed after their own reset is kept over it**
+  (`ownVoteResetPending`, read without settling the claim): while the server
+  is at a lower round, every vote and finished mark of theirs on screen came
+  after the reset, which took theirs back too. Their merge neither drops
+  those claims nor re-sends them one by one; the re-applied reset puts them
+  back and the re-sent state carries them, so a server that then holds the
+  round settles them, and one that holds the round without them (another of
+  the facilitator's screens reset first) has them re-sent as lost writes.
+  Before this, the reset re-applied over them took them back, and the
+  re-sent state settled their claims as none: the vote was gone without a
+  word. When the server's vote model tightened meanwhile, they follow its
+  cleanup, as everyone's votes do.
 - **Every other client reads a moved round as votes taken back on purpose**
   (`voteRoundMoved`): its merge takes the server's votes, as when the vote
   model tightens, and drops its own finished claim, as a phase change does.
@@ -265,8 +277,9 @@ that is what is claimed:
   already includes it.
 
 `__tests__/voteResetMerge.test.ts` holds the rules, including an ordinary lost
-vote still re-sent between two resets, and a vote cast after a reset still
-re-sent when a state from before it arrives late. A client from before the
+vote still re-sent between two resets, a vote cast after a reset still
+re-sent when a state from before it arrives late, and the facilitator's own
+vote and finished mark placed after their unconfirmed reset kept over it. A client from before the
 round does not read it, so its unconfirmed claims may be re-sent once after a
 reset (*Session-shared*, the stated residuals).
 

@@ -240,6 +240,34 @@ describe('the team agreement routes', () => {
     expect(stored().agreements?.some((entry) => LONE_SURROGATE.test(entry.text) || LONE_SURROGATE.test(String(entry.source?.name ?? '')))).toBe(false);
   });
 
+  // The client re-sends a write whose answer it lost (a dropped connection, a
+  // proxy's 502 while a pod drains: postAcrossRolloutFor), which may follow a
+  // write the server made. An add carries one request id for all its sends.
+  it('makes an add once per request id, however often it is sent, even at the limit', async () => {
+    const first = await (await write('add', { text: 'Cameras on', requestId: 'req_1' })).json();
+    const again = await write('add', { text: 'Cameras on', requestId: 'req_1' });
+    expect(again.status).toBe(200);
+    expect((await again.json()).agreement).toEqual(first.agreement);
+    expect(stored().agreements).toEqual([first.agreement]);
+    expect(first.agreement.requestId).toBe('req_1');
+
+    const other = await (await write('add', { text: 'Cameras on', requestId: 'req_2' })).json();
+    expect(other.agreement.id).not.toBe(first.agreement.id);
+    expect(stored().agreements).toHaveLength(2);
+
+    for (let index = 0; index < 48; index += 1) {
+      expect((await write('add', { text: `Rule ${index}` })).status).toBe(200);
+    }
+    expect((await write('add', { text: 'One more' })).status).toBe(409);
+    const late = await write('add', { text: 'Cameras on', requestId: 'req_1' });
+    expect(late.status).toBe(200);
+    expect((await late.json()).agreement).toEqual(first.agreement);
+
+    for (const requestId of ['', 'has space', 'x'.repeat(65), 7]) {
+      expect((await write('add', { text: 'Bad id', requestId })).status, String(requestId)).toBe(400);
+    }
+  });
+
   it('accepts a proposal once, however often it is sent, and records the decision in the session', async () => {
     const first = await (await write('add', { text: 'No laptops', sessionId: 'retro-1', proposalId: 'prop-1' })).json();
     const again = await (await write('add', { text: 'No laptops', sessionId: 'retro-1', proposalId: 'prop-1' })).json();
@@ -292,6 +320,18 @@ describe('the team agreement routes', () => {
     expect(stored().agreements).toEqual([]);
   });
 
+  it('answers a delete sent again, once its answer was lost, with the list rather than an error', async () => {
+    const { agreement } = await (await write('add', { text: 'Be kind' })).json();
+    const { agreement: kept } = await (await write('add', { text: 'Start on time' })).json();
+    expect((await write('delete', { agreementId: agreement.id })).status).toBe(200);
+
+    const again = await write('delete', { agreementId: agreement.id });
+    expect(again.status).toBe(200);
+    const body = await again.json();
+    expect(body).toEqual({ success: true, agreements: [kept] });
+    expect(stored().agreements).toEqual([kept]);
+  });
+
   it('checks every input', async () => {
     expect(await (await write('add', { text: '   ' })).json()).toEqual({ error: 'invalid_text' });
     expect((await write('add', { text: 'a'.repeat(AGREEMENT_TEXT_MAX_LENGTH + 1) })).status).toBe(400);
@@ -303,6 +343,21 @@ describe('the team agreement routes', () => {
     expect(await missing.json()).toEqual({ error: 'agreement_not_found' });
     expect((await write('archive', { agreementId: 42 })).status).toBe(400);
     expect(stored().agreements ?? []).toEqual([]);
+  });
+
+  it('refuses a session id holding a control character or half a character, which PostgreSQL could not read back', async () => {
+    // Stored as the agreement's source id: `value::jsonb` refuses the escapes
+    // Node writes for a NUL and a lone surrogate, and one such team row fails
+    // every read that projects the team records.
+    for (const sessionId of ['retro\u00001', '\ud83dretro', 'retro\udc00', 'line\nbreak', 'del\u007f']) {
+      const refused = await write('add', { text: 'Be kind', sessionId, sessionKind: 'retrospective', sessionName: 'Sprint 1' });
+      expect(refused.status).toBe(400);
+      expect(await refused.json()).toEqual({ error: 'invalid_request' });
+    }
+    expect(stored().agreements ?? []).toEqual([]);
+    // A whole emoji is a pair, and an ordinary id passes.
+    expect((await write('add', { text: 'Be kind', sessionId: 'retro-😀', sessionKind: 'retrospective', sessionName: 'Sprint 1' })).status).toBe(200);
+    expect((await write('add', { text: 'Start on time', sessionId: 'retro-2', sessionKind: 'retrospective', sessionName: 'Sprint 2' })).status).toBe(200);
   });
 
   it('keeps the number of agreements in force bounded', async () => {

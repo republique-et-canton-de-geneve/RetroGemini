@@ -158,6 +158,108 @@ describe('the facilitator’s reset of everyone’s votes, as the merge sees it'
   });
 });
 
+// The facilitator votes, or presses "I'm finished", right after a reset the
+// server refused (a teammate's vote landed first). Re-applying the reset took
+// those back as well, and the re-sent state then settled their claims as none:
+// the vote was gone without a word.
+describe('what the facilitator does after their own reset, before the server holds it', () => {
+  const afterOwnReset = () => {
+    const before = retro();
+    const afterReset = reset(before);
+    return { before, afterReset, ownChanges: claiming(before, afterReset, FAC, true) };
+  };
+  const doing = (afterReset: RetroSession, ownChanges: OwnChangeLedger, change: (s: RetroSession) => void) => {
+    const after = structuredClone(afterReset);
+    change(after);
+    registerOwnRetroChanges(ownChanges, afterReset, after, FAC, NOW, { isFacilitator: true });
+    return after;
+  };
+  // Bob's vote landed first, so the server still holds every vote from before.
+  const healed = (before: RetroSession) =>
+    retro({ tickets: before.tickets.map((t) => (t.id === 'a' ? { ...t, votes: [...t.votes, BOB] } : t)) });
+
+  it('keeps their own votes cast since, over the re-applied reset, and re-sends them', () => {
+    const { before, afterReset, ownChanges } = afterOwnReset();
+    const afterVote = doing(afterReset, ownChanges, (s) => {
+      s.tickets[0].votes = [FAC];
+      s.groups[0].votes = [FAC];
+    });
+
+    const { merged, divergent } = merge(healed(before), afterVote, FAC, ownChanges);
+
+    expect(merged.voteRound).toBe(1);
+    expect(allVotes(merged)).toEqual([[FAC], [], [FAC]]);
+    expect(divergent).toBe(true);
+    expect([...ownChanges.keys()]).toEqual(expect.arrayContaining(['voteRound', 'ticketVotes:a', 'groupVotes:g']));
+  });
+
+  it('keeps their own finished mark set since', () => {
+    const { before, afterReset, ownChanges } = afterOwnReset();
+    const afterFinish = doing(afterReset, ownChanges, (s) => {
+      s.tickets[0].votes = [FAC, FAC, FAC];
+      s.finishedUsers = [FAC];
+      s.autoFinishedUsers = [FAC];
+    });
+
+    const { merged } = merge(healed(before), afterFinish, FAC, ownChanges);
+
+    expect(merged.tickets[0].votes).toEqual([FAC, FAC, FAC]);
+    expect(merged.finishedUsers).toEqual([FAC]);
+    expect(merged.autoFinishedUsers).toEqual([FAC]);
+  });
+
+  it('settles every claim once the server holds the reset and what came after it', () => {
+    const { before, afterReset, ownChanges } = afterOwnReset();
+    const afterVote = doing(afterReset, ownChanges, (s) => {
+      s.tickets[0].votes = [FAC];
+      s.finishedUsers = [FAC];
+    });
+    const resent = merge(healed(before), afterVote, FAC, ownChanges).merged;
+
+    const confirmed = merge(structuredClone(resent), resent, FAC, ownChanges);
+
+    expect(confirmed.divergent).toBe(false);
+    expect(confirmed.merged.tickets[0].votes).toEqual([FAC]);
+    expect(confirmed.merged.finishedUsers).toEqual([FAC]);
+    expect(ownChanges.size).toBe(0);
+  });
+
+  it('keeps them when the server’s next state refuses the re-sent one again', () => {
+    const { before, afterReset, ownChanges } = afterOwnReset();
+    const afterVote = doing(afterReset, ownChanges, (s) => {
+      s.tickets[0].votes = [FAC];
+    });
+    const resent = merge(healed(before), afterVote, FAC, ownChanges).merged;
+
+    // Another of the facilitator's screens reset first: the server holds the
+    // round, but not the vote this screen re-sent.
+    const elsewhere = reset(before);
+    const { merged, divergent } = merge(elsewhere, resent, FAC, ownChanges);
+
+    expect(merged.voteRound).toBe(1);
+    expect(merged.tickets[0].votes).toEqual([FAC]);
+    expect(divergent).toBe(true);
+  });
+
+  it('lets them go with the rest when the server’s vote model tightened meanwhile', () => {
+    const { before, afterReset, ownChanges } = afterOwnReset();
+    const afterVote = doing(afterReset, ownChanges, (s) => {
+      s.tickets[0].votes = [FAC];
+      s.finishedUsers = [FAC];
+    });
+    const closed = healed(before);
+    closed.settings = { ...closed.settings, votingDisabled: true };
+
+    const { merged } = merge(closed, afterVote, FAC, ownChanges);
+
+    expect(merged.voteRound).toBe(1);
+    expect(allVotes(merged)).toEqual([[], [], []]);
+    expect(merged.finishedUsers).toEqual([]);
+    expect(ownChanges.has('ticketVotes:a')).toBe(false);
+    expect(ownChanges.has('finished')).toBe(false);
+  });
+});
+
 describe('a teammate’s screen when the reset arrives', () => {
   it('drops its own unconfirmed vote and finished mark instead of re-sending them', () => {
     const before = retro();

@@ -29,6 +29,17 @@ const FINAL_REFUSALS = new Set([
   'agreements_limit'
 ]);
 
+/**
+ * The id one add carries on every send (`req_` and 16 url-safe characters):
+ * `postAcrossRolloutFor` re-sends a write whose answer it lost, which may
+ * follow one the server made, and the route makes an add once per id.
+ */
+export const newAgreementRequestId = (): string => {
+  const bytes = crypto.getRandomValues(new Uint8Array(12));
+  const base64 = btoa(String.fromCharCode(...bytes));
+  return `req_${base64.replace(/\+/g, '-').replace(/\//g, '_')}`;
+};
+
 export interface AgreementApiDeps {
   getAuthenticatedTeam: () => Team | null;
   hasTeamCredentials: () => boolean;
@@ -48,9 +59,10 @@ export const writeTeamAgreements = async (
   if (!team || !deps.hasTeamCredentials()) return { ok: false, error: 'failed' };
   const teamId = team.id;
 
+  const sent = action === 'add' && body.requestId === undefined ? { ...body, requestId: newAgreementRequestId() } : body;
   const { data, error } = await deps.postAcrossRolloutFor<{ agreements?: unknown; agreement?: TeamAgreement }>(
     `/api/team/${teamId}/agreements/${action}`,
-    body,
+    sent,
     (code) => FINAL_REFUSALS.has(code)
   );
   if (error === 'agreements_limit') return { ok: false, error: 'limit' };

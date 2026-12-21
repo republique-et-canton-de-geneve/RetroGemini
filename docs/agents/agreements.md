@@ -23,13 +23,15 @@ team again by every later session.
 ## The data
 
 - **The team record's `agreements` list is the truth** for accepted agreements:
-  `{ id, text, createdAt, updatedAt?, archivedAt?, source? }`, where `source`
+  `{ id, text, createdAt, updatedAt?, archivedAt?, source?, requestId? }`, where `source`
   is `{ kind: 'retrospective' | 'healthcheck', id?, name, proposalId? }`, the
   session it came from as it was named then (and the proposal, when it was
-  one). A text is one line of at most 280 characters (`cleanAgreementText`);
+  one), and `requestId` the id of the add that made it (below). A text is one
+  line of at most 280 characters (`cleanAgreementText`);
   a source's name one line of at most 200 (`cleanAgreementSourceName`), cut
   whole: half an emoji, a lone surrogate or a control character would make
-  PostgreSQL's `::jsonb` refuse the whole team record;
+  PostgreSQL's `::jsonb` refuse the whole team record, and a session id holding
+  one is refused (`400 invalid_request`), since it is stored as the source's id;
   at most 50 agreements are in force and 200 stored, because every session in
   progress carries a copy of the ones in force.
 - **A session holds three optional fields**, the same in a retrospective and a
@@ -95,6 +97,14 @@ team again by every later session.
 - **The facilitator accepts through the add route** with the proposal's id: a
   proposal accepted twice (a retry, two clicks, two tabs) answers the first
   agreement and writes nothing.
+- **An add is made once per request id.** The client re-sends a write whose
+  answer it lost (`postAcrossRolloutFor`: a dropped connection, a 502 while a
+  pod restarts), and the first one may have landed. So `writeTeamAgreements`
+  gives each add a `requestId` of its own (`newAgreementRequestId`, `req_` and
+  16 url-safe characters), which every re-send of it carries; the route answers
+  the agreement already made with that id and writes nothing, even at the limit.
+  A delete of an agreement already gone answers the list, for the same reason;
+  edit, archive and restore change nothing when sent twice.
 - **Rejecting is a session write** by the facilitator (`agreementDecisions`),
   guarded by the server like the phase.
 
@@ -253,7 +263,9 @@ All fields are new and optional; none changes meaning.
   refused like an invitation link, one without a role, from the release
   before, accepted; an invitation link refused unless it is the session's
   named facilitator, and then for adding only), validation, the
-  limits, each route, the idempotent acceptance, the source name cut whole and
+  limits, each route, the idempotent acceptance, an add made once per request
+  id and a delete sent again answered with the list, a session id PostgreSQL
+  could not read back refused, the source name cut whole and
   cleaned, the live patch of the sessions in progress (a running health check
   told whatever retrospectives a record still holds in progress), and
   `/update` ignoring the list.
@@ -265,7 +277,8 @@ All fields are new and optional; none changes meaning.
 - `__tests__/teamMerge.test.ts` (*team agreements*), `__tests__/teamRestore.test.ts`,
   `__tests__/archiveContract.test.ts`.
 - `__tests__/agreementsApi.test.ts` — the client: the route's refusals final,
-  anything else retried across a rollout, the answered list in the cache.
+  anything else retried across a rollout, each add's own request id carried by
+  every re-send, the answered list in the cache.
 - `__tests__/dashboardAgreementsTab.test.tsx`, `__tests__/sessionAgreements.test.tsx`
   (the dialog's agreements tab, proposals, votes, decisions, nobody named in an anonymous
   session of either type, the straw vote drawn by the action proposals'

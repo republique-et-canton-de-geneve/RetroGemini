@@ -73,6 +73,8 @@ type Harness = {
   authenticateTeam: ReturnType<typeof vi.fn>;
   loadSessionState: ReturnType<typeof vi.fn>;
   mailerService: { smtpEnabled: boolean; mailer: { sendMail: ReturnType<typeof vi.fn> } | null };
+  /** Connections the server has seen closed, a caller's hang-up included. */
+  closedConnections: () => number;
 };
 
 let team = buildTeam();
@@ -99,6 +101,8 @@ const start = async (options: { sendLimiterMax?: number; withLoad?: boolean } = 
     sendLimiterMax: options.sendLimiterMax
   });
   const server = app.listen(0, '127.0.0.1');
+  let closedConnections = 0;
+  server.on('connection', (socket) => socket.once('close', () => { closedConnections += 1; }));
   await new Promise<void>((resolve) => server.once('listening', () => resolve()));
   const { port } = server.address() as AddressInfo;
   return {
@@ -108,7 +112,8 @@ const start = async (options: { sendLimiterMax?: number; withLoad?: boolean } = 
     record,
     authenticateTeam,
     loadSessionState,
-    mailerService
+    mailerService,
+    closedConnections: () => closedConnections
   };
 };
 
@@ -126,10 +131,10 @@ afterEach(async () => {
   consoleError.mockRestore();
 });
 
-const post = (path: string, body: unknown, base = harness.baseUrl) =>
-  fetch(`${base}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+const post = (path: string, body: unknown, base = harness.baseUrl, signal?: AbortSignal) =>
+  fetch(`${base}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal });
 
-const send = (overrides: Record<string, unknown> = {}, base?: string) =>
+const send = (overrides: Record<string, unknown> = {}, base?: string, signal?: AbortSignal) =>
   post('/api/team/team-1/session-summary/email', {
     sessionToken: 'token-1',
     sessionType: 'retrospective',
@@ -138,7 +143,7 @@ const send = (overrides: Record<string, unknown> = {}, base?: string) =>
     recipientIds: ['ada', 'bob'],
     language: 'en',
     ...overrides
-  }, base);
+  }, base, signal);
 
 describe('whether the summary e-mail is offered', () => {
   it('answers whether SMTP is configured, behind the team credential, never cached', async () => {
@@ -372,6 +377,67 @@ describe('its limits', () => {
       const refused = await send({}, limited.baseUrl);
       expect(refused.status).toBe(429);
       expect(await refused.json()).toEqual({ error: 'too_many_summaries', retryAfter: '1 hour' });
+    } finally {
+      await limited.close();
+    }
+  });
+
+  // express-rate-limit's `skipFailedRequests` gave the unit back whenever the
+  // connection closed before the answer, though the mails still went: a caller
+  // hanging up on each request mailed the roster without limit.
+  it('charges a summary whose caller hangs up before the answer, since its mails still go', async () => {
+    const limited = await start({ sendLimiterMax: 1 });
+    try {
+      let release: () => void = () => undefined;
+      const held = new Promise<void>((resolve) => { release = resolve; });
+      limited.sendMail.mockImplementation(async () => { await held; return {}; });
+      const caller = new AbortController();
+      const hungUp = send({}, limited.baseUrl, caller.signal).catch(() => undefined);
+      await vi.waitFor(() => expect(limited.sendMail).toHaveBeenCalled());
+      caller.abort();
+      await hungUp;
+      // The server has seen the hang-up before the mails go out.
+      await vi.waitFor(() => expect(limited.closedConnections()).toBeGreaterThan(0));
+      release();
+      await vi.waitFor(() => expect(limited.record).toHaveBeenCalledTimes(1));
+      expect(limited.sendMail).toHaveBeenCalledTimes(2);
+
+      const next = await send({}, limited.baseUrl);
+      expect(next.status).toBe(429);
+      expect(await next.json()).toEqual({ error: 'too_many_summaries', retryAfter: '1 hour' });
+      expect(Number(next.headers.get('retry-after'))).toBeGreaterThan(0);
+      expect(limited.sendMail).toHaveBeenCalledTimes(2);
+    } finally {
+      await limited.close();
+    }
+  });
+
+  it('never lets two summaries in flight both take the last unit', async () => {
+    const limited = await start({ sendLimiterMax: 1 });
+    try {
+      let release: () => void = () => undefined;
+      const held = new Promise<void>((resolve) => { release = resolve; });
+      limited.sendMail.mockImplementation(async () => { await held; return {}; });
+      const first = send({}, limited.baseUrl);
+      await vi.waitFor(() => expect(limited.sendMail).toHaveBeenCalled());
+      const second = await send({}, limited.baseUrl);
+      release();
+      expect(second.status).toBe(429);
+      expect((await first).status).toBe(200);
+    } finally {
+      await limited.close();
+    }
+  });
+
+  it('gives the unit back when every mail fails, and tells an anonymous caller nothing of the budget', async () => {
+    const limited = await start({ sendLimiterMax: 1 });
+    try {
+      limited.sendMail.mockRejectedValue(new Error('smtp down'));
+      expect((await send({}, limited.baseUrl)).status).toBe(502);
+      limited.sendMail.mockResolvedValue({});
+      expect((await send({}, limited.baseUrl)).status).toBe(200);
+      expect((await send({ sessionToken: 'forged' }, limited.baseUrl)).status).toBe(401);
+      expect((await send({}, limited.baseUrl)).status).toBe(429);
     } finally {
       await limited.close();
     }

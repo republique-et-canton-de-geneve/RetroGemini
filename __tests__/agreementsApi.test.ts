@@ -29,6 +29,23 @@ describe('writeTeamAgreements', () => {
   });
   afterEach(() => warn.mockRestore());
 
+  // The rollout retry re-sends the same body, a lost answer included: the id
+  // lets the server tell a re-send of this add from a second one.
+  it('sends each add with a request id of its own, which every re-send of it carries', async () => {
+    const { deps, post } = depsFor(team('t1'), { data: { agreements: [] }, error: null });
+    await writeTeamAgreements('add', { text: 'Cameras on' }, deps);
+    await writeTeamAgreements('add', { text: 'Cameras on' }, deps);
+    const [first, second] = post.mock.calls.map(([, body]) => body as Record<string, unknown>);
+    expect(first).toEqual({ text: 'Cameras on', requestId: expect.stringMatching(/^req_[A-Za-z0-9_-]{16}$/) });
+    expect(second.requestId).toEqual(expect.stringMatching(/^req_[A-Za-z0-9_-]{16}$/));
+    expect(second.requestId).not.toBe(first.requestId);
+
+    await writeTeamAgreements('add', { text: 'Kept', requestId: 'req_given' }, deps);
+    expect((post.mock.calls[2] as [string, Record<string, unknown>])[1].requestId).toBe('req_given');
+    await writeTeamAgreements('edit', { agreementId: 'agr_1', text: 'Edited' }, deps);
+    expect((post.mock.calls[3] as [string, Record<string, unknown>])[1]).toEqual({ agreementId: 'agr_1', text: 'Edited' });
+  });
+
   it('posts the gesture to its route and treats only the route’s own refusals as final', async () => {
     const { deps, post } = depsFor(team('t1'), { data: { agreements: [] }, error: null });
     await writeTeamAgreements('archive', { agreementId: 'agr_1' }, deps);

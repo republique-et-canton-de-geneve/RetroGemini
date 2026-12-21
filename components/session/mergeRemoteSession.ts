@@ -1,7 +1,7 @@
 import { RetroSession, RetroSettings, HealthCheckSession, ActionItem, ActionImpactVote } from '../../types';
 import { restoreLostInvitees } from './sessionInvitees';
 import { dropAgreementDecisionClaims, mergeOwnAgreementChanges, registerOwnAgreementChanges } from './agreements/agreementLedger';
-import { behindSeenVoteReset, mergeOwnVoteReset, registerOwnVoteReset, VOTE_ROUND_KEY, voteRoundMoved } from './boardOptions/voteResetLedger';
+import { behindSeenVoteReset, mergeOwnVoteReset, ownVoteResetPending, registerOwnVoteReset, VOTE_ROUND_KEY, voteRoundMoved } from './boardOptions/voteResetLedger';
 import { mergeOwnMoodAnswers, registerOwnMoodAnswers } from './mood/moodLedger';
 import { moodQuestionOf } from '../../utils/moodQuestions.js';
 import { dropFacilitatorToolClaims, mergeOwnToolChanges, registerOwnToolChanges } from './tools/sessionToolsLedger';
@@ -285,6 +285,13 @@ const ownValueWins = (
     return false;
   }
   return true;
+};
+
+// Whether an unexpired claim on `key` is outstanding, read without settling
+// or dropping it (`ownValueWins` does both).
+const holdsOwnClaim = (ledger: OwnChangeLedger, key: string, now: number): boolean => {
+  const claim = ledger.get(key);
+  return !!claim && claim.expiresAt >= now;
 };
 
 const pruneOwnChanges = (ledger: OwnChangeLedger, now: number) => {
@@ -734,11 +741,17 @@ const mergeRemoteRetroSession = (
   // (boardOptions/voteResetLedger.ts): the newer state's votes are the ones
   // left after it, and the facilitator's own reset is re-applied below.
   const roundMoved = voteRoundMoved(incoming, prev);
-  const tightened = (!!settings.oneVotePerTicket && !prev.settings.oneVotePerTicket)
+  const modelTightened = (!!settings.oneVotePerTicket && !prev.settings.oneVotePerTicket)
     || voteBudget(settings) < voteBudget(prev.settings)
-    || (!!settings.votingDisabled && !prev.settings.votingDisabled)
-    || roundMoved;
+    || (!!settings.votingDisabled && !prev.settings.votingDisabled);
+  const tightened = modelTightened || roundMoved;
   const preserveVotes = !tightened;
+  // The facilitator's own reset, not yet on the server: what they placed
+  // since is on this screen only. Its claims are neither dropped nor
+  // re-asserted here; the reset re-applied below puts it back, unless the
+  // server's vote model tightened meanwhile.
+  const keepOwnSinceReset = !modelTightened
+    && ownVoteResetPending(incoming, prev, holdsOwnClaim(ledger, VOTE_ROUND_KEY, now));
   // The vote slices re-asserted below, undone together when they would take
   // the voter past the budget (after both lists).
   const reassertedVotes: string[] = [];
@@ -750,14 +763,14 @@ const mergeRemoteRetroSession = (
     let next = ticket;
     const key = ownKey.ticketVotes(ticket.id);
 
-    if (!preserveVotes || ticket.groupId) {
+    if (ticket.groupId || (!preserveVotes && !keepOwnSinceReset)) {
       // The server state wins outright, so any outstanding claim on this
       // ticket is moot: it is the vote-model cleanup result, or the ticket is
       // grouped. A grouped card takes no vote of its own — its group does —
       // and a vote that raced the grouping, re-asserted on it, would count
       // against the voter's budget with no control left to take it back.
       ledger.delete(key);
-    } else {
+    } else if (!keepOwnSinceReset) {
       const matches = ownVoteCount(ticket.votes, userId) === ownVoteCount(prevTicket.votes, userId);
       if (ownValueWins(ledger, key, matches, now)) {
         reassertedVotes.push(key);
@@ -797,9 +810,9 @@ const mergeRemoteRetroSession = (
     let next = group;
     const key = ownKey.groupVotes(group.id);
 
-    if (!preserveVotes) {
+    if (!preserveVotes && !keepOwnSinceReset) {
       ledger.delete(key);
-    } else {
+    } else if (!keepOwnSinceReset) {
       // At most one under one vote per item: the grouping kept one vote of a
       // voter whose card it moved in (combineVotes), so a vote on the group
       // and the moved card's are the same vote for the item.
@@ -873,10 +886,13 @@ const mergeRemoteRetroSession = (
   // before the change can never apply after it. A reset of everyone's votes
   // clears it too, the same way.
   const ownFinishedLocally = hasOwnEntry(prev.finishedUsers, userId);
-  if (incoming.phase !== prev.phase || roundMoved) {
+  // While the facilitator's own reset is pending, their mark is kept and put
+  // back with it below.
+  if (incoming.phase !== prev.phase || (roundMoved && !keepOwnSinceReset)) {
     ledger.delete(ownKey.finished);
   } else if (
-    ownValueWins(
+    !keepOwnSinceReset
+    && ownValueWins(
       ledger,
       ownKey.finished,
       hasOwnEntry(incoming.finishedUsers, userId) === ownFinishedLocally,
@@ -1053,8 +1069,13 @@ const mergeRemoteRetroSession = (
 
   // --- The facilitator's own reset of everyone's votes, re-applied whole while
   // the server has not reached its round: last, over every vote and finished
-  // mark worked out above.
-  if (mergeOwnVoteReset(merged, prev, (key, matches) => ownValueWins(ledger, key, matches, now))) {
+  // mark worked out above, with what they placed since put back over it.
+  if (mergeOwnVoteReset(
+    merged,
+    prev,
+    (key, matches) => ownValueWins(ledger, key, matches, now),
+    keepOwnSinceReset ? { userId } : undefined,
+  )) {
     divergent = true;
   }
 

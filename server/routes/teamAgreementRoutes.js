@@ -42,7 +42,21 @@ const SESSION_ID_MAX_LENGTH = 128;
 // stale, and telling the newest ones of each kind is enough.
 const LIVE_SESSIONS_TOLD = 10;
 
-const isSessionId = (value) => typeof value === 'string' && value.length > 0 && value.length <= SESSION_ID_MAX_LENGTH;
+// A session id is stored as an agreement's `source.id`, so it keeps the rule
+// of every text in the team record: no control character and no half a
+// character (a lone surrogate). PostgreSQL's `::jsonb` refuses the escapes
+// Node writes for a NUL and a lone surrogate, and one such row fails every
+// read that projects the team records (docs/agents/data-persistence.md).
+const isWellFormedId = (value) => {
+  // By code point: a pair of surrogates comes out whole, a lone one alone.
+  for (const character of value) {
+    const codePoint = character.codePointAt(0);
+    if (codePoint <= 0x1f || codePoint === 0x7f || (codePoint >= 0xd800 && codePoint <= 0xdfff)) return false;
+  }
+  return true;
+};
+const isSessionId = (value) =>
+  typeof value === 'string' && value.length > 0 && value.length <= SESSION_ID_MAX_LENGTH && isWellFormedId(value);
 const isPlainObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 
 const newAgreementId = () => `agr_${randomBytes(9).toString('base64url')}`;
@@ -101,12 +115,13 @@ const activeCount = (agreements) => agreements.filter((entry) => !entry.archived
 const readAdd = (body) => {
   const text = cleanAgreementText(body.text);
   if (!text.ok) return { error: 'invalid_text' };
-  const { sessionId, sessionKind, sessionName, proposalId } = body;
+  const { sessionId, sessionKind, sessionName, proposalId, requestId } = body;
   if (sessionId !== undefined && !isSessionId(sessionId)) return { error: 'invalid_request' };
   if (proposalId !== undefined && (!isAgreementId(proposalId) || sessionId === undefined)) return { error: 'invalid_request' };
+  if (requestId !== undefined && !isAgreementId(requestId)) return { error: 'invalid_request' };
   if (sessionKind !== undefined && !AGREEMENT_SOURCE_KINDS.includes(sessionKind)) return { error: 'invalid_request' };
   if (sessionName !== undefined && typeof sessionName !== 'string') return { error: 'invalid_request' };
-  return { input: { text: text.text, sessionId, sessionKind, sessionName, proposalId } };
+  return { input: { text: text.text, sessionId, sessionKind, sessionName, proposalId, requestId } };
 };
 
 const applyAdd = (team, agreements, input, now) => {
@@ -116,6 +131,12 @@ const applyAdd = (team, agreements, input, now) => {
       isPlainObject(entry.source) && entry.source.id === input.sessionId && entry.source.proposalId === input.proposalId);
     if (accepted) return { unchanged: true, agreement: accepted };
   }
+  if (input.requestId) {
+    // An add is made once per request id: the client re-sends a write whose
+    // answer it lost (postAcrossRolloutFor), which may follow one made here.
+    const made = agreements.find((entry) => entry.requestId === input.requestId);
+    if (made) return { unchanged: true, agreement: made };
+  }
   if (activeCount(agreements) >= AGREEMENTS_MAX_ACTIVE || agreements.length >= AGREEMENTS_MAX_STORED) {
     return { error: 'agreements_limit' };
   }
@@ -123,7 +144,13 @@ const applyAdd = (team, agreements, input, now) => {
   if (source && !AGREEMENT_SOURCE_KINDS.includes(source.kind)) return { error: 'invalid_request' };
   let id = newAgreementId();
   while (agreements.some((entry) => entry.id === id)) id = newAgreementId();
-  const agreement = { id, text: input.text, createdAt: now, ...(source ? { source } : {}) };
+  const agreement = {
+    id,
+    text: input.text,
+    createdAt: now,
+    ...(source ? { source } : {}),
+    ...(input.requestId ? { requestId: input.requestId } : {})
+  };
   return { agreements: [...agreements, agreement], agreement };
 };
 
@@ -163,8 +190,11 @@ const applyRestore = (_team, agreements, input) =>
     return { agreement: restored };
   });
 
+// A delete is the one write whose end state does not depend on the entry: an
+// agreement already gone answers the list, since the client re-sends a write
+// whose answer it lost (postAcrossRolloutFor) and the first one may have landed.
 const applyDelete = (_team, agreements, input) => {
-  if (!agreements.some((entry) => entry.id === input.agreementId)) return { error: 'agreement_not_found' };
+  if (!agreements.some((entry) => entry.id === input.agreementId)) return { unchanged: true };
   return { agreements: agreements.filter((entry) => entry.id !== input.agreementId) };
 };
 

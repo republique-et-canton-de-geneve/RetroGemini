@@ -33,8 +33,14 @@ import { NO_OP_SECURITY_EVENTS, SECURITY_ACTIONS } from '../services/securityEve
  * ## Limits
  *
  * A per-address meter on rejected credentials (401 only, as
- * `/api/send-invite`), and a per-team budget of sent summaries an hour, which
- * a refused request does not spend. Both are per pod.
+ * `/api/send-invite`), and a per-team budget of sent summaries an hour. Both
+ * are per pod. The route keeps the budget itself: a unit is taken just before
+ * the mails go, after every refusal, and given back when none went. So a
+ * refused request spends nothing, an anonymous caller learns nothing of the
+ * budget, two requests in flight cannot both take the last unit, and a caller
+ * who hangs up before the answer is charged, since its mails still go
+ * (express-rate-limit's `skipFailedRequests` gave the unit back on a closed
+ * connection).
  */
 
 const SESSION_TYPES = Object.freeze({
@@ -45,6 +51,7 @@ const SESSION_TYPES = Object.freeze({
 const ID_MAX_LENGTH = 128;
 export const SESSION_SUMMARY_MAX_RECIPIENTS = 200;
 const SEND_CONCURRENCY = 4;
+const SEND_WINDOW_MS = 60 * 60 * 1000;
 
 const isId = (value) => typeof value === 'string' && value.length > 0 && value.length <= ID_MAX_LENGTH;
 const isRecipientList = (value) =>
@@ -64,6 +71,40 @@ const eachLimited = async (items, limit, task) => {
     }
   };
   await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+};
+
+/**
+ * A budget of `max` units per key over a fixed window, in this pod's memory.
+ * Synchronous, so two requests in flight never both take the last unit. Only
+ * a request that got past the credential takes one, so the keys are teams'.
+ */
+const createWindowBudget = ({ windowMs, max }) => {
+  const windows = new Map();
+  const windowOf = (key, now) => {
+    let entry = windows.get(key);
+    if (!entry || entry.resetAt <= now) {
+      for (const [other, stale] of windows) {
+        if (stale.resetAt <= now) windows.delete(other);
+      }
+      entry = { used: 0, resetAt: now + windowMs };
+      windows.set(key, entry);
+    }
+    return entry;
+  };
+  return {
+    /** Takes a unit: 0 when taken, otherwise the milliseconds until one is free. */
+    take(key) {
+      const now = Date.now();
+      const entry = windowOf(key, now);
+      if (entry.used >= max) return Math.max(1, entry.resetAt - now);
+      entry.used += 1;
+      return 0;
+    },
+    giveBack(key) {
+      const entry = windows.get(key);
+      if (entry && entry.used > 0 && entry.resetAt > Date.now()) entry.used -= 1;
+    }
+  };
 };
 
 export const registerSessionSummaryRoutes = ({
@@ -87,18 +128,8 @@ export const registerSessionSummaryRoutes = ({
     requestWasSuccessful: (_req, res) => res.statusCode !== 401
   });
 
-  // The team's budget of summaries sent, whoever sends them. A request that
-  // sends nothing (refused, invalid, every mail failed) gives its unit back,
-  // so nobody can spend a team's budget without its credential.
-  const sendLimiter = rateLimit({
-    windowMs: 60 * 60 * 1000,
-    max: sendLimiterMax,
-    message: { error: 'too_many_summaries', retryAfter: '1 hour' },
-    standardHeaders: true,
-    legacyHeaders: false,
-    skipFailedRequests: true,
-    keyGenerator: (req) => `session-summary:${String(req.params.teamId ?? '').slice(0, ID_MAX_LENGTH)}`
-  });
+  // The team's budget of summaries sent, whoever sends them (*Limits* above).
+  const sendBudget = createWindowBudget({ windowMs: SEND_WINDOW_MS, max: sendLimiterMax });
 
   const mailConfigured = () => Boolean(mailerService?.smtpEnabled && mailerService.mailer);
 
@@ -138,7 +169,7 @@ export const registerSessionSummaryRoutes = ({
     }
   });
 
-  app.post('/api/team/:teamId/session-summary/email', credentialLimiter, sendLimiter, async (req, res) => {
+  app.post('/api/team/:teamId/session-summary/email', credentialLimiter, async (req, res) => {
     try {
       const { teamId } = req.params;
       const { password, sessionToken, sessionType, sessionId, memberId, recipientIds, language } = req.body || {};
@@ -181,21 +212,33 @@ export const registerSessionSummaryRoutes = ({
       }
       if (recipients.length === 0) return res.status(400).json({ error: 'no_recipients' });
 
-      const summary = type.kind === 'retrospective' ? buildRetroSummary(session, team) : buildHealthCheckSummary(session, team);
-      const mail = buildSessionSummaryEmail({ summary, language, senderName: typeof sender.name === 'string' ? sender.name : '' });
-      const from = process.env.FROM_EMAIL || process.env.SMTP_USER;
+      // The team's unit, taken last, once nothing is left to refuse, and kept
+      // whatever becomes of the caller: given back only when no mail went.
+      const budgetKey = `session-summary:${teamId}`;
+      const wait = sendBudget.take(budgetKey);
+      if (wait > 0) {
+        res.set('Retry-After', String(Math.ceil(wait / 1000)));
+        return res.status(429).json({ error: 'too_many_summaries', retryAfter: '1 hour' });
+      }
 
       let sent = 0;
       let failed = 0;
-      await eachLimited(recipients, SEND_CONCURRENCY, async (to) => {
-        try {
-          await mailerService.mailer.sendMail({ from, to, subject: mail.subject, text: mail.text, html: mail.html });
-          sent += 1;
-        } catch (err) {
-          failed += 1;
-          console.error('[Server] Failed to send a session summary', err?.message);
-        }
-      });
+      try {
+        const summary = type.kind === 'retrospective' ? buildRetroSummary(session, team) : buildHealthCheckSummary(session, team);
+        const mail = buildSessionSummaryEmail({ summary, language, senderName: typeof sender.name === 'string' ? sender.name : '' });
+        const from = process.env.FROM_EMAIL || process.env.SMTP_USER;
+        await eachLimited(recipients, SEND_CONCURRENCY, async (to) => {
+          try {
+            await mailerService.mailer.sendMail({ from, to, subject: mail.subject, text: mail.text, html: mail.html });
+            sent += 1;
+          } catch (err) {
+            failed += 1;
+            console.error('[Server] Failed to send a session summary', err?.message);
+          }
+        });
+      } finally {
+        if (sent === 0) sendBudget.giveBack(budgetKey);
+      }
       const skipped = wanted.size - sent - failed;
 
       // Recorded before the answer, as the other team routes do; a failed

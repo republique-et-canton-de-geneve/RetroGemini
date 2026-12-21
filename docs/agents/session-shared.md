@@ -681,7 +681,8 @@ them applies there: its Discuss lists every dimension of its template.
 - **`voteRound`** (optional, absent meaning 0, read through `voteRoundOf`,
   facilitator-only in `sessionGuard.js`) is how every client tells a reset
   from a lost race: the facilitator's client re-applies its own reset until
-  the server holds its round, and every other client, seeing the round move,
+  the server holds its round, keeping over it the votes and finished mark the
+  facilitator placed since (*Real-time Events*); every other client, seeing the round move,
   takes the server's votes and drops its unconfirmed finished mark
   (*Real-time Events*, the ninth instance of the own-change ledger). A state
   older than the one on screen from before a reset the screen has seen (a
@@ -771,9 +772,10 @@ Stated residuals:
 The guards: `__tests__/voteOptions.test.ts`, `discussScope.test.ts`,
 `topicSearch.test.ts` (the rules), `voteResetMerge.test.ts` (the ledger:
 the claim, the re-application, the confirmation, never below the server's
-round, the expiry and the role handed on, a teammate dropping their own vote
-and mark, an ordinary race still re-sent, an older state from before a seen
-reset ignored whole, the settings claimed),
+round, the expiry and the role handed on, the facilitator's own vote and mark
+placed after their unconfirmed reset kept over it, a teammate dropping their
+own vote and mark, an ordinary race still re-sent, an older state from before
+a seen reset ignored whole, the settings claimed),
 `sessionGuardRestore.test.ts` (*protects the board options and the round of a
 vote reset*), `sessionBoardOptions.test.tsx` (the checkbox, the waiting
 button and its words, the reset's dialog and its one write, the open board's

@@ -137,7 +137,13 @@ Where they are:
   the control is not there at all.
 - **Limits**: rejected credentials count per address (20 in 15 minutes, 401s
   only); sent summaries count per team (20 an hour, only a request that sent
-  something spends one). Both are per pod.
+  something spends one). Both are per pod. The route keeps the team's budget
+  itself (`createWindowBudget`): it takes the unit last, once nothing is left
+  to refuse, and gives it back when no mail went. A caller who hangs up before
+  the answer is charged, since its mails still go: express-rate-limit's
+  `skipFailedRequests` gave the unit back on a closed connection, so hanging up
+  on each request mailed the roster without limit. An exhausted budget answers
+  `429` after every refusal, so an anonymous caller learns nothing of it.
 - **Audited**: every send writes `team.session-summary-email` with the session,
   how many mails left and failed, and the credential, never an address
   (`audit-trail.md`).
@@ -196,7 +202,8 @@ Nothing is half-written either way.
   left, results only when revealed, and their words' drift.
 - `__tests__/sessionSummaryRoutes.test.ts`: every refusal and its order, never a
   relay (addresses from the roster only, one mail each), the live row, the
-  limits; `__tests__/sessionSummaryEmail.test.ts`: the mail in both languages,
+  limits (a caller who hangs up is charged, two sends in flight never share
+  the last unit); `__tests__/sessionSummaryEmail.test.ts`: the mail in both languages,
   escaped; `__tests__/sessionSummaryMailClient.test.ts`: the browser's calls.
 - `__tests__/securityEventAudit.test.ts`: the audit row, never an address.
 - `__tests__/sessionExportPanel.test.tsx`, `__tests__/sessionExportDashboard.test.tsx`:
