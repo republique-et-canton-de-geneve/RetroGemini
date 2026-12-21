@@ -56,6 +56,12 @@ import Avatar from './common/Avatar';
 import { memberAvatarId } from '../utils/avatars.js';
 import { defaultHealthCheckModelId } from '../utils/healthCheckModelLanguages.js';
 import ErrorBoundary from './common/ErrorBoundary';
+import {
+  HEALTH_CHECK_DIMENSION_DESCRIPTION_MAX_LENGTH,
+  HEALTH_CHECK_DIMENSION_NAME_MAX_LENGTH,
+  HEALTH_CHECK_TEMPLATE_MAX_DIMENSIONS,
+  HEALTH_CHECK_TEMPLATE_NAME_MAX_LENGTH
+} from '../utils/healthCheckTemplate.js';
 import { HEALTH_RATING_BADGE } from '../utils/healthRatingColors';
 import { columnIconName } from './iconPickerIcons';
 import {
@@ -642,7 +648,10 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
     }
   };
 
+  // The save route keeps the first fifty (utils/healthCheckTemplate.js): the editor stops there.
+  const atDimensionLimit = newTemplateDimensions.length >= HEALTH_CHECK_TEMPLATE_MAX_DIMENSIONS;
   const addDimension = () => {
+    if (atDimensionLimit) return;
     setNewTemplateDimensions([...newTemplateDimensions, {
       id: randomId(),
       name: '',
@@ -1211,6 +1220,7 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
                   type="text"
                   value={newTemplateName}
                   onChange={(e) => setNewTemplateName(e.target.value)}
+                  maxLength={HEALTH_CHECK_TEMPLATE_NAME_MAX_LENGTH}
                   placeholder={t('dashboard.hcTemplate.namePlaceholder')}
                   className={FIELD}
                 />
@@ -1234,18 +1244,21 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
                         placeholder={t('dashboard.hcTemplate.dimensionName')}
                         value={dim.name}
                         onChange={(e) => updateDimension(idx, 'name', e.target.value)}
+                        maxLength={HEALTH_CHECK_DIMENSION_NAME_MAX_LENGTH}
                         className={`${FIELD} mb-2 font-medium`}
                       />
                       <textarea
                         placeholder={t('dashboard.hcTemplate.goodPlaceholder')}
                         value={dim.goodDescription}
                         onChange={(e) => updateDimension(idx, 'goodDescription', e.target.value)}
+                        maxLength={HEALTH_CHECK_DIMENSION_DESCRIPTION_MAX_LENGTH}
                         className={`${FIELD} mb-2 text-sm resize-none h-16`}
                       />
                       <textarea
                         placeholder={t('dashboard.hcTemplate.badPlaceholder')}
                         value={dim.badDescription}
                         onChange={(e) => updateDimension(idx, 'badDescription', e.target.value)}
+                        maxLength={HEALTH_CHECK_DIMENSION_DESCRIPTION_MAX_LENGTH}
                         className={`${FIELD} text-sm resize-none h-16`}
                       />
                     </div>
@@ -1253,11 +1266,18 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
                 </div>
                 <button
                   onClick={addDimension}
-                  className={`${LINK_BUTTON} mt-3`}
+                  disabled={atDimensionLimit}
+                  aria-describedby={atDimensionLimit ? 'healthcheck-template-dimension-limit' : undefined}
+                  className={`${LINK_BUTTON} mt-3 disabled:text-slate-600 disabled:no-underline disabled:cursor-not-allowed`}
                 >
                   <span className="material-symbols-outlined text-lg" aria-hidden="true">add</span>
                   {t('dashboard.hcTemplate.addDimension')}
                 </button>
+                {atDimensionLimit && (
+                  <p id="healthcheck-template-dimension-limit" className="text-sm text-slate-600 mt-1">
+                    {t('dashboard.hcTemplate.dimensionLimit', { max: HEALTH_CHECK_TEMPLATE_MAX_DIMENSIONS })}
+                  </p>
+                )}
               </div>
 
               <div className="flex justify-end gap-3 pt-4 border-t border-slate-200">

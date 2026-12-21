@@ -152,7 +152,8 @@ layout:
 - **What a press presses** (`pressKey`): the control around its target (the
   button around an icon); else the card or the group around it, whatever
   inline element of their words it reached; else its target. Text a click
-  turns into its own field, in place (a proposal's text), carries the same
+  turns into its own field, in place (a proposal's text, a button the
+  keyboard reaches, whose focus comes back when the edit ends), carries the same
   `data-press-key` as that field, so a double click there still selects a
   word — put a key on such a pair only, never on a container, where it would
   let the next press reach every control inside.
@@ -334,6 +335,44 @@ page.
 row that draws it, light and dark (an accepted row's green tint, the ROTI
 follow-up's dark rows), and `e2e/action-check.spec.ts` audits the Discuss
 screen with the reason and the rewordings open (`discuss-action-check`).
+
+**The list of who voted on a proposal is a toggletip too**
+(`components/session/ProposalVoterList.tsx`). The count ("1/3 voted") is a
+button named "1/3 voted, show who voted", with `aria-expanded` and
+`aria-controls`; a click, a tap, Enter or Space opens the list and keeps it
+open, Escape closes it (the focus goes back to the count when it was inside),
+a press anywhere else closes it. The list is a group named "Who voted" that
+the keyboard can focus, so a long list scrolls without a pointer, and each
+vote in it is said in words ("for", "against", "neutral"), its icon hidden:
+read aloud, the icons said "thumb_down" and "how_to_reg". Hovering
+still shows it as a preview, closing after a short grace, so the pointer can
+travel from the count to the list. Drawn fixed to the window, the list also
+closes when the page scrolls or the window changes size under it and when the
+focus moves past it, so it never floats over other rows nor hides the control
+the keyboard reached (WCAG 2.4.7); a live update that moves the row places it
+again beside its count. It used to open on hover alone: the
+keyboard and a phone never saw who voted. In an anonymous session nothing
+opens: the count is words, and naming who voted beside the tally would say
+how they voted. `__tests__/proposalVoterList.test.tsx` holds the behaviour,
+and `e2e/retro-full-flow.spec.ts` opens it with the keyboard, audits it
+(`retro-discuss-voter-list`) and tabs past it.
+
+**A header that opens something is a button, stretched over the header**
+(`components/session/DiscussFocusButton.tsx`, the Discuss topics of a
+retrospective and the dimensions of a health check). The title is the
+button, which says its state with `aria-expanded`; its `after:absolute
+after:inset-0` covers the `relative` header, so a click anywhere on the header
+still presses it, and the header's other controls are lifted above it with
+`relative z-10` so they keep their own press (no `stopPropagation`). Inside a
+heading, the button goes in the heading (`<h3><button>`), never the other way
+round. Both headers were clickable `div`s, which the keyboard never reached
+and a screen reader announced as nothing (the lint run's
+`click-events-have-key-events` and `no-static-element-interactions`). What it
+costs: the facilitator cannot drag-select a header's words, and a `title`
+under the press area shows no tooltip to them; nothing else lies there.
+Participants get the words, not the button: the focus is the facilitator's.
+`__tests__/discussFocusButton.test.tsx`, and both full-flow e2e specs press it
+with the keyboard (`healthcheck-discuss-facilitator`).
 
 **An icon is not a name, and `title` does not rescue it (audit H52).** A button
 whose only content is `<span className="material-symbols-outlined">delete</span>`

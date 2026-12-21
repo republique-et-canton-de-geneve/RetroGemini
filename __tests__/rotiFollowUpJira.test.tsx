@@ -234,6 +234,7 @@ describe('the follow-up’s Jira control on the Close step’s dark card', () =>
             isFacilitator={isFacilitator}
             assignableMembers={[fran, mina]}
             showVoteTypes={false}
+            anonymous={false}
             proposalText=""
             onProposalTextChange={vi.fn()}
             onVoteProposal={vi.fn()}

@@ -11,6 +11,8 @@ import ProposalCheck from './ProposalCheck';
 import ProposalNumber from './ProposalNumber';
 import { numberTopicProposals } from './proposalNumbering';
 import { sessionParticipants } from './sessionRoster';
+import { isAnonymousSession } from './sessionAvatars';
+import DiscussFocusButton from './DiscussFocusButton';
 import TicketOriginBadge from './TicketOriginBadge';
 import TopicNumber from './TopicNumber';
 import { moveOnVoters } from './moveOnVoters';
@@ -202,16 +204,10 @@ const DiscussPhase: React.FC<Props> = ({
               }`}
               style={tones ? { backgroundColor: tones.tint, ...(isActive ? {} : { borderColor: tones.line }) } : undefined}
             >
-              <div
-                className={`p-4 flex items-start ${isFacilitator ? 'cursor-pointer' : 'cursor-default'}`}
-                onClick={() => {
-                  if (!isFacilitator) return;
-                  updateSession((draft) => {
-                    draft.discussionFocusId = draft.discussionFocusId === item.id ? null : item.id;
-                  });
-                  setActiveDiscussTicket(activeDiscussTicket === item.id ? null : item.id);
-                }}
-              >
+              {/* The facilitator brings a topic into focus with the button on
+                  its words, stretched over this header (DiscussFocusButton);
+                  "Move on" sits above it. */}
+              <div className="relative p-4 flex items-start">
                 {/* The topic's number, so the room can name it (TopicNumber):
                     its place in the order every client sorts the same way.
                     A column of its own, so the title, the votes and the
@@ -220,7 +216,22 @@ const DiscussPhase: React.FC<Props> = ({
                   <TopicNumber number={index + 1} />
                 </div>
                 <div className="grow min-w-0">
-                  <div className="text-lg text-slate-900 font-medium mb-1 wrap-break-word">{item.text}</div>
+                  {isFacilitator ? (
+                    <DiscussFocusButton
+                      isOpen={isActive}
+                      onToggle={() => {
+                        updateSession((draft) => {
+                          draft.discussionFocusId = draft.discussionFocusId === item.id ? null : item.id;
+                        });
+                        setActiveDiscussTicket(activeDiscussTicket === item.id ? null : item.id);
+                      }}
+                      className="block w-full text-lg text-slate-900 font-medium mb-1 wrap-break-word"
+                    >
+                      {item.text}
+                    </DiscussFocusButton>
+                  ) : (
+                    <div className="text-lg text-slate-900 font-medium mb-1 wrap-break-word">{item.text}</div>
+                  )}
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs font-semibold text-slate-600">
                     {myVotes > 0 && (
                       <span
@@ -283,11 +294,8 @@ const DiscussPhase: React.FC<Props> = ({
                   )}
                 </div>
                 <button
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    handleToggleNextTopicVote(item.id);
-                  }}
-                  className={`ml-4 flex items-center space-x-2 px-3 py-2 rounded-lg border text-xs font-semibold transition shrink-0 ${hasVotedNext ? 'bg-indigo-100 text-indigo-800 border-indigo-600 ring-1 ring-indigo-600' : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300 hover:bg-slate-50'}`}
+                  onClick={() => handleToggleNextTopicVote(item.id)}
+                  className={`relative z-10 ml-4 flex items-center space-x-2 px-3 py-2 rounded-lg border text-xs font-semibold transition shrink-0 ${hasVotedNext ? 'bg-indigo-100 text-indigo-800 border-indigo-600 ring-1 ring-indigo-600' : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300 hover:bg-slate-50'}`}
                   title={t('phases.discuss.moveOnTitle', { voted: nextTopicVotesCount, total: participantsCount })}
                   aria-pressed={hasVotedNext}
                 >
@@ -400,6 +408,7 @@ const DiscussPhase: React.FC<Props> = ({
                             onReject={() => handleRejectProposal(action.id)}
                             onDelete={() => handleDeleteProposal(action.id)}
                             showVoteTypes={showVoteTypes}
+                            anonymous={isAnonymousSession(session)}
                             number={number}
                           />
                         );

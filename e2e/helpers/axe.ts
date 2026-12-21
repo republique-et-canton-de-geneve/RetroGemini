@@ -193,6 +193,15 @@ export const BASELINE: Record<string, number> = {
   'session-agreements-dialog': 0,
   'session-agreements-facilitator': 0,
   'retro-open-actions-agreements': 0,
+  // The session-hardening lane, each joined at zero: a retrospective's Discuss
+  // proposal with its "who voted" list open from the keyboard, scoped
+  // (e2e/retro-full-flow.spec.ts); the health check facilitator's Discuss
+  // dimensions, one open, scoped to their list (e2e/healthcheck-full-flow.spec.ts);
+  // and a card's comments in an anonymous retrospective, scoped
+  // (e2e/avatars.spec.ts).
+  'retro-discuss-voter-list': 0,
+  'healthcheck-discuss-facilitator': 0,
+  'retro-comments-anonymous': 0,
 };
 
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];

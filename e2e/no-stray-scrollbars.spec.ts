@@ -433,10 +433,14 @@ test.describe('a retrospective’s Discuss and Review phases', () => {
     // Longer than the screen: the list scrolls, and nothing else does.
     expect(await scrollingBoxes(page)).toEqual(['the topic list']);
 
-    // The facilitator opens the last topic: the list brings it into view, and
-    // the bar stays where it was, at the top of the phase.
+    // The facilitator opens the last topic with the button on its words: the
+    // list brings it into view, and the bar stays where it was, at the top of
+    // the phase.
     const barTop = (await bar.boundingBox())!.y;
-    await topics.last().locator('div.text-lg').first().click();
+    const lastTopic = topics.last().locator('button[aria-expanded]').first();
+    await expect(lastTopic).toHaveAttribute('aria-expanded', 'false');
+    await lastTopic.click();
+    await expect(lastTopic).toHaveAttribute('aria-expanded', 'true');
     await expect(topics.last()).toBeInViewport();
     await expect.poll(async () => (await bar.boundingBox())!.y).toBe(barTop);
     expect(await page.locator('#phase-scroller').evaluate((box) => box.scrollTop)).toBe(0);

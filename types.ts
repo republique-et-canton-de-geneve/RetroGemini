@@ -728,9 +728,10 @@ export interface HealthCheckTemplate {
   isDefault?: boolean;
 }
 
+// One participant's entry for one dimension: `ratings[userId][dimensionId]`.
+// A comment can come without a rating, and a rating (1-5) without a comment.
 export interface HealthCheckRating {
-  odimensionId: string;
-  rating: number; // 1-5
+  rating?: number;
   comment?: string;
 }
 
@@ -769,7 +770,7 @@ export interface HealthCheckSession extends RevisionStamped, SessionAgreementFie
   facilitatorId?: string | null;
   settings: HealthCheckSettings;
   // Ratings: userId -> dimensionId -> { rating, comment }
-  ratings: Record<string, Record<string, { rating?: number; comment?: string }>>;
+  ratings: Record<string, Record<string, HealthCheckRating>>;
   // Actions created during this session
   actions: ActionItem[];
   // Discussion focus

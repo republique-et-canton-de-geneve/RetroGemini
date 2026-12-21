@@ -66,6 +66,19 @@ stay where they were, below.
   `services/dataService.ts`; the default model stays the first.
 - **Built in, so `isDefault: true`**: they are not the team's custom models,
   which Settings lists and edits as before. A team record never stores them.
+- **A team's own model has one rule, `utils/healthCheckTemplate.js`**, which
+  the server's save route and the Dashboard's editor share: an id of its own
+  (never a built-in model's), a name, 1 to 50 dimensions each with an id and a
+  name, at most 100 code units per name and 1,000 per description. The editor holds the same limits (`maxLength`, and
+  "Add Dimension" turns off at 50 with a note saying why), so it never sends
+  what the server would cut; the server cuts what a tab of the release before
+  sends, and keeps only the fields it knows (*API Endpoints*,
+  `/healthcheck-template/save`). Every built-in model fits it whole
+  (`healthCheckTemplateRules.test.ts` → *keeps every built-in model whole*).
+  `isDefault` is never stored with a team's model, and is dropped when read
+  (`readCustomHealthCheckTemplates`): Settings lists only the models without
+  it, so a stored one hid a team's model from the only screen that edits or
+  deletes it.
 - **One table says the language of every built-in model**,
   `utils/healthCheckModelLanguages.js` (import-free, so the server image, which
   ships `utils/` and not `i18n/`, reads it): the Jira issue's content language
@@ -203,12 +216,22 @@ the left list it holds, and the two writes).
   reads one of a team's own models: its Jira issues are written in the team's
   usual language (its latest retrospective's) and its AI review in no
   particular one, where a pod of this release uses the model's language.
+- A pod of the previous release still stores a team's own model as it comes
+  (extra fields, `isDefault`, text of any length) until it is replaced; this
+  release reads such an entry without `isDefault` and draws it whole, and cuts
+  it only when it is saved again. A Dashboard tab of the previous release has
+  no limit: a new pod cuts what it sends past the limits, and refuses only
+  what no release could draw (no name, no dimension, two dimensions with one
+  id).
 
 ## Guarding tests
 
 `__tests__/contentLibraryRetroTemplates.test.ts`, `__tests__/retroTemplates.test.ts`,
 `__tests__/retroTemplatePicker.test.tsx`, `__tests__/healthCheckModels.test.ts`,
-`__tests__/healthCheckModelSelect.test.tsx`, `__tests__/icebreakerLibrary.test.ts`,
+`__tests__/healthCheckModelSelect.test.tsx`, `__tests__/healthCheckTemplateRules.test.ts`
+(a team's own model: the rule, the save route, the legacy merge and the
+read), `__tests__/dashboardHealthCheckTemplateLimits.test.tsx` (the editor's
+limits), `__tests__/icebreakerLibrary.test.ts`,
 `__tests__/icebreakerCategorySelect.test.tsx`, `__tests__/speakerDraw.test.ts`,
 `__tests__/speakerDrawPanel.test.tsx` (*starting over from the keyboard*),
 `__tests__/speakerDrawSession.test.tsx` (who can be drawn, through the

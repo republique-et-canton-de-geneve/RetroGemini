@@ -527,6 +527,68 @@ change to it lands in both.**
   facilitator (`mayRewordAction`), a screen rule, as their edit of a proposal
   is. The facilitator's 48.0 "Review with AI" button lived in the
   retrospective alone: a health check's actions were never reviewed.
+- **One proposal row** — `components/session/ProposalActionRow.tsx`, its
+  "who voted" list in `ProposalVoterList.tsx`. Both Discuss screens and both
+  ROTI follow-ups draw it, and each passes `anonymous`
+  (`isAnonymousSession(session)`), a required prop so no screen forgets it.
+  - **The vote count is a button that opens the list of who voted**: a click,
+    a tap, Enter or Space opens it and keeps it open (`aria-expanded`,
+    `aria-controls`), Escape closes it and gives the focus back to the count
+    when it was inside, a press outside closes it. Hovering still previews it,
+    with a short grace so the pointer can reach it. It opened on hover alone:
+    a keyboard or a phone never saw it.
+  - **The list is fixed to the window, its count is not**: drawn
+    `position: fixed` so the phase header never clips it, it also closes when
+    anything but the list itself scrolls (a capture listener on `document`),
+    when the window changes size, and when the focus moves past it, and it is
+    placed again after every render, so a live update that moves the row (a
+    proposal made above it) keeps it beside its count. Its own scroll is
+    `overscroll-contain`, so scrolling a long list never runs on into the page
+    and closes it. Opened by a press, it once stayed where the count had been
+    while the page scrolled, over other rows, and could hide the control a
+    keyboard user tabbed on to.
+  - **In an anonymous session the count is all there is**: no button, no list
+    and no pseudonyms, since the names of who voted beside the tally say who
+    voted what as soon as one person is left to vote. The health check named
+    everyone, pseudonyms included, until this was found.
+  - **The facilitator edits a proposal's words through a button**
+    ("{text}, edit the proposal", the words first so the visible label is in
+    the name). It keeps the double-gesture key of the field it opens, and the
+    focus comes back to it when the edit ends, unless the edit ended because
+    the focus went elsewhere. It was a span with a click handler. A row given
+    no `onStartEdit` draws plain words: the ROTI follow-up's passed a no-op,
+    which promised an edit it never made.
+  - `__tests__/proposalVoterList.test.tsx` pins the list, how it closes or
+    follows its count when the page moves, the anonymous count and the edit
+    button; `__tests__/discussFocusButton.test.tsx` pins the anonymous count
+    in both screens; `e2e/retro-full-flow.spec.ts` opens the list, tabs past
+    it and edits a proposal with the keyboard (axe:
+    `retro-discuss-voter-list`).
+- **One Discuss focus control** — `components/session/DiscussFocusButton.tsx`.
+  The facilitator opens a topic (a retrospective) or a dimension (a health
+  check) for everyone by its title, a real button saying whether it is open
+  (`aria-expanded`). Its press area is stretched over the whole header
+  (`after:absolute after:inset-0` on a `relative` header), so a click anywhere
+  on the header still opens it; the other controls of the header ("Move On",
+  the dimension's details) sit above it (`relative z-10`) and keep their own
+  press. A participant sees the title as words: the focus is the
+  facilitator's (`sessionGuard.js` enforces it). Both headers were clickable
+  `div`s that no keyboard could reach. Two residuals: the facilitator cannot
+  drag-select a header's text, and the `title` tooltips under the press area
+  do not show on hover for them. `__tests__/discussFocusButton.test.tsx` and
+  both full-flow e2e specs (axe: `healthcheck-discuss-facilitator`).
+- **Anonymous comments name no one** — the health check's comments under a
+  dimension come in the order of their text in an anonymous session
+  (`components/session/anonymousCommentOrder.ts`, as the export already sorts
+  them in `utils/sessionSummary.js`): in the order of the participant list,
+  the third comment was the third participant's. A comment is read as the
+  export reads it, text only (`getDimensionStats` in `HealthCheckSession.tsx`):
+  a rating is its rater's own write and nothing on the way checks its shape,
+  so a number or `true` there broke the sort and with it everyone's Discuss
+  step; it is left out, in a named session too
+  (`__tests__/discussFocusButton.test.tsx`). The retrospective's card
+  comments sign "Anonymous", or "You" for the reader's own, on a neutral disc
+  (`TicketCommentsModal.tsx`; see *Avatars*).
 - **One way to share the results** — `components/sessionExport/SessionExportPanel.tsx`
   (*Export and share*, `export-share.md`). "Share the results" on the Review
   and Close steps of both types: the same downloads, print view and e-mail,
