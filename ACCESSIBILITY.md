@@ -288,7 +288,9 @@ Stated because a documented gap is honest and silence is not.
    Settings tabs (apart from the Jira card), the retrospective's Welcome
    phase, its Discuss phase on the facilitator's screen, its Vote phase
    outside the participants panel, its Review step outside the Jira scope,
-   and the health check's Review phase are checked by the lint
+   the health check's Discuss phase outside the facilitator's list of
+   dimensions (its overview chart, and a participant's screen) and its
+   Review phase are checked by the lint
    rules but have no axe run. (The open board, its settings dialog, the
    avatar picker, the avatar hint in its two states, the login screen's team
    list as tiles, the login screen with single sign-on, a participant's
