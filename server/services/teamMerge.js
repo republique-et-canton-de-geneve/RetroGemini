@@ -448,6 +448,8 @@ const createRewriter = ({ userIds, actionIds, retroIds, templateIds, foreignIds 
       );
     }
     if (entry.happiness !== undefined) next.happiness = userKeys(entry.happiness, `${where}.happiness`);
+    // The answers to the other opening questions (utils/moodQuestions.js), keyed by member.
+    if (entry.moodAnswers !== undefined) next.moodAnswers = userKeys(entry.moodAnswers, `${where}.moodAnswers`);
     if (entry.autoFinishedUsers !== undefined) next.autoFinishedUsers = userList(entry.autoFinishedUsers);
     // Who answers the icebreaker (utils/speakerDraw.ts): the person drawn and
     // everyone who has had a turn follow their member. An id this source no

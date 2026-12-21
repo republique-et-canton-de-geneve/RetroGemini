@@ -6,6 +6,7 @@ import { BOARD_START_SETTINGS, CARD_AND_VOTE_START_SETTINGS, OPEN_BOARD_PHASE } 
 import { PARTICIPANT_PALETTE } from '../utils/participantColors';
 import { isJiraIssueKey, isJiraIssueTypeId, isJiraLinked, isJiraParentScope, isJiraUncertain, jiraUserEntries } from '../utils/jira.js';
 import { isAvatarId, mergeMemberAvatars } from '../utils/avatars.js';
+import { DEFAULT_MOOD_QUESTION, isMoodQuestion } from '../utils/moodQuestions.js';
 import { cleanMemberName, isNameTime } from '../utils/memberName.js';
 import { readCustomHealthCheckTemplates } from '../utils/healthCheckTemplate.js';
 import {
@@ -1440,7 +1441,8 @@ export const dataService = {
     // `nameIncrements`: which numbers of the name go up next time (utils/sessionName.ts).
     // `facilitatorId`: the member who facilitates it, in place of the team's
     // facilitator (51.0, utils/sessionFacilitator.js).
-    options?: { isAnonymous?: boolean; templateLanguage?: Language; openBoard?: boolean; nameIncrements?: boolean[]; facilitatorId?: string }
+    // `moodQuestion`: the Welcome step's opening question (utils/moodQuestions.js).
+    options?: { isAnonymous?: boolean; templateLanguage?: Language; openBoard?: boolean; nameIncrements?: boolean[]; facilitatorId?: string; moodQuestion?: string }
   ): RetroSession => {
     const team = getAuthenticatedTeam();
     if (!team || team.id !== teamId) throw new Error('Team not found');
@@ -1479,6 +1481,11 @@ export const dataService = {
         ...(options?.openBoard ? BOARD_START_SETTINGS : {}),
         revealHappiness: false,
         revealRoti: false,
+        // Stored only for another question than the sprint one, and never on an
+        // open board, which has no Welcome step.
+        ...(!options?.openBoard && isMoodQuestion(options?.moodQuestion) && options.moodQuestion !== DEFAULT_MOOD_QUESTION
+          ? { moodQuestion: options.moodQuestion }
+          : {}),
         ...createTimerSettings(DEFAULT_TIMER_SECONDS)
       },
       tickets: [],

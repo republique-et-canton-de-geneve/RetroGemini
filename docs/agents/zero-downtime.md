@@ -59,6 +59,21 @@ vote or finished mark of its own still unconfirmed when the facilitator resets
 the votes is re-sent once and comes back. All end with the last old pod and
 the last reload.
 
+The Welcome step's opening question (*Opening question*, `mood.md`) adds two
+optional session fields, `settings.moodQuestion` and `moodAnswers`. The sprint
+question still writes `happiness`, as before. A client of the previous release
+ignores both new fields and keeps them in its writes, so they are never
+dropped. That client always shows the sprint question and writes its answer to
+`happiness`, so while another question is in force the new screens show that
+person as not having answered, until their browser loads the new release. A
+pod of the previous release does not protect `settings.moodQuestion`, so
+during the rollout a participant's write that pod serves can change the
+question. The AI summary and the release analysis carry another question's
+answers in a new optional request field, `moodCheck`, which that pod ignores,
+and a facilitator's browser of the previous release still sends the sprint
+answers as happiness whatever the question. All of this ends with the last old
+pod and the last old browser.
+
 ### Architecture for High Availability
 - **Multi-pod support**: Use Redis or PostgreSQL Socket.IO adapter for cross-pod communication
 - **Session persistence**: All session state is saved to database on every update

@@ -177,6 +177,9 @@ const secondaryTeam = () => ({
       closedActionsSnapshot: [action('act-b0', { impactRatings: { 'b-jean': 2 }, impactDeferredBy: 'rb0' })],
       actionImpactVotes: { 'act-shared': { 'b-jean': 1 }, 'act-b0': { 'b-luc': 'abstain' } },
       happiness: { 'b-jean': 4, 'a-paul': 2 },
+      // The answers to the opening questions other than the sprint one
+      // (docs/agents/mood.md), per person then per question.
+      moodAnswers: { 'b-jean': { energy: 3 }, 'b-luc': { energy: 5, safety: 2 } },
       roti: { 'b-luc': 5 },
       finishedUsers: ['b-jean', 'admin-bbb222'],
       autoFinishedUsers: ['b-luc'],
@@ -678,6 +681,7 @@ describe('planTeamMerge — one person, one member', () => {
     expect(rb1.openActionsSnapshot[0].assigneeId).toBe('admin-aaa111');
     expect(rb1.closedActionsSnapshot[0].impactRatings).toEqual({ 'a-jean': 2 });
     expect(rb1.happiness).toEqual({ 'a-jean': 4, [sophieId]: 2 });
+    expect(rb1.moodAnswers).toEqual({ 'a-jean': { energy: 3 }, 'b-luc': { energy: 5, safety: 2 } });
     expect(rb1.finishedUsers).toEqual(['a-jean', 'admin-aaa111']);
     expect(rb1.autoFinishedUsers).toEqual(['b-luc']);
     expect(rb1.facilitatorId).toBe('a-jean');

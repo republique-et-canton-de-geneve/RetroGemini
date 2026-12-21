@@ -37,7 +37,7 @@ Where they are:
 | `services/sessionSummaryMail.ts` | The browser's two calls: whether the server can mail, and the sending |
 | `server/routes/sessionSummaryRoutes.js` | `/api/team/:teamId/session-summary/status` and `/email` (see *API*) |
 | `server/services/sessionSummaryEmail.js` | The mail: subject, plain text and HTML, from the summary, in English or French |
-| `i18n/locales/{en,fr}/sessionExport.ts` | The `sessionExport.*` namespace: the controls, and the document's words (`sessionExport.doc.*`) |
+| `i18n/locales/{en,fr}/sessionExport.ts` | The `sessionExport.*` namespace: the controls, and the document's words (`sessionExport.doc.*`). The opening question's names are the `mood.question.*.name` keys of the `mood.` namespace, copied into `sessionSummaryLabels.js` like the rest |
 
 ## Decisions
 
@@ -65,7 +65,12 @@ Where they are:
   (the Discuss order) with the actions decided on each, the action list (text,
   assignee, status, topic), the opening
   mood and the ROTI averages when they were revealed (without the votes of
-  people marked as gone, as the screens count), and the Review summary. A
+  people marked as gone, as the screens count), and the Review summary. The
+  opening mood is the answers to the question the Welcome step asked, labelled
+  with that question's name ("Energy level: 3.0 / 5 (2 votes)"; "Happiness
+  check" for the sprint question, as before). The summary carries the
+  question as `moodQuestion` beside `mood`, which keeps its `{ average, votes }`
+  shape (*Opening question*, `mood.md`). A
   health check's: name, date, template, each dimension with its average, the
   count of each rating, its comments and its actions, the actions, the ROTI.
   An action decided on the ROTI (both Close screens link it to
@@ -176,7 +181,9 @@ Nothing is half-written either way.
   at every `;`, tab and line break with its quotes unread), the byte-order
   mark, the team's actions.
 - `__tests__/exportFileName.test.ts`, `__tests__/sessionSummaryLabels.test.ts`
-  (the drift between the two copies of the words).
+  (the drift between the two copies of the words, the six question names
+  included); `__tests__/moodSummary.test.ts`: the opening question's name and
+  average, never another question's answers.
 - `__tests__/sessionSummaryRoutes.test.ts`: every refusal and its order, never a
   relay (addresses from the roster only, one mail each), the live row, the
   limits; `__tests__/sessionSummaryEmail.test.ts`: the mail in both languages,

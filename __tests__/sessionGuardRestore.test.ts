@@ -106,6 +106,26 @@ describe('restoreProtectedFields', () => {
     expect(PROTECTED_SETTINGS_FIELDS).toContain('aiActionReview');
   });
 
+  // The Welcome step's opening question (docs/agents/mood.md): the facilitator
+  // chooses it. A participant who could write it would change the question
+  // everyone is answering, and the answers the screens count.
+  it('protects the opening question, and puts it back when a participant writes it', () => {
+    expect(PROTECTED_SETTINGS_FIELDS).toContain('moodQuestion');
+    const auth = authoritative();
+    (auth.settings as Blob).moodQuestion = 'energy';
+    const incoming = structuredClone(auth);
+    (incoming.settings as Blob).moodQuestion = 'safety';
+    incoming.moodAnswers = { par1: { energy: 4 } };
+
+    const result = restoreProtectedFields(incoming, auth);
+
+    expect('blob' in result).toBe(true);
+    if (!('blob' in result)) return;
+    expect((result.blob.settings as Blob).moodQuestion).toBe('energy');
+    // The participant's own answer rides along untouched.
+    expect(result.blob.moodAnswers).toEqual({ par1: { energy: 4 } });
+  });
+
   // Which numbers of a retro's name go up decides the next retro's proposed
   // name (46.0): the facilitator chooses it when starting the retro.
   // 51.0 (utils/sessionFacilitator.js): who facilitates the session is the

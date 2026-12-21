@@ -44,7 +44,6 @@ const sessionExport = {
   'sessionExport.doc.template': 'Template',
   'sessionExport.doc.participants': 'Participants',
   'sessionExport.doc.anonymous': 'anonymous session',
-  'sessionExport.doc.mood': 'Happiness check',
   'sessionExport.doc.roti': 'ROTI (return on time invested)',
   'sessionExport.doc.score': '{score} / 5',
   'sessionExport.doc.votes_one': '{count} vote',

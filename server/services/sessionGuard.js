@@ -115,7 +115,11 @@ const PROTECTED_SETTINGS_FIELDS = [
   // choose for the room what it discusses.
   'mustCastAllVotes',
   'discussScope',
-  'discussTopCount'
+  'discussTopCount',
+  // The Welcome step's opening question (utils/moodQuestions.js; absent means
+  // the sprint question). A participant who could write it would change the
+  // question everyone is answering. The answers themselves are everyone's.
+  'moodQuestion'
 ];
 
 // Deep structural equality, insensitive to object key order, with null and

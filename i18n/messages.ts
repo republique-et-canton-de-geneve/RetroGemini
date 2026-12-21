@@ -31,6 +31,7 @@ import jiraEn from './locales/en/jira';
 import loginEn from './locales/en/login';
 import phasesEn from './locales/en/phases';
 import sessionEn from './locales/en/session';
+import moodEn from './locales/en/mood';
 import sharedEn from './locales/en/shared';
 import libraryEn from './locales/en/library';
 import templatesEn from './locales/en/templates';
@@ -57,6 +58,7 @@ import jiraFr from './locales/fr/jira';
 import loginFr from './locales/fr/login';
 import phasesFr from './locales/fr/phases';
 import sessionFr from './locales/fr/session';
+import moodFr from './locales/fr/mood';
 import sharedFr from './locales/fr/shared';
 import libraryFr from './locales/fr/library';
 import templatesFr from './locales/fr/templates';
@@ -86,6 +88,7 @@ export const NAMESPACES = {
   login: [loginEn, loginFr],
   phases: [phasesEn, phasesFr],
   session: [sessionEn, sessionFr],
+  mood: [moodEn, moodFr],
   shared: [sharedEn, sharedFr],
   library: [libraryEn, libraryFr],
   templates: [templatesEn, templatesFr],
@@ -115,6 +118,7 @@ export const en = {
   ...loginEn,
   ...phasesEn,
   ...sessionEn,
+  ...moodEn,
   ...sharedEn,
   ...libraryEn,
   ...templatesEn,
@@ -147,6 +151,7 @@ export const fr: Messages = {
   ...loginFr,
   ...phasesFr,
   ...sessionFr,
+  ...moodFr,
   ...sharedFr,
   ...libraryFr,
   ...templatesFr,

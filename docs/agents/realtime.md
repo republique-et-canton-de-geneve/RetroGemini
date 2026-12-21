@@ -61,7 +61,7 @@ Four rules when you touch it:
   either loops again or silently drops every healed own write. TypeScript is
   the guard.
 - **Claims are per session and mostly id-scoped, but not all of them.**
-  `happiness`, `roti` and `finished` are bare keys, so both components clear
+  `happiness`, `moodAnswer`, `roti` and `finished` are bare keys, so both components clear
   the ledger when `sessionId` changes; without that a claim from the previous
   retro re-asserts stale data into the next one.
 - **A claim is confirmed by the server agreeing, so the ack must not lie.**
@@ -182,9 +182,10 @@ character per batch until this slice existed. Three rules:
 
 **The facilitator's settings are the seventh instance, claimed by role like
 the summary** (`setting:<name>`: anonymity, hidden cards, the colour, voting
-off, the hidden count, unlimited votes, the number, one vote per item, and the
+off, the hidden count, unlimited votes, the number, one vote per item, the
 board options' "Must cast all votes" and choice of the topics discussed,
-read through their defaults so an unset choice and "all" are one value). Two
+read through their defaults so an unset choice and "all" are one value, and
+the Welcome step's question). Two
 clicks in the open board's settings dialog or the Vote bar within one round
 trip are two writes from one revision: the server kept the first and healed
 the second away, so the second setting reverted — and three presses of the
@@ -258,6 +259,19 @@ vote still re-sent between two resets, and a vote cast after a reset still
 re-sent when a state from before it arrives late. A client from before the
 round does not read it, so its unconfirmed claims may be re-sent once after a
 reset (*Session-shared*, the stated residuals).
+
+**The opening question adds one slice and one setting** (*Opening question*,
+`mood.md`). `moodAnswer` is the viewer's whole `moodAnswers[userId]` entry:
+their answers to the questions other than the sprint one, which stays on
+`happiness`. It is compared whatever the order of its keys, then claimed,
+re-applied and confirmed as `happiness` is
+(`components/session/mood/moodLedger.ts`, `__tests__/moodLedger.test.ts`).
+`setting:moodQuestion` is one of the claimed settings above, read as the screen
+reads it (unset is the sprint question), and dropped with the role. Two
+facilitator clicks in the question dialog within one round trip end on the
+second question, and the answers of two browsers of one participant converge
+(`__tests__/twoBrowserSessionConvergence.test.ts` → *the opening question from
+two browsers*).
 
 **The facilitator-only slices end with the role (51.0).** The settings, the
 review summary, the icebreaker's draw, the column order, the closed-action round and

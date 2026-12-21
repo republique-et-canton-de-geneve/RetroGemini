@@ -9,12 +9,14 @@ import type { Insights, Trend, TrendPoint } from './insightsModel';
 import { formatAverage, formatCount, formatDay, formatMonth, formatMonthLabel } from './insightsFormat';
 import { BAR_LOOK, INSIGHTS_SECTION_TITLE, SERIES_LOOK } from './insightsLook';
 import { countScale, IMPACT_SCALE, ROTI_SCALE, type ChartScale } from './insightsScale';
+import { MOOD_CATALOG } from '../../session/mood/moodCatalog';
 
 interface TrendSpec {
   id: string;
   trend: Trend;
   scale: ChartScale;
   title: MessageKey;
+  titleParams?: Record<string, string>;
   scaleText: MessageKey;
   summary: PluralKey;
   empty: MessageKey;
@@ -101,6 +103,19 @@ const InsightsTrends: React.FC<{ insights: Insights }> = ({ insights }) => {
     valueColumn: 'insights.table.mood',
     countColumn: 'insights.table.answers'
   };
+  // Each other opening question a retrospective of the period asked (docs/agents/mood.md).
+  const otherMoodSpecs: TrendSpec[] = trends.otherMoods.map(({ question, trend }) => ({
+    id: `mood-${question}`,
+    trend,
+    scale: ROTI_SCALE,
+    title: 'mood.insights.title',
+    titleParams: { name: t(MOOD_CATALOG[question].name) },
+    scaleText: 'mood.insights.scale',
+    summary: 'insights.chart.mood.summary',
+    empty: 'mood.insights.empty',
+    valueColumn: 'mood.insights.value',
+    countColumn: 'insights.table.answers'
+  }));
   const participantsSpec: TrendSpec = {
     id: 'participants',
     trend: trends.participants,
@@ -125,7 +140,7 @@ const InsightsTrends: React.FC<{ insights: Insights }> = ({ insights }) => {
     countColumn: 'insights.table.ratedActions'
   };
 
-  const renderTrend = ({ id, trend, scale, title, scaleText, summary, empty, whole, bothKinds, valueColumn, countColumn }: TrendSpec) => {
+  const renderTrend = ({ id, trend, scale, title, titleParams, scaleText, summary, empty, whole, bothKinds, valueColumn, countColumn }: TrendSpec) => {
     const format = (value: number) => (whole ? formatCount(value, locale) : formatAverage(value, locale));
     const columns = [
       t('insights.table.session'),
@@ -150,7 +165,7 @@ const InsightsTrends: React.FC<{ insights: Insights }> = ({ insights }) => {
     return (
       <InsightsChartCard
         key={id}
-        title={t(title)}
+        title={t(title, titleParams)}
         scale={t(scaleText)}
         summary={summaryText}
         empty={t(empty)}
@@ -192,7 +207,7 @@ const InsightsTrends: React.FC<{ insights: Insights }> = ({ insights }) => {
         {t('insights.trends.title')}
       </h3>
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        {[rotiSpec, moodSpec, participantsSpec].map(renderTrend)}
+        {[rotiSpec, moodSpec, ...otherMoodSpecs, participantsSpec].map(renderTrend)}
         <InsightsChartCard
           title={t('insights.chart.actions.title')}
           scale={t('insights.chart.actions.scale')}

@@ -211,6 +211,14 @@ export const BASELINE: Record<string, number> = {
   'retro-vote-must-cast-all': 0,
   'retro-vote-reset-dialog': 0,
   'retro-discuss-set-aside': 0,
+  // e2e/mood.spec.ts (docs/agents/mood.md): the Welcome step's opening
+  // question. The facilitator's step asking a question other than the sprint
+  // one, whole, with its "Change question" link; the dialog that changes it,
+  // scoped, warning that one person has answered; and a participant's
+  // revealed results on a French phone, whole. Joined at zero.
+  'mood-welcome-question': 0,
+  'mood-question-dialog': 0,
+  'mood-results-participant': 0,
 };
 
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];

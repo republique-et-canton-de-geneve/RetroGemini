@@ -12,11 +12,29 @@
 import { request as outboundRequest } from './outboundHttp.js';
 import { cutCodeUnits } from '../../utils/textCut.js';
 import { ACTION_CHECK_REASON_MAX_LENGTH, isActionCheckVerdict, normaliseActionText } from '../../utils/actionCheck.js';
+import { moodQuestionNameKey, readMoodCheck } from '../../utils/moodQuestions.js';
+import { SUMMARY_LABELS } from '../../utils/sessionSummaryLabels.js';
 
 // Thirty seconds without a byte on the socket fails the call. It is an idle
 // timeout, not a deadline, and no size cap applies: the AI calls behave as
 // they did before the transport was shared with the Jira client.
 const AI_REQUEST_TIMEOUT_MS = 30000;
+
+// The opening check of a retrospective whose Welcome step asked another
+// question than the sprint one (`moodCheck`, sent by `moodForAi`,
+// docs/agents/mood.md): the question's English name, as the export's words
+// have it, the average and how many answered. Null when the request carries
+// none this release reads; a pod of the previous release ignores the field.
+const openingCheckOf = (value) => {
+  const check = readMoodCheck(value);
+  if (!check) return null;
+  const count = check.scores.length;
+  return {
+    name: SUMMARY_LABELS.en[moodQuestionNameKey(check.question)],
+    average: (check.scores.reduce((sum, score) => sum + score, 0) / count).toFixed(1),
+    votes: `${count} vote${count === 1 ? '' : 's'}`
+  };
+};
 
 // What an action is, for the automatic check and the rewording of 49.0. The
 // coaching rules of the owner's test of 46.0, first written for the review of
@@ -319,6 +337,13 @@ const createAiService = ({ dataStore }) => {
       parts.push(`\n## Team Happiness: ${avg}/5 average (${values.length} votes)`);
     }
 
+    // Another opening question: named, with the end of its scale that is
+    // good, since "Workload: 2/5" alone does not say it.
+    const openingCheck = openingCheckOf(sessionData.moodCheck);
+    if (openingCheck) {
+      parts.push(`\n## Opening check (${openingCheck.name}): ${openingCheck.average}/5 average (${openingCheck.votes}, 5 = best)`);
+    }
+
     // ROTI
     if (sessionData.roti && Object.keys(sessionData.roti).length > 0) {
       const values = Object.values(sessionData.roti);
@@ -407,6 +432,11 @@ const createAiService = ({ dataStore }) => {
       const values = Object.values(retro.happiness);
       const avg = (values.reduce((sum, v) => sum + v, 0) / values.length).toFixed(1);
       bodyLines.push(`Team happiness: ${avg}/5 (${values.length} votes)`);
+    }
+
+    const openingCheck = openingCheckOf(retro.moodCheck);
+    if (openingCheck) {
+      bodyLines.push(`Opening check (${openingCheck.name}): ${openingCheck.average}/5 (${openingCheck.votes}, 5 = best)`);
     }
 
     if (retro.roti && Object.keys(retro.roti).length > 0) {

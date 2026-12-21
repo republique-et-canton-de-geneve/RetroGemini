@@ -40,7 +40,6 @@ const sessionExport: Record<keyof typeof en, string> = {
   'sessionExport.doc.template': 'Modèle',
   'sessionExport.doc.participants': 'Participants',
   'sessionExport.doc.anonymous': 'session anonyme',
-  'sessionExport.doc.mood': "Météo de l'humeur",
   'sessionExport.doc.roti': 'ROTI (retour sur le temps investi)',
   'sessionExport.doc.score': '{score} / 5',
   'sessionExport.doc.votes_one': '{count} vote',

@@ -422,7 +422,11 @@ state gets that state another way
 only content is an icon and a count is named in words, the count it shows
 first** (WCAG 2.5.3): a card's comments button is "2 comments", a proposal's
 votes "1 vote for" and "Vote neutral" (the icon read as a name said
-"comment 2", "thumb_up 1" and, for a neutral vote, "remove"). **A choice that stays chosen says so as a state, not only as a
+"comment 2", "thumb_up 1" and, for a neutral vote, "remove"). The Welcome
+step's answers were an emoji alone, read by its Unicode name ("cloud with
+lightning and rain"). Each now shows its words and is named by them, with its
+place on the scale after them ("Stormy, 1 of 5"; *Opening question*,
+`mood.md`). **A choice that stays chosen says so as a state, not only as a
 colour**: a button that selects one option among several carries
 `aria-pressed` (the Welcome phase's moods, Discuss's *Move On*, the ROTI
 scores of both session types, the health check's survey scores, the invite

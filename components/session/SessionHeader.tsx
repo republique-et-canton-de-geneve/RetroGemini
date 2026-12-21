@@ -9,6 +9,7 @@ import { getRetroPhaseDefaultTimerSeconds } from './retroTips';
 import { DEFAULT_TIMER_SECONDS } from '../../utils/sessionTimer';
 import ViewerAvatarButton from './ViewerAvatarButton';
 import { isOpenBoard } from '../../utils/openBoard';
+import { moodAnswersOf } from '../../utils/moodQuestions.js';
 
 interface Props {
   session: RetroSession;
@@ -205,7 +206,7 @@ const SessionHeader: React.FC<Props> = ({
           {board
             ? participantsCount
             : session.phase === 'WELCOME'
-            ? `${activeCount(session.happiness)}/${participantsCount}`
+            ? `${activeCount(moodAnswersOf(session))}/${participantsCount}`
             : session.phase === 'CLOSE'
             ? `${activeCount(session.roti)}/${participantsCount}`
             : `${activeFinishedCount}/${participantsCount}`}
@@ -218,7 +219,7 @@ const SessionHeader: React.FC<Props> = ({
         <span className="text-xs text-slate-500 sr-only 2xl:not-sr-only">
           {board
             ? t('phases.header.progressConnected')
-            : session.phase === 'CLOSE' ? t('phases.header.progressVoted') : t('phases.header.progressFinished')}
+            : session.phase === 'CLOSE' || session.phase === 'WELCOME' ? t('phases.header.progressVoted') : t('phases.header.progressFinished')}
         </span>
       </div>
 
