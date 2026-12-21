@@ -929,6 +929,21 @@ const App: React.FC = () => {
     );
   }
 
+  // Leaving a session: from its own exit, or from the fallback shown when it
+  // fails to render, where a reload would only reopen it (*When a screen fails*).
+  const leaveSession = (tab: 'RETROS' | 'HEALTH_CHECKS') => {
+      // Refresh data before exiting
+      showLatestTeam(currentTeam.id);
+
+      if (currentUser?.role === 'participant') {
+        handleLeaveTeam();
+        return;
+      }
+
+      setDashboardTab(tab);
+      setView('DASHBOARD');
+  };
+
   // Common Header Logic
   const renderHeader = () => {
     if (!currentUser || !currentTeam) return null;
@@ -982,7 +997,7 @@ const App: React.FC = () => {
         {view === 'SESSION' && activeSessionId && (
             // A render error shows a translated fallback, not a blank page
             // (docs/agents/session-shared.md → *When a screen fails*).
-            <ErrorBoundary key={activeSessionId}>
+            <ErrorBoundary key={activeSessionId} onLeave={() => leaveSession('RETROS')}>
             <Session
                 team={currentTeam}
                 currentUser={currentUser}
@@ -994,23 +1009,12 @@ const App: React.FC = () => {
                 // expired (audit H12): send the user back to the login screen
                 // rather than to a dashboard that cannot authenticate either.
                 onSessionExpired={handleSessionExpired}
-                onExit={() => {
-                    // Refresh data before exiting
-                    showLatestTeam(currentTeam.id);
-
-                    if (currentUser?.role === 'participant') {
-                      handleLeaveTeam();
-                      return;
-                    }
-
-                    setDashboardTab('RETROS');
-                    setView('DASHBOARD');
-                }}
+                onExit={() => leaveSession('RETROS')}
             />
             </ErrorBoundary>
         )}
         {view === 'HEALTH_CHECK' && activeHealthCheckId && (
-            <ErrorBoundary key={activeHealthCheckId}>
+            <ErrorBoundary key={activeHealthCheckId} onLeave={() => leaveSession('HEALTH_CHECKS')}>
             <HealthCheckSession
                 team={currentTeam}
                 currentUser={currentUser}
@@ -1019,18 +1023,7 @@ const App: React.FC = () => {
                 sessionId={activeHealthCheckId}
                 // See the retrospective session above (audit H12).
                 onSessionExpired={handleSessionExpired}
-                onExit={() => {
-                    // Refresh data before exiting
-                    showLatestTeam(currentTeam.id);
-
-                    if (currentUser?.role === 'participant') {
-                      handleLeaveTeam();
-                      return;
-                    }
-
-                    setDashboardTab('HEALTH_CHECKS');
-                    setView('DASHBOARD');
-                }}
+                onExit={() => leaveSession('HEALTH_CHECKS')}
             />
             </ErrorBoundary>
         )}

@@ -54,6 +54,7 @@ const shared = {
   'shared.errorBoundary.title': 'Something went wrong',
   'shared.errorBoundary.body': 'This part of the page could not be shown. Reload the page to try again: what was saved is kept.',
   'shared.errorBoundary.reload': 'Reload the page',
+  'shared.errorBoundary.leave': 'Leave the session',
 };
 
 export default shared;

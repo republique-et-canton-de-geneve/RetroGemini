@@ -150,6 +150,10 @@ const figure = (page: Page, label: string) => page.locator('dt').filter({ hasTex
 test.describe('the Insights tab', () => {
   test('reads a team’s history: figures, trends with their tables, words, and a period to choose', async ({ page }, testInfo) => {
     await createTeam(page, `E2E-Insights-${Date.now()}`);
+    // The error boundaries let a render error through in a browser that
+    // automation drives (components/common/surfaceRenderErrors.ts): a screen
+    // that fails unmounts the page and fails the run, not shows a fallback.
+    expect(await page.evaluate(() => navigator.webdriver)).toBe(true);
 
     // A team with no session yet: one empty state, and nothing to choose.
     await page.getByRole('button', { name: 'Insights', exact: true }).click();

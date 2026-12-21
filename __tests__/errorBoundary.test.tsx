@@ -48,6 +48,31 @@ describe('the error boundary', () => {
     expect(logged.mock.calls.some(call => call.some(arg => String(arg).includes('render failed')))).toBe(true);
   });
 
+  // A session screen has no header around it, and the app reopens the session
+  // a reload left: a render error that happens every time looped between the
+  // fallback and a reload (review of the lane). Given a way out, the fallback
+  // offers it beside the reload.
+  it('offers to leave the session when given a way out, from the keyboard too', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const reload = vi.fn();
+    const leave = vi.fn();
+    render(
+      <LanguageProvider initialLanguage="fr">
+        <ErrorBoundary surfaceErrors={false} onReload={reload} onLeave={leave}>
+          <Broken />
+        </ErrorBoundary>
+      </LanguageProvider>
+    );
+
+    const button = screen.getByRole('button', { name: 'Quitter la session' });
+    await userEvent.tab();
+    await userEvent.tab();
+    expect(document.activeElement).toBe(button);
+    await userEvent.keyboard('{Enter}');
+    expect(leave).toHaveBeenCalledTimes(1);
+    expect(reload).not.toHaveBeenCalled();
+  });
+
   it('says it in English too', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     render(
@@ -59,6 +84,8 @@ describe('the error boundary', () => {
     );
     expect(screen.getByRole('alert').textContent).toContain('Something went wrong');
     expect(screen.getByRole('button', { name: 'Reload the page' })).toBeTruthy();
+    // No way out given (the Dashboard's boundaries, under the header): no second button.
+    expect(screen.getAllByRole('button')).toHaveLength(1);
   });
 
   it('writes its words at a measured contrast on its card', () => {
@@ -119,6 +146,30 @@ describe('where it stands', () => {
     visit(source, false);
     return found && inside;
   };
+
+  // The attributes of the <ErrorBoundary> element that holds `tag`.
+  const boundaryAttributes = (file: string, tag: string): string[] => {
+    const source = ts.createSourceFile(file, readFileSync(path.resolve(__dirname, '..', file), 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    let attributes: string[] | null = null;
+    const visit = (node: ts.Node, boundary: ts.JsxOpeningElement | null) => {
+      const opening = ts.isJsxElement(node) ? node.openingElement : ts.isJsxSelfClosingElement(node) ? node : null;
+      const name = opening?.tagName.getText();
+      if (name === tag && boundary && attributes === null) {
+        attributes = boundary.attributes.properties.map((property) => property.name?.getText() ?? '');
+      }
+      const within = name === 'ErrorBoundary' && ts.isJsxElement(node) ? node.openingElement : boundary;
+      ts.forEachChild(node, (child) => visit(child, within));
+    };
+    visit(source, null);
+    return attributes ?? [];
+  };
+
+  it('gives each session screen a way out of its fallback', () => {
+    expect(boundaryAttributes('App.tsx', 'Session')).toContain('onLeave');
+    expect(boundaryAttributes('App.tsx', 'HealthCheckSession')).toContain('onLeave');
+    // The Dashboard's stays under the header, which is its way out.
+    expect(boundaryAttributes('App.tsx', 'Dashboard')).not.toContain('onLeave');
+  });
 
   it('wraps the Dashboard, both session screens and every Dashboard tab', () => {
     // The Dashboard's own body reads the raw record lists before any tab

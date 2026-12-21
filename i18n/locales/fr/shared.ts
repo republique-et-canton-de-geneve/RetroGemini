@@ -53,6 +53,7 @@ const shared: Record<keyof typeof en, string> = {
   'shared.errorBoundary.title': 'Un problème est survenu',
   'shared.errorBoundary.body': "Cette partie de la page n'a pas pu s'afficher. Rechargez la page pour réessayer : ce qui a été enregistré est conservé.",
   'shared.errorBoundary.reload': 'Recharger la page',
+  'shared.errorBoundary.leave': 'Quitter la session',
 };
 
 export default shared;

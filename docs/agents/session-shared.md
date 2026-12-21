@@ -260,24 +260,39 @@ change to it lands in both.**
   stays usable (leave the team, announcements); and the Dashboard's tab
   content sits in a second one keyed by the tab, below the tab bar, so the
   other tabs stay one click away and start afresh. The fallback is one card
-  for all of them (`role="alert"`, the shared `CARD` and `PRIMARY_BUTTON`
-  recipes): "Something went wrong", that this part of the page could not be
-  shown, and a "Reload the page" button, in the reader's language
-  (`shared.errorBoundary.*`). Reloading is the way back on purpose: the app
+  for all of them (`role="alert"`, the shared `CARD`, `PRIMARY_BUTTON` and
+  `SECONDARY_BUTTON` recipes): "Something went wrong", that this part of the
+  page could not be shown, and a "Reload the page" button, in the reader's
+  language (`shared.errorBoundary.*`). Reloading is the way back: the app
   restores the open view and session from its saved state, and what the
-  server holds is kept. The error goes to the console with React's component
-  stack (`[ErrorBoundary]`). In the unit tests the boundary lets the error
-  through (`surfaceErrors` defaults to on when `import.meta.env.MODE` is
-  `test`), so no test passes on a fallback by mistake; give it
-  `surfaceErrors={false}` to test the fallback itself
-  (`errorBoundary.test.tsx`, which also reads `App.tsx` and `Dashboard.tsx`
-  with the TypeScript parser to keep every screen inside one and the tab bar
-  outside). Residuals: a boundary catches what its children render, not an
-  event handler, a timer or a promise, nor `App.tsx`'s own shell and header;
-  and a session screen behind the fallback has unmounted, so the person has
-  left its room until they reload. The readers of the stored records are
-  meant to be total all the same (*Insights*, `storedDate.ts`): the boundary
-  is the last resort, not a licence to throw.
+  server holds is kept. A session screen's fallback also offers **"Leave the
+  session"** (`onLeave`, the same exit as the screen's own, `leaveSession`
+  in `App.tsx`: the Dashboard for the facilitator, the login screen for a
+  participant): it has no header around it, and a reload reopens the
+  session, so an error that happens on every render looped between the
+  fallback and a reload. The Dashboard's boundaries offer no second button:
+  the header is their way out. The error goes to the console with React's
+  component stack (`[ErrorBoundary]`). The boundary lets the error through,
+  unless its `surfaceErrors` prop says otherwise, in the unit tests
+  (`import.meta.env.MODE` is `test`) and in a browser that automation drives
+  (`navigator.webdriver`, which Playwright's Chromium sets:
+  `components/common/surfaceRenderErrors.ts`), so no test, unit or
+  end-to-end, passes on a fallback by mistake: under Playwright a caught
+  error left the header and the tab bar standing, and a step that only
+  looked at them passed. Give it `surfaceErrors={false}` to test the
+  fallback itself (`errorBoundary.test.tsx`, which also reads `App.tsx` and
+  `Dashboard.tsx` with the TypeScript parser to keep every screen inside one,
+  the tab bar outside, and a way out on each session screen's;
+  `errorBoundaryAutomation.test.tsx`; `e2e/insights.spec.ts` checks that the
+  e2e browser says automation drives it). Residuals: a boundary catches what
+  its children render, not an event handler, a timer or a promise, nor
+  `App.tsx`'s own shell and header; a session screen behind the fallback has
+  unmounted, so the person has left its room until they reload or leave; and
+  a browser that automation drives sees a blank page on a render error, as
+  every browser did before the boundaries. The readers of the stored records
+  are meant to be total all the same (*Insights*, `storedDate.ts`,
+  `storedEntries.ts`): the boundary is the last resort, not a licence to
+  throw.
 - **One reaction to a password change** — `components/session/useSessionRevoked.ts`
   (decision D3b). When the team's password is changed under a session, both
   screens pause editing and say so in the connection banner and the header chip
