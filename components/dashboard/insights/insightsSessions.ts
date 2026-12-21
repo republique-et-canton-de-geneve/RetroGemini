@@ -2,6 +2,7 @@ import type { ActionItem, HealthCheckSession, RetroSession } from '../../../type
 import { isLanguage } from '../../../i18n/languages';
 import { cardsVisibleToEveryone, isOpenBoard } from '../../../utils/openBoard';
 import { effectiveSessionStatus } from '../../../utils/sessionStatus';
+import { DEFAULT_MOOD_QUESTION, moodAnswersOf, moodQuestionOf, type MoodQuestionId } from '../../../utils/moodQuestions.js';
 import { retroRotiSummary, type RetroRotiSummary, ROTI_MAX } from '../retroRoti';
 import type { CardText } from './insightsWords';
 import { readTimestamp, startOfDay } from './insightsPeriod';
@@ -37,7 +38,9 @@ export interface InsightsSession {
   /** How many cards it holds, hidden ones included: a count tells nothing a card says. */
   cards: number;
   roti: RetroRotiSummary | null;
+  /** The opening check, on the question it asked (`moodQuestion`, docs/agents/mood.md). */
   mood: RetroRotiSummary | null;
+  moodQuestion: MoodQuestionId;
   /** The cards everyone could read, with the language they are read in. */
   shownCards: CardText[];
 }
@@ -84,6 +87,7 @@ export const readRetro = (value: unknown): RetroSession | null => {
     tickets: recordsOf(value.tickets),
     actions: readActions(value.actions),
     happiness: recordOf(value.happiness),
+    moodAnswers: recordOf(value.moodAnswers),
     roti: recordOf(value.roti)
   };
 };
@@ -157,6 +161,7 @@ const listedOrRoti = (session: Session): Set<string> => {
 export const retroParticipantCount = (retro: RetroSession): number => {
   const ids = listedOrRoti(retro);
   addKeys(ids, retro.happiness);
+  addKeys(ids, retro.moodAnswers);
   for (const ticket of retro.tickets ?? []) if (typeof ticket?.authorId === 'string' && ticket.authorId) ids.add(ticket.authorId);
   return ids.size;
 };
@@ -183,6 +188,7 @@ const dayOf = (date: string, now: Date): number | null => {
 
 export const retroInsightsSession = (retro: RetroSession, index: number, now: Date): InsightsSession => {
   const language = retro.templateLanguage ?? 'unknown';
+  const moodQuestion = moodQuestionOf(retro);
   return {
     id: retro.id,
     kind: 'retro',
@@ -194,8 +200,11 @@ export const retroInsightsSession = (retro: RetroSession, index: number, now: Da
     participants: retroParticipantCount(retro),
     cards: retro.tickets.length,
     roti: rotiShown(retro) ? retroRotiSummary({ roti: onScale(retro.roti) }) : null,
-    // The mood is averaged by the ROTI's rule: the same 1-to-5 scale, null when nobody answered.
-    mood: moodShown(retro) ? retroRotiSummary({ roti: onScale(retro.happiness) }) : null,
+    // The mood is averaged by the ROTI's rule: the same 1-to-5 scale, null when
+    // nobody answered. Only the answers to the question the retrospective
+    // asked, read as the meeting export reads them (utils/moodQuestions.js).
+    mood: moodShown(retro) ? retroRotiSummary({ roti: moodAnswersOf(retro, moodQuestion) }) : null,
+    moodQuestion,
     shownCards: cardsShownToEveryone(retro)
       ? retro.tickets.filter((ticket) => typeof ticket.text === 'string').map((ticket) => ({ text: ticket.text, language }))
       : []
@@ -214,6 +223,7 @@ export const healthCheckInsightsSession = (healthCheck: HealthCheckSession, inde
   cards: 0,
   roti: rotiShown(healthCheck) ? retroRotiSummary({ roti: onScale(healthCheck.roti) }) : null,
   mood: null,
+  moodQuestion: DEFAULT_MOOD_QUESTION,
   shownCards: []
 });
 

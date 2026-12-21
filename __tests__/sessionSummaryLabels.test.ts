@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import enExport from '../i18n/locales/en/sessionExport';
 import frExport from '../i18n/locales/fr/sessionExport';
+import enMood from '../i18n/locales/en/mood';
+import frMood from '../i18n/locales/fr/mood';
 import { SUMMARY_LABELS, summaryLanguage, summaryTranslator } from '../utils/sessionSummaryLabels.js';
 
 /**
@@ -13,10 +15,16 @@ import { SUMMARY_LABELS, summaryLanguage, summaryTranslator } from '../utils/ses
 const documentEntries = (dictionary: Record<string, string>) =>
   Object.fromEntries(Object.entries(dictionary).filter(([key]) => key.startsWith('sessionExport.doc.')));
 
+// The opening questions' names (docs/agents/mood.md), which label the
+// retrospective's opening check in the document.
+const questionNames = (dictionary: Record<string, string>) =>
+  Object.fromEntries(Object.entries(dictionary).filter(([key]) => /^mood\.question\.[a-z]+\.name$/.test(key)));
+
 describe('the summary document words', () => {
   it('are the dictionaries own, in both languages', () => {
-    expect(SUMMARY_LABELS.en).toEqual(documentEntries(enExport));
-    expect(SUMMARY_LABELS.fr).toEqual(documentEntries(frExport));
+    expect(SUMMARY_LABELS.en).toEqual({ ...documentEntries(enExport), ...questionNames(enMood) });
+    expect(SUMMARY_LABELS.fr).toEqual({ ...documentEntries(frExport), ...questionNames(frMood) });
+    expect(Object.keys(questionNames(enMood))).toHaveLength(6);
   });
 
   it('read a language the server does not know as English', () => {

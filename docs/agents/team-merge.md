@@ -111,6 +111,10 @@ Rules that look like details and are not:
   list that is not one refuses the merge (`COLLECTION_FIELDS`). The digest has
   an `agreements` part only when the team holds some, so every provenance
   signed before them still matches (see *Team agreements*).
+- **The opening question's answers follow their member.** `moodAnswers`
+  (*Opening question*) is re-keyed through the member map, as `happiness` is
+  (`rewriteRetro`), so a member the merge renamed keeps their answers
+  (`__tests__/teamMerge.test.ts`).
 - **Jira: links travel, the token does not.** An action's `jira` is
   record-owned like `done` (`RECORD_OWNED_ACTION_FIELDS`), the merged team takes
   the primary's `jiraTarget` by the unknown-key rule, and `jiraClaims` and

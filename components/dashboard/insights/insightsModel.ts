@@ -14,6 +14,7 @@ import {
   type SessionKind
 } from './insightsSessions';
 import { rankWords, type RankedWord } from './insightsWords';
+import { DEFAULT_MOOD_QUESTION, MOOD_QUESTION_IDS, type MoodQuestionId } from '../../../utils/moodQuestions.js';
 
 /**
  * Every number of the Insights tab, from the team record the dashboard
@@ -31,7 +32,10 @@ import { rankWords, type RankedWord } from './insightsWords';
  *   retrospective and every per-session trend.
  * - The ROTI and the mood are averaged by `retroRotiSummary`, the rule of the
  *   Retros tab, and read only where the session shows them (insightsSessions).
- *   The trend's average weighs each session the same.
+ *   The trend's average weighs each session the same. The mood trend is the
+ *   sprint question's, as it always was; each other opening question a
+ *   retrospective of the period asked has a trend of its own
+ *   (docs/agents/mood.md).
  * - The impact is the Retros tab's own line (`retroImpactSummaries`), drawn
  *   only while the team rates its closed actions.
  */
@@ -53,6 +57,12 @@ export interface Trend {
   average: number | null;
 }
 
+/** The trend of an opening question other than the sprint one. */
+export interface MoodQuestionTrend {
+  question: MoodQuestionId;
+  trend: Trend;
+}
+
 export interface Insights {
   period: InsightsPeriod;
   /** Midnight of the period's first day, or null for all time. */
@@ -70,7 +80,8 @@ export interface Insights {
   months: MonthCount[];
   closedWithoutDate: number;
   impactEnabled: boolean;
-  trends: { roti: Trend; mood: Trend; participants: Trend; impact: Trend };
+  /** `otherMoods`: the other opening questions with a point, in the pickers' order. */
+  trends: { roti: Trend; mood: Trend; participants: Trend; impact: Trend; otherMoods: MoodQuestionTrend[] };
   words: { list: RankedWord[]; cards: number };
 }
 
@@ -127,11 +138,16 @@ export const computeInsights = (team: Team, period: InsightsPeriod, now: Date): 
 
   const roti: TrendPoint[] = [];
   const mood: TrendPoint[] = [];
+  const otherMoods = new Map<MoodQuestionId, TrendPoint[]>();
   const participants: TrendPoint[] = [];
   const impact: TrendPoint[] = [];
   for (const session of charted) {
     if (session.roti) roti.push(pointOf(session, session.roti.average, session.roti.count));
-    if (session.mood) mood.push(pointOf(session, session.mood.average, session.mood.count));
+    if (session.mood) {
+      const point = pointOf(session, session.mood.average, session.mood.count);
+      if (session.moodQuestion === DEFAULT_MOOD_QUESTION) mood.push(point);
+      else otherMoods.set(session.moodQuestion, [...(otherMoods.get(session.moodQuestion) ?? []), point]);
+    }
     if (session.participants > 0) participants.push(pointOf(session, session.participants));
     const sessionImpact = session.kind === 'retro' ? impactByRetro?.get(session.id) : null;
     if (sessionImpact) impact.push(pointOf(session, sessionImpact.average, sessionImpact.ratedCount));
@@ -157,7 +173,16 @@ export const computeInsights = (team: Team, period: InsightsPeriod, now: Date): 
     months: actionReading.months,
     closedWithoutDate: actionReading.closedWithoutDate,
     impactEnabled,
-    trends: { roti: trendOf(roti), mood: trendOf(mood), participants: trendOf(participants), impact: trendOf(impact) },
+    trends: {
+      roti: trendOf(roti),
+      mood: trendOf(mood),
+      participants: trendOf(participants),
+      impact: trendOf(impact),
+      otherMoods: MOOD_QUESTION_IDS.flatMap((question) => {
+        const points = otherMoods.get(question);
+        return points ? [{ question, trend: trendOf(points) }] : [];
+      })
+    },
     words: { list: rankWords(shownCards), cards: shownCards.length }
   };
 };

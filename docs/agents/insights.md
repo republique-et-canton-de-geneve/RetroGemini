@@ -77,6 +77,15 @@ lists the tab. The text is the `insights.` namespace (`i18n/locales/*/insights.t
   Group on, or finished). A card nobody else saw yet counts in the number of
   cards, never in the words. The averages are `retroRotiSummary`'s, the Retros
   tab's rule, over the 1-to-5 votes.
+- **One mood chart per opening question** (*Opening question*, `mood.md`). A
+  retrospective's mood is the answers to the question its Welcome step asked,
+  read through `moodAnswersOf`, the one reader the step and the export use.
+  - The "Happiness check per retrospective" chart stays the sprint
+    question's, so its points are those it always drew.
+  - Each other question with at least one point gets its own chart, "{name}
+    per retrospective", in the catalogue's order (`trends.otherMoods`). A
+    question with no point gets no empty frame.
+  - Who answered any question counts among the session's participants.
 - **Anonymous sessions count like the others.** No figure involves an author:
   the participants of a session are the union of the people listed, those who
   rated, voted a mood or a ROTI, and the ids that wrote a card, counted and
@@ -186,9 +195,11 @@ lists the tab. The text is the `insights.` namespace (`i18n/locales/*/insights.t
 - **A count inside a sentence** ("1234 cards read") is `tp`'s raw count,
   without grouping, as everywhere `tp` is used; the figures themselves go
   through `Intl`.
-- **Rolling updates.** No new field, no new route, no stored state: an older
-  pod serves the same record, and an older bundle simply has no Insights tab.
-  Nothing can be erased by either.
+- **Rolling updates.** The tab adds no field, no route and no stored state: an
+  older pod serves the same record, and an older bundle simply has no Insights
+  tab. Nothing can be erased by either. It reads the opening question's two
+  optional fields (*Opening question*); a retrospective without them is the
+  sprint question's, as before.
 
 ## Guarding tests
 
@@ -208,6 +219,8 @@ lists the tab. The text is the `insights.` namespace (`i18n/locales/*/insights.t
   `dashboard-insights`, at zero.
 - `e2e/no-stray-scrollbars.spec.ts`: the seven French dashboard tabs fit from
   1024px.
+- `__tests__/insightsMood.test.tsx`: a chart per opening question, the sprint
+  series unchanged, an answer never charted under another question.
 - Pinned by name since review: a health check carrying `tickets` or
   `happiness` of any type, and the participants read by kind
   (`insightsModel.test.ts`); the backlog figure in every period

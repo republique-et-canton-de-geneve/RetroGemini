@@ -18,6 +18,8 @@
  * keeps its lines, each escaped on its own.
  */
 
+import { DEFAULT_MOOD_QUESTION, isMoodQuestion, moodQuestionNameKey } from './moodQuestions.js';
+
 /** @typedef {import('./sessionSummary.js').SessionSummary} SessionSummary */
 /** @typedef {import('./sessionSummary.js').SummaryAction} SummaryAction */
 /** @typedef {import('./sessionSummary.js').SummaryScore} SummaryScore */
@@ -151,7 +153,9 @@ export const summaryFields = (summary, labels) => {
     value: who ? `${summary.participantCount} (${who})` : String(summary.participantCount)
   });
   if (summary.kind === 'retrospective' && summary.mood) {
-    items.push({ label: labels.t('sessionExport.doc.mood'), value: scoreText(summary.mood, labels) });
+    // Labelled with the name of the question it asked (docs/agents/mood.md).
+    const question = isMoodQuestion(summary.moodQuestion) ? summary.moodQuestion : DEFAULT_MOOD_QUESTION;
+    items.push({ label: labels.t(moodQuestionNameKey(question)), value: scoreText(summary.mood, labels) });
   }
   if (summary.roti) items.push({ label: labels.t('sessionExport.doc.roti'), value: scoreText(summary.roti, labels) });
   return items;

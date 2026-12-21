@@ -214,6 +214,13 @@ action, saved wherever the action is. The facilitator's
 switch of the automatic check is `settings.aiActionReview` (absent means on), a
 protected settings field (`server/services/sessionGuard.js`).
 
+The Welcome step's opening question (*Opening question*, `mood.md`) is
+`settings.moodQuestion`, absent for the sprint question, and it is a protected
+settings field too. The sprint question's answers stay in `happiness`. The
+other questions' answers are `moodAnswers[userId][questionId]`, a score from
+1 to 5. Both fields are optional: a session without them asks the sprint
+question, as every session before them did.
+
 `teamFeedbacks` is stored on the record and stripped from every team-side
 answer (`sanitizeTeamForClient`): the Feedback Hub reads `/api/feedbacks/*`,
 no client version read it from a team, and its inline images were the largest

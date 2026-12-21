@@ -4,8 +4,10 @@
  * summary e-mail, and the tests.
  *
  * They are the `sessionExport.doc.*` entries of
- * `i18n/locales/{en,fr}/sessionExport.ts`, re-declared here because those
- * files are TypeScript, as `utils/jiraIssueContent.js` does for its words;
+ * `i18n/locales/{en,fr}/sessionExport.ts`, and the opening questions' names
+ * (`mood.question.*.name` of `i18n/locales/{en,fr}/mood.ts`), which label a
+ * retrospective's opening check, re-declared here because those files are
+ * TypeScript, as `utils/jiraIssueContent.js` does for its words;
  * `__tests__/sessionSummaryLabels.test.ts` fails if the two drift. The screens
  * render a summary with the app's own translator (`t`, `tp`) and the server
  * with `summaryTranslator`, so the same document reads the same either way.
@@ -37,7 +39,6 @@ const en = {
   'sessionExport.doc.template': 'Template',
   'sessionExport.doc.participants': 'Participants',
   'sessionExport.doc.anonymous': 'anonymous session',
-  'sessionExport.doc.mood': 'Happiness check',
   'sessionExport.doc.roti': 'ROTI (return on time invested)',
   'sessionExport.doc.score': '{score} / 5',
   'sessionExport.doc.votes_one': '{count} vote',
@@ -79,7 +80,13 @@ const en = {
   'sessionExport.doc.closed': 'Closed',
   'sessionExport.doc.origin': 'Origin',
   'sessionExport.doc.backlog': 'Global backlog',
-  'sessionExport.doc.jira': 'Jira issue'
+  'sessionExport.doc.jira': 'Jira issue',
+  'mood.question.sprint.name': 'Happiness check',
+  'mood.question.energy.name': 'Energy level',
+  'mood.question.safety.name': 'Psychological safety',
+  'mood.question.collaboration.name': 'Team collaboration',
+  'mood.question.workload.name': 'Workload',
+  'mood.question.confidence.name': 'Confidence'
 };
 
 /** @type {Record<keyof typeof en, string>} */
@@ -93,7 +100,6 @@ const fr = {
   'sessionExport.doc.template': 'Modèle',
   'sessionExport.doc.participants': 'Participants',
   'sessionExport.doc.anonymous': 'session anonyme',
-  'sessionExport.doc.mood': "Météo de l'humeur",
   'sessionExport.doc.roti': 'ROTI (retour sur le temps investi)',
   'sessionExport.doc.score': '{score} / 5',
   'sessionExport.doc.votes_one': '{count} vote',
@@ -135,7 +141,13 @@ const fr = {
   'sessionExport.doc.closed': 'Clôture',
   'sessionExport.doc.origin': 'Origine',
   'sessionExport.doc.backlog': 'Liste globale des actions',
-  'sessionExport.doc.jira': 'Ticket Jira'
+  'sessionExport.doc.jira': 'Ticket Jira',
+  'mood.question.sprint.name': "Météo de l'humeur",
+  'mood.question.energy.name': "Niveau d'énergie",
+  'mood.question.safety.name': 'Sécurité psychologique',
+  'mood.question.collaboration.name': "Collaboration d'équipe",
+  'mood.question.workload.name': 'Charge de travail',
+  'mood.question.confidence.name': 'Confiance'
 };
 
 /** Both languages' document words, keyed as the TypeScript dictionaries key them. */

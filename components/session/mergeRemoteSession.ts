@@ -1,6 +1,8 @@
 import { RetroSession, RetroSettings, HealthCheckSession, ActionItem, ActionImpactVote } from '../../types';
 import { restoreLostInvitees } from './sessionInvitees';
 import { dropAgreementDecisionClaims, mergeOwnAgreementChanges, registerOwnAgreementChanges } from './agreements/agreementLedger';
+import { mergeOwnMoodAnswers, registerOwnMoodAnswers } from './mood/moodLedger';
+import { moodQuestionOf } from '../../utils/moodQuestions.js';
 import { capVotes, keepOneVotePerItem, voteBudget } from '../../utils/voteBudget';
 import { readSpeakerDraw } from '../../utils/speakerDraw';
 
@@ -154,8 +156,8 @@ const ownKey = {
 } as const;
 
 // The settings a facilitator changes one click at a time — the open board's
-// settings dialog and the Vote phase's bar. Facilitator-only content
-// (`sessionGuard.js`), claimed like the review summary.
+// settings dialog, the Vote phase's bar and the Welcome step's question.
+// Facilitator-only content (`sessionGuard.js`), claimed like the review summary.
 const CLAIMED_SETTINGS = [
   'isAnonymous',
   'revealBrainstorm',
@@ -164,7 +166,8 @@ const CLAIMED_SETTINGS = [
   'voteCountHidden',
   'unlimitedVotes',
   'maxVotes',
-  'oneVotePerTicket'
+  'oneVotePerTicket',
+  'moodQuestion'
 ] as const satisfies readonly (keyof RetroSettings)[];
 type ClaimedSetting = (typeof CLAIMED_SETTINGS)[number];
 
@@ -178,10 +181,12 @@ const FACILITATOR_ONLY_KEYS: readonly string[] = [
   ...CLAIMED_SETTINGS.map(key => ownKey.setting(key))
 ];
 
-// A setting as the screen reads it: unset is off, and an unset colour is by topic.
+// A setting as the screen reads it: unset is off, an unset colour is by topic,
+// and an unset question is the sprint one.
 const settingOf = (settings: RetroSettings, key: ClaimedSetting): unknown => {
   if (key === 'maxVotes') return settings.maxVotes;
   if (key === 'colorBy') return settings.colorBy || 'topic';
+  if (key === 'moodQuestion') return moodQuestionOf({ settings });
   return !!settings[key];
 };
 
@@ -396,6 +401,7 @@ const registerOwnRetroChanges = (
   registerOwnAgreementChanges(before, after, userId, claim);
 
   if (before.happiness?.[userId] !== after.happiness?.[userId]) claim(ownKey.happiness);
+  registerOwnMoodAnswers(before, after, userId, claim);
   if (before.roti?.[userId] !== after.roti?.[userId]) claim(ownKey.roti);
   if (hasOwnEntry(before.finishedUsers, userId) !== hasOwnEntry(after.finishedUsers, userId)) {
     claim(ownKey.finished);
@@ -675,6 +681,9 @@ const mergeRemoteRetroSession = (
   // --- Own happiness / ROTI votes.
   if (ownValueWins(ledger, ownKey.happiness, incoming.happiness[userId] === prev.happiness[userId], now)) {
     merged.happiness = withOwnEntry(incoming.happiness, userId, prev.happiness[userId]);
+    divergent = true;
+  }
+  if (mergeOwnMoodAnswers(merged, incoming, prev, userId, (key, matches) => ownValueWins(ledger, key, matches, now))) {
     divergent = true;
   }
   if (ownValueWins(ledger, ownKey.roti, incoming.roti[userId] === prev.roti[userId], now)) {

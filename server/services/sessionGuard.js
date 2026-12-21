@@ -103,7 +103,11 @@ const PROTECTED_SETTINGS_FIELDS = [
   // server/services/proposalReviews.js; absent means on): the facilitator's
   // call, in retros and health checks alike. A participant who could write it
   // would switch the check off for everyone, or on against that call.
-  'aiActionReview'
+  'aiActionReview',
+  // The Welcome step's opening question (utils/moodQuestions.js; absent means
+  // the sprint question). A participant who could write it would change the
+  // question everyone is answering. The answers themselves are everyone's.
+  'moodQuestion'
 ];
 
 // Deep structural equality, insensitive to object key order, with null and

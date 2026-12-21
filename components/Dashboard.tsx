@@ -27,6 +27,9 @@ import { ROTI_MAX, retroRotiSummary } from './dashboard/retroRoti';
 import StarRating from './common/StarRating';
 import { isActionImpactRatingEnabled } from './session/closedActionsForRating';
 import SessionFacilitatorField from './dashboard/SessionFacilitatorField';
+import NewRetroMoodQuestionField from './dashboard/NewRetroMoodQuestionField';
+import { initialMoodQuestion } from './dashboard/newRetroMoodQuestion';
+import { DEFAULT_MOOD_QUESTION, type MoodQuestionId } from '../utils/moodQuestions.js';
 import SessionExportButton from './sessionExport/SessionExportButton';
 import { groupHealthChecksByTemplate } from './dashboard/healthCheckUtils';
 import ReleaseAnalysisModal from './dashboard/ReleaseAnalysisModal';
@@ -245,6 +248,8 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
   // A guided retrospective, or an open board (utils/openBoard.ts): every card
   // activity on one screen, kept open. Reset each time the dialog opens.
   const [boardType, setBoardType] = useState<'guided' | 'open'>('guided');
+  // The Welcome step's opening question (docs/agents/mood.md), set again each time the dialog opens.
+  const [newRetroMoodQuestion, setNewRetroMoodQuestion] = useState<MoodQuestionId>(DEFAULT_MOOD_QUESTION);
   const [showRetroTemplateBuilder, setShowRetroTemplateBuilder] = useState(false);
   const [retroTemplateName, setRetroTemplateName] = useState('');
   const [retroTemplateCols, setRetroTemplateCols] = useState<Column[]>(() => [
@@ -326,6 +331,7 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
     setIsAnonymous(false);
     setNewSessionFacilitatorId('');
     setBoardType('guided');
+    setNewRetroMoodQuestion(initialMoodQuestion(team.retrospectives));
     setShowNewRetroModal(true);
   };
 
@@ -448,7 +454,8 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
       templateLanguage,
       ...(boardType === 'open' ? { openBoard: true } : {}),
       ...(keepsNameNumbers ? { nameIncrements: nameCountsUp } : {}),
-      ...(newSessionFacilitatorId ? { facilitatorId: newSessionFacilitatorId } : {})
+      ...(newSessionFacilitatorId ? { facilitatorId: newSessionFacilitatorId } : {}),
+      ...(boardType === 'guided' && newRetroMoodQuestion !== DEFAULT_MOOD_QUESTION ? { moodQuestion: newRetroMoodQuestion } : {})
     });
     
     // Save template if name provided during creation of CUSTOM
@@ -843,7 +850,7 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
 
                   {!isCreatingCustom ? (
                       <div className="space-y-6">
-                        {/* The three settings of the new session: one panel, hairlines
+                        {/* The settings of the new session: one panel, hairlines
                             between them, rather than a box per setting. */}
                         <div className="rounded-xl border border-slate-200 divide-y divide-slate-200">
                         <div className="p-4">
@@ -917,6 +924,10 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
                           </div>
                           <p id="template-language-hint" className="text-xs text-slate-600 mt-1.5">{t('templates.language.hint')}</p>
                         </div>
+                        {/* An open board has no Welcome step to ask it at. */}
+                        {boardType === 'guided' && (
+                          <NewRetroMoodQuestionField id="new-retro-mood-question" value={newRetroMoodQuestion} onChange={setNewRetroMoodQuestion} />
+                        )}
                         </div>
 
                         {/* Searchable, sorted by kind (docs/agents/content-library.md). */}

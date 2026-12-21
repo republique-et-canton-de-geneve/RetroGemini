@@ -492,6 +492,10 @@ export interface RetroSettings extends SessionTimerSettings {
   // Whether each action added goes to the AI on its own (49.0): absent or true
   // is on, false is off. Facilitator-only (sessionGuard.js).
   aiActionReview?: boolean;
+  // The Welcome step's opening question (utils/moodQuestions.js): absent, or a
+  // value this release does not know, is the sprint question, which writes
+  // `happiness`. Facilitator-only (sessionGuard.js).
+  moodQuestion?: string;
 }
 
 // A teammate the facilitator invited by email while the session was open.
@@ -597,6 +601,9 @@ export interface RetroSession extends RevisionStamped, SessionAgreementFields {
   actionImpactVotes?: Record<string, Record<string, ActionImpactVote>>;
   reviewSummary?: string;
   happiness: Record<string, number>;
+  // userId -> question id -> 1 to 5: the answers to the opening questions other
+  // than the sprint one, which still writes `happiness` (utils/moodQuestions.js).
+  moodAnswers?: Record<string, Record<string, number>>;
   roti: Record<string, number>;
   finishedUsers: string[]; // List of user IDs who clicked "I'm finished"
   autoFinishedUsers?: string[]; // Tracks which users were auto-finished due to using all votes

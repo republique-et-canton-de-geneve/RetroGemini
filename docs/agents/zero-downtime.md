@@ -47,6 +47,17 @@ protect it, so during the rollout a participant's write that pod serves can
 change who was drawn; a client of the previous release ignores the field and
 keeps it in its writes, so it is never dropped. Both end with the last old pod.
 
+The Welcome step's opening question (*Opening question*, `mood.md`) adds two
+optional session fields, `settings.moodQuestion` and `moodAnswers`. The sprint
+question still writes `happiness`, as before. A client of the previous release
+ignores both new fields and keeps them in its writes, so they are never
+dropped. That client always shows the sprint question and writes its answer to
+`happiness`, so while another question is in force the new screens show that
+person as not having answered, until their browser loads the new release. A
+pod of the previous release does not protect `settings.moodQuestion`, so
+during the rollout a participant's write that pod serves can change the
+question. Both end with the last old pod and the last old browser.
+
 ### Architecture for High Availability
 - **Multi-pod support**: Use Redis or PostgreSQL Socket.IO adapter for cross-pod communication
 - **Session persistence**: All session state is saved to database on every update

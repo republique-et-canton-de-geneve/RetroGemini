@@ -6,6 +6,7 @@ import {
   PendingCreation
 } from '../components/session/mergeRemoteSession';
 import { RetroSession } from '../types';
+import { moodAnswersOf, writeMoodAnswer, writeMoodQuestion } from '../utils/moodQuestions.js';
 
 // One participant, two browsers, one user id.
 //
@@ -185,6 +186,7 @@ const makeWorld = (initial: RetroSession, { facilitator }: { facilitator?: strin
     counterHistory: () => accepted.map(s => (s.discussionNextTopicVotes?.[TOPIC] ?? []).length),
     serverVoters: () => server.discussionNextTopicVotes?.[TOPIC] ?? [],
     serverHappiness: () => server.happiness ?? {},
+    serverMood: () => ({ question: server.settings.moodQuestion, answers: server.moodAnswers ?? {} }),
     serverSummary: () => server.reviewSummary,
     // The review summary on every accepted write: a ping-pong between two
     // browsers shows as a value that comes back after it was replaced.
@@ -583,5 +585,59 @@ describe('the facilitator typing the review summary from two browsers', () => {
 
     expect(world.serverSummary()).toBe('From the facilitator, edited');
     expect(world.other.session.reviewSummary).toBe('From the facilitator, edited');
+  });
+});
+
+// The opening question (docs/agents/mood.md): an answer to a question other
+// than the sprint one is the participant's own slice of `moodAnswers`, and the
+// question is the facilitator's setting. Both settle as `happiness` and the
+// facilitator's other settings do.
+describe('the opening question from two browsers', () => {
+  const welcome = (moodQuestion?: string) =>
+    makeSession({ phase: 'WELCOME', settings: { ...makeSession().settings, ...(moodQuestion ? { moodQuestion } : {}) } });
+  const answer = (userId: string, score: number) => (session: RetroSession) => writeMoodAnswer(session, userId, score);
+
+  it('settles after an answer in one browser, and the other shows it', () => {
+    const world = makeWorld(welcome('energy'));
+
+    world.act(world.a, answer(ME, 4));
+    world.settle();
+
+    expect(world.serverMood().answers).toEqual({ [ME]: { energy: 4 } });
+    expect(moodAnswersOf(world.b.session)).toEqual({ [ME]: 4 });
+    expect(moodAnswersOf(world.other.session)).toEqual({ [ME]: 4 });
+  });
+
+  it('settles when both browsers answer at the same time', () => {
+    const world = makeWorld(welcome('energy'));
+
+    world.act(world.a, answer(ME, 2));
+    world.act(world.b, answer(ME, 5));
+    world.settle();
+
+    expect(moodAnswersOf(world.a.session)).toEqual(moodAnswersOf(world.b.session));
+    expect(moodAnswersOf(world.other.session)).toEqual(moodAnswersOf(world.a.session));
+  });
+
+  it('re-applies an own answer healed away by another participant’s concurrent answer', () => {
+    const world = makeWorld(welcome('safety'));
+
+    world.act(world.a, answer(ME, 3));
+    world.act(world.other, answer(OTHER, 1));
+    world.settle();
+
+    expect(world.serverMood().answers).toEqual({ [ME]: { safety: 3 }, [OTHER]: { safety: 1 } });
+  });
+
+  it('keeps the facilitator’s latest question, chosen twice before either write is answered', () => {
+    const world = makeWorld(welcome(), { facilitator: ME });
+
+    world.act(world.a, session => writeMoodQuestion(session, 'energy'));
+    world.act(world.a, session => writeMoodQuestion(session, 'workload'));
+    world.settle();
+
+    expect(world.serverMood().question).toBe('workload');
+    expect(world.b.session.settings.moodQuestion).toBe('workload');
+    expect(world.other.session.settings.moodQuestion).toBe('workload');
   });
 });

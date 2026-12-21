@@ -1,4 +1,5 @@
 import { ROTI_FOLLOW_UP_LINK_ID } from './jiraIssueContent.js';
+import { moodAnswersOf, moodQuestionOf } from './moodQuestions.js';
 
 /**
  * The summary of a retrospective or a health check, as data
@@ -87,7 +88,8 @@ import { ROTI_FOLLOW_UP_LINK_ID } from './jiraIssueContent.js';
  * @property {boolean} anonymous
  * @property {number} participantCount
  * @property {string[]} participantNames  Empty for an anonymous session.
- * @property {SummaryScore | null} mood  The happiness check, once revealed.
+ * @property {SummaryScore | null} mood  The opening check, once revealed: the answers to `moodQuestion`.
+ * @property {import('./moodQuestions.js').MoodQuestionId} moodQuestion  The opening question it asked (docs/agents/mood.md).
  * @property {SummaryScore | null} roti  Once revealed.
  * @property {SummaryColumn[]} columns
  * @property {SummaryTopic[]} topics  The topics with a vote or an action, most voted first.
@@ -375,7 +377,10 @@ export const buildRetroSummary = (session, team) => {
   return {
     kind: 'retrospective',
     ...shared,
-    mood: settings.revealHappiness === true ? scoreOf(record.happiness, left) : null,
+    // The opening check on the question the retrospective asked, read as the
+    // Insights tab reads it (utils/moodQuestions.js).
+    mood: settings.revealHappiness === true ? scoreOf(moodAnswersOf(record), left) : null,
+    moodQuestion: moodQuestionOf(record),
     roti: settings.revealRoti === true ? scoreOf(record.roti, left) : null,
     columns: boardColumns,
     topics: ordered
