@@ -89,9 +89,11 @@ const polls = {
   'polls.deleteTitle': 'Delete this poll?',
   'polls.deleteBody': 'The poll “{question}” and its answers will be deleted for everyone.',
   'polls.deleteConfirm': 'Delete',
-  // The session tools button says what needs the viewer.
-  'polls.awaiting_one': '{count} poll awaits your answer',
-  'polls.awaiting_other': '{count} polls await your answer',
+  // The card dialog's tab: one word.
+  'polls.cardTab': 'Poll',
+  // Said in the session's polite live region when someone else asks one.
+  'polls.announce': '{name} asked a poll: {question}',
+  'polls.announceAnonymous': 'New poll: {question}',
   // The meeting export (utils/sessionToolsSummaryLabels.js re-declares these).
   'polls.doc.title': 'Polls',
   'polls.doc.answered_one': 'Answered by {count} participant',

@@ -185,12 +185,14 @@ export const BASELINE: Record<string, number> = {
   'dashboard-insights': 0,
   // e2e/agreements.spec.ts: the Dashboard's team agreements, whole, in force
   // and archived; the dialog that deletes one; the session's team agreements
-  // dialog as a participant (a proposal with its straw vote) and as its
-  // facilitator (an accepted and a rejected proposal); and the Open Actions
-  // step's reminder of the agreements, each scoped.
+  // in the side panel's drawer as a participant (a proposal with its straw
+  // vote; audited in the tools dialog as `session-agreements-dialog` until
+  // 2026-12-21) and as its facilitator (an accepted and a
+  // rejected proposal); and the Open Actions step's reminder of the
+  // agreements, each scoped.
   'dashboard-agreements': 0,
   'agreements-delete-dialog': 0,
-  'session-agreements-dialog': 0,
+  'session-agreements-participant': 0,
   'session-agreements-facilitator': 0,
   'retro-open-actions-agreements': 0,
   // The session-hardening lane, each joined at zero: a retrospective's Discuss
@@ -222,10 +224,11 @@ export const BASELINE: Record<string, number> = {
   // e2e/kudos-polls.spec.ts: the session tools' polls and kudos
   // (docs/agents/session-tools.md), each scoped: the form that asks a poll,
   // with a preset and with options of one's own; an open poll with its
-  // results hidden, then shown; the dialog that deletes one; the kudos tab
+  // results hidden, then shown; the dialog that deletes one; the kudos
   // with a kudos given; the kudos turned off, as a participant reads them; and
   // the Dashboard's Members tab with the kudos a member received, whole.
-  // Joined at zero.
+  // Joined at zero. Since 2026-12-21 each tool is audited in the side
+  // panel's drawer, where it opens from lg.
   'session-polls-form': 0,
   'session-polls-custom-form': 0,
   'session-polls-open': 0,
@@ -234,6 +237,16 @@ export const BASELINE: Record<string, number> = {
   'session-kudos': 0,
   'session-kudos-off': 0,
   'dashboard-members-kudos': 0,
+  // 2026-12-21 (docs/agents/session-tools.md), each scoped and joined at zero: the
+  // facilitator's rail with a tool's news on its button, a badge and words
+  // (e2e/kudos-polls.spec.ts); the participant's side panel on the Group
+  // screen with each tool in its drawer, and a card's tools dialog opened
+  // from a card whose author may receive kudos (e2e/accessibility-audit.spec.ts).
+  'session-rail-news': 0,
+  'retro-side-panel-agreements': 0,
+  'retro-side-panel-polls': 0,
+  'retro-side-panel-kudos': 0,
+  'retro-card-tools': 0,
 };
 
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];

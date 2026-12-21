@@ -39,7 +39,11 @@ interface Props {
   viewerAvatarRef?: React.Ref<HTMLButtonElement>;
   /** The picker the viewer's avatar opens also stores their name: the button says so. */
   viewerOffersName?: boolean;
-  /** The session tools' button (team agreements), shared with the health check header. */
+  /**
+   * The session tools' button (team agreements, polls, kudos), shared with the
+   * health check header. Below lg only: from lg the side panel's rail opens
+   * each tool (docs/agents/session-tools.md).
+   */
   toolsButton?: React.ReactNode;
 }
 
@@ -195,17 +199,17 @@ const SessionHeader: React.FC<Props> = ({
       <SessionSyncChip isLive={isLive} joinDeniedReason={joinDeniedReason} />
       {toolsButton}
 
-      {/* A count, never a control: below lg the panel is not drawn, and from
-          lg the collapsed panel's rail has its own button, which the keyboard
-          reaches and which keeps the focus as it toggles. A click here used to
-          expand the panel from lg and do nothing below it. Both headers draw
-          the same chip (healthCheckLook.test.tsx). While the panel is
-          expanded it steps aside where the panel shows, by the panel's own
+      {/* A count, never a control: below lg the side panel is not drawn, and
+          from lg its rail's Participants button shows them, which the
+          keyboard reaches. A click here used to expand the panel from lg and
+          do nothing below it. Both headers draw the same chip
+          (healthCheckLook.test.tsx). While the participants are shown it
+          steps aside where the side panel shows, by the panel's own
           breakpoint: lg is in rem, and the window's width in pixels hid both
           from 1024 to 1279px at a 20px default font (WCAG 1.4.4). Below
           360px a facilitator's gives way to the session tools button, which
-          shows at every width and is their only way to that dialog there
-          (e2e/i18n.spec.ts). */}
+          is their only way to the tools below lg, where the side panel and
+          its rail are not drawn (e2e/i18n.spec.ts). */}
       <div className={`${isFacilitator ? 'hidden min-[360px]:flex' : 'flex'}${localParticipantsPanelCollapsed ? '' : ' lg:hidden'} items-center gap-0.5 sm:gap-1 h-8 rounded-full border border-slate-200 bg-white px-1.5 sm:px-2.5`}>
         <span className="material-symbols-outlined text-lg! leading-none text-slate-600" aria-hidden="true">groups</span>
         <span className="text-xs font-semibold tabular-nums text-slate-700">

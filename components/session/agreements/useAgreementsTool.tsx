@@ -19,7 +19,8 @@ import { isAnonymousSession } from '../sessionAvatars';
 /**
  * The team agreements tool of a session (docs/agents/agreements.md), one of
  * the session tools (docs/agents/session-tools.md): its writes, and the panel
- * the dialog shows in its tab.
+ * the side panel's drawer and the dialog show (a card's words as the field's
+ * first text, in card mode).
  *
  * Who writes what. The facilitator adds and accepts through the agreement
  * routes — the team record is the truth — then puts the answered list into
@@ -147,7 +148,7 @@ export function useAgreementsTool<S extends AgreementSession>({
       id: 'agreements',
       label: t('agreements.tools.tab'),
       icon: 'handshake',
-      render: () => (
+      render: (draft) => (
         <AgreementsPanel
           agreements={agreements}
           proposals={proposals}
@@ -162,6 +163,8 @@ export function useAgreementsTool<S extends AgreementSession>({
           onVote={vote}
           onAccept={(proposal) => { void writeThroughRoute(proposal.text, proposal); }}
           onReject={reject}
+          initialDraft={draft?.agreement}
+          onDraftUsed={draft?.onUsed}
         />
       )
     }

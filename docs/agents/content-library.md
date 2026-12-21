@@ -174,7 +174,12 @@ the left list it holds, and the two writes).
   "Draw a name" and "Start over" sit at the bottom of the card, with the switch
   to an open board: the card has room for the question beside them, which a
   panel of its own under the title did not leave on a laptop (the longest
-  French question scrolled inside its field at 1024 × 768).
+  French question scrolled inside its field at 1024 × 768). The phase is a
+  container: beside the side panel (*Session tools*: a rail, then a drawer,
+  from lg) a card narrower than 42rem has 20px sides instead of 40, so each
+  row of buttons stays one line in both languages and the field keeps its
+  third line at 1024 × 768. With a tool's wider drawer open there, the rows
+  wrap and that question scrolls in its field.
 - **Nothing moves under the finger.** From `sm` up the card's height does not
   follow the draw, and the buttons are at its bottom; "Draw a name" keeps one
   label, and "Start over" keeps its place, unseen and out of reach, before the

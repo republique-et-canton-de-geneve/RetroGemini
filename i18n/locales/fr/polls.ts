@@ -91,9 +91,10 @@ const polls: Record<keyof typeof en, string> = {
   'polls.deleteTitle': 'Supprimer ce sondage\u202f?',
   'polls.deleteBody': 'Le sondage «\u00a0{question}\u00a0» et ses réponses seront supprimés pour tout le monde.',
   'polls.deleteConfirm': 'Supprimer',
-  // The session tools button says what needs the viewer.
-  'polls.awaiting_one': '{count} sondage attend votre réponse',
-  'polls.awaiting_other': '{count} sondages attendent votre réponse',
+  // The card dialog's tab, and what the session's polite live region says.
+  'polls.cardTab': 'Sondage',
+  'polls.announce': '{name} a lancé un sondage\u00a0: {question}',
+  'polls.announceAnonymous': 'Nouveau sondage\u00a0: {question}',
   // The meeting export (utils/sessionToolsSummaryLabels.js re-declares these).
   'polls.doc.title': 'Sondages',
   'polls.doc.answered_one': 'Répondu par {count} participant',

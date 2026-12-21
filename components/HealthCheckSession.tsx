@@ -50,7 +50,6 @@ import AvatarPicker from './common/AvatarPicker';
 import ViewerAvatarButton from './session/ViewerAvatarButton';
 import { useOwnAvatar } from './session/useOwnAvatar';
 import { useSessionJoinName } from './session/useSessionJoinName';
-import { useParticipantsPanelCollapse } from './session/useParticipantsPanelCollapse';
 import { isAnonymousSession, sessionAvatarOf, stampOwnAvatarEntry, viewerInitials } from './session/sessionAvatars';
 import DiscussFocusButton from './session/DiscussFocusButton';
 import { orderCommentsForSession } from './session/anonymousCommentOrder';
@@ -62,7 +61,9 @@ import { applyRewording, newSessionAction, restoreOriginalText } from './session
 import { ActionCheckContext, type ActionCheckEnvironment } from './session/actionCheckContext';
 import SessionFacilitation from './session/SessionFacilitation';
 import SessionExportPanel from './sessionExport/SessionExportPanel';
-import SessionTools from './session/tools/SessionTools';
+import SessionToolsButton from './session/tools/SessionToolsButton';
+import { SessionToolsContext } from './session/tools/sessionToolsContext';
+import { useSessionTools } from './session/tools/useSessionTools';
 import { AgreementsAcceptedHere } from './session/agreements/SessionAgreementLists';
 import { isSessionFacilitator, mayChooseSessionFacilitator, sessionFacilitatorIdOf } from '../utils/sessionFacilitator.js';
 
@@ -254,9 +255,6 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
   // automatic check of actions shows only then (49.0), as in a retro.
   const aiEnabled = useAiEnabled();
   const [showInvite, setShowInvite] = useState(false);
-  // Local to this browser, and expanded for everyone at first, as in a retro
-  // (useParticipantsPanelCollapse).
-  const { collapsed: participantsPanelCollapsed, toggle: toggleParticipantsPanel } = useParticipantsPanelCollapse();
   const [activeDiscussDimension, setActiveDiscussDimension] = useState<string | null>(null);
   // Dimensions whose Bad/Good descriptions are revealed during the Discuss phase.
   // Local-only and independent of the facilitator's discussion focus, so any
@@ -610,6 +608,25 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
       setTimeout(() => target.scrollIntoView({ behavior: motionAllowed() ? 'smooth' : 'auto', block: 'center' }), 50);
     }
   }, [activeDiscussDimension]);
+
+  // The session tools, held once for the whole screen, as in a retrospective
+  // (docs/agents/session-tools.md): the side panel's rail and drawer, the
+  // header's button below lg, the dialog and the one live region that says
+  // what arrived. The side panel's section is local to this browser, and
+  // opens on the participants for everyone, as in a retro.
+  const sessionTools = useSessionTools({
+    session,
+    sessionKind: 'healthcheck',
+    teamAgreements: team.agreements,
+    members: team.members,
+    currentUserId: currentUser.id,
+    people: participants,
+    isFacilitator,
+    isLive: isLive && !deniedReason,
+    ready: serverStateApplied,
+    updateSession
+  });
+  const participantsPanelCollapsed = sessionTools.controller.section !== 'participants';
 
   if (!session) {
     return (
@@ -972,14 +989,17 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
             "live" chip steps aside on the narrowest phones; a lost connection,
             a refused join or a stalled sync always shows (the chip decides). */}
         <SessionSyncChip isLive={isLive} joinDeniedReason={deniedReason} />
-        <SessionTools session={session} sessionKind="healthcheck" teamAgreements={team.agreements} members={team.members} currentUserId={currentUser.id}
-          people={participants} isFacilitator={isFacilitator} isLive={isLive && !deniedReason} ready={serverStateApplied} updateSession={updateSession} panelCollapsed={participantsPanelCollapsed} />
+        {/* The session tools' button, below lg only, as in the retro header:
+            from lg the side panel's rail opens each tool
+            (docs/agents/session-tools.md). */}
+        <SessionToolsButton isLive={isLive && !deniedReason} />
 
-        {/* Participant progress, shown when the panel is collapsed or on
-            smaller screens. A count, never a control, as in the retro header:
-            below lg the panel is not drawn, and from lg its rail has its own
-            button. Expanded, the panel shows from lg (in rem), and the count
-            steps aside by that same breakpoint, as in the retro header. Below
+        {/* Participant progress, shown while the side panel's drawer shows
+            something else (or nothing), and on smaller screens. A count,
+            never a control, as in the retro header: below lg the side panel
+            is not drawn, and from lg the rail's Participants button shows
+            them. While they are shown, from lg (in rem), the count steps
+            aside by that same breakpoint, as in the retro header. Below
             360px a facilitator's gives way to the session tools button, as there. */}
         <div className={`${isFacilitator ? 'hidden min-[360px]:flex' : 'flex'}${participantsPanelCollapsed ? '' : ' lg:hidden'} items-center gap-0.5 sm:gap-1 h-8 rounded-full border border-slate-200 bg-white px-1.5 sm:px-2.5`}>
           <span className="material-symbols-outlined text-lg! leading-none text-slate-600" aria-hidden="true">groups</span>
@@ -1902,6 +1922,7 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
 
   return (
     <ActionCheckContext.Provider value={actionCheckEnvironment}>
+    <SessionToolsContext.Provider value={sessionTools.controller}>
     <div className="flex flex-col h-full bg-slate-50">
       {renderHeader()}
       <SessionConnectionBanner
@@ -1955,17 +1976,11 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
           connectedUsers={connectedUsers}
           currentUser={currentUser}
           isFacilitator={isFacilitator}
-          isCollapsed={participantsPanelCollapsed}
           memberStatus={participantStatus}
           footer={participantsFooter}
-          onToggleCollapse={toggleParticipantsPanel}
           onInvite={() => setShowInvite(true)}
           facilitatorId={sessionFacilitatorIdOf(session)}
           onChooseFacilitator={mayChooseFacilitator ? () => setChoosingFacilitator(true) : undefined}
-          tools={
-            <SessionTools session={session} sessionKind="healthcheck" teamAgreements={team.agreements} members={team.members} currentUserId={currentUser.id}
-              people={participants} isFacilitator={isFacilitator} isLive={isLive && !deniedReason} ready={serverStateApplied} updateSession={updateSession} placement="panel" />
-          }
           onToggleLeft={handleToggleParticipantLeft}
           getMemberDisplay={getMemberDisplay}
           isLive={isLive}
@@ -1984,7 +1999,9 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
         disabled={!isLive || !!deniedReason}
         onRename={onRename}
       />
+      {sessionTools.overlay}
     </div>
+    </SessionToolsContext.Provider>
     </ActionCheckContext.Provider>
   );
 };

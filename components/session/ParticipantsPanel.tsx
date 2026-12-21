@@ -28,19 +28,19 @@ interface Props {
   connectedUsers: Set<string>;
   currentUser: User;
   isFacilitator: boolean;
-  isCollapsed: boolean;
+  /** Without the session tools only (SessionParticipantsPanel): with them, the section shown is theirs. */
+  isCollapsed?: boolean;
   /** True while the team has the closed-action impact rating switched on. */
   ratingEnabled?: boolean;
   /** userId -> live "is typing" signal, shown next to the participant's name */
   activityUsers: Record<string, ParticipantActivity>;
-  onToggleCollapse: () => void;
+  /** Without the session tools only (SessionParticipantsPanel). */
+  onToggleCollapse?: () => void;
   onInvite: () => void;
   /** The member the retro names as its facilitator, or null (SessionParticipantsPanel). */
   facilitatorId?: string | null;
   /** Opens "Who facilitates this session?"; omit for a viewer who may not choose. */
   onChooseFacilitator?: () => void;
-  /** Session tools drawn in the panel's footer (SessionParticipantsPanel). */
-  tools?: React.ReactNode;
   /** Facilitator marks a participant as having left the retro (or as returned) */
   onToggleLeft?: (userId: string) => void;
   // `avatarId`: the picture to draw (`sessionAvatarOf`), absent or null for initials.
@@ -64,7 +64,6 @@ const ParticipantsPanel: React.FC<Props> = ({
   onInvite,
   facilitatorId = null,
   onChooseFacilitator,
-  tools,
   onToggleLeft,
   getMemberDisplay,
   isLive,
@@ -102,7 +101,6 @@ const ParticipantsPanel: React.FC<Props> = ({
         onToggleCollapse={onToggleCollapse}
         onInvite={onInvite}
         onChooseFacilitator={onChooseFacilitator}
-        tools={tools}
         getMemberDisplay={getMemberDisplay}
       />
     );
@@ -251,7 +249,6 @@ const ParticipantsPanel: React.FC<Props> = ({
       onToggleCollapse={onToggleCollapse}
       onInvite={onInvite}
       onChooseFacilitator={onChooseFacilitator}
-      tools={tools}
       onToggleLeft={onToggleLeft}
       getMemberDisplay={getMemberDisplay}
     />

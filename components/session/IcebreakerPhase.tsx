@@ -72,9 +72,16 @@ const IcebreakerPhase: React.FC<Props> = ({
     // scrolls instead. `my-auto` centres it only while there is room to spare:
     // centred by `justify-center`, a card taller than the screen lost its top,
     // where no scroll reaches. Positioned, as every phase box that scrolls
-    // on its own (__tests__/phaseScrollBoxes.test.ts).
-    <div className="relative flex flex-col items-center justify-center max-sm:justify-start h-full max-sm:overflow-y-auto p-8 max-sm:p-4 text-center bg-slate-900 text-white">
-      <div className="bg-slate-800 p-10 max-sm:p-5 rounded-2xl shadow-xl border border-slate-700 max-w-4xl w-full sm:h-[600px] max-sm:my-auto max-sm:shrink-0 flex flex-col">
+    // on its own (__tests__/phaseScrollBoxes.test.ts). A container: beside
+    // the side panel (its rail, then a drawer, from lg) the phase is narrower
+    // than the screen says. Where the card is narrower than 42rem its sides
+    // narrow from 40 to 20px, so each row of buttons stays one line in both
+    // languages (the widest, French, 577px) and the field keeps the lines a
+    // second line of buttons would take: beside the participants at 1024 ×
+    // 768 the longest French question scrolled inside it
+    // (e2e/content-library.spec.ts).
+    <div className="@container relative flex flex-col items-center justify-center max-sm:justify-start h-full max-sm:overflow-y-auto p-8 max-sm:p-4 text-center bg-slate-900 text-white">
+      <div className="bg-slate-800 p-10 max-sm:p-5 @max-[42rem]:px-5 rounded-2xl shadow-xl border border-slate-700 max-w-4xl w-full sm:h-[600px] max-sm:my-auto max-sm:shrink-0 flex flex-col">
         <div className="w-16 h-16 bg-indigo-500/20 rounded-full flex items-center justify-center text-3xl mb-4 mx-auto shrink-0" aria-hidden="true">🧊</div>
         <h2 className={`text-3xl font-semibold tracking-tight ${speakerDraw ? 'mb-1' : 'mb-6'} shrink-0`}>{t('phases.icebreaker.title')}</h2>
 

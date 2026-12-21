@@ -57,7 +57,7 @@ Where they are:
   alphabetical order, so their order says nothing about who wrote them. An
   action's assignee is named: it was decided in the open and every screen shows
   it. So is a kudos' recipient; its sender is named outside an anonymous
-  session only, as the Kudos tab does, and a poll gives its counts, never who
+  session only, as the kudos tool does, and a poll gives its counts, never who
   answered what (*Session tools*).
 - **Kudos and polls** follow both session types' own sections, each only when
   the session has one: the kudos in the order they were given, the polls in

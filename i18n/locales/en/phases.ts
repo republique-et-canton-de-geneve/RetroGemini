@@ -312,6 +312,8 @@ const phases = {
   'phases.participants.connectedTitle': 'Connected now ({count})',
   'phases.participants.footerConnected': 'Only the people connected right now are listed.',
   'phases.participants.expand': 'Expand panel',
+  // The side panel rail's button that shows the participants (one word: the rail is narrow).
+  'phases.participants.rail': 'Participants',
   'phases.participants.collapse': 'Collapse panel',
   'phases.participants.online': 'Online',
   'phases.participants.you': '(you)',

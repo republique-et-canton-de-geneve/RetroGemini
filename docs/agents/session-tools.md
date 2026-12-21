@@ -1,35 +1,51 @@
-# Session tools: kudos and quick polls
+# Session tools: the side panel, kudos and quick polls
 
 > Part of the agent guide, moved out of `AGENTS.md` so that it is read when its area is touched, not loaded into every session. A section named in italics elsewhere (*Avatars*, *The look*, *Jira*…) is a file of this folder: the index in `AGENTS.md` says which.
 
-A retrospective and a health check share one **session tools** dialog, opened
-by one button, with one tab per tool: the team agreements (*Team agreements*),
-**quick polls** and **kudos**. Everything here is written once, in
-`components/session/`, and behaves the same in both session types
-(*Session shared*).
+A retrospective and a health check share three **session tools**: the team
+agreements (*Team agreements*), **quick polls** and **kudos**. From lg they
+live in the **side panel**, beside the participants: a rail at its right edge,
+always drawn, and a drawer that shows one section. Below lg one header button
+opens them in a tabbed dialog. A card, and a Discuss topic, opens them on its
+own words (*Tools from a card*). What changed in a tool that the viewer has
+not seen is **news**, counted on the rail and on the header's button, and
+what arrives for the viewer is said in one polite live region. Everything here
+is written once, in `components/session/`, and behaves the same in both
+session types (*Session shared*).
 
-Not in scope, by the product owner's decision: kudos e-mails, badges, polls
-on cards, multiple-choice polls. Planning poker, daily standups, a priority or
-due date on actions, a parking lot, presentation mode, a trash, team tags or
-archiving and reminder e-mails were declined: build none of them.
+Not in scope, by the product owner's decision: kudos e-mails, achievement
+badges, a poll attached to a card (a card's tools start a poll with its
+words; the poll keeps no link to the card), multiple-choice polls. Planning
+poker, daily standups, a priority or due date on actions, a parking lot,
+presentation mode, a trash, team tags or archiving and reminder e-mails were
+declined: build none of them.
 
 | Piece | Where |
 |---|---|
 | The rules the screens, the export and the Dashboard share | `utils/kudos.js`, `utils/polls.js` |
-| The button, the dialog, the kudos arrival | `components/session/tools/` (`SessionTools`, `SessionToolsDialog`, `useKudosArrivals`) |
+| The tools of one screen, held once: the controller, the dialog, the live region | `components/session/tools/useSessionTools.tsx`, read through `sessionToolsContext.ts` |
+| News and what this browser has seen (pure) | `components/session/tools/sessionToolsNews.ts` |
+| What arrived since the server's first state | `components/session/tools/useArrivals.ts` |
+| The side panel: the drawer, the rail, a tool's drawer | `components/session/SessionParticipantsPanel.tsx`, `SessionPanelRail.tsx`, `tools/SessionToolDrawer.tsx` |
+| The header's button (below lg) | `components/session/tools/SessionToolsButton.tsx` |
+| The tabbed dialog, in both modes | `components/session/tools/SessionToolsDialog.tsx` |
+| Tools from a card: the drafts and the kudos rule (pure), the button | `components/session/tools/cardTools.ts`, `CardToolsButton.tsx`; drawn by `Session.tsx` (a card's foot row) and `DiscussPhase.tsx` (each topic) |
 | The own-change ledger slices | `components/session/tools/sessionToolsLedger.ts`, called from `mergeRemoteSession.ts` |
-| Kudos: the kinds, the tab, the writes | `components/session/kudos/` (`kudosKinds`, `KudosPanel`, `useKudosTool`) |
-| Polls: the form, a poll, the delete dialog, the tab, the writes | `components/session/polls/` (`PollForm`, `PollCard`, `PollDeleteDialog`, `PollsPanel`, `usePollsTool`) |
-| The agreements tool's writes, as a tool of the dialog | `components/session/agreements/useAgreementsTool.tsx` |
+| Kudos: the kinds, the panel, the writes | `components/session/kudos/` (`kudosKinds`, `KudosPanel`, `useKudosTool`) |
+| Polls: the form, a poll, the delete dialog, the panel, the writes | `components/session/polls/` (`PollForm`, `PollCard`, `PollDeleteDialog`, `PollsPanel`, `usePollsTool`) |
+| The agreements tool's writes, as a tool | `components/session/agreements/useAgreementsTool.tsx` |
 | The Dashboard's count of kudos received | `components/dashboard/MemberKudosCount.tsx`, `useKudosReceived.ts` |
 | The meeting export | `utils/sessionToolsSummary.js`, `utils/sessionToolsSummaryLabels.js` |
 | The facilitator's switch, server-side | `PROTECTED_SETTINGS_FIELDS` in `server/services/sessionGuard.js` |
 | The types | the end of `types.ts` (`SessionKudos`, `SessionPoll`, `SessionToolFields`) and `kudosDisabled` in both settings types |
-| The strings | `i18n/locales/{en,fr}/kudos.ts`, `polls.ts`; the button's name in `agreements.ts` (`agreements.tools.*`) |
+| The strings | `i18n/locales/{en,fr}/kudos.ts`, `polls.ts`; the button, the rail, the news and the card's tools in `agreements.ts` (`agreements.tools.*`); the rail's first word in `phases.ts` (`phases.participants.rail`) |
 
 ## The data
 
 All fields are optional and additive; none changes the meaning of an older one.
+The side panel, the news and the card's tools add **no** stored or wire field:
+the section shown is a screen's state, and what was seen is this browser's
+(*News*).
 
 - **`kudos`**, on a retrospective and a health check:
   `{ id, kind, fromId, toId, message?, createdAt }`. `kind` is one of six
@@ -77,18 +93,151 @@ Every person writes the session, as they write a card (D2 in
   only the switch. **Stated residual**, with D2: a participant can forge an
   entry under another id, as they can a card.
 
-## What the screens show
+## One state per screen
 
-- **The button** (`SessionTools`, placed like the agreements button was: the
-  header's `toolsButton` slot at every width, the participants panel's footer
-  from lg while it is expanded, stepped aside from md to lg while the sync chip
-  says something other than "Live"). Its accessible name says what it opens,
-  "Session tools: team agreements, polls and kudos", and what needs the
-  viewer: ". 1 poll awaits your answer" for each open poll they have not
-  answered (`pollsAwaiting`), counted on a badge drawn over its corner (the
-  header's layout never changes with it; aria-hidden, the words are in the
-  name and the tooltip). It opens on the Polls tab while a poll awaits the
-  viewer, else on the tool they viewed last (team agreements first).
+Both session screens call `useSessionTools` **once** (`Session.tsx`,
+`HealthCheckSession.tsx`, before their early return so the hooks keep their
+order) and hand its controller down through `SessionToolsContext`. What draws
+the tools reads it: the side panel's rail and drawer, the header's button and
+each card's tools button. So there is one count of news, one dialog and one
+live region per screen: a kudos received is said once, whatever draws it
+(`__tests__/sessionToolsScreens.test.tsx` → *holds the tools once*). The screen
+draws the hook's `overlay` once: the live region and the dialog.
+
+Without the provider (a panel drawn alone, a board in a unit test) the side
+panel offers the participants only, through its own `isCollapsed` and
+`onToggleCollapse`, and the header's and the card's buttons draw nothing.
+
+## The side panel: a rail and a drawer
+
+From lg (64rem, `hidden lg:flex` on `session-side-panel`), for both session
+types, in the shared `SessionParticipantsPanel`:
+
+- **The rail** (`SessionPanelRail`, `session-rail`, 5rem) is always drawn at
+  the panel's right edge, the drawer open or not. Its top band is as tall as
+  the drawer's header and holds "Expand panel" while the drawer is closed, an
+  empty band otherwise, so its buttons never move. Below it, a group named
+  "Side panel" holds four buttons: Participants, Agreements, Polls, Kudos,
+  each an icon over its word (11px medium, never wrapped). The words fit in
+  both languages, in the wide fallback font: "Agreements" is the widest, 63px
+  in Geist and 67px in DejaVu Sans (`e2e/i18n.spec.ts` measures every word
+  inside its button at 1024 and 1280px). The section shown is pressed
+  (`aria-pressed`), tinted and marked by a bar at the button's left edge, so
+  the state is never colour alone. While the participants are not shown, the
+  rail counts who is typing last (`typing-now-rail`, an image named "Writing
+  now (1)"), under nothing a click aims at.
+- **The drawer** sits left of the rail and shows one section: the
+  participants (`participants-panel`, 16rem: the rows, the invitees, the
+  footer, invite and choose-facilitator, the typing line and the panel's
+  motion, as before) or a tool (`SessionToolDrawer`, `session-tool-drawer`,
+  `data-tool`, 20rem: a poll's answers and the kudos' kinds need the room). A
+  tool's drawer is a region named by its heading (icon, title, "Collapse
+  panel"), the tool scrolling below it.
+- **One gesture per button.** A rail button opens its section; the button of
+  the section shown closes the drawer; another switches. "Expand panel" opens
+  the section shown last; "Collapse panel" closes the drawer. The keyboard
+  stays on the toggle: collapsing focuses "Expand panel", expanding the
+  drawer's "Collapse panel", as the panel's one toggle used to keep the focus
+  (`__tests__/sessionSidePanel.test.tsx` → *keeps the keyboard on the toggle*).
+- **It opens on the participants for everyone**, as the panel did since 54.0.
+  The section is the screen's own state, never synced (as the collapse was).
+  The header's participants count steps aside from lg while the participants
+  are shown (`localParticipantsPanelCollapsed`, *Session shared*).
+- **No slide.** The old panel's width transition is gone: a drawer appears
+  and goes, and the board beside it takes the room at once.
+- **A tool lays itself out by its room**, never by the window: the drawer's
+  body and the dialog's tab panel are size containers (`@container`), and the
+  tools use container variants (a poll card's padding at `@sm:`, the kudos'
+  two columns at `@md:`). The same panel is right in the 20rem drawer and in
+  the dialog (`max-w-2xl`).
+- **Wide boards.** The side panel is `shrink-0` beside the board's scroller
+  (*Board moves*): a Starfish board's five columns fit at 1920px beside the
+  participants and beside a tool's wider drawer
+  (`e2e/retro-wide-board.spec.ts`).
+- **The room it takes.** The rail adds 5rem to what the participants panel
+  took: from lg a phase is 80px narrower beside the participants, 144px beside
+  a tool's drawer. The Icebreaker's card narrows its sides where it is under
+  42rem (*Content library*), so its rows of buttons stay one line and the
+  longest French question fits its field at 1024 × 768 beside the
+  participants (`e2e/content-library.spec.ts`). A card's corner is no place
+  to press in a test: 4px in from a 14px curve lies outside it or in it by a
+  fraction of a pixel as a column's width goes, and the narrower board moved
+  one such press off its card (`e2e/retro-touch-card-controls.spec.ts` now
+  presses the middle of the card's bottom padding).
+
+## News
+
+What changed in a tool that the viewer has not seen (`sessionToolsNews.ts`,
+pure). Each tool lists its **items**, each counted once however much changed
+about it, and the **marks** that say what changed; an item is news while one
+of its marks is unseen.
+
+- **Agreements**: a proposal someone else made (`p:id`); a decision on a
+  proposal (`d:id:state`; not for the facilitator, who makes them); each
+  agreement in force in the list the tool shows (`a:id`). The agreement an
+  accepted proposal became is counted once, through its decision; one the
+  facilitator added in this session is not news to them.
+- **Polls**: a poll someone else asked (`p:id`), its results shown (`r:id`),
+  its close (`c:id`). An open poll the viewer has not answered is news until
+  they answer it, even on screen (`pending`: what the header's badge counted
+  before the side panel).
+- **Kudos**: a kudos someone else sent, to anyone (`k:id`).
+- **The viewer's own writes are never news**: a poll, a proposal or a kudos
+  of theirs carries no mark.
+- **Seen means on screen**: the tool's drawer section shown (from lg; the
+  hook reads `(min-width: 64rem)`, below which no drawer is drawn) or its tab
+  active in the dialog. A tool on screen counts every mark it holds as seen
+  from the render that shows them.
+- **Kept in this browser, never in the session**: `localStorage`
+  (`retro-session-tools-seen`), one entry per session and viewer
+  (`{ s, u, t, agreements?, polls?, kudos? }`), the 20 written most recently
+  (`MAX_REMEMBERED_SESSIONS`), each tool's marks pruned to what it holds when
+  written. Written only once the server's first state is drawn (`ready`): a
+  seed from the cache would prune marks it lacks. **Every read and write is
+  guarded and fails toward news**: storage that cannot be read shows
+  everything as new, and a write that throws (private mode, a full quota)
+  keeps the marks for the page's life only.
+- **Signals.** A badge on each rail button (aria-hidden, `rail-badge`) and
+  the count in words in its name ("Agreements, 2 new", its `aria-label`, with
+  a space between the word and the badge: *Accessibility*); below lg, the total
+  on the header's button (*The header's button*). When a tool's news grows,
+  its rail button and the header's button play the short `fx-ring` (*Motion*:
+  `playEffect` checks `motionAllowed()`; an outline drawn by `::after`, so no
+  box moves). Not for a tool on screen, nor before the server's first state,
+  nor for the quiet seconds after it (`useArrivals`, `QUIET_AFTER_LIVE_MS`): a
+  snapshot a reconnection brings back is no news.
+
+## The live region
+
+One polite live region per screen (`session-tools-announcer`), portalled to
+the body and drawn empty first. It says three things: a kudos the viewer
+receives ("{name} sent you kudos: {kind}"), a poll someone else asks ("{name}
+asked a poll: {question}") and an agreement someone else proposes ("{name}
+proposed an agreement: {text}"). Nobody is named in an anonymous session
+("You received kudos: {kind}", "New poll: {question}", "New agreement
+proposal: {text}"). Nothing for a tool on screen (its list shows it), before
+the server's first state, nor during the quiet seconds after it. Each line is
+keyed on its arrival, so words said before are said again (the same kind from
+the same sender); several arrivals at once say the newest. Both screens tell
+the tools when that first state is drawn (`ready`, each screen's
+`serverStateApplied`) and put it down when the session stops being live:
+without the first, nothing is said; without the second, a late first state
+after a reconnection would announce what arrived meanwhile.
+
+## The header's button
+
+`SessionToolsButton`, in both headers (the retro's through `SessionHeader`'s
+`toolsButton` slot), **below lg only** (`lg:hidden`): from lg the rail opens
+each tool and the header's width goes to the phase bar. From md to lg it steps
+aside while the sync chip says something other than "Live"; in a
+facilitator's header, their count gives way below 360px and their avatar
+below 440px instead (*Session shared*). Its name says what it opens, "Session
+tools: team agreements, polls and kudos", and the news in words (". 2 new"),
+counted on a badge over its corner (`session-tools-badge`, aria-hidden; the
+header's layout never changes with it). It opens the dialog on a poll that
+awaits the viewer first, else on the first tool with news, else on the tool
+viewed last, in the drawer or the dialog (the team agreements to begin with).
+
 - **The dialog** (`SessionToolsDialog`, a `ModalDialog` portalled to the body):
   "Session tools", three WAI-ARIA tabs, Agreements, Polls and Kudos (arrow
   keys move between them; the selected one is underlined as well as tinted).
@@ -97,21 +246,54 @@ Every person writes the session, as they write a card (D2 in
   phone in both languages, in the wide fallback font (`e2e/i18n.spec.ts`
   checks the strip does not overflow; "Team agreements" and "Accords
   d’équipe" did, by about 25 and 55px).
-- **Kudos tab**: the facilitator's switch (`role="switch"`, its state in
+
+## Tools from a card
+
+- **The button** (`CardToolsButton`, `card-tools-btn`): in each readable
+  card's foot row, after Comments, on a board and in every phase that draws
+  the row. An icon button named "Card tools", its title saying what it offers
+  there ("Poll the room, send kudos or propose an agreement"; "add" for the
+  facilitator; no kudos where the card offers none). Revealed as the first
+  comment's control is: on hover and focus where something hovers, always on
+  a phone. 28px, the card's hue ink on a tinted card; the foot row keeps the
+  corner Delete's reserve (`pr-7`), so it never lies under it. A hidden card
+  draws no foot row, so no button. On each **Discuss topic** too, revealed by
+  the topic's hover (`group/topic`) and lifted above its stretched focus
+  button: a group hands its title, a single card its text and its author.
+- **The dialog in card mode**: the same `SessionToolsDialog`, titled "Card
+  tools", the card's words quoted and clamped to three lines
+  (`card-tools-quote`), and the tabs **Poll**, **Kudos** and **Agreement**,
+  opening on Poll. Poll: the new-poll form open, the question filled with the
+  card's words on one line, cut to 200 characters without halving an emoji
+  (`cardDraftTexts`), the focus on it. Kudos: only when the card has a named
+  author other than the viewer who may receive one (not an anonymous session,
+  kudos on, the author still in the room: `cardKudosRecipient`), the author
+  already chosen. Agreement: the field filled, cut to 280.
+- **A draft is offered once**: used or put away, it is gone from its tab.
+  After a success the dialog stays on its tab and shows the result (the poll
+  asked, the kudos sent, the proposal listed). Nothing is written while the
+  session is not live (each form's submit is disabled, as everywhere). Nothing
+  is stored about the card: the poll or the agreement keeps no link to it.
+
+## What each tool shows
+
+- **Kudos**: the facilitator's switch (`role="switch"`, its state in
   `aria-checked`); the form (the six kinds as radio tiles, icon and word, the
   chosen one outlined and ticked; the recipient; the optional message; Send,
   which says "Kudos sent to …" in a status region); the kudos given, newest
   first, each "{kind} for {recipient}", its message, and "From …" outside an
   anonymous session. Off, a notice replaces the form and the list stays.
-- **The kinds' tiles fit their words.** One column below 520px, two from
-  there, never three: "Congratulations" is about 108px in Geist and 127px in
-  the wide fallback font, and with two columns at 320px and three from 640px
-  it ran out of its tile, over its tick and off the tab (27px of sideways
-  scroll at 320px, WCAG 1.4.10). The tick has a corner of its own, kept on
-  every tile (`pr-7`), so choosing a tile never moves its word; a word wider
-  than its tile wraps (`wrap-break-word`) rather than spill. `e2e/i18n.spec.ts`
-  chooses the longest word ("Congratulations", "Impressionnant") and measures
-  every tile and the tab at 320, 390, 520, 640 and 1280px, in both languages.
+- **The kinds' tiles fit their words.** One column until the panel itself
+  is 28rem wide (`@md:`, the drawer never is; the dialog from a phone of about
+  540px), two from there, never three: "Congratulations" is about 108px in
+  Geist and 127px in the wide fallback font, and with two columns at 320px
+  and three from 640px it ran out of its tile, over its tick and off the tab
+  (27px of sideways scroll at 320px, WCAG 1.4.10). The tick has a corner of
+  its own, kept on every tile (`pr-7`), so choosing a tile never moves its
+  word; a word wider than its tile wraps (`wrap-break-word`) rather than
+  spill. `e2e/i18n.spec.ts` chooses the longest word ("Congratulations",
+  "Impressionnant") and measures every tile, in the dialog at 320, 390, 520,
+  640 and 1280px and in the side panel's drawer at 1280px, in both languages.
 - **Each notice is said, even in the same words.** A live region speaks when
   its content changes, and the same words set again change nothing. The
   kudos form's notices are numbered per send (the status's line keyed on it,
@@ -123,7 +305,7 @@ Every person writes the session, as they write a card (D2 in
   never the live roster: a name joining the list as "Participant 5" comes
   online would say who Participant 5 is (the invitees rule of *Session
   shared*). The recipient is named, as an action's assignee is.
-- **Polls tab**: "New poll" opens the form (the question takes the focus; the
+- **Polls**: "New poll" opens the form (the question takes the focus; the
   focus comes back to "New poll" once the form is put away or a poll deleted,
   and stays on a poll its viewer closes, on that poll's Show or Hide results
   button: "Close poll" goes with the close, and the poll moves below the open
@@ -147,20 +329,9 @@ Every person writes the session, as they write a card (D2 in
   health check's built-in model language, else the viewer's), as every text
   written onto a session is (*i18n*). A poll asked in French reads "Oui / Non"
   to an English reader.
-- **A kudos received** plays the short `fx-ring` on the button (decoration,
-  after the kudos is in the list, `playEffect` checks `motionAllowed()`;
-  *Motion*) and is said once in a polite live region portalled to the body:
-  "{name} sent you kudos: {kind}", or "You received kudos: {kind}" in an
-  anonymous session. Each kudos replaces the region's line (keyed on its
-  arrival), so words said before are said again: the same kind from the same
-  sender, or any two kudos of one kind in an anonymous session. Not for the
-  first state the server sends after a (re)connection, nor for three seconds
-  after (`QUIET_AFTER_LIVE_MS`): a healed snapshot is no news
-  (`useKudosArrivals`). Both screens tell the tools when that first state is
-  drawn (`ready`, each screen's `serverStateApplied`) and put it down when the
-  session stops being live: without the first, kudos stay silent; without
-  the second, a late first state after a reconnection announces the kudos
-  given meanwhile.
+- **A kudos received** is news on the Kudos button (and rings it) and is
+  said in the live region (*The live region*); in an anonymous session, any
+  two kudos of one kind read alike and are said again all the same.
 - **The Dashboard's Members tab** says under each member's role how many kudos
   they received across the team's sessions, retrospectives and health checks
   alike (`kudosReceivedCounts`, computed once per team record), and nothing
@@ -228,10 +399,14 @@ facilitator-only, so its claim is dropped when the viewer stops facilitating
   claims for them. **Residual:** an own kudos, poll or answer written by this
   release can be lost if an older client's stale snapshot lands between the
   write and its broadcast and this client is gone before re-asserting it.
-- The session tools button keeps its test ids (`session-agreements-button`,
-  `session-agreements-panel-button`); only its name, the dialog's title and
-  the agreements tab's word ("Agreements", `agreements.tools.tab`, which
-  replaces `agreements.session.button`) changed.
+- The side panel, the news and the card's tools store nothing: an older
+  client draws the old panel and button, and ignores what this release keeps
+  in `localStorage` (`retro-session-tools-seen`).
+- The header's button keeps its test ids (`session-agreements-button`,
+  `session-tools-badge`); the panel footer's button
+  (`session-agreements-panel-button`) is gone, the rail taking its place, and
+  the live region is `session-tools-announcer` (it was `kudos-announcer`,
+  when it said kudos only).
 
 ## Stated residuals (not only during a rollout)
 
@@ -247,28 +422,73 @@ facilitator-only, so its claim is dropped when the viewer stops facilitating
   them in decides. An answer taken before the close counts; one that meets
   the closed poll is dropped (the closed state settles its claim) and the
   poll shows closed without it.
-- A kudos received while the viewer was offline is not announced when they
-  come back (it is in the list): the arrival watcher baselines on the first
-  state after a reconnection.
+- A kudos, a poll or a proposal that arrived while the viewer was offline is
+  not announced when they come back, nor rung: the arrival watcher baselines
+  on the first state after a reconnection. It is still counted as news on its
+  button. The same for what arrives in the quiet seconds after that state.
+- **What was seen is this browser's.** Another device or browser shows the
+  same news again, and so does clearing the site's data; a browser that
+  refuses storage (some private modes) shows it again after each reload. A
+  21st session written pushes out the oldest, whose news comes back if it is
+  opened again.
+- **The agreements in force are news once per session.** The list belongs to
+  the team and what was seen to the session: a team with ten agreements in
+  force reads "10 new" on Agreements in each new session until the viewer
+  looks at them (a literal reading of the brief: "agreements in the shown list
+  not seen").
+- **Below lg there is no drawer**: a tool is seen only in the dialog, and
+  from lg only in the drawer (the header's button is not drawn there).
+- **The reading order follows the screen**: the drawer comes before the
+  rail, so from a rail button, Shift+Tab reaches the drawer's content.
+- A poll or an agreement started from a card keeps no link to it; the card's
+  words are copied once, and an edit of the card afterwards changes neither.
+- **A tool's drawer at 1024px leaves the Icebreaker 624px**: its rows of
+  buttons wrap and the longest French question scrolls in its field until the
+  drawer shows the participants again or is collapsed.
 
 ## Guarding tests
 
 - `__tests__/sessionToolRules.test.ts` — the shared rules of both tools.
-- `__tests__/sessionTools.test.tsx` — the button's name and badge, opening on a
-  poll that awaits, the last tool, sending kudos, the limit, anonymous
-  sessions of both types, the facilitator's switch, the live announcement
-  (and its anonymous form, and a kudos that reads like the one before it said
-  again), the "full" alert said again on a second try, preset labels in the
-  template language (a French retrospective, a French health check model),
-  options of one's own, "n of m" with a participant who left, the offline
-  notice in both languages, the author's and the facilitator's controls, the
-  focus kept on a poll its viewer closes, the delete confirmation, entries
-  this release cannot read kept on write.
+- `__tests__/sessionToolsNews.test.ts` — the marks of each tool, an item
+  counted once, the viewer's own writes, a pending poll, the facilitator's
+  decisions and additions, what this browser keeps (per session and viewer,
+  the 20 most recent, pruned), and every way storage fails, toward news.
+- `__tests__/sessionSidePanel.test.tsx` — the rail and the drawer: the
+  participants first, switching, closing, "Expand panel" on the section shown
+  last, the focus kept on the toggle, each tool's news on its button in words
+  and on a badge, cleared once on screen, the word and the badge's figure in
+  the name as axe reads them (in both languages), later changes, a pending
+  poll kept, the ring (and none for a section on screen), the contrast of
+  each word, the words in French, and the panel drawn without the tools.
+- `__tests__/sessionTools.test.tsx` — the header's button (its name and badge
+  with the news, opening on a poll that awaits, then on news, then on the tool
+  viewed last, drawn below lg only, stepping aside for the sync chip, what was
+  seen remembered per session and viewer across a reload, a broken storage
+  showing news again, nothing written before the server's first state, the
+  ring), sending kudos, the limit, anonymous sessions of both types, the
+  facilitator's switch, the live region (a kudos and its anonymous form, a
+  kudos that reads like the one before it said again, nothing while the kudos
+  are on screen, a poll someone else asks, never named in an anonymous
+  session), the "full" alert said again on a second try, preset labels in the
+  template language, options of one's own, "n of m" with a participant who
+  left, the offline notice in both languages, the author's and the
+  facilitator's controls, the focus kept on a poll its viewer closes, the
+  delete confirmation, entries this release cannot read kept on write.
+- `__tests__/cardTools.test.tsx` — the drafts (one line, cut without halving
+  an emoji), whom a card offers kudos to, the button (its title, revealed on
+  hover, nothing without the tools, in French), the dialog (the quote, the
+  tabs, each prefill, the focus; no Kudos tab for one's own card, a group, an
+  anonymous session, kudos off or an author who left; a success staying on
+  its tab, the draft used once; the facilitator's addition; nothing written
+  offline).
+- `__tests__/sessionAgreements.test.tsx` — the agreements tool, and a
+  proposal someone else makes said in the live region.
 - `__tests__/sessionToolsScreens.test.tsx` — both screens, a retrospective and
-  a health check, with a mocked sync service: a kudos received is said once
-  the server's first state is drawn and its quiet seconds are over, and the
-  first state after a reconnection announces nothing, however late it comes
-  (each screen's `serverStateApplied`, set and put down).
+  a health check, with a mocked sync service: one state per screen (the
+  header's badge and the rail count the same news), a kudos received said
+  once the server's first state is drawn and its quiet seconds are over, and
+  the first state after a reconnection announcing nothing, however late it
+  comes (each screen's `serverStateApplied`, set and put down).
 - `__tests__/sessionToolsLedger.test.ts` — every slice through a healed
   snapshot, in both session types, and the switch's claim dropped with the role.
 - `__tests__/sessionGuardRestore.test.ts` — the switch protected and restored.
@@ -278,19 +498,28 @@ facilitator-only, so its claim is dropped when the viewer stops facilitating
   icon sized with the important modifier.
 - `__tests__/teamMerge.test.ts` (*kudos and polls*), `__tests__/teamRestore.test.ts`
   (*kudos and polls*).
-- `__tests__/sessionAgreements.test.tsx` — the agreements tab of the dialog
-  and the button's placements.
-- `e2e/kudos-polls.spec.ts` — a retrospective with a participant (ask, answer,
-  "n of m" live, show, close with the focus kept on the poll, delete; a kudos
-  announced to the facilitator;
-  the switch), the button with its badge at 320px, the Members tab's count, and
-  a health check's poll with options of one's own; eight axe states
-  (`session-polls-form`, `session-polls-custom-form`, `session-polls-open`,
-  `session-polls-results`, `session-polls-delete-dialog`, `session-kudos`,
-  `session-kudos-off`, `dashboard-members-kudos`). The header-fit checks of
-  `e2e/i18n.spec.ts` measure the headers with the button, and again with a
-  two-digit participants' count ("12/15"; from md to lg the right-hand
-  cluster's gaps narrow to 6px for it, `md:max-lg:gap-1.5` in both headers),
-  and open the dialog at 320px in both languages, its tabs and, with the
-  longest word chosen, the kinds' tiles from 320 to 1280px (what the screens
-  show: the kinds' tiles fit their words).
+- `e2e/kudos-polls.spec.ts` — a retrospective with a participant, from the
+  rail (ask, answer, "n of m" live, show, close with the focus kept on the
+  poll, delete; the facilitator's Polls button counting the poll, and the
+  header's button with its badge at 320px; a proposal and a kudos news on the
+  facilitator's rail, said in the live region and cleared once their section
+  is shown; the switch; a poll asked from a card, its question filled, that
+  reaches the other screen), the Members tab's count, and a health check's
+  poll with options of one's own; nine axe states (`session-polls-form`,
+  `session-polls-custom-form`, `session-polls-open`, `session-polls-results`,
+  `session-polls-delete-dialog`, `session-kudos`, `session-kudos-off`,
+  `session-rail-news`, `dashboard-members-kudos`).
+- `e2e/agreements.spec.ts` — the agreements in the drawer, for a participant
+  and the facilitator, "Collapse panel" handing the focus to "Expand panel".
+- `e2e/accessibility-audit.spec.ts` — the participant's side panel with each
+  tool in its drawer (`retro-side-panel-agreements`, `-polls`, `-kudos`) and a
+  card's tools dialog (`retro-card-tools`).
+- `e2e/i18n.spec.ts` — the rail's words inside their buttons at 1024 and
+  1280px and the header's button not drawn there, in both languages; the
+  headers with the button below lg, and again with a two-digit participants'
+  count ("12/15"; from md to lg the right-hand cluster's gaps narrow to 6px
+  for it, `md:max-lg:gap-1.5` in both headers); the dialog at 320px in both
+  languages, its tabs and, with the longest word chosen, the kinds' tiles
+  from 320 to 1280px; the same tiles in the drawer at 1280px.
+- `e2e/retro-wide-board.spec.ts` — five columns beside a tool's drawer at
+  1920px.

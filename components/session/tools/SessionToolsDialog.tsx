@@ -1,4 +1,4 @@
-import React, { useId, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from '../../../i18n/I18nContext';
 import ModalDialog from '../../common/ModalDialog';
@@ -7,23 +7,49 @@ import { DIALOG_PANEL, DIALOG_TITLE, ICON_BUTTON } from '../../dashboard/dashboa
 /**
  * The dialog a session's tools open in (docs/agents/session-tools.md): team
  * agreements, polls and kudos, each a tab. With one tool there is no tab
- * strip, and the dialog is named after it. Portalled to the body: the headers
- * that open it are stacking contexts of their own, which would hold the
- * overlay under the board.
+ * strip, and the dialog is named after it. Opened from a card (card mode), it
+ * carries the card's title and quotes its words above the tabs. Portalled to
+ * the body: the headers that open it are stacking contexts of their own,
+ * which would hold the overlay under the board.
+ *
+ * Its panel is a size container: a tool lays itself out by the room it is
+ * given (`@sm:`, `@md:`), the same in this dialog and in the side panel's
+ * narrower drawer, never by the window's width.
  */
+
+/** What a card hands its tools (card mode): each tool takes its own part. */
+export interface ToolDraft {
+  /** The new poll's question: the form opens with it. */
+  question?: string;
+  /** The text of the field that adds or proposes an agreement. */
+  agreement?: string;
+  /** The kudos' recipient, already chosen. */
+  recipientId?: string;
+  /** Told once the draft went through (or was put away), so it is not offered again. */
+  onUsed?: () => void;
+}
 
 export interface SessionTool {
   id: string;
   label: string;
   icon: string;
-  render: () => React.ReactNode;
+  render: (draft?: ToolDraft) => React.ReactNode;
 }
 
 interface Props {
   tools: SessionTool[];
   initialToolId?: string;
-  /** Told the tool on screen, each time it changes, so the opener can come back to it. */
-  onToolChange?: (toolId: string) => void;
+  /**
+   * Told the tool on screen, as the dialog opens and each time it changes:
+   * what the viewer sees, and the tool the opener comes back to.
+   */
+  onActiveChange?: (toolId: string) => void;
+  /** The dialog's title once it holds several tools: "Session tools" unless given. */
+  title?: string;
+  /** The title's icon once it holds several tools. */
+  icon?: string;
+  /** Drawn under the title, above the tabs: the card's words, in card mode. */
+  context?: React.ReactNode;
   onClose: () => void;
 }
 
@@ -37,19 +63,22 @@ const TAB = `flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-
 const TAB_ON = 'bg-indigo-50 text-indigo-700 underline decoration-2 underline-offset-4';
 const TAB_OFF = 'text-slate-600 hover:text-slate-900 hover:bg-slate-100';
 
-const SessionToolsDialog: React.FC<Props> = ({ tools, initialToolId, onToolChange, onClose }) => {
+const SessionToolsDialog: React.FC<Props> = ({ tools, initialToolId, onActiveChange, title, icon = 'construction', context, onClose }) => {
   const { t } = useTranslation();
   const baseId = useId().replace(/:/g, '');
   const [activeId, setActiveId] = useState(initialToolId ?? tools[0]?.id);
   const active = tools.find((tool) => tool.id === activeId) ?? tools[0];
+  const activeToolId = active?.id;
+  const onActiveChangeRef = useRef(onActiveChange);
+  onActiveChangeRef.current = onActiveChange;
+  useEffect(() => {
+    if (activeToolId) onActiveChangeRef.current?.(activeToolId);
+  }, [activeToolId]);
   if (!active) return null;
   const tabbed = tools.length > 1;
   const titleId = `${baseId}-title`;
 
-  const choose = (toolId: string) => {
-    setActiveId(toolId);
-    onToolChange?.(toolId);
-  };
+  const choose = (toolId: string) => setActiveId(toolId);
 
   // Arrow keys move between tabs, as a tab list does (WAI-ARIA tabs pattern).
   const onTabKey = (event: React.KeyboardEvent, index: number) => {
@@ -64,13 +93,14 @@ const SessionToolsDialog: React.FC<Props> = ({ tools, initialToolId, onToolChang
     <ModalDialog labelledBy={titleId} onClose={onClose} panelClassName={`${DIALOG_PANEL} max-w-2xl max-h-[90vh] flex flex-col`}>
       <div className="flex items-start justify-between gap-4 px-5 sm:px-6 pt-5 pb-3">
         <h2 id={titleId} className={`${DIALOG_TITLE} flex items-center gap-2`}>
-          <span className="material-symbols-outlined text-indigo-700" aria-hidden="true">{tabbed ? 'construction' : active.icon}</span>
-          {tabbed ? t('agreements.tools.title') : active.label}
+          <span className="material-symbols-outlined text-indigo-700" aria-hidden="true">{tabbed ? icon : active.icon}</span>
+          {tabbed ? title ?? t('agreements.tools.title') : active.label}
         </h2>
         <button type="button" onClick={onClose} className={ICON_BUTTON} aria-label={t('agreements.session.close')}>
           <span className="material-symbols-outlined" aria-hidden="true">close</span>
         </button>
       </div>
+      {context}
       {tabbed && (
         <div role="tablist" aria-labelledby={titleId} className="flex gap-1 overflow-x-auto border-b border-slate-200 px-5 sm:px-6 py-2">
           {tools.map((tool, index) => (
@@ -95,7 +125,7 @@ const SessionToolsDialog: React.FC<Props> = ({ tools, initialToolId, onToolChang
       )}
       <div
         id={`${baseId}-panel`}
-        className="overflow-y-auto px-5 sm:px-6 pb-6 pt-3"
+        className="@container overflow-y-auto px-5 sm:px-6 pb-6 pt-3"
         {...(tabbed ? { role: 'tabpanel', 'aria-labelledby': `${baseId}-tab-${active.id}` } : {})}
       >
         {active.render()}

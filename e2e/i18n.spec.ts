@@ -182,15 +182,27 @@ test.describe('headers fit in both languages', () => {
         pageOverflow: document.documentElement.scrollWidth - width,
         avatar: avatarShown ? inView(avatar) : null,
         // The session tools' button (team agreements, polls, kudos): null where not drawn.
-        // From lg, while the participants panel is expanded, the panel's
-        // footer draws it instead of the header.
+        // Below lg only: from lg the side panel's rail opens each tool.
         agreements: (() => {
           const opener = header.querySelector('[data-testid="session-agreements-button"]');
           return opener && opener.getBoundingClientRect().width > 0 ? inView(opener) : null;
         })(),
-        panelAgreements: (() => {
-          const opener = document.querySelector('[data-testid="session-agreements-panel-button"]');
-          return opener && opener.getBoundingClientRect().width > 0 ? inView(opener) : null;
+        // The side panel's rail (from lg): in view, and the words of its
+        // buttons that do not fit theirs, on one line. Null where not drawn.
+        rail: (() => {
+          const rail = document.querySelector('[data-testid="session-rail"]');
+          if (!rail || rail.getBoundingClientRect().width === 0) return null;
+          const cut = [...rail.querySelectorAll('[data-rail-item]')]
+            .filter((item) => {
+              const label = item.querySelector('[data-rail-label]')!;
+              const range = document.createRange();
+              range.selectNodeContents(label);
+              const text = range.getBoundingClientRect();
+              const box = item.getBoundingClientRect();
+              return range.getClientRects().length !== 1 || text.left < box.left - 0.5 || text.right > box.right + 0.5;
+            })
+            .map((item) => item.querySelector('[data-rail-label]')!.textContent ?? '');
+          return { inView: inView(rail), cut };
         })(),
         // The participants' count, found by its icon: null where not drawn.
         count: (() => {
@@ -274,17 +286,22 @@ test.describe('headers fit in both languages', () => {
           // The health check's header follows the same rule.
           if (width >= 440) expect(m.avatar, `own avatar in view, ${where}`).toBe(true);
           else expect(m.avatar, `own avatar left to the Dashboard below 440px, ${where}`).toBeNull();
-          // The session tools' button shows at every width, the facilitator's
-          // only way to that dialog below lg (docs/agents/session-tools.md). From
-          // lg, while the participants panel is expanded, the panel's footer
-          // draws it, not the header; from md to lg it steps aside while the
-          // sync chip's label says something other than "Live".
+          // The session tools' button shows below lg, the facilitator's only
+          // way to the tools there (docs/agents/session-tools.md); from md to
+          // lg it steps aside while the sync chip's label says something other
+          // than "Live". From lg the side panel's rail opens each tool instead,
+          // every word of it inside its button.
           if (width >= 1024) {
-            expect(m.agreements, `session tools button left to the panel, ${where}`).toBeNull();
-            expect(m.panelAgreements, `session tools button in the participants panel, ${where}`).toBe(true);
-          } else if (width >= 768 && state === 'chip shown') {
-            expect(m.agreements, `session tools button stepped aside for the chip, ${where}`).toBeNull();
-          } else expect(m.agreements, `session tools button in view, ${where}`).toBe(true);
+            expect(m.agreements, `session tools button left to the rail, ${where}`).toBeNull();
+            expect(m.rail, `side panel rail drawn, ${where}`).not.toBeNull();
+            expect(m.rail!.inView, `side panel rail in view, ${where}`).toBe(true);
+            expect(m.rail!.cut, `rail words out of their buttons, ${where}`).toEqual([]);
+          } else {
+            expect(m.rail, `no side panel below lg, ${where}`).toBeNull();
+            if (width >= 768 && state === 'chip shown') {
+              expect(m.agreements, `session tools button stepped aside for the chip, ${where}`).toBeNull();
+            } else expect(m.agreements, `session tools button in view, ${where}`).toBe(true);
+          }
           // Below 360px the facilitator's count gives way to that button.
           if (width < 360) expect(m.count, `participants' count left out below 360px, ${where}`).toBeNull();
           else if (width < 1024) expect(m.count, `participants' count in view, ${where}`).toBe(true);
@@ -376,29 +393,31 @@ test.describe('headers fit in both languages', () => {
   // With two columns at 320px and three from 640px, "Congratulations" ran out
   // of its tile, over its tick and off the tab (27px at 320px).
   const KUDOS_WIDTHS = [320, 390, 520, 640, 1280];
+  const measureKudosKinds = (panel: Locator, longest: string) =>
+    panel.evaluate((element, chosenWord) => {
+      const textOf = (node: Element) => {
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        return range;
+      };
+      const spill: string[] = [];
+      for (const word of element.querySelectorAll('[data-kudos-kind-word]')) {
+        const tile = word.closest('label')!.getBoundingClientRect();
+        const text = textOf(word).getBoundingClientRect();
+        const tick = word.closest('label')!.querySelector('[data-kudos-kind-tick]')?.getBoundingClientRect();
+        const out = text.left < tile.left - 0.5 || text.right > tile.right + 0.5 || (tick !== undefined && text.right > tick.left + 0.5);
+        if (out) spill.push(word.textContent ?? '');
+      }
+      const chosen = [...element.querySelectorAll('[data-kudos-kind-word]')].find((word) => word.textContent === chosenWord);
+      return { overflow: element.scrollWidth - element.clientWidth, spill, lines: chosen ? textOf(chosen).getClientRects().length : 0 };
+    }, longest);
   const assertKudosKindsFit = async (page: Page, dialog: Locator, where: string, longest: string) => {
     await dialog.getByRole('tab', { name: 'Kudos' }).click();
     await dialog.getByText(longest, { exact: true }).click();
     await expect(dialog.getByRole('radio', { name: longest })).toBeChecked();
     for (const width of KUDOS_WIDTHS) {
       await page.setViewportSize({ width, height: 700 });
-      const m = await dialog.getByRole('tabpanel').evaluate((panel, chosenWord) => {
-        const textOf = (node: Element) => {
-          const range = document.createRange();
-          range.selectNodeContents(node);
-          return range;
-        };
-        const spill: string[] = [];
-        for (const word of panel.querySelectorAll('[data-kudos-kind-word]')) {
-          const tile = word.closest('label')!.getBoundingClientRect();
-          const text = textOf(word).getBoundingClientRect();
-          const tick = word.closest('label')!.querySelector('[data-kudos-kind-tick]')?.getBoundingClientRect();
-          const out = text.left < tile.left - 0.5 || text.right > tile.right + 0.5 || (tick !== undefined && text.right > tick.left + 0.5);
-          if (out) spill.push(word.textContent ?? '');
-        }
-        const chosen = [...panel.querySelectorAll('[data-kudos-kind-word]')].find((word) => word.textContent === chosenWord);
-        return { overflow: panel.scrollWidth - panel.clientWidth, spill, lines: chosen ? textOf(chosen).getClientRects().length : 0 };
-      }, longest);
+      const m = await measureKudosKinds(dialog.getByRole('tabpanel'), longest);
       const at = `${where} at ${width}px`;
       expect(m.overflow, `kudos tab overflow, ${at}`).toBe(0);
       expect(m.spill, `kudos words out of their tiles or over the tick, ${at}`).toEqual([]);
@@ -407,9 +426,38 @@ test.describe('headers fit in both languages', () => {
     await page.setViewportSize({ width: 320, height: 700 });
   };
 
-  // The facilitator accepts, rejects and adds agreements in the session tools
-  // dialog: on the narrowest phone too, its button is what a tap reaches, the
-  // dialog opens with the field that adds one, and Escape gives the focus back.
+  // From lg the kudos open in the side panel's drawer, 20rem wide whatever the
+  // window: its tiles laid out by the drawer's width (one column), every word
+  // inside its tile, in both languages. The drawer then goes back to the
+  // participants, as the header's measurements expect it.
+  const assertKudosKindsFitTheDrawer = async (page: Page, where: string) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    const rail = page.getByTestId('session-rail');
+    for (const [language, longest] of [['en', 'Congratulations'], ['fr', 'Impressionnant']] as const) {
+      await page.getByTestId(`language-option-${language}`).click();
+      await expect(page.locator('html')).toHaveAttribute('lang', language);
+      await rail.locator('[data-rail-item="kudos"]').click();
+      const drawer = page.getByTestId('session-tool-drawer');
+      await expect(drawer).toHaveAttribute('data-tool', 'kudos');
+      await drawer.getByText(longest, { exact: true }).click();
+      await expect(drawer.getByRole('radio', { name: longest })).toBeChecked();
+      const m = await measureKudosKinds(drawer.locator('[class~="@container"]'), longest);
+      const at = `${where}, side panel at 1280px (${language})`;
+      expect(m.overflow, `kudos drawer overflow, ${at}`).toBe(0);
+      expect(m.spill, `kudos words out of their tiles or over the tick, ${at}`).toEqual([]);
+      expect(m.lines, `"${longest}" on one line, ${at}`).toBe(1);
+      await rail.locator('[data-rail-item="participants"]').click();
+      await expect(page.getByTestId('participants-panel')).toBeVisible();
+    }
+    await page.getByTestId('language-option-en').click();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  };
+
+  // Below lg the header's button opens the session tools dialog, where the
+  // facilitator accepts, rejects and adds agreements: on the narrowest phone
+  // too, its button is what a tap reaches, the dialog opens (on the
+  // agreements, nothing being news) with the field that adds one, and Escape
+  // gives the focus back.
   const assertAgreementsOpenOnTheNarrowestPhone = async (page: Page, where: string) => {
     await page.setViewportSize({ width: 320, height: 700 });
     const opener = page.getByTestId('session-agreements-button');
@@ -498,7 +546,7 @@ test.describe('headers fit in both languages', () => {
       await guest.getByRole('button', { name: 'Join Retrospective' }).click();
       await expect(guest.getByRole('heading', { name: 'Icebreaker' })).toBeVisible({ timeout: 15_000 });
       await assertPickerOpens(guest, 'retro, participant', [320, 390]);
-      // A participant's header keeps the session tools button at every width.
+      // A participant's header keeps the session tools button below lg, on the narrowest phone too.
       await guest.setViewportSize({ width: 320, height: 844 });
       await guest.getByTestId('language-option-fr').click();
       const narrow = await measure(guest);
@@ -537,6 +585,7 @@ test.describe('headers fit in both languages', () => {
     await assertEveryWidth(page, 'retro');
     await assertEveryWidthWithChipShown(page, 'retro');
     await assertAgreementsOpenOnTheNarrowestPhone(page, 'retro, facilitator');
+    await assertKudosKindsFitTheDrawer(page, 'retro, facilitator');
 
     // The bars under the header with the most on them: the facilitator's
     // settings, the switch to an open board and Next Phase.

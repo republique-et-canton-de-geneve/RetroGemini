@@ -30,6 +30,10 @@ interface Props {
   onVote: (proposalId: string, vote: AgreementVote) => void;
   onAccept: (proposal: AgreementProposal) => void;
   onReject: (proposal: AgreementProposal, rejected: boolean) => void;
+  /** The field's first text: a card's words, in card mode. */
+  initialDraft?: string;
+  /** Told once that text went through, so it is not offered again. */
+  onDraftUsed?: () => void;
 }
 
 // The facilitator's two buttons, as an action proposal draws them.
@@ -54,18 +58,23 @@ const AgreementsPanel: React.FC<Props> = ({
   onSubmit,
   onVote,
   onAccept,
-  onReject
+  onReject,
+  initialDraft,
+  onDraftUsed
 }) => {
   const { t } = useTranslation();
   const baseId = useId().replace(/:/g, '');
-  const [draft, setDraft] = useState('');
+  const [draft, setDraft] = useState(initialDraft ?? '');
   const active = agreements.filter((entry) => !entry.archivedAt);
   const fieldId = `${baseId}-field`;
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!draft.trim() || busy) return;
-    if (await onSubmit(draft)) setDraft('');
+    if (await onSubmit(draft)) {
+      setDraft('');
+      onDraftUsed?.();
+    }
   };
 
   const stateLabel: Record<ProposalState, string> = {
@@ -106,10 +115,13 @@ const AgreementsPanel: React.FC<Props> = ({
             maxLength={AGREEMENT_TEXT_MAX_LENGTH}
             onChange={(event) => setDraft(event.target.value)}
             placeholder={t('agreements.add.placeholder')}
-            className={FIELD}
+            // Shrinks below its own default width, so the button beside it
+            // keeps its words in the side panel's narrow drawer.
+            className={`${FIELD} min-w-0`}
             disabled={!isLive}
           />
-          <button type="submit" className={`${PRIMARY_BUTTON} shrink-0`} disabled={!isLive || busy || !draft.trim()}>
+          {/* The recipe carries no padding: the kudos' and the poll's submit buttons add theirs too. */}
+          <button type="submit" className={`${PRIMARY_BUTTON} shrink-0 px-4`} disabled={!isLive || busy || !draft.trim()}>
             {isFacilitator ? t('agreements.add.submit') : t('agreements.session.propose')}
           </button>
         </div>
