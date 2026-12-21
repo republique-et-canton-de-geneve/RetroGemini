@@ -495,6 +495,16 @@ change to it lands in both.**
     when it was inside, a press outside closes it. Hovering still previews it,
     with a short grace so the pointer can reach it. It opened on hover alone:
     a keyboard or a phone never saw it.
+  - **The list is fixed to the window, its count is not**: drawn
+    `position: fixed` so the phase header never clips it, it also closes when
+    anything but the list itself scrolls (a capture listener on `document`),
+    when the window changes size, and when the focus moves past it, and it is
+    placed again after every render, so a live update that moves the row (a
+    proposal made above it) keeps it beside its count. Its own scroll is
+    `overscroll-contain`, so scrolling a long list never runs on into the page
+    and closes it. Opened by a press, it once stayed where the count had been
+    while the page scrolled, over other rows, and could hide the control a
+    keyboard user tabbed on to.
   - **In an anonymous session the count is all there is**: no button, no list
     and no pseudonyms, since the names of who voted beside the tally say who
     voted what as soon as one person is left to vote. The health check named
@@ -506,10 +516,11 @@ change to it lands in both.**
     the focus went elsewhere. It was a span with a click handler. A row given
     no `onStartEdit` draws plain words: the ROTI follow-up's passed a no-op,
     which promised an edit it never made.
-  - `__tests__/proposalVoterList.test.tsx` pins the list, the anonymous count
-    and the edit button; `__tests__/discussFocusButton.test.tsx` pins the
-    anonymous count in both screens; `e2e/retro-full-flow.spec.ts` opens the
-    list and edits a proposal with the keyboard (axe:
+  - `__tests__/proposalVoterList.test.tsx` pins the list, how it closes or
+    follows its count when the page moves, the anonymous count and the edit
+    button; `__tests__/discussFocusButton.test.tsx` pins the anonymous count
+    in both screens; `e2e/retro-full-flow.spec.ts` opens the list, tabs past
+    it and edits a proposal with the keyboard (axe:
     `retro-discuss-voter-list`).
 - **One Discuss focus control** — `components/session/DiscussFocusButton.tsx`.
   The facilitator opens a topic (a retrospective) or a dimension (a health

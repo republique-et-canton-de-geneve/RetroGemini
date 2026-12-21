@@ -284,12 +284,16 @@ the keyboard can focus, so a long list scrolls without a pointer, and each
 vote in it is said in words ("for", "against", "neutral"), its icon hidden:
 read aloud, the icons said "thumb_down" and "how_to_reg". Hovering
 still shows it as a preview, closing after a short grace, so the pointer can
-travel from the count to the list. It used to open on hover alone: the
+travel from the count to the list. Drawn fixed to the window, the list also
+closes when the page scrolls or the window changes size under it and when the
+focus moves past it, so it never floats over other rows nor hides the control
+the keyboard reached (WCAG 2.4.7); a live update that moves the row places it
+again beside its count. It used to open on hover alone: the
 keyboard and a phone never saw who voted. In an anonymous session nothing
 opens: the count is words, and naming who voted beside the tally would say
 how they voted. `__tests__/proposalVoterList.test.tsx` holds the behaviour,
-and `e2e/retro-full-flow.spec.ts` opens it with the keyboard and audits it
-(`retro-discuss-voter-list`).
+and `e2e/retro-full-flow.spec.ts` opens it with the keyboard, audits it
+(`retro-discuss-voter-list`) and tabs past it.
 
 **A header that opens something is a button, stretched over the header**
 (`components/session/DiscussFocusButton.tsx`, the Discuss topics of a

@@ -162,6 +162,81 @@ describe('who voted on a proposal, from the keyboard and by touch', () => {
   });
 });
 
+/**
+ * The list is drawn fixed to the window, so the phase header never clips it,
+ * and placed beside its count when it opens. Opened by a press, it stays open,
+ * so it must not stay where the count was once the page moves under it: a
+ * scroll, a resize or a live update (someone proposes above) left it floating
+ * over other rows, and a keyboard user who tabbed on could land on a control
+ * hidden under it.
+ */
+describe('who voted, while the page moves under the list', () => {
+  const rectAt = (top: number): DOMRect => ({
+    top, bottom: top + 24, left: 500, right: 600, width: 100, height: 24, x: 500, y: top, toJSON: () => ({})
+  });
+
+  it('closes when the page scrolls under it, and stays open while its own list scrolls', () => {
+    render(
+      <div data-testid="scroller">
+        <ProposalActionRow {...props} proposal={proposal()} />
+      </div>
+    );
+    fireEvent.click(progressButton());
+    const list = screen.getByRole('group', { name: 'Who voted' });
+    // A long list keeps its scroll to itself, never running on into the page.
+    expect(list).toHaveClass('overscroll-contain');
+
+    fireEvent.scroll(list);
+    expect(screen.getByRole('group', { name: 'Who voted' })).toBeTruthy();
+
+    fireEvent.scroll(screen.getByTestId('scroller'));
+    expect(screen.queryByRole('group', { name: 'Who voted' })).toBeNull();
+    expect(progressButton()).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('closes when the window changes size', () => {
+    render(<ProposalActionRow {...props} proposal={proposal()} />);
+    fireEvent.click(progressButton());
+
+    fireEvent(window, new Event('resize'));
+    expect(screen.queryByRole('group', { name: 'Who voted' })).toBeNull();
+  });
+
+  it('closes when the focus moves on past it, and stays open while the focus is in it', () => {
+    render(
+      <div>
+        <ProposalActionRow {...props} proposal={proposal()} />
+        <button type="button">Next control</button>
+      </div>
+    );
+    const button = progressButton();
+    button.focus();
+    fireEvent.click(button);
+
+    act(() => { screen.getByRole('group', { name: 'Who voted' }).focus(); });
+    expect(screen.getByRole('group', { name: 'Who voted' })).toBeTruthy();
+
+    act(() => { screen.getByRole('button', { name: 'Next control' }).focus(); });
+    expect(screen.queryByRole('group', { name: 'Who voted' })).toBeNull();
+  });
+
+  it('follows its count when a live update moves the row, and stays open', () => {
+    const { rerender } = render(<ProposalActionRow {...props} proposal={proposal()} />);
+    const wrapper = progressButton().parentElement!;
+    wrapper.getBoundingClientRect = () => rectAt(100);
+    fireEvent.click(progressButton());
+    const placed = () => screen.getByRole('group', { name: 'Who voted' }).closest('[id]') as HTMLElement;
+    expect(placed().style.top).toBe('132px');
+
+    // Bob votes, and a proposal made above pushes this row 200px down.
+    wrapper.getBoundingClientRect = () => rectAt(300);
+    rerender(<ProposalActionRow {...props} proposal={proposal({ proposalVotes: { p1: 'down', p2: 'up' } })} />);
+
+    expect(placed().style.top).toBe('332px');
+    expect(screen.getByRole('button', { name: '2/2 voted, show who voted' })).toHaveAttribute('aria-expanded', 'true');
+  });
+});
+
 describe('who voted, in an anonymous session', () => {
   it('shows the count and no list, no name, no way to open one', async () => {
     vi.useFakeTimers();

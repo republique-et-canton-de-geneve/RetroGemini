@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useRef, useState } from 'react';
+import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from '../../i18n/I18nContext';
 import { User } from '../../types';
 import { participantColorClass } from '../../utils/participantColors';
@@ -11,10 +11,12 @@ import { participantColorClass } from '../../utils/participantColors';
  *  - The list of who voted and who has not is a toggletip, as the AI check's
  *    reason is (ProposalCheck.tsx): a press, Enter or Space opens it and keeps
  *    it open, Escape or a press elsewhere closes it, and the button says
- *    whether it is open. A mouse hover still previews it, with a short grace
- *    period so the pointer can reach a long list and scroll it; a click while
- *    it previews keeps it open, so the tap of a phone (a hover, then a click)
- *    opens it for good rather than for the length of the hover.
+ *    whether it is open. Fixed to the window, it also closes when the page
+ *    moves under it or the focus moves past it (see the effect below). A
+ *    mouse hover still previews it, with a short grace period so the pointer
+ *    can reach a long list and scroll it; a click while it previews keeps it
+ *    open, so the tap of a phone (a hover, then a click) opens it for good
+ *    rather than for the length of the hover.
  *  - In an anonymous session there is no list: the count only. Names beside
  *    the vote counts said whose vote was whose (two voters, one vote against),
  *    and a list of pseudonyms would have linked one person's votes together.
@@ -22,6 +24,7 @@ import { participantColorClass } from '../../utils/participantColors';
 
 type Surface = 'light' | 'dark';
 type Shown = 'closed' | 'preview' | 'open';
+type Placement = { top?: number; bottom?: number; right: number; openUp: boolean };
 
 interface Props {
   proposalVotes: Record<string, 'up' | 'down' | 'neutral'>;
@@ -49,7 +52,7 @@ const ProposalVoterList: React.FC<Props> = ({
   // Rendered with position:fixed so the popup escapes the scroll container and
   // is never clipped by the phase header. Flips below the badge when the row
   // sits too close to the top of the viewport for the popup to fit above.
-  const [pos, setPos] = useState<{ top?: number; bottom?: number; right: number; openUp: boolean } | null>(null);
+  const [pos, setPos] = useState<Placement | null>(null);
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const buttonRef = useRef<HTMLButtonElement | null>(null);
   const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -67,40 +70,65 @@ const ProposalVoterList: React.FC<Props> = ({
 
   // Escape closes the list, and gives the focus back to its button only from
   // inside it; a press anywhere else closes it (ProposalCheck.tsx does the same).
+  // Fixed to the window, the list does not move with its count: it also closes
+  // when anything but itself scrolls, when the window changes size, and when
+  // the focus moves on past it, so it never floats over other rows nor hides
+  // the control the keyboard reached.
   useEffect(() => {
     if (!isShown) return undefined;
+    const close = () => {
+      cancelHide();
+      setShown('closed');
+    };
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       const inside = !!wrapperRef.current?.contains(document.activeElement);
-      cancelHide();
-      setShown('closed');
+      close();
       if (inside) buttonRef.current?.focus();
     };
-    const onPress = (event: Event) => {
+    const onOutside = (event: Event) => {
       if (event.target instanceof Node && wrapperRef.current?.contains(event.target)) return;
-      cancelHide();
-      setShown('closed');
+      close();
     };
     document.addEventListener('keydown', onKey);
-    document.addEventListener('mousedown', onPress);
-    document.addEventListener('touchstart', onPress, { passive: true });
+    document.addEventListener('mousedown', onOutside);
+    document.addEventListener('touchstart', onOutside, { passive: true });
+    document.addEventListener('focusin', onOutside);
+    // A scroll does not bubble: caught on its way down, from any scroller.
+    document.addEventListener('scroll', onOutside, true);
+    window.addEventListener('resize', close);
     return () => {
       document.removeEventListener('keydown', onKey);
-      document.removeEventListener('mousedown', onPress);
-      document.removeEventListener('touchstart', onPress);
+      document.removeEventListener('mousedown', onOutside);
+      document.removeEventListener('touchstart', onOutside);
+      document.removeEventListener('focusin', onOutside);
+      document.removeEventListener('scroll', onOutside, true);
+      window.removeEventListener('resize', close);
     };
   }, [isShown]);
 
+  // The same place is kept as the same state, so placing it again after every
+  // render (below) draws nothing new while the row stays where it was.
   const place = () => {
     const rect = wrapperRef.current?.getBoundingClientRect();
     if (!rect) return;
     const openUp = rect.top > 320;
-    setPos({
+    const next: Placement = {
       openUp,
       right: Math.max(8, window.innerWidth - rect.right),
       ...(openUp ? { bottom: window.innerHeight - rect.top + 8 } : { top: rect.bottom + 8 })
-    });
+    };
+    setPos((current) => (
+      current && current.openUp === next.openUp && current.right === next.right
+        && current.top === next.top && current.bottom === next.bottom ? current : next
+    ));
   };
+
+  // A live update can move the row while the list is open (a proposal made
+  // above it, a vote that rewraps a line): the list follows its count.
+  useLayoutEffect(() => {
+    if (isShown) place();
+  });
 
   const preview = () => {
     cancelHide();
@@ -196,13 +224,14 @@ const ProposalVoterList: React.FC<Props> = ({
             aria-hidden="true"
           />
           {/* Focusable: a long list scrolls, and the keyboard scrolls only
-              what it can reach (WCAG 2.1.1). */}
+              what it can reach (WCAG 2.1.1). Its scroll stays its own
+              (overscroll-contain): one run on into the page would close it. */}
           <div
             role="group"
             aria-label={t('phases.proposal.votersLabel')}
             // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scrolling list the keyboard must be able to scroll
             tabIndex={0}
-            className="p-3 text-xs max-h-72 overflow-y-auto rounded-xl"
+            className="p-3 text-xs max-h-72 overflow-y-auto overscroll-contain rounded-xl"
           >
             {/* "Not voted" comes first: the names that still need chasing are the
                 actionable ones, so they sit at the top and need no scrolling. */}

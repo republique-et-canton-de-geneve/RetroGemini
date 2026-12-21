@@ -764,6 +764,16 @@ test.describe('Full Retrospective Flow', () => {
     await facilitator.keyboard.press('Escape');
     await expect(voterList).toHaveCount(0);
     await expect(voterButton).toBeFocused();
+    // Drawn over the page, the list closes once the focus moves on past it, so
+    // it never hides the control the focus reached; the list itself is a tab
+    // stop on the way, which a long list needs to scroll.
+    await facilitator.keyboard.press('Enter');
+    await expect(voterList).toBeVisible();
+    await facilitator.keyboard.press('Tab');
+    await expect(voterList).toBeFocused();
+    await facilitator.keyboard.press('Tab');
+    await expect(voterList).toHaveCount(0);
+    await expect(voterButton).toHaveAttribute('aria-expanded', 'false');
 
     // The proposal's words, from the keyboard: Enter opens its field, Escape
     // closes it and gives the focus back to the words.
