@@ -67,7 +67,7 @@ test('a card’s editor shows the whole card, and grows and shrinks with its tex
   await audit(page, testInfo, 'retro-card-editor', { scope: card });
 
   // Typed in: it grows with the text, then shrinks back when text goes.
-  await field.press('End');
+  await field.press('Control+End');
   await field.pressSequentially(' Et une phrase de plus pour voir le champ grandir avec le texte.');
   const grown = await boxesOf(field);
   expect(grown.clientHeight).toBeGreaterThan(opened.clientHeight);

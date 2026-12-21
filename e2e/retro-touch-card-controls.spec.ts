@@ -292,7 +292,7 @@ test('a tap that groups two cards on a phone clicks nothing else, and leaves the
     await card(page, 'Flaky deploys').getByRole('button', { name: 'Edit ticket' }).tap();
     const editor = card(page, 'Flaky deploys').locator('textarea');
     await expect(editor).toBeFocused();
-    await editor.press('End');
+    await editor.press('Control+End');
     await page.keyboard.type(' in staging');
     // Holding its partner leaves the editor and writes what it held, alone
     // and at once: a hold writes nothing of its own, and held for a later
@@ -329,7 +329,7 @@ test('a tap that groups two cards on a phone clicks nothing else, and leaves the
     await card(page, 'Slow rollbacks').getByRole('button', { name: 'Edit ticket' }).tap();
     const inGroup = card(page, 'Slow rollbacks').locator('textarea');
     await expect(inGroup).toBeFocused();
-    await inGroup.press('End');
+    await inGroup.press('Control+End');
     await page.keyboard.type(' again');
     sent.length = 0;
     const box = (await group.boundingBox())!;
@@ -392,7 +392,10 @@ for (const device of ['computer', 'phone'] as const) {
         await press(card(page, text).getByRole('button', { name: 'Edit ticket' }));
         const editor = card(page, text).locator('textarea');
         await expect(editor).toBeFocused();
-        await editor.press('End');
+        // The end of the text, not of the line it wraps on: beside the side
+        // panel a card is narrow enough for its words to wrap, and End alone
+        // typed into the middle of them.
+        await editor.press('Control+End');
         await page.keyboard.type(typed);
       };
 
@@ -472,7 +475,8 @@ test('a drag from a card\u2019s editor moves the card dragged in one write, and 
     const edit = async (text: string, typed: string) => {
       await card(page, text).getByRole('button', { name: 'Edit ticket' }).click();
       await expect(editors).toBeFocused();
-      await editors.press('End');
+      // The end of the text, not of the line it wraps on (see above).
+      await editors.press('Control+End');
       await page.keyboard.type(typed);
     };
     // Dragged with the mouse, from a point of the element, to an empty part
