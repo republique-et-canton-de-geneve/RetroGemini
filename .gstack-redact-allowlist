@@ -1,0 +1,10 @@
+# Exact text that gstack's pre-push credential scan (gstack-redact-prepush)
+# matched and that was reviewed as harmless: one entry per line, the matched
+# text only. Read from the pushed commit. Never add a real credential here;
+# remove it from the history and rotate it instead. See docs/agents/gstack.md.
+
+# The address with a user name and password that the AI settings tests give the
+# URL check (parseAiApiUrl in utils/aiSettings.js, and the super-admin AI
+# route) to prove that it is refused: __tests__/aiSettingsRules.test.ts and
+# __tests__/superAdminRoutes.test.ts.
+https://user:pass@llm.internal
