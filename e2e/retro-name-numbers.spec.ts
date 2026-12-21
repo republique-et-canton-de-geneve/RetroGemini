@@ -1,5 +1,6 @@
 import { test, expect, Page } from '@playwright/test';
 import { dismissAnnouncementsIfPresent } from './helpers/announcements';
+import { createRetroFromDialog } from './helpers/newRetro';
 
 /**
  * The next retro's name, from the last one (46.0). A team that names its
@@ -16,7 +17,7 @@ const openNewRetro = async (page: Page) => {
 };
 
 const startAndLeave = async (page: Page, teamName: string) => {
-  await page.locator('text=Start, Stop, Continue').first().click();
+  await createRetroFromDialog(page, 'start_stop_continue');
   await expect(page.getByRole('heading', { name: 'Icebreaker' })).toBeVisible({ timeout: 10_000 });
   await page.getByRole('button', { name: 'Leave the retrospective' }).click();
   await expect(page.getByText(`${teamName} Dashboard`)).toBeVisible({ timeout: 10_000 });

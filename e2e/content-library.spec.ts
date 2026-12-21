@@ -7,8 +7,9 @@ import { ICEBREAKER_LIBRARY } from '../i18n/content/icebreakerLibrary';
 /**
  * The content library (docs/agents/content-library.md), in two real browsers
  * on the real server and socket:
- *  - the "Start New Retrospective" dialog finds a template by a word, sorted
- *    by kind, and starts one from the keyboard;
+ *  - the "Start New Retrospective" dialog finds a format by a word, sorted
+ *    by kind; a search that hides the format chosen keeps it chosen and says
+ *    so; and a format is chosen, then created, from the keyboard alone;
  *  - the facilitator's Icebreaker draws "Random" from a category, and draws
  *    who answers next among the people connected: everybody sees the name, a
  *    reload keeps it, and "Draw a name" never moves under the finger;
@@ -16,7 +17,7 @@ import { ICEBREAKER_LIBRARY } from '../i18n/content/icebreakerLibrary';
  *    started, and the survey asks its dimensions.
  *
  * Four new states join the axe gate at zero. The rules are held one by one in
- * `retroTemplatePicker.test.tsx`, `icebreakerCategorySelect.test.tsx`,
+ * `retroTemplatePicker.test.tsx`, `newRetroDialog.test.tsx`, `icebreakerCategorySelect.test.tsx`,
  * `speakerDrawPanel.test.tsx`, `speakerDraw.test.ts`, `speakerDrawSession.test.tsx`,
  * `speakerDrawMerge.test.ts`, `sessionGuardRestore.test.ts` and
  * `healthCheckModelSelect.test.tsx`.
@@ -60,7 +61,7 @@ test.describe('The content library', () => {
     await participantContext?.close();
   });
 
-  test('finds a retrospective template by a word, sorted by kind, and starts it from the keyboard', async () => {
+  test('finds a retrospective format by a word, sorted by kind, and creates it from the keyboard', async () => {
     test.setTimeout(120_000);
     await facilitator.goto('/');
     await facilitator.waitForLoadState('networkidle');
@@ -75,12 +76,20 @@ test.describe('The content library', () => {
     await facilitator.getByRole('button', { name: 'New Retrospective' }).click();
     const dialog = facilitator.getByRole('dialog', { name: 'Start New Retrospective' });
     await expect(dialog).toBeVisible();
-    for (const kind of ['Quick formats', 'Metaphors', 'Looking ahead', 'Digging deeper']) {
+    for (const kind of ['Quick formats', 'Metaphors', 'Looking ahead', 'Digging deeper', 'Build your own']) {
       await expect(dialog.getByRole('heading', { name: kind })).toBeVisible();
     }
     // The templates that were there keep their place in the list, and the new ones are offered too.
     await expect(dialog.getByTestId('retro-template-start_stop_continue')).toBeVisible();
     await expect(dialog.getByTestId('retro-template-iceberg')).toBeAttached();
+
+    // The first quick format is chosen when the dialog opens, and the footer
+    // names it next to the button that creates the retrospective.
+    const chosen = dialog.getByTestId('new-retro-chosen-format');
+    const create = dialog.getByRole('button', { name: 'Create retrospective' });
+    await expect(dialog.getByRole('radio', { name: 'Start, Stop, Continue' })).toBeChecked();
+    await expect(chosen).toHaveText('Format: Start, Stop, Continue');
+    await expect(create).toHaveAccessibleDescription('Format: Start, Stop, Continue');
 
     const search = dialog.getByRole('searchbox', { name: 'Find a template' });
     await search.fill('soup');
@@ -89,6 +98,13 @@ test.describe('The content library', () => {
     await expect(dialog.getByTestId('retro-template-start_stop_continue')).toHaveCount(0);
     await expect(dialog.getByRole('heading', { name: 'Digging deeper' })).toBeVisible();
     await expect(dialog.getByRole('heading', { name: 'Quick formats' })).toHaveCount(0);
+    // The search hid the format chosen, and did not drop it: it is still the
+    // one Create would use, and both the search and the footer say so.
+    await expect(dialog.getByRole('status').filter({ hasText: 'template matches' })).toContainText(
+      'The format you chose, Start, Stop, Continue, is hidden by this search.',
+    );
+    await expect(chosen).toHaveText('Format: Start, Stop, Continue Hidden by the search, still chosen.');
+    await expect(create).toHaveAccessibleDescription('Format: Start, Stop, Continue Hidden by the search, still chosen.');
     await audit(facilitator, test.info(), 'library-new-retro-search', { scope: dialog });
 
     // Escape empties the search first, and leaves the dialog open.
@@ -96,15 +112,29 @@ test.describe('The content library', () => {
     await expect(search).toHaveValue('');
     await expect(dialog).toBeVisible();
     await expect(dialog.getByTestId('retro-template-start_stop_continue')).toBeVisible();
+    await expect(chosen).toHaveText('Format: Start, Stop, Continue');
 
     await search.fill('no such format');
     await expect(dialog.getByText('No template matches “no such format”.', { exact: false })).toBeVisible();
 
-    // A word without its hyphen, then the keyboard: Tab reaches the one card left, Enter starts it.
+    // A word without its hyphen, then the keyboard alone: Tab reaches the
+    // format the search left, Space chooses it, and the footer's button,
+    // reached by Tab, creates the retrospective.
     await search.fill('premortem');
     await expect(dialog.getByText('1 template matches.')).toBeVisible();
     await search.press('Tab');
-    await expect(dialog.getByTestId('retro-template-pre_mortem')).toBeFocused();
+    const preMortem = dialog.getByRole('radio', { name: 'Pre-mortem' });
+    await expect(preMortem).toBeFocused();
+    await expect(preMortem).not.toBeChecked();
+    await facilitator.keyboard.press('Space');
+    await expect(preMortem).toBeChecked();
+    await expect(chosen).toHaveText('Format: Pre-mortem');
+    // Choosing never creates: the dialog is still open.
+    await expect(dialog).toBeVisible();
+    await facilitator.keyboard.press('Tab');
+    await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+    await facilitator.keyboard.press('Tab');
+    await expect(create).toBeFocused();
     await facilitator.keyboard.press('Enter');
     await expect(facilitator.getByRole('heading', { name: 'Icebreaker' })).toBeVisible({ timeout: 10_000 });
   });

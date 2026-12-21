@@ -6,6 +6,7 @@ import Dashboard from '../components/Dashboard';
 import { dataService } from '../services/dataService';
 import { createTranslator } from '../i18n/translate';
 import type { HealthCheckTemplate, Team, User } from '../types';
+import { startRetroWith } from './helpers/newRetroDialog';
 
 /**
  * Both creation dialogs choose who facilitates the new session (51.0,
@@ -91,13 +92,13 @@ describe('Choosing who facilitates a new session', () => {
     expect(field).toHaveAccessibleDescription(/handed over or taken back during the session/);
 
     fireEvent.change(field, { target: { value: 'par2' } });
-    fireEvent.click(within(dialog).getByTestId('retro-template-start_stop_continue'));
+    startRetroWith(dialog, 'start_stop_continue');
     expect(vi.mocked(dataService.createSession).mock.calls[0][3]).toMatchObject({ facilitatorId: 'par2' });
 
     // Opened again, it starts from the team's facilitator, whose retro names nobody.
     dialog = openDialog('New Retrospective');
     expect(facilitatorField(dialog).value).toBe('');
-    fireEvent.click(within(dialog).getByTestId('retro-template-start_stop_continue'));
+    startRetroWith(dialog, 'start_stop_continue');
     expect(vi.mocked(dataService.createSession).mock.calls[1][3]).not.toHaveProperty('facilitatorId');
   });
 

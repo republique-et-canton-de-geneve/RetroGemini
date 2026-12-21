@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { dismissAnnouncementsIfPresent } from './helpers/announcements';
+import { createRetroFromDialog } from './helpers/newRetro';
 
 /**
  * Open Actions phase E2E flow (nominal case):
@@ -61,7 +62,7 @@ test.describe('Open Actions phase', () => {
     // ================================================================
     await page.getByRole('button', { name: 'New Retrospective' }).click();
     await expect(page.getByRole('heading', { name: 'Start New Retrospective' })).toBeVisible();
-    await page.locator('text=Start, Stop, Continue').first().click();
+    await createRetroFromDialog(page, 'start_stop_continue');
 
     await expect(page.getByRole('heading', { name: 'Icebreaker' })).toBeVisible({ timeout: 10_000 });
     await page.getByRole('button', { name: 'Start Session' }).click();
@@ -159,7 +160,7 @@ test.describe('Open Actions phase', () => {
 
     // A retro started afterwards asks the team about it.
     await page.getByRole('button', { name: 'New Retrospective' }).click();
-    await page.locator('text=Start, Stop, Continue').first().click();
+    await createRetroFromDialog(page, 'start_stop_continue');
     await expect(page.getByRole('heading', { name: 'Icebreaker' })).toBeVisible({ timeout: 10_000 });
     await page.getByRole('button', { name: 'Start Session' }).click();
     await expect(page.getByText('Happiness Check')).toBeVisible({ timeout: 5_000 });

@@ -57,10 +57,11 @@ const dashboard: Record<keyof typeof en, string> = {
     'Étape par étape\u00a0: brise-glace, brainstorming, regroupement, vote, discussion et actions.',
   'dashboard.newRetro.boardTypeOpenHint':
     'Tout sur un seul écran, et il reste ouvert\u00a0: ajoutez, regroupez, déplacez et votez sur les cartes à tout moment. Il démarre avec les cartes masquées et le vote désactivé\u00a0: affichez-les et activez le vote dans ses paramètres. Idéal pour un Lean Coffee. Vous pourrez le passer en rétrospective guidée plus tard, et inversement.',
-  'dashboard.newRetro.savedTemplates': 'Modèles enregistrés',
-  'dashboard.newRetro.createCustom': 'Créer un modèle personnalisé',
   'dashboard.newRetro.customTemplateName': "Nom du modèle (facultatif, pour l'enregistrer)",
-  'dashboard.newRetro.start': 'Démarrer la rétro',
+  'dashboard.newRetro.settings': 'Paramètres',
+  'dashboard.newRetro.chosenFormat': 'Format\u00a0: {name}',
+  'dashboard.newRetro.chosenHidden': 'Masqué par la recherche, mais toujours choisi.',
+  'dashboard.newRetro.create': 'Créer la rétrospective',
 
   // Column rows of the custom template and retro template builders
   'dashboard.columns.label': 'Colonnes',

@@ -1,5 +1,6 @@
 import { test, expect, Page, BrowserContext } from '@playwright/test';
 import { dismissAnnouncementsIfPresent } from './helpers/announcements';
+import { createRetroFromDialog } from './helpers/newRetro';
 
 /**
  * Decision D3b — changing the team password signs out every session opened
@@ -78,7 +79,7 @@ test.describe('Session revocation on a password change', () => {
     await dismissAnnouncementsIfPresent(facilitator);
 
     await facilitator.getByRole('button', { name: 'New Retrospective' }).click();
-    await facilitator.locator('text=Start, Stop, Continue').first().click();
+    await createRetroFromDialog(facilitator, 'start_stop_continue');
     await expect(facilitator.getByRole('heading', { name: 'Icebreaker' })).toBeVisible({ timeout: 10_000 });
 
     await facilitator.locator('button[title="Invite / Join"]').click();

@@ -4,10 +4,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import LanguageProvider from '../i18n/LanguageProvider';
 import Dashboard from '../components/Dashboard';
 import { dataService } from '../services/dataService';
-import { getRetroTemplateColumns } from '../i18n/content/retroTemplates';
+import { getCustomTemplateStarterColumns, getRetroTemplateColumns } from '../i18n/content/retroTemplates';
 import type { Language } from '../i18n/languages';
 import { createTranslator } from '../i18n/translate';
 import type { HealthCheckSession, HealthCheckTemplate, RetroSession, Team, User } from '../types';
+import { startRetroWith } from './helpers/newRetroDialog';
 
 /**
  * The template language of a retro is chosen in the "Start New Retrospective"
@@ -123,7 +124,7 @@ describe('Start New Retrospective — template language', () => {
     expect(sessionNameInput().value).toMatch(/^Retrospective /);
     expect(within(dialog).getByText('Langue du modèle')).toBeInTheDocument();
 
-    fireEvent.click(within(dialog).getByTestId('retro-template-start_stop_continue'));
+    startRetroWith(dialog, 'start_stop_continue');
 
     expect(dataService.createSession).toHaveBeenCalledWith(
       'team-1',
@@ -143,7 +144,7 @@ describe('Start New Retrospective — template language', () => {
     // A numbered name is continued whatever the language, and never reworded.
     expect(sessionNameInput().value).toBe('Sprint 13');
 
-    fireEvent.click(within(dialog).getByTestId('retro-template-sailboat'));
+    startRetroWith(dialog, 'sailboat');
 
     expect(dataService.createSession).toHaveBeenCalledWith(
       'team-1',
@@ -168,12 +169,13 @@ describe('Start New Retrospective — template language', () => {
     const dialog = openNewRetroDialog('New Retrospective');
 
     fireEvent.click(within(dialog).getByTestId('template-language-fr'));
-    fireEvent.click(within(dialog).getByRole('button', { name: /Create Custom Template/ }));
+    fireEvent.click(within(dialog).getByTestId('retro-template-custom'));
 
     const titles = within(dialog).getAllByRole('textbox').map(input => (input as HTMLInputElement).value);
     expect(titles).toEqual(expect.arrayContaining(['Commencer', 'Arrêter']));
 
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Start Retro' }));
+    startRetroWith(dialog);
+    expect(vi.mocked(dataService.createSession).mock.calls[0][2]).toEqual(getCustomTemplateStarterColumns('fr'));
     expect(vi.mocked(dataService.createSession).mock.calls[0][3]).toEqual({ isAnonymous: false, templateLanguage: 'fr' });
   });
 });

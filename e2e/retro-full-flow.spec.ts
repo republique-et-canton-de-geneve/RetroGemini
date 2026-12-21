@@ -1,6 +1,7 @@
 import { test, expect, Page, BrowserContext, Locator } from '@playwright/test';
 import { dismissAnnouncementsIfPresent } from './helpers/announcements';
 import { audit } from './helpers/axe';
+import { createRetroFromDialog } from './helpers/newRetro';
 
 /**
  * Full retrospective E2E flow:
@@ -102,7 +103,7 @@ test.describe('Full Retrospective Flow', () => {
     await expect(facilitator.getByRole('heading', { name: 'Start New Retrospective' })).toBeVisible();
 
     // Click the "Start, Stop, Continue" template
-    await facilitator.locator('text=Start, Stop, Continue').first().click();
+    await createRetroFromDialog(facilitator, 'start_stop_continue');
 
     // Should be in session at ICEBREAKER phase
     await expect(facilitator.getByRole('heading', { name: 'Icebreaker' })).toBeVisible({ timeout: 10_000 });

@@ -17,9 +17,7 @@ import DashboardActionsTab from './dashboard/DashboardActionsTab';
 import DashboardTabs, { DashboardTab } from './dashboard/DashboardTabs';
 import InsightsTab from './dashboard/insights/InsightsTab';
 import DashboardAgreementsTab from './dashboard/agreements/DashboardAgreementsTab';
-import { getSuggestedName, isDateLike } from './dashboard/dashboardUtils';
-import NameNumbersPicker from './dashboard/NameNumbersPicker';
-import { countsUpFor, nameParts, nextSessionName } from '../utils/sessionName';
+import { getSuggestedName } from './dashboard/dashboardUtils';
 import { localizeDecimal } from '../i18n/formatNumber';
 import { sortActionsByClosure, sortActionsByRecency } from './dashboard/actionSorting';
 import { retroImpactSummaries } from './dashboard/actionImpact';
@@ -28,8 +26,7 @@ import { ROTI_MAX, retroRotiSummary, rotiShown } from './dashboard/retroRoti';
 import StarRating from './common/StarRating';
 import { isActionImpactRatingEnabled } from './session/closedActionsForRating';
 import SessionFacilitatorField from './dashboard/SessionFacilitatorField';
-import NewRetroMoodQuestionField from './dashboard/NewRetroMoodQuestionField';
-import { DEFAULT_MOOD_QUESTION, type MoodQuestionId } from '../utils/moodQuestions.js';
+import NewRetroDialog from './dashboard/NewRetroDialog';
 import MemberKudosCount from './dashboard/MemberKudosCount';
 import { useKudosReceived } from './dashboard/useKudosReceived';
 import SessionExportButton from './sessionExport/SessionExportButton';
@@ -44,13 +41,6 @@ import { moveColumn } from '../utils/columnOrder';
 import { useTranslation } from '../i18n/I18nContext';
 import { Notice, noticeText } from '../i18n/notice';
 import { translateErrorMessage } from '../i18n/errorMessages';
-import { Language, LANGUAGE_NATIVE_NAMES, SUPPORTED_LANGUAGES } from '../i18n/languages';
-import {
-  getCustomTemplateStarterColumns,
-  getDefaultRetroName,
-  initialTemplateLanguage
-} from '../i18n/content/retroTemplates';
-import RetroTemplatePicker from './library/RetroTemplatePicker';
 import HealthCheckModelSelect from './library/HealthCheckModelSelect';
 import { effectiveSessionStatus } from '../utils/sessionStatus';
 import { isOpenBoard } from '../utils/openBoard';
@@ -92,11 +82,8 @@ import {
   PRIMARY_BUTTON,
   SECONDARY_BUTTON,
   SECTION_LABEL,
-  SEGMENTED,
   SETTING_ICON,
   SETTING_TITLE,
-  SEGMENT_OFF,
-  SEGMENT_ON,
   SUCCESS_TEXT,
   SWITCH_KNOB,
   SWITCH_OFF,
@@ -238,30 +225,10 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
   const [newActionText, setNewActionText] = useState('');
   const [newActionAssignee, setNewActionAssignee] = useState<string>('');
 
-  // Custom Template State in Modal
-  const [isCreatingCustom, setIsCreatingCustom] = useState(false);
-  // Language of the retro's *content* (column titles, icebreaker), chosen
-  // independently of the interface language in the "Start New Retrospective"
-  // dialog. Reset each time the dialog opens; see initialTemplateLanguage.
-  const [templateLanguage, setTemplateLanguage] = useState<Language>(() =>
-    initialTemplateLanguage(team.retrospectives[0], language)
-  );
-  const [customCols, setCustomCols] = useState<Column[]>(() => getCustomTemplateStarterColumns(templateLanguage));
-  const [templateName, setTemplateName] = useState('');
-  const [retroName, setRetroName] = useState('');
-  // Which numbers of the last retro's name go up in the proposed one
-  // (utils/sessionName.ts). Reset each time the dialog opens.
-  const [nameCountsUp, setNameCountsUp] = useState<boolean[]>([]);
-  const [isAnonymous, setIsAnonymous] = useState(false);
-  // Who facilitates the new retro or health check: a member's id, or '' for
-  // the team's facilitator (51.0). One state for both dialogs, which never
-  // show together; each resets it as it opens.
+  // Who facilitates the new health check: a member's id, or '' for the
+  // team's facilitator (51.0). Reset each time its dialog opens. The new
+  // retrospective's dialog holds its own (NewRetroDialog.tsx).
   const [newSessionFacilitatorId, setNewSessionFacilitatorId] = useState('');
-  // A guided retrospective, or an open board (utils/openBoard.ts): every card
-  // activity on one screen, kept open. Reset each time the dialog opens.
-  const [boardType, setBoardType] = useState<'guided' | 'open'>('guided');
-  // The Welcome step's opening question (docs/agents/mood.md): the sprint question each time the dialog opens.
-  const [newRetroMoodQuestion, setNewRetroMoodQuestion] = useState<MoodQuestionId>(DEFAULT_MOOD_QUESTION);
   const [showRetroTemplateBuilder, setShowRetroTemplateBuilder] = useState(false);
   const [retroTemplateName, setRetroTemplateName] = useState('');
   const [retroTemplateCols, setRetroTemplateCols] = useState<Column[]>(() => [
@@ -315,60 +282,6 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
           ? sortActionsByClosure(matching)
           : sortActionsByRecency(matching);
   })();
-
-  // A last name with two numbers or more ("AFC R&S 3/7 2703-Sprint 189") is
-  // shown with a toggle per number, and the proposed name follows them; any
-  // other keeps the rule it always had, its last number up by one.
-  const lastRetroName = team.retrospectives[0]?.name ?? '';
-  const offersNameNumbers = !isDateLike(lastRetroName)
-    && nameParts(lastRetroName).filter(part => part.number).length >= 2;
-  const suggestRetroName = (contentLanguage: Language, countsUp: boolean[] = nameCountsUp) =>
-    offersNameNumbers
-      ? nextSessionName(lastRetroName, countsUp)
-      : getSuggestedName(lastRetroName || undefined, getDefaultRetroName(contentLanguage));
-
-  // The toggles rewrite the name only while it is still the proposed one: a
-  // name the facilitator typed is theirs, as the language switch leaves it.
-  const handleNameCountsUpChange = (next: boolean[]) => {
-    if (retroName === nextSessionName(lastRetroName, nameCountsUp)) {
-      setRetroName(nextSessionName(lastRetroName, next));
-    }
-    setNameCountsUp(next);
-  };
-
-  const handleOpenNewRetroModal = () => {
-    const nextLanguage = initialTemplateLanguage(team.retrospectives[0], language);
-    handleTemplateLanguageChange(nextLanguage);
-    const countsUp = countsUpFor(lastRetroName, team.retrospectives[0]?.nameIncrements);
-    setNameCountsUp(countsUp);
-    setRetroName(suggestRetroName(nextLanguage, countsUp));
-    setIsAnonymous(false);
-    setNewSessionFacilitatorId('');
-    setBoardType('guided');
-    setNewRetroMoodQuestion(DEFAULT_MOOD_QUESTION);
-    setShowNewRetroModal(true);
-  };
-
-  // Both types name their authors unless the facilitator says otherwise, so a
-  // change of type leaves the anonymity toggle below it as they set it.
-  const handleBoardTypeChange = (next: 'guided' | 'open') => {
-    if (next === boardType) return;
-    setBoardType(next);
-  };
-
-  // Switching the template language re-words whatever the facilitator has not
-  // touched yet — the proposed session name and the custom template's starter
-  // columns — and leaves anything they typed alone.
-  const handleTemplateLanguageChange = (nextLanguage: Language) => {
-    if (nextLanguage === templateLanguage) return;
-    if (retroName === suggestRetroName(templateLanguage)) {
-      setRetroName(suggestRetroName(nextLanguage));
-    }
-    if (JSON.stringify(customCols) === JSON.stringify(getCustomTemplateStarterColumns(templateLanguage))) {
-      setCustomCols(getCustomTemplateStarterColumns(nextLanguage));
-    }
-    setTemplateLanguage(nextLanguage);
-  };
 
   const handleCreateAction = (e: React.FormEvent) => {
       e.preventDefault();
@@ -453,33 +366,6 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
         dataService.updateGlobalAction(team.id, updated);
         onRefresh();
     }
-  };
-
-  const handleStartRetro = (cols: Column[]) => {
-    // Deep copy cols
-    const safeCols = JSON.parse(JSON.stringify(cols));
-    const finalName = retroName.trim() || getDefaultRetroName(templateLanguage);
-    // The numbers chosen are kept for the next retro, while its name still
-    // has one number per choice.
-    const keepsNameNumbers = offersNameNumbers
-      && nameParts(finalName).filter(part => part.number).length === nameCountsUp.length;
-    const session = dataService.createSession(team.id, finalName, safeCols, {
-      isAnonymous,
-      templateLanguage,
-      ...(boardType === 'open' ? { openBoard: true } : {}),
-      ...(keepsNameNumbers ? { nameIncrements: nameCountsUp } : {}),
-      ...(newSessionFacilitatorId ? { facilitatorId: newSessionFacilitatorId } : {}),
-      ...(boardType === 'guided' && newRetroMoodQuestion !== DEFAULT_MOOD_QUESTION ? { moodQuestion: newRetroMoodQuestion } : {})
-    });
-    
-    // Save template if name provided during creation of CUSTOM
-    if(isCreatingCustom && templateName) {
-        dataService.saveTemplate(team.id, { name: templateName, cols: safeCols });
-    }
-
-    setShowNewRetroModal(false);
-    onRefresh();
-    onOpenSession(session.id);
   };
 
   const isAdmin = currentUser.role === 'facilitator';
@@ -827,276 +713,18 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
         </ModalDialog>
       )}
 
-      {/* New Retro Modal */}
+      {/* New Retro Modal: mounted as it opens, so each opening starts afresh. */}
       {showNewRetroModal && (
-          <ModalDialog
-            labelledBy="dashboard-new-retro-title"
-            onClose={() => setShowNewRetroModal(false)}
-            // Holds unsaved input: only a deliberate Escape or Cancel closes it.
-            closeOnBackdropClick={false}
-            overlayClassName={DIALOG_OVERLAY}
-            panelClassName={`${DIALOG_PANEL} p-6 sm:p-8 max-w-2xl max-h-[90vh] overflow-y-auto`}
-          >
-              <>
-                  <div className="flex justify-between items-center mb-6">
-                      <h2 id="dashboard-new-retro-title" className={DIALOG_TITLE}>{t('dashboard.newRetro.title')}</h2>
-                      <button onClick={() => setShowNewRetroModal(false)} className={`${ICON_BUTTON} -mr-2`} aria-label={t('dashboard.newRetro.close')}><span className="material-symbols-outlined" aria-hidden="true">close</span></button>
-                  </div>
-
-                  <div className="mb-6">
-                      <label htmlFor="new-retro-name" className={`${FIELD_LABEL} mb-1.5`}>{t('dashboard.form.sessionName')}</label>
-                      <input
-                        id="new-retro-name"
-                        type="text"
-                        value={retroName}
-                        onChange={(e) => setRetroName(e.target.value)}
-                        className={`${FIELD} font-medium`}
-                      />
-                      {offersNameNumbers && (
-                        <NameNumbersPicker baseName={lastRetroName} countsUp={nameCountsUp} onChange={handleNameCountsUpChange} />
-                      )}
-                  </div>
-
-                  {/* Above the template choice, so a custom template keeps it too. */}
-                  <div className="mb-6 empty:hidden">
-                      <SessionFacilitatorField
-                        id="new-retro-facilitator"
-                        members={team.members}
-                        value={newSessionFacilitatorId}
-                        onChange={setNewSessionFacilitatorId}
-                        viewerId={currentUser.id}
-                      />
-                  </div>
-
-                  {!isCreatingCustom ? (
-                      <div className="space-y-6">
-                        {/* The settings of the new session: one panel, hairlines
-                            between them, rather than a box per setting. */}
-                        <div className="rounded-xl border border-slate-200 divide-y divide-slate-200">
-                        <div className="p-4">
-                          <div className="flex flex-wrap items-center justify-between gap-3">
-                            <div id="board-type-label" className="text-sm font-semibold text-slate-900">{t('dashboard.newRetro.boardTypeLabel')}</div>
-                            <div
-                              role="group"
-                              aria-labelledby="board-type-label"
-                              aria-describedby="board-type-hint"
-                              className={SEGMENTED}
-                            >
-                              {(['guided', 'open'] as const).map(option => (
-                                <button
-                                  key={option}
-                                  type="button"
-                                  aria-pressed={boardType === option}
-                                  onClick={() => handleBoardTypeChange(option)}
-                                  className={boardType === option ? SEGMENT_ON : SEGMENT_OFF}
-                                  data-testid={`board-type-${option}`}
-                                >
-                                  {option === 'open' ? t('dashboard.newRetro.boardTypeOpen') : t('dashboard.newRetro.boardTypeGuided')}
-                                </button>
-                              ))}
-                            </div>
-                          </div>
-                          <p id="board-type-hint" className="text-xs text-slate-600 mt-1.5">
-                            {boardType === 'open' ? t('dashboard.newRetro.boardTypeOpenHint') : t('dashboard.newRetro.boardTypeGuidedHint')}
-                          </p>
-                        </div>
-
-                        <div className="flex items-center justify-between gap-3 p-4">
-                          <div>
-                            <div className="text-sm font-semibold text-slate-900">{t('dashboard.form.anonymousMode')}</div>
-                            <p className="text-xs text-slate-600 mt-0.5">{t('dashboard.newRetro.anonymousHint')}</p>
-                          </div>
-                          <button
-                            type="button"
-                            role="switch"
-                            aria-checked={isAnonymous}
-                            onClick={() => setIsAnonymous(!isAnonymous)}
-                            className={`${SWITCH_TRACK} ${isAnonymous ? SWITCH_ON : SWITCH_OFF}`}
-                            aria-label={t('dashboard.form.toggleAnonymous')}
-                          >
-                            <span className={`${SWITCH_KNOB} ${isAnonymous ? 'translate-x-5' : ''}`}></span>
-                          </button>
-                        </div>
-
-                        <div className="p-4">
-                          <div className="flex items-center justify-between gap-3">
-                            <div id="template-language-label" className="text-sm font-semibold text-slate-900">{t('templates.language.label')}</div>
-                            <div
-                              role="group"
-                              aria-labelledby="template-language-label"
-                              aria-describedby="template-language-hint"
-                              className={SEGMENTED}
-                            >
-                              {SUPPORTED_LANGUAGES.map(option => (
-                                <button
-                                  key={option}
-                                  type="button"
-                                  lang={option}
-                                  aria-pressed={templateLanguage === option}
-                                  onClick={() => handleTemplateLanguageChange(option)}
-                                  className={templateLanguage === option ? SEGMENT_ON : SEGMENT_OFF}
-                                  data-testid={`template-language-${option}`}
-                                >
-                                  {LANGUAGE_NATIVE_NAMES[option]}
-                                </button>
-                              ))}
-                            </div>
-                          </div>
-                          <p id="template-language-hint" className="text-xs text-slate-600 mt-1.5">{t('templates.language.hint')}</p>
-                        </div>
-                        {/* An open board has no Welcome step to ask it at. */}
-                        {boardType === 'guided' && (
-                          <NewRetroMoodQuestionField id="new-retro-mood-question" value={newRetroMoodQuestion} onChange={setNewRetroMoodQuestion} />
-                        )}
-                        </div>
-
-                        {/* Searchable, sorted by kind (docs/agents/content-library.md). */}
-                        <RetroTemplatePicker templateLanguage={templateLanguage} onPick={handleStartRetro} />
-
-                        {team.customTemplates.length > 0 && (
-                            <div>
-                                <h3 className={`${SECTION_LABEL} mb-3`}>{t('dashboard.newRetro.savedTemplates')}</h3>
-                                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                                    {team.customTemplates.map((savedTemplate, idx) => (
-                                        <button key={idx} onClick={() => handleStartRetro(savedTemplate.cols)} className="p-3 bg-white border border-slate-200 rounded-xl shadow-xs hover:border-indigo-600 hover:bg-indigo-50 hover:text-indigo-700 text-sm font-semibold text-slate-900 text-left transition">
-                                            {savedTemplate.name}
-                                        </button>
-                                    ))}
-                                </div>
-                            </div>
-                        )}
-
-                        <div className="border-t border-slate-200 pt-4 flex justify-center">
-                            <button onClick={() => setIsCreatingCustom(true)} className={`${LINK_BUTTON} py-2 px-2`}>
-                                <span className="material-symbols-outlined text-xl" aria-hidden="true">edit</span> {t('dashboard.newRetro.createCustom')}
-                            </button>
-                        </div>
-                      </div>
-                  ) : (
-                      <div className="space-y-4">
-                          <div>
-                              <label htmlFor="custom-template-name" className={`${FIELD_LABEL} mb-1.5`}>{t('dashboard.newRetro.customTemplateName')}</label>
-                              <input
-                                id="custom-template-name"
-                                value={templateName}
-                                onChange={(e) => setTemplateName(e.target.value)}
-                                className={FIELD}
-                                placeholder={t('dashboard.retroTemplate.namePlaceholder')}
-                              />
-                          </div>
-                          <div role="group" aria-labelledby="custom-template-columns-label">
-                              <span id="custom-template-columns-label" className={`${FIELD_LABEL} mb-2`}>{t('dashboard.columns.label')}</span>
-                              {customCols.map((c, idx) => (
-                                  <div key={c.id} className="relative flex gap-2 mb-3 items-center">
-                                      <ColumnMoveButtons
-                                        index={idx}
-                                        count={customCols.length}
-                                        orientation="vertical"
-                                        previousLabel={t('dashboard.columns.moveUp', { number: idx + 1 })}
-                                        nextLabel={t('dashboard.columns.moveDown', { number: idx + 1 })}
-                                        onMove={(direction) => setCustomCols((current) => moveColumn(current, c.id, direction))}
-                                      />
-                                      {/* Icon Picker Button. Both pickers are anchored to the
-                                          row (relative), so each fits its width on a phone. */}
-                                      <div>
-                                        <button
-                                          type="button"
-                                          onClick={() => {
-                                            setIconPickerOpen(iconPickerOpen === c.id ? null : c.id);
-                                            setColorPickerOpen(null);
-                                          }}
-                                          className={COLUMN_ICON_BUTTON}
-                                          title={t('dashboard.columns.pickIcon')}
-                                          aria-label={t('dashboard.columns.pickIconFor', { number: idx + 1 })}
-                                        >
-                                          <span
-                                            className="material-symbols-outlined text-xl"
-                                            aria-hidden="true"
-                                            style={{ color: readableTextColor(c.customColor || '#64748B') }}
-                                          >
-                                            {columnIconName(c.icon)}
-                                          </span>
-                                        </button>
-                                        {iconPickerOpen === c.id && (
-                                          <IconPicker
-                                            initialIcon={c.icon}
-                                            onChange={(icon) => {
-                                              const newCols = [...customCols];
-                                              newCols[idx] = { ...newCols[idx], icon };
-                                              setCustomCols(newCols);
-                                            }}
-                                            onClose={() => setIconPickerOpen(null)}
-                                          />
-                                        )}
-                                      </div>
-
-                                      {/* Color Picker Button */}
-                                      <div>
-                                        <button
-                                          type="button"
-                                          onClick={() => {
-                                            setColorPickerOpen(colorPickerOpen === c.id ? null : c.id);
-                                            setIconPickerOpen(null);
-                                          }}
-                                          className={COLUMN_COLOR_BUTTON}
-                                          style={{ backgroundColor: c.customColor || '#6366F1' }}
-                                          title={t('dashboard.columns.pickColor')}
-                                          aria-label={t('dashboard.columns.pickColorFor', { number: idx + 1 })}
-                                        />
-                                        {colorPickerOpen === c.id && (
-                                          <ColorPicker
-                                            initialColor={c.customColor || '#6366F1'}
-                                            onChange={(color) => {
-                                              const newCols = [...customCols];
-                                              newCols[idx] = { ...newCols[idx], customColor: color };
-                                              setCustomCols(newCols);
-                                            }}
-                                            onClose={() => setColorPickerOpen(null)}
-                                          />
-                                        )}
-                                      </div>
-
-                                      <input
-                                        value={c.title}
-                                        onChange={(e) => {
-                                            const newCols = [...customCols];
-                                            newCols[idx] = { ...newCols[idx], title: e.target.value };
-                                            setCustomCols(newCols);
-                                        }}
-                                        className={`${FIELD_BOX} grow min-w-0 text-sm`}
-                                        placeholder={t('dashboard.columns.numbered', { number: idx + 1 })}
-                                      />
-                                      {customCols.length > 2 && (
-                                        <button
-                                          onClick={() => {
-                                            setCustomCols(customCols.filter((_, i) => i !== idx));
-                                            if (colorPickerOpen === c.id) setColorPickerOpen(null);
-                                            if (iconPickerOpen === c.id) setIconPickerOpen(null);
-                                          }}
-                                          className={DANGER_ICON_BUTTON}
-                                          aria-label={t('dashboard.columns.remove', { number: idx + 1 })}
-                                        >
-                                          <span className="material-symbols-outlined" aria-hidden="true">delete</span>
-                                        </button>
-                                      )}
-                                  </div>
-                              ))}
-                              <button
-                                onClick={() => setCustomCols([...customCols, {id: randomId(), title: '', color: 'bg-slate-50', border: 'border-slate-300', icon: 'star', text: 'text-slate-700', ring: 'focus:ring-slate-200', customColor: '#64748B'}])}
-                                className={LINK_BUTTON}
-                              >
-                                <span className="material-symbols-outlined text-lg" aria-hidden="true">add</span>
-                                {t('dashboard.columns.add')}
-                              </button>
-                          </div>
-                          <div className="flex justify-between gap-3 pt-4 border-t border-slate-200 mt-4">
-                              <button onClick={() => setIsCreatingCustom(false)} className={`${GHOST_BUTTON} px-4 py-2`}>{t('common.back')}</button>
-                              <button onClick={() => handleStartRetro(customCols)} className={`${PRIMARY_BUTTON} px-6 py-2`}>{t('dashboard.newRetro.start')}</button>
-                          </div>
-                      </div>
-                  )}
-              </>
-          </ModalDialog>
+        <NewRetroDialog
+          team={team}
+          currentUser={currentUser}
+          onClose={() => setShowNewRetroModal(false)}
+          onCreated={(sessionId) => {
+            setShowNewRetroModal(false);
+            onRefresh();
+            onOpenSession(sessionId);
+          }}
+        />
       )}
 
       {/* New Health Check Modal */}
@@ -1493,7 +1121,7 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
           </div>
           {isAdmin && (
             <div className="flex gap-2 shrink-0">
-                <button onClick={handleOpenNewRetroModal} className={`${PRIMARY_BUTTON} px-4 py-2 text-sm`}>
+                <button onClick={() => setShowNewRetroModal(true)} className={`${PRIMARY_BUTTON} px-4 py-2 text-sm`}>
                     <span className="material-symbols-outlined text-xl" aria-hidden="true">add</span> {t('dashboard.header.newRetro')}
                 </button>
                 <button

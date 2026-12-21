@@ -269,6 +269,10 @@ describe('one source for a colour', () => {
       colours: ['#10b981', '#f43f5e', '#64748b', '#6366f1', '#34d399', '#fbbf24', '#f97316', '#dc2626'],
       why: "a column's colour, written as `customColor` on a new template's columns or shown for a column with none; and the five steps of a health-check score's trend waves, a scale that encodes the votes",
     },
+    'components/dashboard/NewRetroCustomTemplate.tsx': {
+      colours: ['#64748b', '#6366f1'],
+      why: "a column's colour in the new retrospective's custom template, written as `customColor` on a column it adds or shown for a column with none",
+    },
     'components/Session.tsx': {
       colours: ['#64748b'],
       why: 'the `customColor` of a column Edit Layout adds, written onto the session',

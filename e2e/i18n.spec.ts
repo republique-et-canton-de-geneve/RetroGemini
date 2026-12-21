@@ -1,6 +1,7 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
 import { dismissAnnouncementsIfPresent } from './helpers/announcements';
 import { ICEBREAKER_QUESTIONS } from '../i18n/content/icebreakers';
+import { createRetroFromDialog } from './helpers/newRetro';
 
 /**
  * The two language choices, end to end:
@@ -68,10 +69,12 @@ test.describe('template language', () => {
     await expect(page.getByTestId('template-language-fr')).toHaveAttribute('aria-pressed', 'true');
     const template = page.getByTestId('retro-template-start_stop_continue');
     await expect(template).toContainText('Commencer, Arrêter, Continuer');
-    // The dialog itself stays in the interface language.
+    // The dialog itself stays in the interface language, and its footer names
+    // the chosen format in the template language.
     await expect(page.getByRole('heading', { name: 'Start New Retrospective' })).toBeVisible();
+    await expect(page.getByTestId('new-retro-chosen-format')).toHaveText('Format: Commencer, Arrêter, Continuer');
 
-    await template.click();
+    await createRetroFromDialog(page, 'start_stop_continue');
 
     await expect(page.getByRole('heading', { name: 'Icebreaker' })).toBeVisible({ timeout: 10_000 });
     // The French default question, as the content module writes it (with the
@@ -88,6 +91,110 @@ test.describe('template language', () => {
       await expect(page.getByText(title).first()).toBeVisible({ timeout: 10_000 });
     }
     await expect(page.getByRole('button', { name: 'Next Phase' })).toBeVisible();
+  });
+});
+
+/**
+ * The "Start New Retrospective" dialog in both languages
+ * (docs/agents/content-library.md): from the narrowest phone to a computer's
+ * screen, nothing in it reaches past its sides and nothing in it scrolls
+ * sideways; its footer, which names the format chosen, is in view, and its
+ * Create button is what a tap lands on. With the formats alone and with the
+ * custom template's editor open, in the wide fallback font the headers are
+ * measured in (below), French with its own format names.
+ */
+test.describe('the new retrospective dialog fits in both languages', () => {
+  const SIZES = [
+    { width: 320, height: 568 },
+    { width: 768, height: 1024 },
+    { width: 1280, height: 900 },
+  ];
+
+  const LANGUAGES = [
+    { language: 'en', opener: 'New Retrospective', title: 'Start New Retrospective', custom: 'Custom template', cancel: 'Cancel' },
+    { language: 'fr', opener: 'Nouvelle rétrospective', title: 'Démarrer une nouvelle rétrospective', custom: 'Modèle personnalisé', cancel: 'Annuler' },
+  ] as const;
+
+  /** What reaches furthest past the dialog's sides, what scrolls sideways, and whether its footer is in view. */
+  const dialogFit = (dialog: Locator) =>
+    dialog.evaluate(async (panel) => {
+      await document.fonts.ready;
+      const edges = panel.getBoundingClientRect();
+      let pastSides = 0;
+      let furthest = '';
+      for (const element of panel.querySelectorAll('*')) {
+        if (element.getClientRects().length === 0) continue;
+        const box = element.getBoundingClientRect();
+        const by = Math.max(edges.left - box.left, box.right - edges.right);
+        if (by > pastSides) {
+          pastSides = by;
+          furthest = `<${element.tagName.toLowerCase()}> ${(element.textContent ?? '').trim().slice(0, 40)}`;
+        }
+      }
+      const sideways = [panel, ...panel.querySelectorAll('*')]
+        .filter((box) => ['auto', 'scroll'].includes(getComputedStyle(box).overflowX) && box.scrollWidth > box.clientWidth)
+        .map((box) => box.getAttribute('data-testid') ?? `<${box.tagName.toLowerCase()} class="${box.getAttribute('class') ?? ''}">`);
+      const inView = (element: Element | null | undefined) => {
+        if (!element) return false;
+        const box = element.getBoundingClientRect();
+        return box.width > 0
+          && box.left >= Math.max(0, edges.left) - 0.5 && box.right <= Math.min(window.innerWidth, edges.right) + 0.5
+          && box.top >= Math.max(0, edges.top) - 0.5 && box.bottom <= Math.min(window.innerHeight, edges.bottom) + 0.5;
+      };
+      const create = panel.querySelector('[data-testid="new-retro-create"]');
+      if (!create) throw new Error('no Create button in the dialog');
+      const centre = create.getBoundingClientRect();
+      return {
+        pastSides,
+        furthest,
+        sideways,
+        chosen: inView(panel.querySelector('[data-testid="new-retro-chosen-format"]')),
+        // Cancel and Create, side by side or one above the other.
+        buttons: [...(create.parentElement?.querySelectorAll('button') ?? [])].map((button) => inView(button)),
+        createTappable: create.contains(document.elementFromPoint(centre.left + centre.width / 2, centre.top + centre.height / 2)),
+      };
+    });
+
+  test('nothing in it reaches past its sides, and its footer is in view, from 320 to 1280px', async ({ page }) => {
+    // Icons keep their own font: only the inherited text font is replaced.
+    await page.addInitScript(() => {
+      document.addEventListener('DOMContentLoaded', () => {
+        const style = document.createElement('style');
+        style.textContent = "body { font-family: 'DejaVu Sans', sans-serif !important; }";
+        document.head.appendChild(style);
+      });
+    });
+    await page.goto('/');
+    await page.waitForLoadState('networkidle');
+    await createTeam(page, `E2E-I18n-New-Retro-${Date.now()}`);
+
+    for (const { language, opener, title, custom, cancel } of LANGUAGES) {
+      await page.setViewportSize({ width: 1280, height: 900 });
+      await page.getByTestId(`language-option-${language}`).click();
+      await expect(page.locator('html')).toHaveAttribute('lang', language);
+      await page.getByRole('button', { name: opener }).click();
+      const dialog = page.getByRole('dialog', { name: title });
+      await expect(dialog).toBeVisible();
+      for (const editor of [false, true]) {
+        if (editor) {
+          await dialog.getByRole('radio', { name: custom }).check();
+          await expect(dialog.locator('#custom-template-name')).toBeVisible();
+        }
+        for (const size of SIZES) {
+          await page.setViewportSize(size);
+          const fit = await dialogFit(dialog);
+          const where = `${editor ? 'with the custom template’s editor' : 'with the formats alone'}, at ${size.width} × ${size.height} (${language})`;
+          expect(fit.pastSides, `${fit.furthest} reaches past the dialog's sides, ${where}`).toBeLessThanOrEqual(0.5);
+          expect(fit.sideways, `the boxes that scroll sideways, ${where}`).toEqual([]);
+          expect(fit.chosen, `the format chosen in view, ${where}`).toBe(true);
+          expect(fit.buttons, `Cancel and Create in view, ${where}`).toEqual([true, true]);
+          expect(fit.createTappable, `Create is what a tap lands on, ${where}`).toBe(true);
+        }
+      }
+      await page.setViewportSize({ width: 1280, height: 900 });
+      await dialog.getByRole('button', { name: cancel, exact: true }).click();
+      await expect(dialog).toHaveCount(0);
+    }
   });
 });
 
@@ -471,7 +578,7 @@ test.describe('headers fit in both languages', () => {
     await assertPickerOpens(page, 'dashboard', [320, 390]);
 
     await page.getByRole('button', { name: 'New Retrospective' }).click();
-    await page.getByTestId('retro-template-start_stop_continue').click();
+    await createRetroFromDialog(page, 'start_stop_continue');
     await expect(page.getByTestId('icebreaker-question-input')).toBeVisible({ timeout: 10_000 });
     // A facilitator's header shows the avatar from 440px.
     await assertPickerOpens(page, 'retro, facilitator', [440]);
@@ -526,7 +633,7 @@ test.describe('headers fit in both languages', () => {
     await dismissAnnouncementsIfPresent(page);
 
     await page.getByRole('button', { name: 'New Retrospective' }).click();
-    await page.getByTestId('retro-template-start_stop_continue').click();
+    await createRetroFromDialog(page, 'start_stop_continue');
     await expect(page.getByTestId('icebreaker-question-input')).toBeVisible({ timeout: 10_000 });
     await page.getByRole('button', { name: 'Start Session' }).click();
     // A late phase: an active phase the bar leaves off-screen would show here.

@@ -34,26 +34,90 @@ formats are public, the wording is ours.
   `Record<RetroTemplateId, …>`, so a template added without a kind fails
   `npm run type-check`.
 
-## The "Start New Retrospective" picker
+## The "Start New Retrospective" dialog
 
-`components/library/RetroTemplatePicker.tsx`, in the dialog's existing box
-(`max-h-80`, which scrolls): a search field above the templates, sorted under
-one heading per kind. The custom template editor and the saved team templates
-stay where they were, below.
+`components/dashboard/NewRetroDialog.tsx` holds the dialog, its settings and
+its footer; `components/library/RetroTemplatePicker.tsx` the formats;
+`components/library/retroFormats.ts` what a choice is (`RetroFormat`: a
+built-in, a saved or the custom template), its name and the search;
+`components/dashboard/NewRetroCustomTemplate.tsx` the custom template's
+editor. The dialog mounts when it opens, so every opening starts afresh: a
+name suggested from the last retro, the first quick format, the starter
+columns.
 
-- **The search reads what the reader sees**: a template's name, description and
-  column titles in the retro's template language, and its kind's heading in
-  the page's. It folds case, accents and punctuation (`foldForSearch`), and
-  every word typed must be found, with or without its spaces ("premortem"
-  finds "Pre-mortem").
+- **Wide, and one box scrolls.** The panel is `max-w-5xl` and as tall as the
+  screen allows (`h-full max-h-256`, so typing a search does not resize it).
+  From `lg` it has two columns, the settings (name, facilitator, board type,
+  anonymity, template language, opening question) on the left and the formats
+  on the right; below, one column. Its header and footer never scroll
+  (`shrink-0`); its body (`new-retro-body`) is the only box that does, and
+  nothing inside it scrolls on its own (the formats scrolled again in a box of
+  `max-h-80` until 2026-12). On a phone held sideways (`max-height: 30rem`)
+  the body is too short to read: the whole panel scrolls instead and the footer
+  sticks to its bottom. Section titles are the look's (`SETTING_TITLE` for
+  "Settings" and "Format", `SECTION_LABEL` for each kind), and the segmented
+  controls wrap their labels at 320px rather than push the dialog sideways.
+- **Choose, then create.** Every format, built-in, saved or custom, is a native
+  radio drawn as a card (`CHOICE_CARD`, *The look*), one group for all, each
+  named by its format's name and described by its description (or its
+  columns); a click, Space or an arrow key chooses one and never creates. The
+  chosen card is ticked and its radio checked. The first quick format is
+  chosen when the dialog opens (`DEFAULT_RETRO_FORMAT`). The footer, always in
+  view, names the format chosen ("Format: Start, Stop, Continue", in the
+  template language and marked with its `lang`) beside Cancel and "Create
+  retrospective" (`new-retro-create`), which that line describes
+  (`aria-describedby`).
+- **Enter in the name creates; Enter anywhere else does not.** Create is the
+  submit button of the settings' form (`form="new-retro-form"`, outside it in
+  the DOM), so Enter in the session's name is an implicit submission. The
+  formats, their search and the custom editor are outside that form: Enter in
+  the search or on a radio creates nothing, and the pickers' buttons, some
+  written without `type="button"`, cannot submit it. Every button inside the
+  form is `type="button"`, or Enter in the name would press it first.
+- **The custom template** is chosen like any other ("Build your own"); its
+  editor opens under its card and uses the footer's button, its own start and
+  back buttons gone. Its fields keep their ids, and a name given saves it as a
+  team template when the retro is created, as before.
+- **Saved templates** are listed under their own heading with their columns.
+  A saved choice holds the template's name and columns as they were when it
+  was chosen, and its card is found again by its place in the team's list,
+  guarded by its name (`savedIndexOf`): a list that changes while the dialog
+  is open (a template saved or deleted elsewhere) never swaps the columns
+  created.
+- **The search reads what the reader sees**: a built-in's name, description and
+  column titles in the retro's template language and its kind's heading in the
+  page's, and a saved template's name and column titles. It folds case,
+  accents and punctuation (`foldForSearch`), and every word typed must be
+  found, with or without its spaces ("premortem" finds "Pre-mortem"). The
+  custom template is always listed.
 - **A status line under the field says what the search found** ("3 templates
   match.", "No template matches …"), in a `role="status"` the field is
   described by (4.1.3); it is empty while nothing is typed.
+- **A search never changes what Create uses.** When it hides the format
+  chosen, that format stays chosen: the status line adds "The format you
+  chose, SWOT, is hidden by this search.", and the footer still names it,
+  "Hidden by the search, still chosen." Nobody creates with a format they
+  cannot identify.
 - **Escape empties the search first**, and only an empty field lets Escape
   close the dialog (`ModalDialog` listens on the document, so the field stops
   the key from going further while it holds text).
-- Each card keeps its markup, its `data-testid="retro-template-<id>"` and its
-  `lang`; Tab reaches the cards in reading order, and Enter starts one.
+- **Test ids**: `retro-template-<id>` (`-saved-<index>`, `-custom`) on each
+  card, which a click chooses; `new-retro-name`, `board-type-*`,
+  `template-language-*`, `new-retro-mood-question`, `new-retro-body`,
+  `new-retro-chosen-format` and `new-retro-create`. Every e2e spec that starts
+  a retro from the Dashboard chooses, then creates, through
+  `e2e/helpers/newRetro.ts`; unit tests through
+  `__tests__/helpers/newRetroDialog.ts`.
+- **Guarded by** `__tests__/newRetroDialog.test.tsx` (a click creates nothing,
+  Create uses the format chosen in the template language, saved and custom
+  through the same button, Enter, the footer's name, one box that scrolls),
+  `__tests__/retroTemplatePicker.test.tsx` (the radios, the search, the hidden
+  choice), and in a browser by `e2e/content-library.spec.ts` (the search and
+  the keyboard path), `e2e/no-stray-scrollbars.spec.ts` (one box scrolls, the
+  title and Create stay put, at 1280, 390 and 320px), `e2e/i18n.spec.ts`
+  (nothing past the dialog's sides and the footer in view at 320, 768 and
+  1280px, in both languages) and `e2e/accessibility-audit.spec.ts`
+  (`dashboard-new-retro`, `dashboard-new-retro-custom`).
 
 ## Health check models
 

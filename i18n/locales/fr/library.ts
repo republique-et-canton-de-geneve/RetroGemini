@@ -3,7 +3,8 @@ import type en from '../en/library';
 // French messages for the "library" namespace. The type makes a missing or extra
 // key a compile error, and i18nDictionaries.test.ts checks the placeholders.
 const library: Record<keyof typeof en, string> = {
-  // Start New Retrospective: finding a template
+  // Start New Retrospective: choosing a format
+  'library.templates.legend': 'Format',
   'library.templates.searchLabel': 'Trouver un modèle',
   'library.templates.matches_one': '{count} modèle correspond.',
   'library.templates.matches_other': '{count} modèles correspondent.',
@@ -12,6 +13,12 @@ const library: Record<keyof typeof en, string> = {
   'library.templates.group.metaphor': 'Métaphores',
   'library.templates.group.future': 'Se projeter',
   'library.templates.group.deeper': 'Analyse approfondie',
+  'library.templates.group.saved': 'Modèles enregistrés',
+  'library.templates.group.custom': 'Créer le vôtre',
+  'library.templates.savedColumns': 'Colonnes\u00a0: {names}',
+  'library.templates.custom.name': 'Modèle personnalisé',
+  'library.templates.custom.description': 'Vos propres colonnes. Donnez un nom au modèle pour le réutiliser la prochaine fois.',
+  'library.templates.chosenHidden': 'Le format que vous avez choisi, {name}, est masqué par cette recherche.',
 
   // New Health Check: the model list
   'library.models.group.en': 'Modèles intégrés en anglais',

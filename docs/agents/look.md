@@ -49,8 +49,9 @@ styles*; `.drag-over` and `.scrollbar-hide` went in 45.3). Ten rules:
   data, listed there (`COLOUR_DATA`) with their reason and every value:
   `ColorPicker`'s list and its start for a column with none, the Dashboard's
   `customColor` for a new template's columns and for a column with none and
-  the five steps of its health-check trend waves, and the colour of a column
-  Edit Layout adds. An inline style names its theme variable whole
+  the five steps of its health-check trend waves, the same `customColor` in
+  the new retrospective's custom template (`NewRetroCustomTemplate.tsx`), and
+  the colour of a column Edit Layout adds. An inline style names its theme variable whole
   (`'--color-red-500'`, never `--color-${hue}`): Tailwind emits a theme
   variable only where the sources name it (*names every theme variable a
   screen reads whole*). The body paints the page as `var(--color-slate-50)`,
@@ -119,7 +120,11 @@ styles*; `.drag-over` and `.scrollbar-hide` went in 45.3). Ten rules:
   a full class string (Tailwind's scanner reads only whole strings): the
   dashboard's, the Feedback Hub's and the Dashboard's dialogs' in
   `components/dashboard/dashboardLook.ts` (buttons, fields, cards, chips and
-  their measured colour helpers, the switch, segmented choices), the login
+  their measured colour helpers, the switch, segmented choices, and a choice
+  among cards: `CHOICE_CARD` with `CHOICE_CARD_ON` / `CHOICE_CARD_OFF` and
+  `CHOICE_TICK_ICON`, a label drawn as a card around a native radio, its state
+  said by the radio and shown by a tick and the indigo edge, its focus ring
+  drawn on the card with `has-[:focus-visible]`), the login
   screens' as the constants at the top of `components/TeamLogin.tsx`, the
   dialog frame as `DIALOG_OVERLAY_CLASS` / `DIALOG_PANEL_CLASS` in
   `ModalDialog.tsx`; the session's are written inline in its components, and
@@ -132,7 +137,12 @@ styles*; `.drag-over` and `.scrollbar-hide` went in 45.3). Ten rules:
   no colour per verb, no gradient and no control faded by an opacity, which
   `__tests__/superAdminConsoleLook.test.tsx` refuses and measures. Reuse the
   recipe of the screen you are on before writing a new one: one primary button
-  per area, a secondary or a quiet one beside it. The login screen lies on
+  per area, a secondary or a quiet one beside it. A dialog taller than the
+  screen scrolls in its body alone, between a header and a footer that stay
+  put (`shrink-0`, the footer `border-t bg-slate-50 rounded-b-2xl`), as the
+  release analysis and "Start New Retrospective" do: never a box that scrolls
+  inside the body (`e2e/no-stray-scrollbars.spec.ts` counts them in the new
+  retrospective's). The login screen lies on
   the page itself (54.0): a top bar drawn as the application's holds the
   product's mark, name and tagline, the language and, while the list shows,
   the console's quiet entry; below it, no card frames a view, and the team

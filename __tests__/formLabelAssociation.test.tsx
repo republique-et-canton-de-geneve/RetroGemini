@@ -260,7 +260,7 @@ describe('L23 — Dashboard names every field', () => {
   it('names the custom-column builder, whose "Columns" label names a group', () => {
     const { container } = renderDashboard('ACTIONS');
     fireEvent.click(screen.getByRole('button', { name: /New Retrospective/i }));
-    fireEvent.click(screen.getByText(/Create Custom Template/i));
+    fireEvent.click(screen.getByRole('radio', { name: 'Custom template' }));
 
     expect(orphanLabels(container)).toEqual([]);
     expect(screen.getByLabelText(/Template Name/)).toBeTruthy();

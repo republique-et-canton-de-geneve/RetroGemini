@@ -108,6 +108,12 @@ export const BASELINE: Record<string, number> = {
   // (whole screen), and the Vote phase's participants panel, scoped.
   'retro-brainstorm-typing': 0,
   'retro-vote-participants': 0,
+  // The "Start New Retrospective" dialog (docs/agents/content-library.md), each
+  // scoped: as it opens, the first quick format chosen, and with the custom
+  // template's editor open under its card. Its formats are radio cards, and
+  // Create is described by the line that names the format chosen. Joined at zero.
+  'dashboard-new-retro': 0,
+  'dashboard-new-retro-custom': 0,
   // e2e/admin-console-accessibility.spec.ts: the console, whole page, per tab.
   'admin-console-teams': 0,
   'admin-console-team-edit': 0,

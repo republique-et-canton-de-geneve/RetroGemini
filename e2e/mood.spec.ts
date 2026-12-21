@@ -1,6 +1,7 @@
 import { test, expect, Page, BrowserContext, Locator } from '@playwright/test';
 import { dismissAnnouncementsIfPresent } from './helpers/announcements';
 import { audit } from './helpers/axe';
+import { createRetroFromDialog } from './helpers/newRetro';
 
 /**
  * The Welcome step's opening question (docs/agents/mood.md), in two real
@@ -89,7 +90,7 @@ test.describe('The opening question', () => {
     // Every new retrospective starts on the sprint question, the default.
     await expect(openingQuestion).toHaveValue('sprint');
     await openingQuestion.selectOption({ label: 'Energy level' });
-    await facilitator.getByTestId('retro-template-start_stop_continue').click();
+    await createRetroFromDialog(facilitator, 'start_stop_continue');
     await expect(facilitator.getByRole('heading', { name: 'Icebreaker' })).toBeVisible({ timeout: 10_000 });
 
     // ---- P joins from the invitation link, on a French phone ----

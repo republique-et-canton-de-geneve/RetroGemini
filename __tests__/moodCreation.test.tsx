@@ -6,6 +6,7 @@ import Dashboard from '../components/Dashboard';
 import { dataService } from '../services/dataService';
 import type { Language } from '../i18n/languages';
 import type { RetroSession, Team, User } from '../types';
+import { startRetroWith } from './helpers/newRetroDialog';
 
 /**
  * The opening question chosen as the retrospective is created
@@ -111,7 +112,7 @@ describe('Start New Retrospective — opening question', () => {
     renderDashboard(buildTeam());
     const dialog = openDialog(/New Retrospective$/);
     fireEvent.change(within(dialog).getByRole('combobox', { name: 'Opening question' }), { target: { value: 'confidence' } });
-    fireEvent.click(within(dialog).getByTestId('retro-template-start_stop_continue'));
+    startRetroWith(dialog, 'start_stop_continue');
     expect(vi.mocked(dataService.createSession).mock.calls[0][3]).toEqual({ isAnonymous: false, templateLanguage: 'en', moodQuestion: 'confidence' });
   });
 
@@ -119,7 +120,7 @@ describe('Start New Retrospective — opening question', () => {
     renderDashboard(buildTeam([retro('r2', {}, { moodQuestion: 'energy' })]));
     const dialog = openDialog(/New Retrospective$/);
     expect(within(dialog).getByRole('combobox', { name: 'Opening question' })).toHaveValue('sprint');
-    fireEvent.click(within(dialog).getByTestId('retro-template-start_stop_continue'));
+    startRetroWith(dialog, 'start_stop_continue');
     expect(vi.mocked(dataService.createSession).mock.calls[0][3]).toEqual({ isAnonymous: false, templateLanguage: 'en' });
   });
 
@@ -139,7 +140,7 @@ describe('Start New Retrospective — opening question', () => {
     const dialog = openDialog(/New Retrospective$/);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Open board' }));
     expect(within(dialog).queryByRole('combobox', { name: 'Opening question' })).toBeNull();
-    fireEvent.click(within(dialog).getByTestId('retro-template-lean_coffee'));
+    startRetroWith(dialog, 'lean_coffee');
     expect(vi.mocked(dataService.createSession).mock.calls[0][3]).not.toHaveProperty('moodQuestion');
   });
 

@@ -1,5 +1,6 @@
 import { test, expect, Page, BrowserContext } from '@playwright/test';
 import { dismissAnnouncementsIfPresent } from './helpers/announcements';
+import { createRetroFromDialog } from './helpers/newRetro';
 
 /**
  * E2E coverage for the "your votes" badge and the topic numbers of the
@@ -63,7 +64,7 @@ test.describe('Discuss phase - topic numbers and your own vote count per topic',
     await dismissAnnouncementsIfPresent(facilitator);
 
     await facilitator.getByRole('button', { name: 'New Retrospective' }).click();
-    await facilitator.locator('text=Start, Stop, Continue').first().click();
+    await createRetroFromDialog(facilitator, 'start_stop_continue');
     await expect(facilitator.getByRole('heading', { name: 'Icebreaker' })).toBeVisible({ timeout: 15_000 });
 
     // ---- A second participant joins through the invite link ----
