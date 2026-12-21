@@ -1,4 +1,5 @@
 import { ROTI_FOLLOW_UP_LINK_ID } from './jiraIssueContent.js';
+import { summarizeSessionTools } from './sessionToolsSummary.js';
 
 /**
  * The summary of a retrospective or a health check, as data
@@ -17,7 +18,10 @@ import { ROTI_FOLLOW_UP_LINK_ID } from './jiraIssueContent.js';
  * also gives no participant names, only their number. A health check gives
  * its ratings as counts per score, never one person's. What a summary names
  * is an action's assignee, which the room decided in the open and every
- * screen shows, anonymous sessions included.
+ * screen shows, anonymous sessions included, and a kudos' recipient, for the
+ * same reason. A kudos names its sender outside an anonymous session, as the
+ * Kudos tab does, and never in one; a poll gives its counts, never who
+ * answered what (`sessionToolsSummary.js`).
  *
  * ## What it reads
  *
@@ -93,6 +97,8 @@ import { ROTI_FOLLOW_UP_LINK_ID } from './jiraIssueContent.js';
  * @property {SummaryTopic[]} topics  The topics with a vote or an action, most voted first.
  * @property {SummaryAction[]} actions
  * @property {string} reviewSummary
+ * @property {import('./sessionToolsSummary.js').SummaryKudos[]} kudos
+ * @property {import('./sessionToolsSummary.js').SummaryPoll[]} polls
  */
 
 /**
@@ -117,6 +123,8 @@ import { ROTI_FOLLOW_UP_LINK_ID } from './jiraIssueContent.js';
  * @property {SummaryScore | null} roti
  * @property {SummaryDimension[]} dimensions
  * @property {SummaryAction[]} actions
+ * @property {import('./sessionToolsSummary.js').SummaryKudos[]} kudos
+ * @property {import('./sessionToolsSummary.js').SummaryPoll[]} polls
  */
 
 /** @typedef {RetroSummary | HealthCheckSummary} SessionSummary */
@@ -382,7 +390,8 @@ export const buildRetroSummary = (session, team) => {
       .filter((topic) => topic.votes > 0 || actionsByTopic.has(topic.id))
       .map((topic) => ({ text: topic.text, votes: topic.votes, actions: actionsByTopic.get(topic.id) ?? [] })),
     actions,
-    reviewSummary: typeof record.reviewSummary === 'string' ? record.reviewSummary.trim() : ''
+    reviewSummary: typeof record.reviewSummary === 'string' ? record.reviewSummary.trim() : '',
+    ...summarizeSessionTools(record, names, shared.anonymous, left)
   };
 };
 
@@ -445,6 +454,7 @@ export const buildHealthCheckSummary = (session, team) => {
       const rotiFollowUp = action.linkedTicketId === ROTI_FOLLOW_UP_LINK_ID;
       const topic = rotiFollowUp ? null : dimensionNames.get(action.linkedTicketId) ?? null;
       return summaryAction(action, names, { topic, rotiFollowUp });
-    })
+    }),
+    ...summarizeSessionTools(record, names, shared.anonymous, left)
   };
 };

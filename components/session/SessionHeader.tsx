@@ -160,7 +160,13 @@ const SessionHeader: React.FC<Props> = ({
       isLive={isLive}
       onUpdate={(mutate) => updateSession((draft) => mutate(draft.settings))}
     />
-    <div className="flex shrink-0 justify-end items-center gap-1 sm:gap-2">
+    {/* From md to lg the cluster carries the most (the tips, the sync chip's
+        label, the session tools, the count, invite, the language switcher and
+        the avatar) beside the timer's shortcuts, with no phase bar to give
+        way: its gaps are 2px narrower there, so a two-digit count ("12/15")
+        fits at 768px in French (e2e/i18n.spec.ts). The health check's cluster
+        is drawn the same (healthCheckLook.test.tsx). */}
+    <div className="flex shrink-0 justify-end items-center gap-1 sm:gap-2 md:max-lg:gap-1.5">
       <button
         type="button"
         onClick={onToggleRetroTips}
@@ -196,7 +202,7 @@ const SessionHeader: React.FC<Props> = ({
           expanded it steps aside where the panel shows, by the panel's own
           breakpoint: lg is in rem, and the window's width in pixels hid both
           from 1024 to 1279px at a 20px default font (WCAG 1.4.4). Below
-          360px a facilitator's gives way to the agreements' button, which
+          360px a facilitator's gives way to the session tools button, which
           shows at every width and is their only way to that dialog there
           (e2e/i18n.spec.ts). */}
       <div className={`${isFacilitator ? 'hidden min-[360px]:flex' : 'flex'}${localParticipantsPanelCollapsed ? '' : ' lg:hidden'} items-center gap-0.5 sm:gap-1 h-8 rounded-full border border-slate-200 bg-white px-1.5 sm:px-2.5`}>
@@ -245,7 +251,7 @@ const SessionHeader: React.FC<Props> = ({
       </div>
       {/* The viewer's own avatar opens the avatar picker (AGENTS.md, *Avatars*): at
           every width for a participant, from 440px for a facilitator, whose
-          header also carries the invite button, play and the agreements'
+          header also carries the invite button, play and the session tools
           button; the Dashboard's top bar offers it at every width. */}
       <ViewerAvatarButton
         user={currentUser}

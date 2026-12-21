@@ -34,10 +34,13 @@ const agreements: Record<keyof typeof en, string> = {
   'agreements.error.forbidden': 'Seul le facilitateur peut modifier les accords de l’équipe.',
   'agreements.error.empty': 'Rédigez d’abord l’accord.',
 
-  // In a session: the header button and the dialog.
-  'agreements.session.button': 'Accords d’équipe',
+  // In a session: the tab of the session tools dialog, one word so that its
+  // three tabs fit a 320px phone (e2e/i18n.spec.ts), and the dialog.
+  'agreements.tools.tab': 'Accords',
   // The dialog's title once it holds several tools, each a tab.
   'agreements.tools.title': 'Outils de la session',
+  // The session tools button's name: what it opens (docs/agents/session-tools.md).
+  'agreements.tools.button': 'Outils de la session\u00a0: accords d’équipe, sondages et kudos',
   'agreements.session.close': 'Fermer',
   'agreements.session.intro':
     'Les règles de fonctionnement sur lesquelles votre équipe s’est accordée. Chacun peut en proposer une nouvelle\u00a0: tout le monde donne son avis, et le facilitateur tranche.',

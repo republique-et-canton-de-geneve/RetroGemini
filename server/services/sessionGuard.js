@@ -103,7 +103,11 @@ const PROTECTED_SETTINGS_FIELDS = [
   // server/services/proposalReviews.js; absent means on): the facilitator's
   // call, in retros and health checks alike. A participant who could write it
   // would switch the check off for everyone, or on against that call.
-  'aiActionReview'
+  'aiActionReview',
+  // Kudos turned off for the session (docs/agents/session-tools.md; absent
+  // means on): the facilitator's call, in retros and health checks alike. The
+  // kudos and the polls themselves stay everyone's to write.
+  'kudosDisabled'
 ];
 
 // Deep structural equality, insensitive to object key order, with null and

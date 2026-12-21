@@ -42,7 +42,7 @@ the colours of what the audit cannot open (last row).
 | Measured colour pairs, in the unit suites | What a screen paints, measured with axe-core's own colour engine against the colours the build actually ships: Tailwind's palette and then the application's own theme tokens (`index.css`), a translucent background blended over the one behind it, and a colour the helper cannot name (an arbitrary value, a gradient, an opacity) refused rather than guessed. Each token's job is stated as a pair (muted text, a control's edge, the brand on its tints, the initials of each person's tone); a card's colours are measured for hundreds of column colours, the facilitator's and random ones; every field's edge in `components/` is read from the source and measured against its fill. This is the layer that reaches what the e2e audit never opens: a hover, a tooltip, a state only one kind of link shows | `__tests__/helpers/tailwindTheme.ts`, `__tests__/lookTokens.test.ts`, `__tests__/cardTones.test.ts`, `__tests__/fieldEdgeContrast.test.ts`, `__tests__/participantColors.test.ts` and the `*Look.test.tsx` suites |
 
 **Current measurement (2026-12-20): zero serious or critical axe violations
-on every audited state — 73 in all: sixteen in the main flows, eight console
+on every audited state — 81 in all: sixteen in the main flows, eight console
 states, the console's AI card in three states and four console dialogs,
 eleven Jira screens, the backup import card,
 the open board and its settings dialog, the avatar picker, the avatar hint in
@@ -57,9 +57,14 @@ dialog and the dashboard's dialog), the content library in four states
 (the template search, the Icebreaker's draw on the facilitator's and a
 participant's screen, and the health check model's description), the
 dashboard's Insights tab in its two states (a team with no session yet, and
-one with a history), and five states of the team agreements: the
+one with a history), five states of the team agreements: the
 Dashboard's tab, the dialog that deletes one, the session's dialog as a
-participant and as its facilitator, and the Open Actions step's reminder.** The main
+participant and as its facilitator, and the Open Actions step's reminder,
+and eight states of the session tools' polls and kudos: the form that asks a
+poll, with a preset and with options of one's own, an open poll with its
+results hidden and then shown, the dialog that deletes one, the kudos tab,
+the kudos a facilitator turned off, and the Dashboard's Members tab with the
+kudos a member received.** The main
 screens have been at zero since 2026-08-25 (nine then, ten now),
 the Jira screens since 2026-10-20 (five, seven since 41.0, nine since 50.0, ten since 51.0, eleven since 54.0), the import card
 since 41.0, the four multi-participant states and the console since
@@ -76,7 +81,8 @@ joined (51.0), a card's editor since it joined (54.0), the AI card's
 three states with a key saved since they joined (2026-12-20), the four
 states that share a session's results since they joined, the content
 library's four states since they joined, the Insights tab's two states
-since they joined, and the team agreements' five states since they joined. The cap
+since they joined, the team agreements' five states since they joined, and
+the eight states of polls and kudos since they joined. The cap
 for every state is one table, `BASELINE` in `e2e/helpers/axe.ts`, and each
 `color-contrast` finding is printed with its colour pairs and ratios, so a fix
 can be checked against the surface it lands on. The lint budget carries 11 accessibility warnings (recounted 2026-11-23, four fewer since the participants count of both session headers became a plain count), listed by

@@ -27,6 +27,8 @@ import { ROTI_MAX, retroRotiSummary } from './dashboard/retroRoti';
 import StarRating from './common/StarRating';
 import { isActionImpactRatingEnabled } from './session/closedActionsForRating';
 import SessionFacilitatorField from './dashboard/SessionFacilitatorField';
+import MemberKudosCount from './dashboard/MemberKudosCount';
+import { useKudosReceived } from './dashboard/useKudosReceived';
 import SessionExportButton from './sessionExport/SessionExportButton';
 import { groupHealthChecksByTemplate } from './dashboard/healthCheckUtils';
 import ReleaseAnalysisModal from './dashboard/ReleaseAnalysisModal';
@@ -178,6 +180,7 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
     () => (isActionImpactRatingEnabled(team) ? retroImpactSummaries(team) : null),
     [team]
   );
+  const kudosReceived = useKudosReceived(team);
 
   useEffect(() => {
     if (tab !== 'HEALTH_CHECKS') return;
@@ -1728,6 +1731,7 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
                     {/* The role words are lowercase in both dictionaries; the list used to show them in capitals. */}
                     <span className="text-xs text-slate-600 first-letter:uppercase">{t(`dashboard.members.role.${member.role}`)}</span>
                     {member.email && <span className="text-xs text-slate-600 truncate">{member.email}</span>}
+                    <MemberKudosCount count={kudosReceived.get(member.id) ?? 0} />
                   </>
                 )}
               </div>

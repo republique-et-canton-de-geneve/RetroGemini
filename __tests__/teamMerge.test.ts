@@ -701,6 +701,37 @@ describe('planTeamMerge — one person, one member', () => {
     }
   });
 
+  // Kudos and quick polls (docs/agents/session-tools.md): a kudos follows its
+  // sender and its recipient, a poll its author and each answer its
+  // participant, in both session types. What is not a kudos is carried as it is.
+  it('moves the kudos and the polls of a session with their people', () => {
+    const secondary = secondaryTeam() as Record<string, any>;
+    const options = [{ id: 'yes', label: 'Yes' }, { id: 'no', label: 'No' }];
+    secondary.retrospectives[0].kudos = [
+      { id: 'k1', kind: 'thanks', fromId: 'b-jean', toId: 'a-paul', message: 'For the demo', createdAt: 1 },
+      'not a kudos'
+    ];
+    secondary.retrospectives[0].polls = [
+      { id: 'p1', authorId: 'b-marie', question: 'Ship?', preset: 'yesNo', createdAt: 2, options, answers: { 'b-jean': 'yes', 'a-paul': 'no', 'b-luc': 'yes' } }
+    ];
+    secondary.healthChecks[0].kudos = [{ id: 'k2', kind: 'proud', fromId: 'admin-bbb222', toId: 'b-marie', createdAt: 3 }];
+    secondary.healthChecks[0].polls = [{ id: 'p2', authorId: 'a-paul', question: 'Again?', preset: 'yesNo', createdAt: 4, options, closed: true }];
+
+    const { team } = merge({ secondary });
+    const sophieId = byName(team, 'Sophie')!.id;
+    const rb1 = team.retrospectives.find((r: { name: string }) => r.name === 'Retro rb1');
+    expect(rb1.kudos).toEqual([
+      { id: 'k1', kind: 'thanks', fromId: 'a-jean', toId: sophieId, message: 'For the demo', createdAt: 1 },
+      'not a kudos'
+    ]);
+    expect(rb1.polls).toEqual([
+      { id: 'p1', authorId: 'a-marie', question: 'Ship?', preset: 'yesNo', createdAt: 2, options, answers: { 'a-jean': 'yes', [sophieId]: 'no', 'b-luc': 'yes' } }
+    ]);
+    const hb1 = team.healthChecks.find((h: { name: string }) => h.name === 'Health hb1');
+    expect(hb1.kudos).toEqual([{ id: 'k2', kind: 'proud', fromId: 'admin-aaa111', toId: 'a-marie', createdAt: 3 }]);
+    expect(hb1.polls).toEqual([{ id: 'p2', authorId: sophieId, question: 'Again?', preset: 'yesNo', createdAt: 4, options, closed: true }]);
+  });
+
   // Who runs a session grants rights in it (51.0). A role left to someone the
   // session's own team no longer lists, under an id that in the merged team is
   // a member of the other team, is not that member's: the session goes back to

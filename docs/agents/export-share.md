@@ -32,6 +32,7 @@ Where they are:
 | `utils/sessionSummaryDocument.js` | The summary as a list of **blocks** (title, headings, fields, lists, notes, paragraphs), and the blocks as Markdown and as plain text. The print view and the e-mail's HTML render the same blocks |
 | `utils/sessionSummaryCsv.js` | The summary as CSV, the team's actions as CSV, and the cell rule |
 | `utils/sessionSummaryLabels.js` | The document's words in both languages, for the server, and its translator (`summaryTranslator`) with the app's placeholder and plural rules |
+| `utils/sessionToolsSummary.js`, `utils/sessionToolsSummaryLabels.js` | The kudos and polls of a session as summary data, document blocks and CSV rows, and their words (see *Session tools*) |
 | `utils/exportFileName.js` | A file name from the session's name and date, safe on every file system |
 | `components/sessionExport/` | The panel, the controls, the dashboard's button and dialog, the e-mail form and dialog, the print view, the download, the look (`exportLook.ts`) |
 | `services/sessionSummaryMail.ts` | The browser's two calls: whether the server can mail, and the sending |
@@ -55,7 +56,13 @@ Where they are:
   health check gives each dimension's ratings as counts, and its comments in
   alphabetical order, so their order says nothing about who wrote them. An
   action's assignee is named: it was decided in the open and every screen shows
-  it.
+  it. So is a kudos' recipient; its sender is named outside an anonymous
+  session only, as the Kudos tab does, and a poll gives its counts, never who
+  answered what (*Session tools*).
+- **Kudos and polls** follow both session types' own sections, each only when
+  the session has one: the kudos in the order they were given, the polls in
+  the order they were asked, with how many answered and their results only
+  once revealed (`utils/sessionToolsSummary.js`).
 - **Ready from the Review step.** A summary is offered from the Review step on,
   or once the session is closed (`isSummaryReady`); never on an open board,
   which has no Review step. The dashboard offers it on closed sessions only.
@@ -177,6 +184,9 @@ Nothing is half-written either way.
   mark, the team's actions.
 - `__tests__/exportFileName.test.ts`, `__tests__/sessionSummaryLabels.test.ts`
   (the drift between the two copies of the words).
+- `__tests__/sessionToolsSummary.test.ts`: the kudos and polls sections in the
+  Markdown, plain text and CSV of both session types, the anonymity rule, who
+  left, results only when revealed, and their words' drift.
 - `__tests__/sessionSummaryRoutes.test.ts`: every refusal and its order, never a
   relay (addresses from the roster only, one mail each), the live row, the
   limits; `__tests__/sessionSummaryEmail.test.ts`: the mail in both languages,

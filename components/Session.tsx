@@ -97,7 +97,7 @@ import SessionHeader from './session/SessionHeader';
 import RetroTipsPanel from './session/RetroTipsPanel';
 import OpenActionsPhase from './session/OpenActionsPhase';
 import ReviewPhase from './session/ReviewPhase';
-import SessionAgreements from './session/agreements/SessionAgreements';
+import SessionTools from './session/tools/SessionTools';
 import ClosePhase from './session/ClosePhase';
 import type { RotiFollowUpJira } from './session/RotiFollowUpActions';
 import IcebreakerPhase from './session/IcebreakerPhase';
@@ -4828,8 +4828,8 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
           viewerAvatarRef={avatarHint.openerRef}
           viewerOffersName={!!onRename}
           toolsButton={
-            <SessionAgreements session={session} sessionKind="retrospective" teamAgreements={team.agreements} currentUserId={currentUser.id}
-              people={participants} isFacilitator={isFacilitator} isLive={isLive && !deniedReason} updateSession={updateSession} panelCollapsed={localParticipantsPanelCollapsed} />
+            <SessionTools session={session} sessionKind="retrospective" teamAgreements={team.agreements} members={team.members} currentUserId={currentUser.id}
+              people={participants} isFacilitator={isFacilitator} isLive={isLive && !deniedReason} ready={serverStateApplied} updateSession={updateSession} panelCollapsed={localParticipantsPanelCollapsed} />
           }
         />
         <SessionConnectionBanner
@@ -5064,8 +5064,8 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
             facilitatorId={sessionFacilitatorIdOf(session)}
             onChooseFacilitator={mayChooseFacilitator ? () => setChoosingFacilitator(true) : undefined}
             tools={
-              <SessionAgreements session={session} sessionKind="retrospective" teamAgreements={team.agreements} currentUserId={currentUser.id}
-                people={participants} isFacilitator={isFacilitator} isLive={isLive && !deniedReason} updateSession={updateSession} placement="panel" />
+              <SessionTools session={session} sessionKind="retrospective" teamAgreements={team.agreements} members={team.members} currentUserId={currentUser.id}
+                people={participants} isFacilitator={isFacilitator} isLive={isLive && !deniedReason} ready={serverStateApplied} updateSession={updateSession} placement="panel" />
             }
             onToggleLeft={handleToggleParticipantLeft}
             getMemberDisplay={getMemberDisplay}

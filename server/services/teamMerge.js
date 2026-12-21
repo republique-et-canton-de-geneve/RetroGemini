@@ -409,6 +409,27 @@ const createRewriter = ({ userIds, actionIds, retroIds, templateIds, foreignIds 
       });
     }
     delete next.teamAgreements;
+    // Kudos and quick polls (docs/agents/session-tools.md): a kudos follows
+    // its sender and its recipient, a poll its author and each answer its
+    // participant. An entry that is not one is carried as it is.
+    if (Array.isArray(entry.kudos)) {
+      next.kudos = entry.kudos.map((kudos) => {
+        if (!isPlainObject(kudos)) return kudos;
+        const moved = { ...kudos };
+        if ('fromId' in kudos) moved.fromId = user(kudos.fromId);
+        if ('toId' in kudos) moved.toId = user(kudos.toId);
+        return moved;
+      });
+    }
+    if (Array.isArray(entry.polls)) {
+      next.polls = entry.polls.map((poll, index) => {
+        if (!isPlainObject(poll)) return poll;
+        const moved = { ...poll };
+        if ('authorId' in poll) moved.authorId = user(poll.authorId);
+        if (poll.answers !== undefined) moved.answers = userKeys(poll.answers, `${where}.polls[${index}].answers`);
+        return moved;
+      });
+    }
     // Who runs the session (51.0): the role follows its member, so a unified
     // member keeps it and a re-minted one never hands it to the main team's
     // holder of the old id. A role left to an id this source no longer lists,

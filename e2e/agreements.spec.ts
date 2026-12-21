@@ -32,15 +32,18 @@ const addOnDashboard = async (page: Page, text: string) => {
   await expect(tab.getByRole('region', { name: 'In force' }).getByText(text, { exact: true })).toBeVisible({ timeout: 10_000 });
 };
 
+// The session tools dialog (docs/agents/session-tools.md) opens on its team
+// agreements tab while no poll awaits the viewer.
 const openAgreements = async (page: Page) => {
-  await page.getByRole('button', { name: 'Team agreements' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Team agreements' });
+  await page.getByRole('button', { name: /^Session tools/ }).click();
+  const dialog = page.getByRole('dialog', { name: 'Session tools' });
   await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('tab', { name: 'Agreements' })).toHaveAttribute('aria-selected', 'true');
   return dialog;
 };
 
 const proposalRow = (page: Page, text: string) =>
-  page.getByRole('dialog', { name: 'Team agreements' }).locator('[data-agreement-proposal]').filter({ hasText: text });
+  page.getByRole('dialog', { name: 'Session tools' }).locator('[data-agreement-proposal]').filter({ hasText: text });
 
 test('the facilitator keeps the team agreements on the Dashboard', async ({ page }, testInfo) => {
   await createTeam(page, `E2E-Agreements-${Date.now()}`);

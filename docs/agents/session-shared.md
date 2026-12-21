@@ -375,9 +375,11 @@ change to it lands in both.**
     `dashboardSessionFacilitator.test.tsx` (the creation dialogs) and
     `e2e/session-facilitator.spec.ts` (two browsers: the hand-over, the member
     named moving the phase, the take-back; axe on both new states).
-- **One team agreements tool** — `components/session/agreements/` (see
-  *Team agreements*). `SessionAgreements` draws the header's "Team agreements"
-  button and the session tools dialog it opens, in both headers (the retro's
+- **One session tools button and dialog** — `components/session/tools/` (see
+  *Session tools*), with the team agreements (`components/session/agreements/`,
+  *Team agreements*), quick polls (`components/session/polls/`) and kudos
+  (`components/session/kudos/`) as its tabs. `SessionTools` draws the header's
+  session tools button and the dialog it opens, in both headers (the retro's
   through `SessionHeader`'s `toolsButton` slot): at every width, for
   everyone, a facilitator's count giving way below 360px and their avatar
   below 440px; from lg, while the participants panel is expanded, in the
@@ -389,7 +391,10 @@ change to it lands in both.**
   draws too). `AgreementsReminder` (a retrospective's Open Actions step) and
   `AgreementsAcceptedHere` (a retrospective's Review step, a health check's
   review) list them. The dialog takes a list of tools and becomes tabs when it
-  holds more than one: the next shared session tools join it there.
+  holds more than one. A poll's "n of m participants answered" and its
+  results leave out who the facilitator marked as having left, and a kudos
+  in an anonymous session is sent to the team's members, never to the live
+  roster, as invitees are counted and never named.
 - **One timer** — `utils/sessionTimer.ts` (the rules, pure and
   coverage-gated), `components/session/useSessionTimer.ts` (the countdown, the
   expiry write, the alarm, the editor) and `components/session/SessionTimer.tsx`

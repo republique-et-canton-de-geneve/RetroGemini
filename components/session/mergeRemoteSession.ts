@@ -1,6 +1,7 @@
 import { RetroSession, RetroSettings, HealthCheckSession, ActionItem, ActionImpactVote } from '../../types';
 import { restoreLostInvitees } from './sessionInvitees';
 import { dropAgreementDecisionClaims, mergeOwnAgreementChanges, registerOwnAgreementChanges } from './agreements/agreementLedger';
+import { dropFacilitatorToolClaims, mergeOwnToolChanges, registerOwnToolChanges } from './tools/sessionToolsLedger';
 import { capVotes, keepOneVotePerItem, voteBudget } from '../../utils/voteBudget';
 import { readSpeakerDraw } from '../../utils/speakerDraw';
 
@@ -394,6 +395,7 @@ const registerOwnRetroChanges = (
   if (!before) return;
   const claim = (key: string) => claimOwnChange(ledger, key, now);
   registerOwnAgreementChanges(before, after, userId, claim);
+  registerOwnToolChanges(before, after, userId, claim);
 
   if (before.happiness?.[userId] !== after.happiness?.[userId]) claim(ownKey.happiness);
   if (before.roti?.[userId] !== after.roti?.[userId]) claim(ownKey.roti);
@@ -528,6 +530,7 @@ const registerOwnHealthCheckChanges = (
   if (!before) return;
   const claim = (key: string) => claimOwnChange(ledger, key, now);
   registerOwnAgreementChanges(before, after, userId, claim);
+  registerOwnToolChanges(before, after, userId, claim);
 
   const beforeRatings = before.ratings?.[userId] ?? {};
   const afterRatings = after.ratings?.[userId] ?? {};
@@ -664,6 +667,7 @@ const mergeRemoteRetroSession = (
   if (ctx.facilitates && !ctx.facilitates(isOlderState(incoming, prev) ? prev : incoming)) {
     for (const key of FACILITATOR_ONLY_KEYS) ledger.delete(key);
     dropAgreementDecisionClaims(ledger);
+    dropFacilitatorToolClaims(ledger);
   }
 
   // --- Icebreaker question being edited by the facilitator (local-only draft;
@@ -1021,6 +1025,10 @@ const mergeRemoteRetroSession = (
   if (mergeOwnAgreementChanges(merged, prev, userId, (key, matches) => ownValueWins(ledger, key, matches, now))) {
     divergent = true;
   }
+  // --- Own kudos, polls and answers, and the facilitator's kudos switch.
+  if (mergeOwnToolChanges(merged, prev, userId, (key, matches) => ownValueWins(ledger, key, matches, now))) {
+    divergent = true;
+  }
 
   return { merged, divergent };
 };
@@ -1061,6 +1069,7 @@ const mergeRemoteHealthCheckSession = (
   // --- The facilitator-only slices end with the role, as in the retro merge.
   if (ctx.facilitates && !ctx.facilitates(isOlderState(incoming, prev) ? prev : incoming)) {
     dropAgreementDecisionClaims(ledger);
+    dropFacilitatorToolClaims(ledger);
   }
 
   // --- Own ratings, one claim per dimension: rating a second dimension must
@@ -1142,6 +1151,10 @@ const mergeRemoteHealthCheckSession = (
 
   // --- Own team-agreement proposals, straw votes and decisions.
   if (mergeOwnAgreementChanges(merged, prev, userId, (key, matches) => ownValueWins(ledger, key, matches, now))) {
+    divergent = true;
+  }
+  // --- Own kudos, polls and answers, and the facilitator's kudos switch.
+  if (mergeOwnToolChanges(merged, prev, userId, (key, matches) => ownValueWins(ledger, key, matches, now))) {
     divergent = true;
   }
 

@@ -6,6 +6,7 @@ import {
   summaryFields,
   topicText
 } from './sessionSummaryDocument.js';
+import { sessionToolRows } from './sessionToolsSummary.js';
 
 /**
  * A session summary and a team's actions as CSV files
@@ -17,8 +18,8 @@ import {
  * it holds a quote, a comma, a line break, a semicolon or a tab, its quotes
  * doubled (RFC 4180 lets any field be quoted; the last two are where other
  * readers cut). Every record has as many fields as the widest one, so a
- * summary's sections (its fields, the board, the topics, the actions) sit one
- * under the other, separated by an empty record. The file opens with a UTF-8
+ * summary's sections (its fields, the board, the topics, the actions, the
+ * kudos and polls) sit one under the other, separated by an empty record. The file opens with a UTF-8
  * byte order mark, without which a spreadsheet reads "Équipe" as "Ã‰quipe".
  *
  * ## No formula from a participant
@@ -192,7 +193,7 @@ export const summaryToCsv = (summary, labels) => {
   const fields = summaryFields(summary, labels).map((item) => [item.label, item.value]);
   const name = [labels.t(summary.kind === 'retrospective' ? 'sessionExport.doc.kind.retrospective' : 'sessionExport.doc.kind.healthCheck'), summary.name];
   const body = summary.kind === 'retrospective' ? retroRows(summary, labels) : healthCheckRows(summary, labels);
-  return csvDocument([name, ...fields.slice(1), ...body]);
+  return csvDocument([name, ...fields.slice(1), ...body, ...sessionToolRows(summary, labels)]);
 };
 
 const isObject = (value) => !!value && typeof value === 'object';

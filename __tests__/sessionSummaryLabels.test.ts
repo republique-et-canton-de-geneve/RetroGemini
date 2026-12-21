@@ -2,12 +2,15 @@ import { describe, expect, it } from 'vitest';
 import enExport from '../i18n/locales/en/sessionExport';
 import frExport from '../i18n/locales/fr/sessionExport';
 import { SUMMARY_LABELS, summaryLanguage, summaryTranslator } from '../utils/sessionSummaryLabels.js';
+import { SESSION_TOOLS_SUMMARY_LABELS } from '../utils/sessionToolsSummaryLabels.js';
 
 /**
  * The summary document's words are the `sessionExport.doc.*` entries of the
  * TypeScript dictionaries, re-declared in plain JavaScript for the server
  * (utils/sessionSummaryLabels.js). This is what keeps the two from drifting,
- * so the summary e-mail reads exactly like the download.
+ * so the summary e-mail reads exactly like the download. The kudos and polls
+ * sections' words join them from utils/sessionToolsSummaryLabels.js, whose
+ * drift test is __tests__/sessionToolsSummary.test.ts.
  */
 
 const documentEntries = (dictionary: Record<string, string>) =>
@@ -15,8 +18,8 @@ const documentEntries = (dictionary: Record<string, string>) =>
 
 describe('the summary document words', () => {
   it('are the dictionaries own, in both languages', () => {
-    expect(SUMMARY_LABELS.en).toEqual(documentEntries(enExport));
-    expect(SUMMARY_LABELS.fr).toEqual(documentEntries(frExport));
+    expect(SUMMARY_LABELS.en).toEqual({ ...documentEntries(enExport), ...SESSION_TOOLS_SUMMARY_LABELS.en });
+    expect(SUMMARY_LABELS.fr).toEqual({ ...documentEntries(frExport), ...SESSION_TOOLS_SUMMARY_LABELS.fr });
   });
 
   it('read a language the server does not know as English', () => {

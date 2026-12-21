@@ -492,6 +492,8 @@ export interface RetroSettings extends SessionTimerSettings {
   // Whether each action added goes to the AI on its own (49.0): absent or true
   // is on, false is off. Facilitator-only (sessionGuard.js).
   aiActionReview?: boolean;
+  // Kudos turned off for this session (absent is on). Facilitator-only (sessionGuard.js).
+  kudosDisabled?: boolean;
 }
 
 // A teammate the facilitator invited by email while the session was open.
@@ -536,7 +538,7 @@ export interface SpeakerDraw {
   round: number;
 }
 
-export interface RetroSession extends RevisionStamped, SessionAgreementFields {
+export interface RetroSession extends RevisionStamped, SessionAgreementFields, SessionToolFields {
   id: string;
   teamId: string;
   name: string;
@@ -740,9 +742,11 @@ export interface HealthCheckSettings extends Partial<SessionTimerSettings> {
   showParticipantVotes?: boolean; // Show individual vote types in proposal vote tooltip
   // As in a retro (RetroSettings): absent or true is on. Facilitator-only.
   aiActionReview?: boolean;
+  // As in a retro: kudos turned off for this session. Facilitator-only.
+  kudosDisabled?: boolean;
 }
 
-export interface HealthCheckSession extends RevisionStamped, SessionAgreementFields {
+export interface HealthCheckSession extends RevisionStamped, SessionAgreementFields, SessionToolFields {
   id: string;
   teamId: string;
   name: string;
@@ -922,4 +926,51 @@ export interface SessionAgreementFields {
   agreementDecisions?: Record<string, AgreementDecision>;
   /** Facilitator-only: the session's copy of the team's agreements, kept by the server. */
   teamAgreements?: TeamAgreement[];
+}
+
+// --- Kudos and quick polls (docs/agents/session-tools.md; rules in utils/kudos.js, utils/polls.js).
+
+export type KudosKind = 'thanks' | 'greatJob' | 'proud' | 'congrats' | 'impressive' | 'happy';
+
+/** One participant's thanks to another, given in a session. */
+export interface SessionKudos {
+  id: string;
+  kind: KudosKind;
+  fromId: string;
+  toId: string;
+  /** Optional, one short line (KUDOS_MESSAGE_MAX_LENGTH). */
+  message?: string;
+  createdAt: number;
+}
+
+export type PollPreset = 'yesNo' | 'agreeDisagree' | 'agreement' | 'likelihood' | 'satisfaction' | 'tshirt' | 'zeroToFive' | 'custom';
+
+/** One answer a poll offers. A preset's label is content, written in the session's language. */
+export interface PollOption {
+  id: string;
+  label: string;
+}
+
+/** A quick poll anyone asks in a session; its author or the facilitator reveals, hides, closes or deletes it. */
+export interface SessionPoll {
+  id: string;
+  authorId: string;
+  question: string;
+  preset: PollPreset;
+  options: PollOption[];
+  createdAt: number;
+  /** The results are shown to everyone. */
+  revealed?: boolean;
+  /** No more answers; final. */
+  closed?: boolean;
+  /** Person id → option id. Each person writes their own; never shown by person. */
+  answers?: Record<string, string>;
+}
+
+/** What a retrospective and a health check both hold about kudos and polls. All optional: older clients and pods know none of them. */
+export interface SessionToolFields {
+  /** Anyone adds their own kudos. */
+  kudos?: SessionKudos[];
+  /** Anyone adds a poll and their own answer; the author or the facilitator controls it. */
+  polls?: SessionPoll[];
 }

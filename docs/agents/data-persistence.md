@@ -150,6 +150,13 @@ teams' lists) by a merge. A session holds a copy of it (`teamAgreements`), the
 proposals made in it (`agreementProposals`) and the facilitator's decisions
 (`agreementDecisions`); the copy is a view, the team's list is the truth.
 
+A session also holds its **kudos** and **quick polls** (`kudos`, `polls`, and
+the facilitator-only `settings.kudosDisabled`; see *Session tools*): written
+through the session like its cards, kept whole by `/update`, re-keyed by a
+merge and brought back with their session by a restore. The Dashboard's count
+of the kudos each member received is computed from the stored sessions,
+never stored.
+
 `memberAvatars` maps each member id to that member's avatar choice,
 `{ id: <avatar id> | null, at: <server ms> }`, written by `/member/avatar`
 alone and ignored by `/update`. It is a top-level key, not a field of the

@@ -106,6 +106,26 @@ describe('restoreProtectedFields', () => {
     expect(PROTECTED_SETTINGS_FIELDS).toContain('aiActionReview');
   });
 
+  // Whether kudos can be given in the session (docs/agents/session-tools.md):
+  // the facilitator's call, in retros and health checks. A participant who
+  // could write it would turn kudos back on after the facilitator turned them
+  // off, or off for everyone.
+  it('protects the switch that turns kudos off for a session, and restores it', () => {
+    expect(PROTECTED_SETTINGS_FIELDS).toContain('kudosDisabled');
+    const auth = authoritative();
+    (auth.settings as Blob).kudosDisabled = true;
+    const incoming = structuredClone(auth);
+    delete (incoming.settings as Blob).kudosDisabled;
+    incoming.kudos = [{ id: 'k1', kind: 'thanks', fromId: 'par1', toId: 'fac1', createdAt: 1 }];
+    const result = restoreProtectedFields(incoming, auth);
+    expect('blob' in result).toBe(true);
+    if (!('blob' in result)) return;
+    expect((result.blob.settings as Blob).kudosDisabled).toBe(true);
+    expect(result.restored).toEqual(['settings.kudosDisabled']);
+    // The kudos a participant gives, and the polls, stay everyone's to write.
+    expect(result.blob.kudos).toEqual(incoming.kudos);
+  });
+
   // Which numbers of a retro's name go up decides the next retro's proposed
   // name (46.0): the facilitator chooses it when starting the retro.
   // 51.0 (utils/sessionFacilitator.js): who facilitates the session is the

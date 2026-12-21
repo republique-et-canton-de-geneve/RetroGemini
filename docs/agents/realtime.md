@@ -122,6 +122,16 @@ its context's `facilitates`.
 The session's copy of the team's agreements (`teamAgreements`) is not a slice:
 the server writes it through `liveSessionPatch` after every agreement write.
 
+**Kudos and quick polls add five more** (see *Session tools*): `kudos:<id>`
+(an own kudos), `poll:<id>` (an own new poll), `pollAnswer:<id>` (an own
+answer, a removal winning too), `pollControl:<id>` (a reveal, hide, close or
+deletion by the poll's author or the facilitator) and `kudosSwitch` (the
+facilitator's switch, dropped with the role by `dropFacilitatorToolClaims`).
+`components/session/tools/sessionToolsLedger.ts` claims and re-applies them
+from the same calls as the agreements' slices, and never touches anyone
+else's entry. A close is final: a broadcast that closed a poll keeps it closed,
+and an answer is no longer re-applied to it (`__tests__/sessionToolsLedger.test.ts`).
+
 **`closedActionsSnapshot` is the one snapshot that is *not* add-only**, and it is
 the fourth instance of the gated shape rather than a sibling of the open/history
 snapshots. Those only ever grow; this one is edited in place by the facilitator,

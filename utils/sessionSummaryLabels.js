@@ -10,9 +10,14 @@
  * render a summary with the app's own translator (`t`, `tp`) and the server
  * with `summaryTranslator`, so the same document reads the same either way.
  *
+ * The words of the kudos and polls sections come from
+ * `sessionToolsSummaryLabels.js`, which has its own drift test.
+ *
  * French follows the dictionaries' typography: U+00A0 before a colon,
  * U+202F before ? ! ;.
  */
+
+import { SESSION_TOOLS_SUMMARY_LABELS } from './sessionToolsSummaryLabels.js';
 
 /** @typedef {'en' | 'fr'} SummaryLanguage */
 
@@ -79,7 +84,8 @@ const en = {
   'sessionExport.doc.closed': 'Closed',
   'sessionExport.doc.origin': 'Origin',
   'sessionExport.doc.backlog': 'Global backlog',
-  'sessionExport.doc.jira': 'Jira issue'
+  'sessionExport.doc.jira': 'Jira issue',
+  ...SESSION_TOOLS_SUMMARY_LABELS.en
 };
 
 /** @type {Record<keyof typeof en, string>} */
@@ -135,7 +141,8 @@ const fr = {
   'sessionExport.doc.closed': 'Clôture',
   'sessionExport.doc.origin': 'Origine',
   'sessionExport.doc.backlog': 'Liste globale des actions',
-  'sessionExport.doc.jira': 'Ticket Jira'
+  'sessionExport.doc.jira': 'Ticket Jira',
+  ...SESSION_TOOLS_SUMMARY_LABELS.fr
 };
 
 /** Both languages' document words, keyed as the TypeScript dictionaries key them. */
