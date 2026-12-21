@@ -253,6 +253,9 @@ export const BASELINE: Record<string, number> = {
   'retro-side-panel-polls': 0,
   'retro-side-panel-kudos': 0,
   'retro-card-tools': 0,
+  // A poll asked from a card, drawn and answered on it (e2e/kudos-polls.spec.ts):
+  // a participant's card in Group, its results shown, scoped. Joined at zero.
+  'retro-card-poll': 0,
 };
 
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];

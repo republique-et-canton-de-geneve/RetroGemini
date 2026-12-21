@@ -20,7 +20,9 @@ import {
   cleanPollOptions,
   cleanPollQuestion,
   pollOptionsFor,
+  pollPlace,
   pollTally,
+  pollsAt,
   pollsAwaiting,
   pollsInOrder,
   readPolls
@@ -188,5 +190,60 @@ describe('quick polls', () => {
   it('lists the open polls first, then the closed ones, each newest first', () => {
     const polls = [poll('p1', { createdAt: 1 }), poll('p2', { createdAt: 3, closed: true }), poll('p3', { createdAt: 2 }), poll('p4', { createdAt: 4, closed: true })];
     expect(pollsInOrder(polls).map((entry) => entry.id)).toEqual(['p3', 'p1', 'p4', 'p2']);
+  });
+});
+
+// A poll asked from a card belongs to it: drawn and answered on it
+// (docs/agents/session-tools.md, *Tools from a card*). Every client writes the
+// list, so the place is data: a malformed one is no place, and the poll shows
+// in the side panel only, never hidden.
+describe('the place a poll was asked from', () => {
+  it('reads a card or a Discuss topic’s group, each an id of 1 to 128 characters', () => {
+    expect(pollPlace(poll('p1', { ticketId: 't-1' }))).toEqual({ ticketId: 't-1' });
+    expect(pollPlace(poll('p1', { groupId: 'g-1' }))).toEqual({ groupId: 'g-1' });
+    expect(pollPlace(poll('p1', { ticketId: 'x'.repeat(128) }))).toEqual({ ticketId: 'x'.repeat(128) });
+    expect(pollPlace(poll('p1'))).toBeNull();
+  });
+
+  it.each([
+    ['an empty id', { ticketId: '' }],
+    ['an id past 128 characters', { groupId: 'x'.repeat(129) }],
+    ['a number', { ticketId: 42 }],
+    ['null', { groupId: null }],
+    ['an object', { ticketId: { id: 't-1' } }],
+    ['a card and a group at once', { ticketId: 't-1', groupId: 'g-1' }],
+    ['a card beside a malformed group', { ticketId: 't-1', groupId: null }]
+  ])('reads %s as no place', (_case, place) => {
+    expect(pollPlace(poll('p1', place))).toBeNull();
+  });
+
+  it('reads no place of what is not a poll', () => {
+    expect(pollPlace(null)).toBeNull();
+    expect(pollPlace('p1')).toBeNull();
+    expect(pollPlace(['t-1'])).toBeNull();
+  });
+
+  it('never hides a poll whose place is malformed: it is listed as before, and only there', () => {
+    const stored = [poll('p1', { ticketId: '' }), poll('p2', { ticketId: 't-1', groupId: 'g-1' })];
+    expect(readPolls(stored)).toEqual(stored);
+    expect(pollsAt(stored, { ticketId: 't-1' })).toEqual([]);
+    expect(pollsAt(stored, { groupId: 'g-1' })).toEqual([]);
+  });
+
+  it('lists the polls of one place in the order the Polls section lists them', () => {
+    const polls = [
+      poll('p1', { ticketId: 't-1', createdAt: 1 }),
+      poll('p2', { ticketId: 't-1', createdAt: 3, closed: true }),
+      poll('p3', { ticketId: 't-2', createdAt: 4 }),
+      poll('p4', { ticketId: 't-1', createdAt: 2 }),
+      poll('p5', { groupId: 't-1', createdAt: 5 }),
+      poll('p6', { createdAt: 6 }),
+      poll('p7', { ticketId: 't-1', preset: 'bogus' })
+    ];
+    expect(pollsAt(polls, { ticketId: 't-1' }).map((entry) => entry.id)).toEqual(['p4', 'p1', 'p2']);
+    // A group's id is no card's, even when the two are spelt alike.
+    expect(pollsAt(polls, { groupId: 't-1' }).map((entry) => entry.id)).toEqual(['p5']);
+    expect(pollsAt(polls, { ticketId: 't-9' })).toEqual([]);
+    expect(pollsAt(undefined, { ticketId: 't-1' })).toEqual([]);
   });
 });

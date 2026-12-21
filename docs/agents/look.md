@@ -368,7 +368,10 @@ small text in the hue's ink, 4.5:1 on the tint; slate-600 on the white card:
 the column head's icon tile is `tintStrong`
 with the ink, and the column's title is plain slate-900 (it used to be painted
 in the column's colour); a Discuss card topic and the comments dialog's card
-show the same tint as the board. Three places call `cardHue`: the board's
+show the same tint as the board. The polls drawn on a card (`CardPolls`,
+*Session tools*) are the exception to the inline style: a white inset in the
+look's own slate and indigo classes, the same on any tint, which
+`effectivePair` measures (`__tests__/cardPolls.test.tsx`). Three places call `cardHue`: the board's
 card, whose `readable` is whether its reader can read it, and the comments
 dialog and the Discuss card topic, which pass `readable: true` (the dialog
 closes when its card is hidden, and Discuss shows every topic). Each finds

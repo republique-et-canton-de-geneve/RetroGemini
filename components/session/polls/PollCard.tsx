@@ -5,6 +5,7 @@ import { CHIP } from '../../dashboard/dashboardLook';
 import { formatPercent } from '../../dashboard/insights/insightsFormat';
 import { WORD_BAR, WORD_TRACK } from '../../dashboard/insights/insightsLook';
 import PollDeleteDialog from './PollDeleteDialog';
+import { POLL_CONTROL, POLL_FOCUS_RING } from './pollLook';
 
 /**
  * One poll of the Polls tab (docs/agents/session-tools.md): its question, who
@@ -12,7 +13,11 @@ import PollDeleteDialog from './PollDeleteDialog';
  * answered, the viewer's own answer while it is open, and its results once
  * revealed, as a list whose counts and shares are written out (the bars are
  * decoration). Who answered what is never shown. Its author and the
- * facilitator show or hide the results, close it and delete it.
+ * facilitator show or hide the results, close it and delete it. A poll asked
+ * from a card says so in words while that card, or its group, is still there
+ * ("On a card"): it is drawn and answered there too (CardPolls). Never a word
+ * of the card: a card hidden from the viewer, or a poll asked from a card the
+ * viewer cannot read, would tell what it holds.
  *
  * Closing takes "Close poll" away, and moves the poll below the open ones:
  * the focus it held goes to the poll's results button, which stays, once the
@@ -34,6 +39,8 @@ interface Props {
   askedBy: string | null;
   /** The viewer is the poll's author or the facilitator. */
   mayControl: boolean;
+  /** Asked from a card, or a Discuss topic's group, that is still in the session. */
+  onCard?: boolean;
   isLive: boolean;
   onAnswer: (optionId: string) => void;
   onReveal: (revealed: boolean) => void;
@@ -41,16 +48,14 @@ interface Props {
   onDelete: () => void;
 }
 
-const FOCUS_RING = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600';
 // An answer is a radio drawn as a pill; the chosen one is outlined and ticked.
 const OPTION = 'inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-semibold transition has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-indigo-600';
 const OPTION_ON = 'border-indigo-600 bg-indigo-50 text-indigo-800 ring-1 ring-indigo-600';
 const OPTION_OFF = 'border-slate-300 bg-white text-slate-700 hover:border-slate-400 hover:bg-slate-50';
 const OPTION_CLOSED = 'cursor-not-allowed';
-const CONTROL = `inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:border-slate-400 transition disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-600 ${FOCUS_RING}`;
-const DANGER_CONTROL = `inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50 hover:border-rose-300 transition disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-600 ${FOCUS_RING}`;
+const DANGER_CONTROL = `inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50 hover:border-rose-300 transition disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-600 ${POLL_FOCUS_RING}`;
 
-const PollCard: React.FC<Props> = ({ poll, tally, total, myAnswer, askedBy, mayControl, isLive, onAnswer, onReveal, onClose, onDelete }) => {
+const PollCard: React.FC<Props> = ({ poll, tally, total, myAnswer, askedBy, mayControl, onCard = false, isLive, onAnswer, onReveal, onClose, onDelete }) => {
   const { t, tp, locale } = useTranslation();
   const baseId = useId().replace(/:/g, '');
   const [confirming, setConfirming] = useState(false);
@@ -74,6 +79,9 @@ const PollCard: React.FC<Props> = ({ poll, tally, total, myAnswer, askedBy, mayC
       <div className="flex flex-wrap items-start justify-between gap-2">
         <h4 id={`${baseId}-question`} className="min-w-0 text-sm font-semibold text-slate-900 wrap-break-word">{question}</h4>
         <div className="flex flex-wrap gap-1.5">
+          {onCard && (
+            <span className={`${CHIP} border bg-white text-slate-700 border-slate-300`} data-testid="poll-on-card">{t('polls.onCard')}</span>
+          )}
           <span className={`${CHIP} border ${closed ? 'bg-slate-100 text-slate-700 border-slate-300' : 'bg-emerald-50 text-emerald-800 border-emerald-300'}`}>
             {closed ? t('polls.status.closed') : t('polls.status.open')}
           </span>
@@ -136,7 +144,7 @@ const PollCard: React.FC<Props> = ({ poll, tally, total, myAnswer, askedBy, mayC
           <button
             ref={revealRef}
             type="button"
-            className={CONTROL}
+            className={POLL_CONTROL}
             disabled={!isLive}
             onClick={() => onReveal(!revealed)}
             aria-label={revealed ? t('polls.hideNamed', { question }) : t('polls.revealNamed', { question })}
@@ -147,7 +155,7 @@ const PollCard: React.FC<Props> = ({ poll, tally, total, myAnswer, askedBy, mayC
           {!closed && (
             <button
               type="button"
-              className={CONTROL}
+              className={POLL_CONTROL}
               disabled={!isLive}
               onClick={() => {
                 setClosing(true);

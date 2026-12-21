@@ -21,6 +21,7 @@ import TopicNumber from './TopicNumber';
 import { moveOnVoters } from './moveOnVoters';
 import ActionCheckSwitch from './ActionCheckSwitch';
 import BoardSearch from './BoardSearch';
+import CardPolls from './polls/CardPolls';
 import CardToolsButton from './tools/CardToolsButton';
 import DiscussScopeSelect from './boardOptions/DiscussScopeSelect';
 import { NoneVotedNotice, SetAsideBadge, SetAsideHeading } from './boardOptions/DiscussSetAside';
@@ -329,6 +330,15 @@ const DiscussPhase: React.FC<Props> = ({
                     />
                   </div>
 
+                  {/* The polls asked from the topic's card, or its group,
+                      answered here (CardPolls); above the stretched focus
+                      button, as the topic's other controls. */}
+                  <CardPolls
+                    place={item.type === 'ticket' ? { ticketId: item.id } : { groupId: item.id }}
+                    words={item.text}
+                    className="relative z-10 mt-3 max-w-xl"
+                  />
+
                   {/* Each card of the group is its own small white card: as
                       lines of text, a card that wrapped read as two. A list,
                       so a screen reader says how many there are. */}
@@ -344,6 +354,7 @@ const DiscussPhase: React.FC<Props> = ({
                                 <TicketOriginBadge column={subOriginColumn} />
                               </div>
                             )}
+                            <CardPolls place={{ ticketId: sub.id }} words={sub.text} className="relative z-10 mt-2" />
                           </li>
                         );
                       })}

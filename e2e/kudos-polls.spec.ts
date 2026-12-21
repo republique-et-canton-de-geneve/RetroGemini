@@ -19,7 +19,10 @@ import { createRetroFromDialog } from './helpers/newRetro';
  * rail until its section is on screen, and the facilitator's screen reader
  * is told; the facilitator turns kudos off and the kudos given stay
  * readable. A poll asked from a card opens with the card's words and
- * reaches the other screen. The Dashboard's Members tab then counts the
+ * reaches the other screen, where the side panel says it is on a card; both
+ * screens draw it on the card, where the participant answers it, the
+ * facilitator shows its results and answers too, the count following on
+ * each screen. The Dashboard's Members tab then counts the
  * kudos each member received. A health check offers the same tools: a poll
  * with options of one's own, answered and shown.
  */
@@ -59,7 +62,7 @@ const openSection = async (page: Page, section: Exclude<Section, 'Participants'>
 const pollCard = (within: Locator, question: string) => within.getByRole('article', { name: question });
 const answerGroup = (within: Locator, question: string) => within.getByRole('group', { name: `Your answer to “${question}”` });
 
-/** Chooses an answer by its visible pill, as a pointer does: the radio inside is visually hidden. */
+/** Chooses an answer by its visible words, as a pointer does: a pill in the side panel, a row on a card. */
 const answer = async (within: Locator, question: string, option: string) => {
   const group = answerGroup(within, question);
   await group.getByText(option, { exact: true }).click();
@@ -262,6 +265,32 @@ test.describe('kudos and polls in a retrospective', () => {
     await expect(railButton(facilitator, 'Polls')).toHaveAccessibleName('Polls, 1 new', { timeout: 10_000 });
     const facilitatorCardPoll = pollCard(await openSection(facilitator, 'Polls'), CARD_TEXT);
     await expect(facilitatorCardPoll.getByText(`Asked by ${PARTICIPANT_NAME}`)).toBeVisible();
+    await expect(facilitatorCardPoll.getByText('On a card', { exact: true })).toBeVisible();
+
+    // ---- It is drawn on the card, and answered there -----------------------
+    // Group shows every card to everyone: the poll on both screens, under
+    // the card's words, which it does not write again.
+    await facilitator.getByRole('button', { name: 'GROUP', exact: true }).click();
+    const facilitatorCard = facilitator.locator('[data-ticket-id]', { hasText: CARD_TEXT });
+    await expect(answerGroup(facilitatorCard, CARD_TEXT)).toBeVisible({ timeout: 10_000 });
+    await expect(answerGroup(card, CARD_TEXT)).toBeVisible({ timeout: 10_000 });
+    await expect(card.getByText(CARD_TEXT, { exact: true })).toHaveCount(1);
+    await expect(card.getByText('Poll', { exact: true })).toBeVisible();
+    await expect(card.getByText('Results hidden for now.')).toBeVisible();
+    await answer(card, CARD_TEXT, 'Yes');
+    await expect(facilitatorCard.getByText('1 of 2 participants answered')).toBeVisible({ timeout: 10_000 });
+    await expect(card.getByText('1 of 2 participants answered')).toBeVisible();
+    // The facilitator shows the results on the card, then answers there.
+    await facilitatorCard.getByRole('button', { name: `Show results of the poll “${CARD_TEXT}”` }).click();
+    await expect(answerGroup(card, CARD_TEXT).getByRole('radio', { name: 'Yes' })).toHaveAccessibleDescription('1 answer, 100%', { timeout: 10_000 });
+    await answer(facilitatorCard, CARD_TEXT, 'No');
+    await expect(card.getByText('2 of 2 participants answered')).toBeVisible({ timeout: 10_000 });
+    await expect(answerGroup(card, CARD_TEXT).getByRole('radio', { name: 'No' })).toHaveAccessibleDescription('1 answer, 50%');
+    await expect(answerGroup(facilitatorCard, CARD_TEXT).getByRole('radio', { name: 'Yes' })).toHaveAccessibleDescription('1 answer, 50%');
+    // Answering moved nothing: neither card is held to be grouped.
+    await expect(participant.getByRole('button', { name: /^Selected for grouping/ })).toHaveCount(0);
+    await expect(facilitator.getByRole('button', { name: /^Selected for grouping/ })).toHaveCount(0);
+    await audit(participant, test.info(), 'retro-card-poll', { scope: card });
 
     // ---- The Dashboard counts the kudos each member received --------------
     await facilitator.getByRole('button', { name: 'Leave the retrospective' }).click();

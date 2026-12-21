@@ -995,7 +995,19 @@ export interface SessionPoll {
   closed?: boolean;
   /** Person id → option id. Each person writes their own; never shown by person. */
   answers?: Record<string, string>;
+  /**
+   * The card it was asked from (*Tools from a card*), on which it is drawn and
+   * answered too. A poll writes at most one of `ticketId` and `groupId`;
+   * `pollPlace` (utils/polls.js) reads a malformed one, or both, as no place,
+   * and the poll then shows in the side panel only. An older client ignores it.
+   */
+  ticketId?: string;
+  /** The Discuss topic's group it was asked from, on whose topic it is drawn and answered. */
+  groupId?: string;
 }
+
+/** Where a poll was asked from, and is drawn: a card, or a Discuss topic's group. */
+export type PollPlace = { ticketId: string } | { groupId: string };
 
 /** What a retrospective and a health check both hold about kudos and polls. All optional: older clients and pods know none of them. */
 export interface SessionToolFields {

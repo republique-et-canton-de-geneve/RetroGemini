@@ -2,14 +2,16 @@ import React from 'react';
 import { useTranslation } from '../../../i18n/I18nContext';
 import { createTranslator, type MessageKey } from '../../../i18n/translate';
 import type { Language } from '../../../i18n/languages';
-import type { PollPreset, SessionPoll, SessionToolFields } from '../../../types';
+import type { PollPlace, PollPreset, SessionPoll, SessionToolFields } from '../../../types';
 import {
   POLLS_PER_SESSION_MAX,
   answerOf,
   cleanPollOptions,
   cleanPollQuestion,
   pollOptionsFor,
+  pollPlace,
   pollTally,
+  pollsAt,
   pollsInOrder,
   readPolls
 } from '../../../utils/polls.js';
@@ -27,6 +29,11 @@ import PollsPanel, { type PollView } from './PollsPanel';
  * HARDENING_STATUS.md D2), as for rewording an action. The own-change ledger
  * keeps each of these writes through a healed snapshot
  * (tools/sessionToolsLedger.ts).
+ *
+ * A poll asked from a card's tools stores that card, or the Discuss topic's
+ * group (`ticketId`, `groupId`), and is drawn and answered there too
+ * (CardPolls): the same views and the same writes, handed out by `viewsAt`,
+ * `answer` and `reveal`, never a second copy of these rules.
  */
 
 export type PollsSession = SessionToolFields;
@@ -42,7 +49,26 @@ interface Options<S extends PollsSession> {
   isLive: boolean;
   /** The session's template language: a preset's options are written in it. */
   contentLanguage: Language;
+  /**
+   * Whether the card or the group a poll was asked from is still in the
+   * session (cardTools.ts, `placeStillThere`): the Polls section says the
+   * poll is on a card only then. Omit where no card asks a poll.
+   */
+  placeExists?: (place: PollPlace) => boolean;
   updateSession: (updater: (draft: S) => void) => unknown;
+}
+
+export interface PollsTool {
+  /** The Polls section of the side panel's drawer and of the dialogs. */
+  tool: SessionTool;
+  /** The polls asked from one card or one Discuss topic's group, as the Polls section shows them. */
+  viewsAt: (place: PollPlace) => PollView[];
+  /** The viewer's own answer to a poll, while it is open. */
+  answer: (pollId: string, optionId: string) => void;
+  /** Its results shown or hidden, by its author or the facilitator. */
+  reveal: (pollId: string, revealed: boolean) => void;
+  /** The participants still in the session: the "m" of "n of m answered". */
+  total: number;
 }
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
@@ -66,8 +92,9 @@ export function usePollsTool<S extends PollsSession>({
   isFacilitator,
   isLive,
   contentLanguage,
+  placeExists,
   updateSession
-}: Options<S>): SessionTool {
+}: Options<S>): PollsTool {
   const { t } = useTranslation();
   const polls = readPolls(session.polls) as SessionPoll[];
 
@@ -89,7 +116,9 @@ export function usePollsTool<S extends PollsSession>({
 
   const mayControl = (poll: SessionPoll) => isFacilitator || poll.authorId === currentUserId;
 
-  const create = (rawQuestion: string, preset: PollPreset, rawOptions: string[]): MessageKey | null => {
+  // `place`: the card or the topic's group of a card's tools, stored as read
+  // back (`pollPlace`), so a poll never stores a place no screen would read.
+  const create = (rawQuestion: string, preset: PollPreset, rawOptions: string[], place?: PollPlace): MessageKey | null => {
     const question = cleanPollQuestion(rawQuestion);
     if (!question.ok) return 'polls.error.question';
     let labels: string[] = [];
@@ -107,7 +136,8 @@ export function usePollsTool<S extends PollsSession>({
       preset,
       options: pollOptionsFor(preset, labels, (presetId: string, optionId: string) =>
         contentT(`polls.option.${presetId}.${optionId}` as MessageKey)),
-      createdAt: Date.now()
+      createdAt: Date.now(),
+      ...(place ? pollPlace(place) : null)
     };
     updateSession((draft) => {
       if (readPolls(draft.polls).length >= POLLS_PER_SESSION_MAX) return;
@@ -131,32 +161,43 @@ export function usePollsTool<S extends PollsSession>({
   const remove = (pollId: string) =>
     changePoll(pollId, (poll) => (mayControl(poll) ? null : poll));
 
-  const views: PollView[] = pollsInOrder(polls).map((poll: SessionPoll) => ({
-    poll,
-    tally: pollTally(poll, (personId: string) => activeIds.has(personId)),
-    myAnswer: answerOf(poll, currentUserId),
-    askedBy: askedByOf(poll.authorId),
-    mayControl: mayControl(poll)
-  }));
+  const viewOf = (poll: SessionPoll): PollView => {
+    const place = pollPlace(poll) as PollPlace | null;
+    return {
+      poll,
+      tally: pollTally(poll, (personId: string) => activeIds.has(personId)),
+      myAnswer: answerOf(poll, currentUserId),
+      askedBy: askedByOf(poll.authorId),
+      mayControl: mayControl(poll),
+      onCard: !!place && !!placeExists?.(place)
+    };
+  };
+  const views = (pollsInOrder(polls) as SessionPoll[]).map(viewOf);
 
   return {
-    id: 'polls',
-    label: t('polls.tab'),
-    icon: 'how_to_vote',
-    render: (draft) => (
-      <PollsPanel
-        polls={views}
-        total={activeIds.size}
-        count={polls.length}
-        isLive={isLive}
-        onCreate={create}
-        onAnswer={answer}
-        onReveal={reveal}
-        onClose={close}
-        onDelete={remove}
-        initialQuestion={draft?.question}
-        onDraftUsed={draft?.onUsed}
-      />
-    )
+    tool: {
+      id: 'polls',
+      label: t('polls.tab'),
+      icon: 'how_to_vote',
+      render: (draft) => (
+        <PollsPanel
+          polls={views}
+          total={activeIds.size}
+          count={polls.length}
+          isLive={isLive}
+          onCreate={(question, preset, options) => create(question, preset, options, draft?.pollPlace)}
+          onAnswer={answer}
+          onReveal={reveal}
+          onClose={close}
+          onDelete={remove}
+          initialQuestion={draft?.question}
+          onDraftUsed={draft?.onUsed}
+        />
+      )
+    },
+    viewsAt: (place) => (pollsAt(polls, place) as SessionPoll[]).map(viewOf),
+    answer,
+    reveal,
+    total: activeIds.size
   };
 }

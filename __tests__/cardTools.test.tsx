@@ -195,6 +195,48 @@ describe('the card’s dialog', () => {
     expect(within(dialog).getByLabelText('Question')).toHaveValue('');
   });
 
+  // The poll belongs to the card it was asked from, and is drawn on it
+  // (CardPolls): every poll its Poll tab asks stores the card, or the Discuss
+  // topic's group, the second one too, once the card's words were used.
+  it('stores on the poll the card it was asked from, every poll its tab asks', () => {
+    const sent: Session[] = [];
+    render(<Harness initial={base()} userId="ana" sent={sent} cards={[{ ...CARD, ticketId: 't-1' }]} />);
+    const dialog = openCard();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Create the poll' }));
+    expect(sent.at(-1)!.polls![0]).toMatchObject({ question: WORDS, ticketId: 't-1' });
+    expect(sent.at(-1)!.polls![0]).not.toHaveProperty('groupId');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'New poll' }));
+    fireEvent.change(within(dialog).getByLabelText('Question'), { target: { value: 'And on Monday?' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Create the poll' }));
+    expect(sent.at(-1)!.polls![1]).toMatchObject({ question: 'And on Monday?', ticketId: 't-1' });
+  });
+
+  it('stores a Discuss topic’s group on the poll its tools ask', () => {
+    const sent: Session[] = [];
+    render(<Harness initial={base()} userId="ana" sent={sent} cards={[{ text: 'Tooling', groupId: 'g-1' }]} />);
+    fireEvent.click(within(openCard('Tooling')).getByRole('button', { name: 'Create the poll' }));
+    expect(sent.at(-1)!.polls![0]).toMatchObject({ question: 'Tooling', groupId: 'g-1' });
+    expect(sent.at(-1)!.polls![0]).not.toHaveProperty('ticketId');
+  });
+
+  it('stores no place on a poll asked from the session tools, nor from a card that names none', () => {
+    const sent: Session[] = [];
+    render(<Harness initial={base()} userId="ana" sent={sent} cards={[CARD]} />);
+    fireEvent.click(screen.getByTestId('session-agreements-button'));
+    const tools = screen.getByRole('dialog', { name: 'Session tools' });
+    fireEvent.click(within(tools).getByRole('tab', { name: /Polls$/ }));
+    fireEvent.click(within(tools).getByRole('button', { name: 'New poll' }));
+    fireEvent.change(within(tools).getByLabelText('Question'), { target: { value: 'Lunch?' } });
+    fireEvent.click(within(tools).getByRole('button', { name: 'Create the poll' }));
+    fireEvent.click(within(tools).getByRole('button', { name: 'Close' }));
+    fireEvent.click(within(openCard()).getByRole('button', { name: 'Create the poll' }));
+    expect(sent.at(-1)!.polls).toHaveLength(2);
+    for (const asked of sent.at(-1)!.polls!) {
+      expect(asked).not.toHaveProperty('ticketId');
+      expect(asked).not.toHaveProperty('groupId');
+    }
+  });
+
   it('sends kudos to the card’s author, and stays on the tab', () => {
     const sent: Session[] = [];
     render(<Harness initial={base()} userId="ana" sent={sent} cards={[CARD]} />);

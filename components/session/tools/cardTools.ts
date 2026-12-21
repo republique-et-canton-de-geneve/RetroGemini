@@ -1,4 +1,4 @@
-import type { RetroSession } from '../../../types';
+import type { PollPlace, RetroSession } from '../../../types';
 import { AGREEMENT_TEXT_MAX_LENGTH, oneLine } from '../../../utils/agreements.js';
 import { canReadCard, canReadGroup, isOpenBoard } from '../../../utils/openBoard';
 import { POLL_QUESTION_MAX_LENGTH } from '../../../utils/polls.js';
@@ -16,12 +16,33 @@ export interface CardContext {
   authorId?: string | null;
   /**
    * The card it was opened from, or the Discuss topic's group: its tools
-   * close once that is gone or hidden from the viewer (`cardStillShown`).
-   * Read on the screen only, never written to the session.
+   * close once that is gone or hidden from the viewer (`cardStillShown`), and
+   * a poll asked from them is stored with it (`cardPlace`), to be drawn there.
    */
   ticketId?: string;
   groupId?: string;
 }
+
+/**
+ * Where a poll asked from these tools belongs: the Discuss topic's group, else
+ * the card; none for tools that name neither.
+ */
+export const cardPlace = (card: CardContext): PollPlace | undefined => {
+  if (card.groupId !== undefined) return { groupId: card.groupId };
+  if (card.ticketId !== undefined) return { ticketId: card.ticketId };
+  return undefined;
+};
+
+/**
+ * Whether the card, or the group, a poll was asked from is still in the
+ * session, shown to the viewer or not: the side panel says so of the poll
+ * ("On a card") without quoting a word of it. A session with no cards (a
+ * health check) holds none.
+ */
+export const placeStillThere = (session: { tickets?: unknown; groups?: unknown }, place: PollPlace): boolean => {
+  const [list, id] = 'ticketId' in place ? [session.tickets, place.ticketId] : [session.groups, place.groupId];
+  return Array.isArray(list) && list.some((entry) => entry !== null && typeof entry === 'object' && (entry as { id?: unknown }).id === id);
+};
 
 /**
  * Whether what a card's tools were opened from still shows to this viewer:

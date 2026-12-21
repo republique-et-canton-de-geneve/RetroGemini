@@ -103,6 +103,8 @@ import OpenActionsPhase from './session/OpenActionsPhase';
 import ReviewPhase from './session/ReviewPhase';
 import SessionToolsButton from './session/tools/SessionToolsButton';
 import CardToolsButton from './session/tools/CardToolsButton';
+import CardPolls from './session/polls/CardPolls';
+import { inCardPolls } from './session/polls/cardPollsArea';
 import { cardStillShown } from './session/tools/cardTools';
 import { SessionToolsContext } from './session/tools/sessionToolsContext';
 import { useSessionTools } from './session/tools/useSessionTools';
@@ -2580,6 +2582,16 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
   // (dragStarts).
   const dragsOwnElement = (e: React.DragEvent) =>
       e.nativeEvent.target === e.currentTarget && (e.currentTarget as HTMLElement).draggable;
+  // A press in a poll drawn on a card (CardPolls) answers it, or shows its
+  // results: dragged on, it moves neither the card nor its group, as a tap
+  // there picks neither up (inCardPolls). Refused at its start, the browser
+  // drags nothing.
+  const refusesPollDrag = (e: React.DragEvent) => {
+      const press = pressRef.current;
+      if (!press.active || !inCardPolls(press.target) || !(e.currentTarget as HTMLElement).contains(press.target)) return false;
+      e.preventDefault();
+      return true;
+  };
   // Only a drag the board started — a card's, a group's — drops what it
   // carries. Any other drag carries nothing the board holds: words from a
   // field, the page's own text, a file or text from another window. Taken
@@ -3261,7 +3273,7 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
                 // The words of its field are not the card, nor its words
                 // selected: their drag starts at the words, and went up to
                 // here (dragsOwnElement).
-                if (dragsFieldText() || !dragsOwnElement(e)) return;
+                if (dragsFieldText() || !dragsOwnElement(e) || refusesPollDrag(e)) return;
                 if (isMovableCard) {
                     handleBrainstormDragStart(e, { kind: 'ticket', id: t.id });
                     return;
@@ -3315,8 +3327,9 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
             onTouchEnd={(e) => {
                 if (!tapEnabled) return;
                 const gesture = groupingGestureRef.current;
-                // A tap on a control inside the card belongs to that control.
-                const onOwnControl = !!(e.target as HTMLElement).closest('button, textarea, input');
+                // A tap on a control inside the card belongs to that control,
+                // and a tap in one of its polls to the poll (CardPolls).
+                const onOwnControl = !!(e.target as HTMLElement).closest('button, textarea, input') || inCardPolls(e.target);
                 // Claim *before* ending: this card may sit inside a group
                 // container whose own onTouchEnd receives the very same event a
                 // moment later, and exactly one of them may act on it.
@@ -3475,6 +3488,12 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
                     <TicketOriginBadge column={originColumn} />
                 </div>
             )}
+
+            {/* The polls asked from this card (docs/agents/session-tools.md,
+                *Tools from a card*), answered here, under its words: wherever
+                its foot row is drawn, never on a card its viewer cannot read
+                nor on the one being edited. */}
+            {visible && !isEditing && <CardPolls place={{ ticketId: t.id }} words={t.text} className="mt-2" />}
 
             {/* One foot row: the reactions, the control that adds one, the
                 comments, the card's tools, and at its end the author's
@@ -4240,7 +4259,7 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
                                             {...(isBoard && groupTakeBackOnly ? { 'data-vote-focus-host': '', tabIndex: -1 } : {})}
                                             draggable={isDraggableGroup}
                                             onDragStart={(e) => {
-                                                if (!isDraggableGroup || dragsFieldText() || !dragsOwnElement(e)) return;
+                                                if (!isDraggableGroup || dragsFieldText() || !dragsOwnElement(e) || refusesPollDrag(e)) return;
                                                 handleBrainstormDragStart(e, { kind: 'group', id: g.id });
                                             }}
                                             // The whole row of the column's grid: a group grows
@@ -4295,7 +4314,7 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
                                             onTouchEnd={(e) => {
                                                 if (!groupTapEnabled) return;
                                                 const gesture = groupingGestureRef.current;
-                                                const onOwnControl = !!(e.target as HTMLElement).closest('button, textarea, input');
+                                                const onOwnControl = !!(e.target as HTMLElement).closest('button, textarea, input') || inCardPolls(e.target);
                                                 // A board drops a held card into the group, and
                                                 // otherwise picks the group up, as Brainstorm does.
                                                 if (mode === 'BRAINSTORM' || (isBoard && !selectThenDropActive)) {

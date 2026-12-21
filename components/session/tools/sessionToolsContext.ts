@@ -1,4 +1,6 @@
 import { createContext } from 'react';
+import type { PollPlace } from '../../../types';
+import type { PollView } from '../polls/PollsPanel';
 import type { CardContext } from './cardTools';
 import type { SessionTool } from './SessionToolsDialog';
 import type { ToolId } from './sessionToolsNews';
@@ -7,9 +9,10 @@ import type { ToolId } from './sessionToolsNews';
  * The session tools of one session screen (docs/agents/session-tools.md),
  * held once by `useSessionTools` in each session type (Session.tsx,
  * HealthCheckSession.tsx) and read here by what draws them: the side panel's
- * rail and drawer, the header's button below lg, and each card's tools
- * button. Without it (a panel drawn alone, as in its tests) the side panel
- * shows the participants only, and no card draws a tools button.
+ * rail and drawer, the header's button below lg, each card's tools button,
+ * and the polls drawn on a card (CardPolls). Without it (a panel drawn alone,
+ * as in its tests) the side panel shows the participants only, and no card
+ * draws a tools button or a poll.
  */
 
 /** What the side panel's drawer shows: the participants, or one tool. */
@@ -19,6 +22,24 @@ export interface SessionToolView extends SessionTool {
   id: ToolId;
   /** What changed in it that the viewer has not seen (*News*). */
   news: number;
+}
+
+/**
+ * The polls asked from a card, or a Discuss topic's group, as that card draws
+ * them (CardPolls): the Polls section's own views and writes (usePollsTool),
+ * never a second copy of their rules.
+ */
+export interface CardPollsController {
+  /** The polls of one card or group, in the order the Polls section lists them. */
+  of: (place: PollPlace) => PollView[];
+  /** The participants still in the session: the "m" of "n of m answered". */
+  total: number;
+  /** Connected and admitted: nothing is answered or shown otherwise. */
+  isLive: boolean;
+  /** The viewer's own answer to an open poll. */
+  answer: (pollId: string, optionId: string) => void;
+  /** Its results shown or hidden: its author and the facilitator only (`PollView.mayControl`). */
+  reveal: (pollId: string, revealed: boolean) => void;
 }
 
 export interface SessionToolsController {
@@ -43,6 +64,8 @@ export interface SessionToolsController {
   openTool: (toolId?: ToolId, card?: CardContext) => void;
   /** Whether a card by this author offers kudos to the viewer (the card button's title). */
   cardOffersKudos: (authorId: string | null | undefined) => boolean;
+  /** The polls each card, or Discuss topic, draws (CardPolls). */
+  cardPolls: CardPollsController;
   isFacilitator: boolean;
   /** Where a tool's ring plays when its news grows: its rail button, and the header's button. */
   ringRef: (target: ToolId | 'header') => (element: HTMLElement | null) => void;
