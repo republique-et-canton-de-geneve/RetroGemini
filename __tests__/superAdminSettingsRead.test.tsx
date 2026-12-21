@@ -186,7 +186,7 @@ describe('the notification card', () => {
     // nobody knows.
     expect(notifySwitch()).toBeDisabled();
     expect(notifySwitch()).not.toHaveAttribute('title');
-    expect(notifySwitch()).toHaveAccessibleDescription(new RegExp(text.replace(/[.]/g, '\\.')));
+    expect(notifySwitch()).toHaveAccessibleDescription(expect.stringContaining(text));
   });
 
   it('reads them again on request, then saves', async () => {

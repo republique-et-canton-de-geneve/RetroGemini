@@ -79,7 +79,9 @@ test('a native facilitator and proxy participant share a live retrospective', as
     await participant.getByRole('button', { name: 'Join Retrospective' }).click();
     await expect(participant.getByRole('heading', { name: 'Icebreaker' })).toBeVisible();
     await expect(participant).toHaveURL(/\/retrogemini\/session\//);
-    await expect(facilitator.getByText('Proxy Participant', { exact: true }).first()).toBeVisible();
+    // The name shown, not the first in the page: the icebreaker's speaker draw
+    // keeps hidden copies of every name to size its box (SpeakerDrawPanel.tsx).
+    await expect(facilitator.getByText('Proxy Participant', { exact: true }).filter({ visible: true }).first()).toBeVisible();
     const question = `Both public URLs ${Date.now()}`;
     await facilitator.getByPlaceholder('Type or generate a question...').fill(question);
     await expect(participant.getByText(question, { exact: true })).toBeVisible();

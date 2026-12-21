@@ -232,6 +232,21 @@ export const parseJiraIssuesRequest = (body) => {
 };
 
 /**
+ * The limiter of a team's Jira route: `max` requests a minute per address.
+ * Each route builds its own where it registers, so the route and its limiter
+ * read together, the issue creation's in `registerJiraIssuesRoute` too.
+ *
+ * @param {number} max
+ */
+const jiraRouteLimiter = (max) => rateLimit({
+  windowMs: 60 * 1000,
+  max,
+  message: { error: 'too_many_requests', retryAfter: '1 minute' },
+  standardHeaders: true,
+  legacyHeaders: false
+});
+
+/**
  * @param {object} deps
  * @param {import('express').Express} deps.app
  * @param {object} deps.dataStore
@@ -266,16 +281,8 @@ const registerJiraTeamRoutes = ({
   // every reconnect, so it has a read budget of its own; the writes and the
   // issue-type lookups share one; the batch creation has its own, so a burst
   // of settings edits behind one office address cannot block it.
-  const limiter = (max) => rateLimit({
-    windowMs: 60 * 1000,
-    max,
-    message: { error: 'too_many_requests', retryAfter: '1 minute' },
-    standardHeaders: true,
-    legacyHeaders: false
-  });
-  const statusLimiter = limiter(statusLimiterMax);
-  const writeLimiter = limiter(writeLimiterMax);
-  const issuesLimiter = limiter(issuesLimiterMax);
+  const statusLimiter = jiraRouteLimiter(statusLimiterMax);
+  const writeLimiter = jiraRouteLimiter(writeLimiterMax);
 
   const credentials = createJiraCredentials({ dataStore, tokenService, now });
   const clientFor = (connection, credential) => createJiraClient({
@@ -740,7 +747,7 @@ const registerJiraTeamRoutes = ({
     now,
     ...jiraIssuesOptions
   });
-  registerJiraIssuesRoute({ app, limiter: issuesLimiter, authenticated, teamAccess, dataStore, createIssues });
+  registerJiraIssuesRoute({ app, limiterMax: issuesLimiterMax, authenticated, teamAccess, dataStore, createIssues });
 };
 
 /**
@@ -769,8 +776,8 @@ const resolveJiraTarget = async (dataStore, teamId, override) => {
  * said: a refusal or an outage is a result or a stop, never an error status,
  * so the client always learns which actions were created.
  */
-const registerJiraIssuesRoute = ({ app, limiter, authenticated, teamAccess, dataStore, createIssues }) => {
-  app.post('/api/team/:teamId/jira/issues', limiter, async (req, res) => {
+const registerJiraIssuesRoute = ({ app, limiterMax, authenticated, teamAccess, dataStore, createIssues }) => {
+  app.post('/api/team/:teamId/jira/issues', jiraRouteLimiter(limiterMax), async (req, res) => {
     // Watched from the first line: a caller that gave up (a closed tab, a
     // proxy's timeout) must not have issues created on its behalf that it
     // will never hear about. `close` before the answer is written is the

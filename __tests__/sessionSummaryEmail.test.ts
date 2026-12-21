@@ -34,7 +34,7 @@ describe('the summary e-mail', () => {
 
   it('escapes every session value in the HTML part', () => {
     const { html } = buildSessionSummaryEmail({ summary: buildRetroSummary(hostile, team), language: 'en', senderName: 'Eve <script>' });
-    expect(html).not.toMatch(/<script|<img|<b>|<i>/);
+    expect(html).not.toMatch(/<script|<img|<b>|<i>/i);
     expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;');
     expect(html).toContain('Eve &lt;script&gt; shares the summary');
     expect(html).toContain('<h3>Went &quot;well&quot;</h3>');

@@ -46,6 +46,13 @@
   the specs that still ask the old way (they predate 45.3): a count only goes
   down, and a spec fixed leaves its table in the same change.
 
+- **A name on screen can also be in the page unseen.** The icebreaker's name
+  draw (`SpeakerDrawStatus`, *The content library*) keeps hidden copies of
+  every participant's name to size its box, ahead of the participants panel:
+  `getByText(name).first()` can pick one of those and fail `toBeVisible()`.
+  Ask for the visible match, `getByText(name).filter({ visible: true })`
+  (`e2e-prod/dual-url.spec.ts`).
+
 - **A render error fails an e2e run, as it fails a unit test.** The error
   boundaries (`components/common/ErrorBoundary.tsx`) let a render error
   through in a browser that automation drives (`navigator.webdriver`, which

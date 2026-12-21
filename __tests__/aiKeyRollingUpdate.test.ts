@@ -1,4 +1,5 @@
 import express from 'express';
+import { rateLimit } from 'express-rate-limit';
 import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
@@ -31,8 +32,9 @@ import { postJson, request } from './helpers/routeTestServer';
  *    the key must then be entered again (docs/agents/api.md, the AI rows).
  *
  * Below is a frozen copy of the previous release's AI routes (copied from
- * 89f2f6a, `server/routes/superAdminRoutes.js`, without their logging and
- * audit side effects), never to be edited to match a change: it is the old pod.
+ * 89f2f6a, `server/routes/superAdminRoutes.js`, with their rate limiters and
+ * without their logging and audit side effects), never to be edited to match
+ * a change: it is the old pod.
  */
 
 const PG_ENV_KEYS = [
@@ -67,8 +69,25 @@ const previousPod = (dataStore: Store) => {
   const app = express();
   app.use(express.json());
   const aiService = { suggestGroupTitle: vi.fn<(items: string[]) => Promise<string>>(async () => 'A suggested title') };
+  // Its console limiters, as they were (the read's and the actions'), less
+  // the rule that skipped them on a pod with no super-admin password.
+  const superAdminReadLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    max: 120,
+    message: { error: 'too_many_requests', retryAfter: '1 minute' },
+    standardHeaders: true,
+    legacyHeaders: false,
+    skipSuccessfulRequests: true
+  });
+  const superAdminActionLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 60,
+    message: { error: 'too_many_attempts', retryAfter: '15 minutes' },
+    standardHeaders: true,
+    legacyHeaders: false
+  });
 
-  app.post('/api/super-admin/ai-settings', async (req, res) => {
+  app.post('/api/super-admin/ai-settings', superAdminReadLimiter, async (req, res) => {
     if (!validateSuperAdminAuth(req.body)) {
       return res.status(401).json({ error: 'unauthorized' });
     }
@@ -81,7 +100,7 @@ const previousPod = (dataStore: Store) => {
     }
   });
 
-  app.post('/api/super-admin/update-ai-settings', async (req, res) => {
+  app.post('/api/super-admin/update-ai-settings', superAdminActionLimiter, async (req, res) => {
     if (!validateSuperAdminAuth(req.body)) {
       return res.status(401).json({ error: 'unauthorized' });
     }
@@ -101,7 +120,7 @@ const previousPod = (dataStore: Store) => {
     }
   });
 
-  app.post('/api/super-admin/test-ai', async (req, res) => {
+  app.post('/api/super-admin/test-ai', superAdminActionLimiter, async (req, res) => {
     if (!validateSuperAdminAuth(req.body)) {
       return res.status(401).json({ error: 'unauthorized' });
     }
