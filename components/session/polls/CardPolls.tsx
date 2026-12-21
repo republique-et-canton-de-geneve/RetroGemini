@@ -53,7 +53,12 @@ interface Props {
 // answer only, it took 24px from its words, and choosing a long answer
 // rewrapped it and moved the rows below. The row shows the keyboard's focus,
 // as a choice card does (dashboardLook.ts, CHOICE_CARD).
-const ROW = 'relative flex items-start gap-2 overflow-hidden rounded-md border bg-white py-1.5 pl-2 pr-7 text-sm leading-5 text-slate-900 transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-indigo-600';
+const ROW = 'relative flex flex-wrap items-start gap-x-2 gap-y-0.5 overflow-hidden rounded-md border bg-white py-1.5 pl-2 pr-7 text-sm leading-5 text-slate-900 transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-indigo-600';
+// The words keep 5rem beside the count, or the count goes under them, at
+// the row's end: in a group's small card on a 320px phone, 53px were left
+// beside "1 · 100%", and "Strongly disagree" broke inside both its words.
+const ANSWER_WORDS = 'relative min-w-0 grow basis-20 wrap-break-word';
+const ANSWER_COUNT = 'relative ml-auto shrink-0 text-xs leading-5 tabular-nums text-slate-700';
 const ROW_ON = 'border-indigo-600 ring-1 ring-indigo-600';
 const ROW_OFF = 'border-slate-200';
 const ROW_OPEN = 'cursor-pointer hover:border-slate-400';
@@ -136,10 +141,10 @@ const CardPoll: React.FC<{ view: PollView; words: string; polls: CardPollsContro
                   aria-describedby={revealed && result ? resultId : undefined}
                   className="relative mt-0.5 size-4 shrink-0 accent-indigo-600 aria-disabled:cursor-not-allowed"
                 />
-                <span id={labelId} className="relative min-w-0 flex-1 wrap-break-word">{option.label}</span>
+                <span id={labelId} className={ANSWER_WORDS}>{option.label}</span>
                 {revealed && result && (
                   <>
-                    <span aria-hidden="true" className="relative shrink-0 text-xs leading-5 tabular-nums text-slate-700">
+                    <span aria-hidden="true" className={ANSWER_COUNT}>
                       {t('polls.card.result', { count: result.count, share })}
                     </span>
                     <span id={resultId} className="sr-only">{tp('polls.optionResult', result.count, { share })}</span>

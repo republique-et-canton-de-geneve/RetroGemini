@@ -426,8 +426,12 @@ viewed last, in the drawer or the dialog (the team agreements to begin with).
   and choosing a long answer rewrapped it and moved the rows below.
   **Results shown**, each row writes its count and share ("2 · 67%", the
   radio described by "2 answers, 67%") over an aria-hidden bar of its share
-  (`bg-indigo-200`, its width never transitioned); **hidden**, no count at
-  all and one line says so ("Results hidden for now."). Its foot: "n of m
+  (`bg-indigo-200`, its width never transitioned), beside the answer's words
+  while they keep 5rem (`basis-20`), else under them at the row's end (the
+  row wraps): in a group's small card on a 320px phone, 53px were left
+  beside "1 · 100%" and "Strongly disagree" broke inside both its words;
+  **hidden**, no count at all and one line says so ("Results hidden for
+  now."). Its foot: "n of m
   participants answered", counting only those still in the session.
   **The one button**, for its author and the facilitator only, is Show or
   Hide results, named after the question (`polls.revealNamed`,
@@ -640,10 +644,13 @@ facilitator-only, so its claim is dropped when the viewer stops facilitating
   a native radio group checks the radio the arrow reaches, and each is a
   write.
 - **Results shown, the counts take room**: each row's count and share sits
-  beside its words, so showing the results can rewrap a long answer and
-  move the rows below it once, as the line "Results hidden for now." goes.
-  The tick's corner keeps choosing an answer from moving anything; the
-  button sits above all of it.
+  beside its words, or under them in a narrow row, so showing the results
+  can rewrap a long answer or put a count on a line of its own, and move
+  the rows below once, as the line "Results hidden for now." goes. With the
+  results shown, a vote that changes a count can move its row the same way.
+  The tick's corner keeps choosing an answer from moving anything while the
+  results are hidden; the button sits above all of it. A word longer than a
+  narrow row (an option of one's own) still breaks rather than overflow.
 - **Offline, "New poll" and the poll form are still `disabled`** (the side
   panel): a field typed in when the connection goes loses the keyboard to
   the page. The offline line says why; a poll's own controls keep it.
@@ -782,14 +789,17 @@ facilitator-only, so its claim is dropped when the viewer stops facilitating
   facilitator's side panel, then drawn on the card on both screens in Group,
   answered there by the participant, its results shown there by the
   facilitator, the button's box the same before and after the press, who
-  answers too, each count following on both screens; that card grouped
-  from the keyboard with a second one, a poll asked on the group's topic in
-  Discuss, its answer and its Show results and the small card's Hide
-  results pressed for real above the focus button, which none of them
-  toggles; the topic's header measured at 1280px (one line), then at 390
-  and 320px (the column beside the number as wide as the topic, its polls
-  with it, "Move On" and the chevron under it at the line's end, no word of
-  an answer broken, nothing past the side), and at 320px choosing another
+  answers too, each count following on both screens; a poll on the
+  agreement scale asked on a second card by the facilitator, answered and
+  its results shown; that card grouped from the keyboard with the first, a
+  poll asked on the group's topic in Discuss, its answer and its Show
+  results and the small card's Hide results pressed for real above the
+  focus button, which none of them toggles; the topic's header measured at
+  1280px (one line), then at 390 and 320px (the column beside the number as
+  wide as the topic, its polls with it, "Move On" and the chevron under it
+  at the line's end, no word of an answer broken, the small card's long
+  answers beside their counts included, nothing past the side), and at
+  320px choosing another
   answer moving no row and narrowing no answer's words), the Members tab's
   counts, the absent member's too, and a health check's poll with options
   of one's own; ten axe states

@@ -25,12 +25,14 @@ import { createRetroFromDialog } from './helpers/newRetro';
  * words and reaches the other screen, where the side panel says it is on a
  * card; both screens draw it on the card, where the participant answers it,
  * the facilitator shows its results, the button keeping its place, and
- * answers too, the count following on each screen. That card grouped with a
- * second one, the facilitator asks a poll on the group's topic in Discuss:
- * the topic's poll and its small cards' polls take answers and presses above
- * the topic's stretched focus button; on a 390px and a 320px phone the
- * topic's header wraps, its column, polls included, as wide as the topic, no
- * word of an answer broken, and choosing another answer moves no row. The
+ * answers too, the count following on each screen. The facilitator asks a
+ * poll on the agreement scale on a second card and shows its results; that
+ * card grouped with the first, the facilitator asks a poll on the group's
+ * topic in Discuss: the topic's poll and its small cards' polls take answers
+ * and presses above the topic's stretched focus button; on a 390px and a
+ * 320px phone the topic's header wraps, its column, polls included, as wide
+ * as the topic, no word of an answer broken, the small cards' long answers
+ * beside their counts included, and choosing another answer moves no row. The
  * Dashboard's Members tab then counts the kudos each member received, the
  * absent member's too. A health check offers the same tools: a poll with
  * options of one's own, answered and shown.
@@ -421,9 +423,24 @@ test.describe('kudos and polls in a retrospective', () => {
     await audit(participant, test.info(), 'retro-card-poll', { scope: card });
 
     // ---- In Discuss, polls on a topic of two cards ------------------------
+    // The facilitator asks a poll on the second card, on the agreement scale,
+    // answers it and shows its results: in Discuss its long words sit in a
+    // small card, beside their counts.
+    const secondCard = facilitator.locator('[data-ticket-id]', { hasText: SECOND_CARD });
+    await secondCard.hover();
+    await secondCard.getByRole('button', { name: 'Card tools' }).click();
+    const secondDialog = facilitator.getByRole('dialog', { name: 'Card tools' });
+    await expect(secondDialog.getByLabel('Question')).toHaveValue(SECOND_CARD);
+    await secondDialog.getByLabel('Answers').selectOption('agreement');
+    await secondDialog.getByRole('button', { name: 'Create the poll' }).click();
+    await expect(pollCard(secondDialog, SECOND_CARD).getByText('Asked by you')).toBeVisible();
+    await facilitator.keyboard.press('Escape');
+    await expect(secondDialog).toHaveCount(0);
+    await answer(secondCard, SECOND_CARD, 'Strongly disagree');
+    await secondCard.getByRole('button', { name: `Show results of the poll “${SECOND_CARD}”` }).click();
+    await expect(answerGroup(secondCard, SECOND_CARD).getByRole('radio', { name: 'Strongly disagree' })).toHaveAccessibleDescription('1 answer, 100%');
     // The second card grouped with the first, from the keyboard, the group
-    // named: one topic, each card a small card of its own, the first one's
-    // poll on it.
+    // named: one topic, each card a small card of its own with its poll.
     await press(facilitator, new RegExp(`Pick up the ticket ${SECOND_CARD}`));
     await press(facilitator, new RegExp(`group the selected ticket with ${CARD_TEXT}`));
     const groupTitle = facilitator.locator('.group-container').getByPlaceholder('Name this group...');
