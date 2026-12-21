@@ -2127,6 +2127,7 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
     sessionKind: 'retrospective',
     teamAgreements: team.agreements,
     members: team.members,
+    formerMembers: team.archivedMembers,
     currentUserId: currentUser.id,
     people: getParticipants(),
     isFacilitator,

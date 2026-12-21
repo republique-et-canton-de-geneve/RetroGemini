@@ -53,6 +53,8 @@ interface Props {
   teamAgreements?: TeamAgreement[];
   people?: { id: string; name: string }[];
   members?: { id: string; name: string }[];
+  /** The team's former members: named, never offered. */
+  formerMembers?: { id: string; name: string }[];
   /** Draws the side panel, its rail and its drawer, beside the header's button. */
   panel?: boolean;
   /** Cards whose tools button is drawn, each in an element named by its words; `ink` paints a tinted card's. */
@@ -80,6 +82,7 @@ export const ToolsHarness: React.FC<Props> = ({
   teamAgreements = [],
   people = HARNESS_PEOPLE,
   members = HARNESS_MEMBERS,
+  formerMembers,
   panel = false,
   cards = [],
   cardPolls = false,
@@ -92,6 +95,7 @@ export const ToolsHarness: React.FC<Props> = ({
     sessionKind: kind,
     teamAgreements,
     members,
+    formerMembers,
     currentUserId: userId,
     people,
     isFacilitator: facilitator,

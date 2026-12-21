@@ -239,6 +239,16 @@ describe('kudos', () => {
     expect(within(within(dialog).getByTestId('session-kudos')).getByRole('listitem')).toHaveTextContent('Proud of you for Zoé');
   });
 
+  it('names a kudos to a member who never joined and has since left the team, as the export does, and never offers them', () => {
+    // Zoé was thanked while a member and never joined; she has been removed
+    // from the team since, so she is one of its former members.
+    const members = [{ id: 'fac', name: 'Fatima' }, { id: 'ana', name: 'Ana' }, { id: 'ben', name: 'Ben' }];
+    render(<Harness initial={base({ kudos: [kudos('k1', 'ben', 'zoe')] })} members={members} formerMembers={[{ id: 'zoe', name: 'Zoé' }]} userId="ana" />);
+    const dialog = openTab('Kudos');
+    expect(within(within(dialog).getByTestId('session-kudos')).getByRole('listitem')).toHaveTextContent('Great job for Zoé');
+    expect(within(within(dialog).getByLabelText('Recipient')).queryByRole('option', { name: 'Zoé' })).toBeNull();
+  });
+
   it('thanks someone else, and lists it newest first', () => {
     const sent: Session[] = [];
     render(<Harness initial={base({ kudos: [kudos('k0', 'ben', 'fac', { createdAt: 0 })] })} userId="ana" sent={sent} />);
@@ -319,6 +329,18 @@ describe('kudos', () => {
     // U+00A0 before the colon: the mark never wraps onto a line of its own.
     expect(line.querySelector('p')!.textContent).toBe('Pour Zoé\u00a0: Chapeau');
     expect(line).toHaveTextContent('De votre part');
+  });
+
+  // "Une fois désactivés, plus personne…" hung its participle on "personne":
+  // the sentence names what is turned off.
+  it('says in French what turning kudos off does, the kudos named', () => {
+    render(<LanguageProvider initialLanguage="fr"><Harness initial={base()} userId="fac" facilitator /></LanguageProvider>);
+    fireEvent.click(screen.getByRole('button', { name: /^Outils de la session/ }));
+    const dialog = screen.getByRole('dialog', { name: 'Outils de la session' });
+    fireEvent.click(within(dialog).getByRole('tab', { name: /Kudos$/ }));
+    expect(within(dialog).getByRole('switch', { name: 'Kudos dans cette session' })).toHaveAccessibleDescription(
+      'Une fois les kudos désactivés, plus personne ne peut en envoyer\u202f; ceux déjà donnés restent visibles.'
+    );
   });
 
   it('lets the facilitator turn kudos off, after which everyone reads the kudos given and nobody sends one', () => {

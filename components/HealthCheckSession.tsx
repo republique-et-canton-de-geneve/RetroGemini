@@ -619,6 +619,7 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
     sessionKind: 'healthcheck',
     teamAgreements: team.agreements,
     members: team.members,
+    formerMembers: team.archivedMembers,
     currentUserId: currentUser.id,
     people: participants,
     isFacilitator,

@@ -32,7 +32,7 @@ const kudos: Record<keyof typeof en, string> = {
   'kudos.offline': 'Vous pourrez de nouveau envoyer des kudos dès que la session sera de retour en ligne.',
   // The facilitator's switch, and what everyone reads once it is off.
   'kudos.switch': 'Kudos dans cette session',
-  'kudos.switchHint': 'Une fois désactivés, plus personne ne peut envoyer de kudos\u202f; ceux déjà donnés restent visibles.',
+  'kudos.switchHint': 'Une fois les kudos désactivés, plus personne ne peut en envoyer\u202f; ceux déjà donnés restent visibles.',
   'kudos.off': 'Le facilitateur a désactivé les kudos pour cette session. Les kudos déjà donnés restent affichés.',
   // The list. Each entry reads as a card addressed to someone ("Merci pour
   // Marie" said thanks for Marie); "Envoyé par", as "De Ana" would need

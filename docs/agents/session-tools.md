@@ -94,9 +94,9 @@ Every person writes the session, as they write a card (D2 in
 `HARDENING_STATUS.md`: identity is self-asserted), through the single
 `updateSession` choke point of both screens.
 
-- **Kudos**: anyone, to any member of the team, in the session or not, or to
-  anyone still in it, but themselves, while the switch is on (*What each
-  tool shows*). The checks (oneself, the limit, the session's maximum) run on
+- **Kudos**: anyone, to any member of the team, in the session or not, or,
+  in a named session, to a guest still in it, but themselves, while the
+  switch is on (*What each tool shows*). The checks (oneself, the limit, the session's maximum) run on
   the screen and again inside the write's updater, against the state the
   write is applied to.
 - **Polls**: anyone asks one. Each participant answers once and may change
@@ -378,8 +378,9 @@ viewed last, in the drawer or the dialog (the team agreements to begin with).
   **every member of the team, in the session or not**, and everyone still in
   it, a guest who is not a member included: oneself aside, each person once
   (by id), named as the session names them, else as the team does, sorted by
-  name. A guest who left is not offered; a former member never is (the
-  screens pass `team.members`, never `archivedMembers`). Where some members
+  name. A guest who left is not offered; a former member never is (the list
+  is built from `team.members`; `archivedMembers` reach the hook as
+  `formerMembers`, read for names only). Where some members
   are not in the session, the recipient list draws two labelled groups
   (`optgroup`), "In this session" then "Other team members", so the viewer
   reads who is here; otherwise one plain list (the product owner, testing
@@ -390,7 +391,9 @@ viewed last, in the drawer or the dialog (the team agreements to begin with).
   in the session (the invitees rule of *Session shared*). The recipient is
   named, as an action's assignee is. A kudos to someone who is not in the
   session is listed with their name, counted on the Members tab and named in
-  the meeting export, all by id.
+  the meeting export, all by id; once that member is removed from the team,
+  the list still names them from its former members (`formerMembers`, read
+  for names only and never offered), as the export does.
 - **The words** are the ones a team writes on a kudos card, not the English
   translated. In French the kinds are Merci, Bravo, Chapeau, Félicitations,
   Impressionnant and Un vrai plaisir ("Quelle fierté" and "Quel bonheur" read
@@ -551,6 +554,12 @@ facilitator-only, so its claim is dropped when the viewer stops facilitating
 
 ## Stated residuals (not only during a rollout)
 
+- **A poll asked from a card before the place was stored** (on the test
+  builds 55.1 and 55.2 of this branch, the only ones that could ask one) has
+  no card: it stays in the side panel, without "On a card", and is drawn on
+  no card; the same poll asked again from the card is drawn there. Nothing
+  guesses its card from its question: a poll asked from the side panel with a
+  card's words would be pinned to that card, and two cards can share words.
 - Identity is self-asserted (D2): who sent a kudos, who asked a poll and who
   answered are what each client writes. A participant can send a kudos under
   another's id, or control a poll by claiming its author's id.
@@ -668,7 +677,9 @@ facilitator-only, so its claim is dropped when the viewer stops facilitating
   then the team's other members, each group under its label; a guest still
   in the room; a member who left; one plain list while every member is in
   the room, and in an anonymous session), a kudos to a member who is not in
-  the session listed with their name, the French kinds, groups and lines,
+  the session listed with their name, and still named once that member is
+  removed from the team (`formerMembers`, never offered), the French kinds,
+  groups and lines, the French switch's hint naming the kudos,
   the live region (a kudos and its anonymous form, a
   kudos that reads like the one before it said again, nothing while the kudos
   are on screen, a poll someone else asks, never named in an anonymous

@@ -72,6 +72,12 @@ interface Options<S extends ToolsSession> {
    * comes online would say who Participant 5 is; kudosRecipients.ts).
    */
   members?: { id: string; name: string }[];
+  /**
+   * The team's former members (`team.archivedMembers`), read for a name only
+   * and never offered: a kudos sent to a member who never joined, and who has
+   * since been removed from the team, still names them, as the export does.
+   */
+  formerMembers?: { id: string; name: string }[];
   currentUserId: string;
   /** The session's participants, in the order the screen lists them, those who left included. */
   people: { id: string; name: string }[];
@@ -127,6 +133,7 @@ export function useSessionTools<S extends ToolsSession>({
   sessionKind,
   teamAgreements,
   members,
+  formerMembers,
   currentUserId,
   people,
   isFacilitator,
@@ -142,8 +149,12 @@ export function useSessionTools<S extends ToolsSession>({
   const anonymous = isAnonymousSession(current);
   const left = useMemo(() => new Set(Array.isArray(current.leftUsers) ? current.leftUsers : []), [current.leftUsers]);
   const activeIds = useMemo(() => new Set(people.map((person) => person.id).filter((id) => !left.has(id))), [people, left]);
+  // The session's people, then the team's members, then its former members:
+  // the order the export names them in (utils/sessionSummary.js, knownNames).
   const personName = (userId: string) =>
-    people.find((person) => person.id === userId)?.name ?? members?.find((member) => member.id === userId)?.name;
+    people.find((person) => person.id === userId)?.name
+    ?? members?.find((member) => member.id === userId)?.name
+    ?? formerMembers?.find((member) => member.id === userId)?.name;
   const nameOf = (userId: string) => personName(userId) ?? t('kudos.someone');
   // A named session thanks the team and everyone still in the room, those
   // still in it first; an anonymous one, the team only.
