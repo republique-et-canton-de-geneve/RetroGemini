@@ -1,6 +1,7 @@
 import { test, expect, type Locator } from '@playwright/test';
 import { dismissAnnouncementsIfPresent } from './helpers/announcements';
 import { audit } from './helpers/axe';
+import { createRetroFromDialog } from './helpers/newRetro';
 
 /**
  * A card's editor is as tall as its text (54.0). It was a field of two rows
@@ -41,7 +42,7 @@ test('a card’s editor shows the whole card, and grows and shrinks with its tex
   await dismissAnnouncementsIfPresent(page);
 
   await page.getByRole('button', { name: 'New Retrospective' }).click();
-  await page.locator('text=Start, Stop, Continue').first().click();
+  await createRetroFromDialog(page, 'start_stop_continue');
   await expect(page.getByRole('heading', { name: 'Icebreaker' })).toBeVisible({ timeout: 15_000 });
   await page.getByRole('button', { name: 'BRAINSTORM', exact: true }).click();
   const idea = page.getByRole('textbox', { name: 'Add an idea...' }).first();

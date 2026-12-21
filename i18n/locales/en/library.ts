@@ -4,7 +4,8 @@
 // templates, models and questions themselves are content, in i18n/content/,
 // and never go through these dictionaries.
 const library = {
-  // Start New Retrospective: finding a template (components/library/RetroTemplatePicker.tsx)
+  // Start New Retrospective: choosing a format (components/library/RetroTemplatePicker.tsx)
+  'library.templates.legend': 'Format',
   'library.templates.searchLabel': 'Find a template',
   'library.templates.matches_one': '{count} template matches.',
   'library.templates.matches_other': '{count} templates match.',
@@ -13,6 +14,13 @@ const library = {
   'library.templates.group.metaphor': 'Metaphors',
   'library.templates.group.future': 'Looking ahead',
   'library.templates.group.deeper': 'Digging deeper',
+  'library.templates.group.saved': 'Saved templates',
+  'library.templates.group.custom': 'Build your own',
+  'library.templates.savedColumns': 'Columns: {names}',
+  'library.templates.custom.name': 'Custom template',
+  'library.templates.custom.description': 'Your own columns. Give the template a name to save it for next time.',
+  // Said in the search's status line when the search hides the chosen format.
+  'library.templates.chosenHidden': 'The format you chose, {name}, is hidden by this search.',
 
   // New Health Check: the model list (components/library/HealthCheckModelSelect.tsx)
   'library.models.group.en': 'Built-in models in English',

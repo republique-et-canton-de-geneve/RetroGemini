@@ -1,6 +1,7 @@
 import { test, expect, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { dismissAnnouncementsIfPresent } from './helpers/announcements';
 import { audit } from './helpers/axe';
+import { createRetroFromDialog } from './helpers/newRetro';
 
 /**
  * Kudos and quick polls, two of the session tools a retrospective and a
@@ -87,7 +88,7 @@ test.describe('kudos and polls in a retrospective', () => {
     test.setTimeout(180_000);
     await createTeam(facilitator, `E2E-Kudos-Polls-${Date.now()}`);
     await facilitator.getByRole('button', { name: 'New Retrospective' }).click();
-    await facilitator.locator('text=Start, Stop, Continue').first().click();
+    await createRetroFromDialog(facilitator, 'start_stop_continue');
     await expect(facilitator.getByRole('heading', { name: 'Icebreaker' })).toBeVisible({ timeout: 15_000 });
 
     await facilitator.locator('button[title="Invite / Join"]').click();

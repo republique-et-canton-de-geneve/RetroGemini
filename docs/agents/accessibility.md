@@ -415,6 +415,21 @@ word and the badge, or the button reads "Polls1", a word its name lacks.
 `__tests__/sessionSidePanel.test.tsx` holds the focus, the names and that
 reading of them.
 
+**A choice among cards is a native radio, and choosing never acts**
+("Start New Retrospective", *Content library*). Each card is a `<label>`
+around an `<input type="radio">` of one group, named by the card's title
+(`aria-labelledby`) and described by its text (`aria-describedby`): the
+browser gives it the keyboard (Tab to the group, the arrows or Space to
+choose) and says its state, which the card also shows by a tick and its edge,
+never by colour alone. Choosing only chooses; the one button that acts sits in
+a footer that is always in view, and the line naming what was chosen is that
+button's `aria-describedby`. A search that hides the card chosen keeps it
+chosen and says so in words, in its status line and beside the button.
+`__tests__/newRetroDialog.test.tsx` and `__tests__/retroTemplatePicker.test.tsx`
+hold the names, the keyboard and the states; `e2e/accessibility-audit.spec.ts`
+audits the dialog as it opens and with the custom template's editor open
+(`dashboard-new-retro`, `dashboard-new-retro-custom`).
+
 **An icon is not a name, and `title` does not rescue it (audit H52).** A button
 whose only content is `<span className="material-symbols-outlined">delete</span>`
 is announced as **"delete"**: in the accessible-name algorithm a button's content

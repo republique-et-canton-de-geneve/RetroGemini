@@ -1,6 +1,7 @@
 import { test, expect, Page, BrowserContext, Locator } from '@playwright/test';
 import { dismissAnnouncementsIfPresent } from './helpers/announcements';
 import { audit } from './helpers/axe';
+import { createRetroFromDialog } from './helpers/newRetro';
 
 /**
  * The open board (utils/openBoard.ts): a retrospective with every card
@@ -87,7 +88,7 @@ test.describe('Open board', () => {
     const dialog = facilitator.getByRole('dialog');
     await dialog.getByRole('button', { name: 'Open board', exact: true }).click();
     await expect(dialog.getByRole('button', { name: 'Open board', exact: true })).toHaveAttribute('aria-pressed', 'true');
-    await dialog.getByTestId('retro-template-lean_coffee').click();
+    await createRetroFromDialog(facilitator, 'lean_coffee');
 
     // One screen: no phase bar, no "next phase".
     await expect(boardHeading(facilitator)).toBeVisible({ timeout: 15_000 });

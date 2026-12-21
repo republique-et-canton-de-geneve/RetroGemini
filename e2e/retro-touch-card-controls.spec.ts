@@ -1,6 +1,7 @@
 import { test, expect, devices, Browser, BrowserContext, Page, Locator } from '@playwright/test';
 import { dismissAnnouncementsIfPresent } from './helpers/announcements';
 import { waitForFiniteAnimations } from './helpers/axe';
+import { createRetroFromDialog } from './helpers/newRetro';
 
 /**
  * A card's edit, delete and comment controls on a screen with nothing to
@@ -193,7 +194,7 @@ test('a card shows its controls on a phone, and its edit control lies over none 
     await page.getByRole('button', { name: 'New Retrospective' }).click();
     const dialog = page.getByRole('dialog');
     await dialog.getByRole('button', { name: 'Open board', exact: true }).click();
-    await dialog.getByTestId('retro-template-lean_coffee').click();
+    await createRetroFromDialog(page, 'lean_coffee');
     await expect(page.getByRole('heading', { level: 2, name: 'Open board' })).toBeVisible({ timeout: 15_000 });
     // Named authors, as a board starts: the author signs at the card's foot,
     // and the edit control has the corner of the words to itself.
@@ -247,7 +248,7 @@ test('a tap that groups two cards on a phone clicks nothing else, and leaves the
     await page.getByRole('button', { name: 'New Retrospective' }).click();
     const dialog = page.getByRole('dialog');
     await dialog.getByRole('button', { name: 'Open board', exact: true }).click();
-    await dialog.getByTestId('retro-template-lean_coffee').click();
+    await createRetroFromDialog(page, 'lean_coffee');
     await expect(page.getByRole('heading', { level: 2, name: 'Open board' })).toBeVisible({ timeout: 15_000 });
 
     const texts = ['Flaky deploys', 'Slow rollbacks', 'Late release notes'];
@@ -375,7 +376,7 @@ for (const device of ['computer', 'phone'] as const) {
       await page.getByRole('button', { name: 'New Retrospective' }).click();
       const dialog = page.getByRole('dialog');
       await dialog.getByRole('button', { name: 'Open board', exact: true }).click();
-      await dialog.getByTestId('retro-template-lean_coffee').click();
+      await createRetroFromDialog(page, 'lean_coffee');
       await expect(page.getByRole('heading', { level: 2, name: 'Open board' })).toBeVisible({ timeout: 15_000 });
       await openTheVote(page);
 
@@ -454,7 +455,7 @@ test('a drag from a card\u2019s editor moves the card dragged in one write, and 
     await page.getByRole('button', { name: 'New Retrospective' }).click();
     const dialog = page.getByRole('dialog');
     await dialog.getByRole('button', { name: 'Open board', exact: true }).click();
-    await dialog.getByTestId('retro-template-lean_coffee').click();
+    await createRetroFromDialog(page, 'lean_coffee');
     await expect(page.getByRole('heading', { level: 2, name: 'Open board' })).toBeVisible({ timeout: 15_000 });
     // The facilitator's screen sends its state once, half a second after the
     // session opens: once it is answered, every write counted is this test's
@@ -535,7 +536,7 @@ test('a press in a group’s title selects its words, and drags no group', async
     await page.getByRole('button', { name: 'New Retrospective' }).click();
     const dialog = page.getByRole('dialog');
     await dialog.getByRole('button', { name: 'Open board', exact: true }).click();
-    await dialog.getByTestId('retro-template-lean_coffee').click();
+    await createRetroFromDialog(page, 'lean_coffee');
     await expect(page.getByRole('heading', { level: 2, name: 'Open board' })).toBeVisible({ timeout: 15_000 });
     // The facilitator's screen sends its state once, half a second after the
     // session opens: once it is answered, every write counted is this test's
@@ -656,7 +657,7 @@ test('a double click whose first click closes an editor presses nothing the layo
     await page.getByRole('button', { name: 'New Retrospective' }).click();
     const dialog = page.getByRole('dialog');
     await dialog.getByRole('button', { name: 'Open board', exact: true }).click();
-    await dialog.getByTestId('retro-template-lean_coffee').click();
+    await createRetroFromDialog(page, 'lean_coffee');
     await expect(page.getByRole('heading', { level: 2, name: 'Open board' })).toBeVisible({ timeout: 15_000 });
     // The vote under the pointer is what the second press must not press.
     await openTheVote(page);
@@ -750,7 +751,7 @@ for (const { taps, gap } of [{ taps: 2, gap: 120 }, { taps: 3, gap: 300 }]) test
     await page.getByRole('button', { name: 'New Retrospective' }).click();
     const dialog = page.getByRole('dialog');
     await dialog.getByRole('button', { name: 'Open board', exact: true }).click();
-    await dialog.getByTestId('retro-template-lean_coffee').click();
+    await createRetroFromDialog(page, 'lean_coffee');
     await expect(page.getByRole('heading', { level: 2, name: 'Open board' })).toBeVisible({ timeout: 15_000 });
     await waitForSessionToSettle(page);
 
@@ -813,7 +814,7 @@ const startOpenBoard = async (page: Page, teamName: string, { withVote = false }
   await page.getByRole('button', { name: 'New Retrospective' }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('button', { name: 'Open board', exact: true }).click();
-  await dialog.getByTestId('retro-template-lean_coffee').click();
+  await createRetroFromDialog(page, 'lean_coffee');
   await expect(page.getByRole('heading', { level: 2, name: 'Open board' })).toBeVisible({ timeout: 15_000 });
   if (withVote) await openTheVote(page);
   await waitForSessionToSettle(page);
@@ -1369,7 +1370,7 @@ test('on a computer the same controls wait for the pointer', async ({ page }) =>
   await page.getByRole('button', { name: 'New Retrospective' }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('button', { name: 'Open board', exact: true }).click();
-  await dialog.getByTestId('retro-template-lean_coffee').click();
+  await createRetroFromDialog(page, 'lean_coffee');
   await expect(page.getByRole('heading', { level: 2, name: 'Open board' })).toBeVisible({ timeout: 15_000 });
 
   const field = columns(page).nth(0).getByPlaceholder('Add an idea...');
@@ -1532,7 +1533,7 @@ for (const device of ['phone', 'computer'] as const) {
       await expect(page.getByText(`${teamName} Dashboard`)).toBeVisible({ timeout: 15_000 });
       await dismissAnnouncementsIfPresent(page);
       await page.getByRole('button', { name: 'New Retrospective' }).click();
-      await page.getByRole('dialog').getByTestId('retro-template-start_stop_continue').click();
+      await createRetroFromDialog(page, 'start_stop_continue');
       // The Icebreaker's Start Session, then two Next Phase, to the Brainstorm.
       // A phase change that loses its race is healed away whole: each leaves
       // once the write before it is answered, Start Session included, which

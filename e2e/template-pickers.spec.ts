@@ -1,14 +1,18 @@
 import { test, expect, Page } from '@playwright/test';
 import { dismissAnnouncementsIfPresent } from './helpers/announcements';
+import { chooseRetroFormat } from './helpers/newRetro';
 
 /**
  * The column icon and colour pickers of the two template editors (New
- * Retrospective → Create Custom Template, and Settings → Create Retro
- * Template) fit a phone. The icon picker was a fixed 600px popover beside its
+ * Retrospective → Custom template, and Settings → Create Retro Template) fit
+ * a phone. The icon picker was a fixed 600px popover beside its
  * button: in a dialog about 310px wide on a 390px phone it ran past the
  * dialog, which scrolled sideways, and its close button was out of view
  * (WCAG 1.4.10). Each picker now takes at most the width of its column's row,
- * and the icon grid lays out as many columns as fit, ten on a computer.
+ * and the icon grid lays out as many columns as fit: ten on a computer in
+ * Settings' editor, which has its dialog's width. The new retrospective's
+ * editor opens under its card in the dialog's right column from `lg`
+ * (docs/agents/content-library.md), where eight fit at 1280px.
  *
  * jsdom lays nothing out, so only a browser can hold this.
  */
@@ -42,8 +46,13 @@ const measure = (page: Page, closeName: string) =>
     // The icon tiles and the colour swatches: the buttons that say whether they are chosen.
     const options = [...picker.querySelectorAll<HTMLElement>('button[aria-pressed]')];
     const firstTop = options.length ? box(options[0]).top : 0;
+    // The dialog, and every box in it that scrolls: the new retrospective's
+    // body scrolls, and what overflows it would scroll it sideways.
+    const sideways = [dialog, ...dialog.querySelectorAll<HTMLElement>('*')]
+      .filter((element) => element === dialog || /(auto|scroll)/.test(getComputedStyle(element).overflowX))
+      .map((element) => element.scrollWidth - element.clientWidth);
     return {
-      dialogOverflow: dialog.scrollWidth - dialog.clientWidth,
+      dialogOverflow: Math.max(...sideways),
       pageOverflow: document.documentElement.scrollWidth - width,
       pickerInDialog: p.left >= d.left - 0.5 && p.right <= d.right + 0.5,
       closeInView: c.width > 0 && c.left >= Math.max(0, d.left) - 0.5 && c.right <= Math.min(width, d.right) + 0.5 && c.top >= 0 && c.bottom <= height + 0.5,
@@ -56,7 +65,8 @@ const measure = (page: Page, closeName: string) =>
     };
   }, closeName);
 
-const assertPickersFit = async (page: Page, where: string, width: number) => {
+/** `computerColumns`: the icon columns a computer's screen fits, at least. */
+const assertPickersFit = async (page: Page, where: string, width: number, computerColumns: number) => {
   const dialog = page.getByRole('dialog');
 
   await dialog.getByRole('button', { name: 'Pick icon for column 1' }).click();
@@ -70,7 +80,9 @@ const assertPickersFit = async (page: Page, where: string, width: number) => {
   expect(icons.closeInView, `icon picker's close button in view, ${at}`).toBe(true);
   expect(icons.optionsInPicker, `icon tiles inside the picker, ${at}`).toBe(true);
   if (width < 640) expect(icons.perRow, `fewer icon columns on a phone, ${at}`).toBeLessThan(10);
-  else expect(icons.perRow, `ten icon columns on a computer, ${at}`).toBe(10);
+  else expect(icons.perRow, `${computerColumns} icon columns or more on a computer, ${at}`).toBeGreaterThanOrEqual(computerColumns);
+  // Never more than ten: the picker is at most 600px wide.
+  expect(icons.perRow, `at most ten icon columns, ${at}`).toBeLessThanOrEqual(10);
   await dialog.getByRole('button', { name: 'Close the icon picker' }).click();
   await expect(dialog.getByRole('button', { name: 'Close the icon picker' })).toHaveCount(0);
 
@@ -91,14 +103,14 @@ const assertPickersFit = async (page: Page, where: string, width: number) => {
 // is opened once and measured at every width.
 const WIDTHS = [320, 390, 1280];
 
-test('the template editors\' column pickers fit a phone and keep ten icon columns on a computer', async ({ page }) => {
+test('the template editors\' column pickers fit a phone, and lay out as many icon columns as fit on a computer', async ({ page }) => {
   await createTeam(page);
 
   await page.getByRole('button', { name: 'New Retrospective' }).click();
-  await page.getByRole('button', { name: 'Create Custom Template' }).click();
+  await chooseRetroFormat(page, 'custom');
   for (const width of WIDTHS) {
     await page.setViewportSize({ width, height: 844 });
-    await assertPickersFit(page, 'Create Custom Template', width);
+    await assertPickersFit(page, 'Custom template', width, 8);
   }
   await page.getByRole('button', { name: 'Close new retrospective dialog' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -107,6 +119,6 @@ test('the template editors\' column pickers fit a phone and keep ten icon column
   await page.getByRole('button', { name: 'Create Retro Template' }).click();
   for (const width of WIDTHS) {
     await page.setViewportSize({ width, height: 844 });
-    await assertPickersFit(page, 'Create Retro Template', width);
+    await assertPickersFit(page, 'Create Retro Template', width, 10);
   }
 });

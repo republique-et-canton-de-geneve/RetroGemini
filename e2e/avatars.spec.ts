@@ -1,6 +1,7 @@
 import { test, expect, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { dismissAnnouncementsIfPresent } from './helpers/announcements';
 import { audit } from './helpers/axe';
+import { createRetroFromDialog } from './helpers/newRetro';
 
 /**
  * Avatars (45.0), with two browsers: what jsdom cannot hold. A pick made in
@@ -31,7 +32,7 @@ const startRetro = async (page: Page, { anonymous = false } = {}) => {
   await page.getByRole('button', { name: 'New Retrospective' }).click();
   const dialog = page.getByRole('dialog');
   if (anonymous) await dialog.getByRole('switch', { name: /anonymous/i }).click();
-  await dialog.getByTestId('retro-template-start_stop_continue').click();
+  await createRetroFromDialog(page, 'start_stop_continue');
   await expect(page.getByTestId('icebreaker-question-input')).toBeVisible({ timeout: 10_000 });
 };
 

@@ -5,6 +5,7 @@ import LanguageProvider from '../i18n/LanguageProvider';
 import Dashboard from '../components/Dashboard';
 import { dataService } from '../services/dataService';
 import type { RetroSession, Team, User } from '../types';
+import { startRetroWith } from './helpers/newRetroDialog';
 
 /**
  * "Start New Retrospective" proposes the next name from the last one (46.0).
@@ -75,7 +76,7 @@ describe('Start New Retrospective — the numbers that go up', () => {
     expect(nameField().value).toBe('AFC R&S 4/7 2703-Sprint 190');
     expect(numbers(dialog)[0]).toHaveAttribute('aria-pressed', 'true');
 
-    fireEvent.click(within(dialog).getByTestId('retro-template-start_stop_continue'));
+    startRetroWith(dialog, 'start_stop_continue');
     expect(dataService.createSession).toHaveBeenCalledWith(
       'team-1',
       'AFC R&S 4/7 2703-Sprint 190',
@@ -95,7 +96,7 @@ describe('Start New Retrospective — the numbers that go up', () => {
     expect(nameField().value).toBe('AFC R&S 1/7 2704-Sprint 194');
     expect(numbers(dialog)[0]).toHaveAttribute('aria-pressed', 'true');
 
-    fireEvent.click(within(dialog).getByTestId('retro-template-start_stop_continue'));
+    startRetroWith(dialog, 'start_stop_continue');
     expect(dataService.createSession).toHaveBeenCalledWith(
       'team-1',
       'AFC R&S 1/7 2704-Sprint 194',
@@ -112,7 +113,7 @@ describe('Start New Retrospective — the numbers that go up', () => {
   it('stores no choice when the name started has another shape', () => {
     const dialog = renderDashboard([retro('AFC R&S 3/7 2703-Sprint 189')]);
     fireEvent.change(nameField(), { target: { value: 'Release 2704 kick-off' } });
-    fireEvent.click(within(dialog).getByTestId('retro-template-start_stop_continue'));
+    startRetroWith(dialog, 'start_stop_continue');
 
     const options = vi.mocked(dataService.createSession).mock.calls[0][3];
     expect(options).not.toHaveProperty('nameIncrements');

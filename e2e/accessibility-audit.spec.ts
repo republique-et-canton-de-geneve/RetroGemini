@@ -5,6 +5,7 @@ import { PARTICIPANT_PALETTE } from '../utils/participantColors';
 // in the helper, shared with `e2e/jira.spec.ts`; the history of the numbers is
 // written there.
 import { audit } from './helpers/axe';
+import { chooseRetroFormat, createRetroFromDialog } from './helpers/newRetro';
 
 /**
  * Audit H42 — the accessibility baseline.
@@ -148,8 +149,16 @@ test.describe('Accessibility baseline (audit H42)', () => {
       expect(restored.outline, 'a pointer-opened dialog must not leave a ring').toBe('none');
 
       await retroOpener.click();
-      await expect(page.getByRole('heading', { name: 'Start New Retrospective' })).toBeVisible();
-      await page.locator('text=Start, Stop, Continue').first().click();
+      const newRetro = page.getByRole('dialog', { name: 'Start New Retrospective' });
+      await expect(newRetro).toBeVisible();
+      // The dialog as it opens, the first quick format chosen, then with the
+      // custom template's editor open under its card, each scoped: the formats
+      // are radio cards, and Create is described by the line that names the
+      // format chosen (docs/agents/content-library.md).
+      await audit(page, testInfo, 'dashboard-new-retro', { scope: newRetro });
+      await chooseRetroFormat(page, 'custom');
+      await audit(page, testInfo, 'dashboard-new-retro-custom', { scope: newRetro });
+      await createRetroFromDialog(page, 'start_stop_continue');
       await expect(page.getByRole('heading', { name: 'Icebreaker' })).toBeVisible({ timeout: 15_000 });
 
       // A second person joins through the invite link, as the lime member: the

@@ -8,6 +8,7 @@ import { getRetroTemplateColumns } from '../i18n/content/retroTemplates';
 import type { Language } from '../i18n/languages';
 import type { HealthCheckSession, RetroSession, Team, User } from '../types';
 import { effectivePair } from './helpers/tailwindTheme';
+import { startRetroWith } from './helpers/newRetroDialog';
 
 /**
  * The "Start New Retrospective" dialog chooses the board type: the guided
@@ -116,7 +117,7 @@ describe('Start New Retrospective — board type', () => {
     expect(within(choice).getByRole('button', { name: 'Guided retrospective' })).toHaveAttribute('aria-pressed', 'true');
     expect(within(choice).getByRole('button', { name: 'Open board' })).toHaveAttribute('aria-pressed', 'false');
 
-    fireEvent.click(within(dialog).getByTestId('retro-template-start_stop_continue'));
+    startRetroWith(dialog, 'start_stop_continue');
 
     // Exactly the options a guided retro was created with before.
     expect(vi.mocked(dataService.createSession).mock.calls[0][3]).toEqual({ isAnonymous: false, templateLanguage: 'en' });
@@ -134,7 +135,7 @@ describe('Start New Retrospective — board type', () => {
     expect(within(dialog).getByText(/It starts with the cards hidden and voting off: show them and turn voting on in its settings\./)).toBeInTheDocument();
     expect(isOn(anonymousToggle(dialog))).toBe(false);
 
-    fireEvent.click(within(dialog).getByTestId('retro-template-lean_coffee'));
+    startRetroWith(dialog, 'lean_coffee');
 
     expect(dataService.createSession).toHaveBeenCalledWith(
       'team-1',
@@ -150,7 +151,7 @@ describe('Start New Retrospective — board type', () => {
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Open board' }));
     fireEvent.click(anonymousToggle(dialog));
-    fireEvent.click(within(dialog).getByTestId('retro-template-lean_coffee'));
+    startRetroWith(dialog, 'lean_coffee');
 
     expect(vi.mocked(dataService.createSession).mock.calls[0][3]).toEqual({
       isAnonymous: true,
@@ -172,7 +173,7 @@ describe('Start New Retrospective — board type', () => {
     expect(isOn(anonymousToggle(dialog))).toBe(true);
     expect(within(dialog).getByText(/Phase by phase/)).toBeInTheDocument();
 
-    fireEvent.click(within(dialog).getByTestId('retro-template-start_stop_continue'));
+    startRetroWith(dialog, 'start_stop_continue');
     expect(vi.mocked(dataService.createSession).mock.calls[0][3]).toEqual({ isAnonymous: true, templateLanguage: 'en' });
   });
 
@@ -181,8 +182,7 @@ describe('Start New Retrospective — board type', () => {
     const dialog = openDialog('New Retrospective');
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Open board' }));
-    fireEvent.click(within(dialog).getByRole('button', { name: /Create Custom Template/ }));
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Start Retro' }));
+    startRetroWith(dialog, 'custom');
 
     expect(vi.mocked(dataService.createSession).mock.calls[0][3]).toMatchObject({ openBoard: true });
   });

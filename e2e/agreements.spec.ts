@@ -1,6 +1,7 @@
 import { test, expect, Page, BrowserContext } from '@playwright/test';
 import { dismissAnnouncementsIfPresent } from './helpers/announcements';
 import { audit } from './helpers/axe';
+import { createRetroFromDialog } from './helpers/newRetro';
 
 /**
  * Team agreements (docs/agents/agreements.md): the facilitator keeps them on
@@ -106,7 +107,7 @@ test.describe('team agreements in a retrospective', () => {
 
     await facilitator.getByRole('button', { name: 'Retrospectives' }).click();
     await facilitator.getByRole('button', { name: 'New Retrospective' }).click();
-    await facilitator.locator('text=Start, Stop, Continue').first().click();
+    await createRetroFromDialog(facilitator, 'start_stop_continue');
     await expect(facilitator.getByRole('heading', { name: 'Icebreaker' })).toBeVisible({ timeout: 15_000 });
 
     await facilitator.locator('button[title="Invite / Join"]').click();

@@ -162,6 +162,21 @@ describe('the recipes, measured', () => {
     expect(tokenContrast(tokenOf(look.SEGMENT_OFF, 'text-'), 'white')).toBeGreaterThanOrEqual(TEXT);
   });
 
+  it('reads both states of a choice card, whose chosen one differs by its edge and its tick, not by colour alone', () => {
+    for (const state of [look.CHOICE_CARD_ON, look.CHOICE_CARD_OFF]) {
+      const surface = tokenOf(state, 'bg-');
+      // The card's title and the words under it (RetroTemplatePicker.tsx).
+      expect(tokenContrast('slate-900', surface), `title on ${surface}`).toBeGreaterThanOrEqual(TEXT);
+      expect(tokenContrast('slate-600', surface), `words on ${surface}`).toBeGreaterThanOrEqual(TEXT);
+    }
+    expect(tokenContrast('slate-600', tokenOf(look.CHOICE_CARD_OFF, 'hover:bg-'))).toBeGreaterThanOrEqual(TEXT);
+    expect(tokenContrast(tokenOf(look.CHOICE_CARD_ON, 'border-'), 'white')).toBeGreaterThanOrEqual(EDGE);
+    expect(tokenContrast(tokenOf(look.CHOICE_TICK_ICON, 'text-'), tokenOf(look.CHOICE_CARD_ON, 'bg-'))).toBeGreaterThanOrEqual(EDGE);
+    // Choosing moves no word: the tick's corner is kept on every card.
+    expect(look.CHOICE_CARD.split(/\s+/)).toContain('pr-10');
+    expect(look.CHOICE_CARD_ON.split(/\s+/).filter((token) => /^(p|m)[trblxy]?-/.test(token))).toEqual([]);
+  });
+
   it('reads every status and type chip', () => {
     for (const status of ['IN_PROGRESS', 'OPEN_BOARD', 'CLOSED']) {
       expect(textPair(look.sessionStatusChip(status)), status).toBeGreaterThanOrEqual(TEXT);
@@ -200,6 +215,9 @@ describe('the files of these screens', () => {
     'components/dashboard/RecoveryEmailSetting.tsx',
     'components/dashboard/ReleaseAnalysisModal.tsx',
     'components/dashboard/DashboardRevokedBanner.tsx',
+    'components/dashboard/NewRetroDialog.tsx',
+    'components/dashboard/NewRetroCustomTemplate.tsx',
+    'components/library/RetroTemplatePicker.tsx',
     'components/dashboard/dashboardLook.ts',
     'components/dashboard/insights/InsightsTab.tsx',
     'components/dashboard/insights/InsightsFigures.tsx',

@@ -1,5 +1,6 @@
 import { test, expect, Page } from '@playwright/test';
 import { dismissAnnouncementsIfPresent } from './helpers/announcements';
+import { chooseRetroFormat, createRetroFromDialog } from './helpers/newRetro';
 
 /**
  * A retrospective's columns can be put in another order, before the retro
@@ -33,12 +34,12 @@ test('the facilitator reorders columns before and during a retrospective', async
 
   // Before the retro: the custom template starts as Start, Stop.
   await page.getByRole('button', { name: 'New Retrospective' }).click();
-  await page.getByRole('button', { name: 'Create Custom Template' }).click();
+  await chooseRetroFormat(page, 'custom');
   await expect(page.getByRole('button', { name: 'Move column 1 up' })).toBeDisabled();
   await page.getByRole('button', { name: 'Move column 1 down' }).click();
   // The keyboard stays on the column just moved, now second and at the edge.
   await expect(page.getByRole('button', { name: 'Move column 2 up' })).toBeFocused();
-  await page.getByRole('button', { name: 'Start Retro' }).click();
+  await createRetroFromDialog(page);
 
   await expect(page.getByRole('heading', { name: 'Icebreaker' })).toBeVisible({ timeout: 10_000 });
   await page.getByRole('button', { name: 'BRAINSTORM', exact: true }).click();
@@ -105,7 +106,7 @@ test('someone typing a card keeps the field when the facilitator moves its colum
   await expect(page.getByText(`${teamName} Dashboard`)).toBeVisible({ timeout: 10_000 });
   await dismissAnnouncementsIfPresent(page);
   await page.getByRole('button', { name: 'New Retrospective' }).click();
-  await page.locator('text=Start, Stop, Continue').first().click();
+  await createRetroFromDialog(page, 'start_stop_continue');
   await expect(page.getByRole('heading', { name: 'Icebreaker' })).toBeVisible({ timeout: 10_000 });
   await page.getByRole('button', { name: 'BRAINSTORM', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Brainstorm' })).toBeVisible({ timeout: 10_000 });

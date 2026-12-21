@@ -1,5 +1,6 @@
 import { test, expect, Page } from '@playwright/test';
 import { dismissAnnouncementsIfPresent } from './helpers/announcements';
+import { createRetroFromDialog } from './helpers/newRetro';
 
 /**
  * E2E coverage for the release-level retrospective analysis feature.
@@ -30,7 +31,7 @@ const createTeam = async (page: Page, teamName: string, password: string) => {
 const createRetroAndReturnToDashboard = async (page: Page, teamName: string) => {
   await page.getByRole('button', { name: 'New Retrospective' }).click();
   await expect(page.getByRole('heading', { name: 'Start New Retrospective' })).toBeVisible();
-  await page.locator('text=Start, Stop, Continue').first().click();
+  await createRetroFromDialog(page, 'start_stop_continue');
   await expect(page.getByRole('heading', { name: 'Icebreaker' })).toBeVisible({ timeout: 10_000 });
   // Back-arrow on the session header returns to the dashboard.
   await page.locator('header button').first().click();

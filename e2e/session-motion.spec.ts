@@ -1,5 +1,6 @@
 import { test, expect, Page, BrowserContext, Browser, Locator } from '@playwright/test';
 import { dismissAnnouncementsIfPresent } from './helpers/announcements';
+import { createRetroFromDialog } from './helpers/newRetro';
 
 /**
  * The board's motion, in a real browser with motion on (the "motion" project of
@@ -126,7 +127,7 @@ const startRetro = async (browser: Browser, teamName: string) => {
   await expect(facilitator.getByText(`${teamName} Dashboard`)).toBeVisible({ timeout: 15_000 });
   await dismissAnnouncementsIfPresent(facilitator);
   await facilitator.getByRole('button', { name: 'New Retrospective' }).click();
-  await facilitator.locator('text=Start, Stop, Continue').first().click();
+  await createRetroFromDialog(facilitator, 'start_stop_continue');
   await expect(facilitator.getByRole('heading', { name: 'Icebreaker' })).toBeVisible({ timeout: 15_000 });
 
   await facilitator.locator('button[title="Invite / Join"]').click();

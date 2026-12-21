@@ -203,22 +203,27 @@ describe('Dashboard in French', () => {
     expect(within(dialog).getByText('Mode anonyme')).toBeInTheDocument();
     expect(within(dialog).getByText('Masquer le nom des auteurs sur les cartes de cette rétro.')).toBeInTheDocument();
     expect(within(dialog).getByRole('switch', { name: 'Activer ou désactiver le mode anonyme' })).toHaveAttribute('aria-checked', 'false');
-    expect(within(dialog).getByText('Modèles enregistrés')).toBeInTheDocument();
+    expect(within(dialog).getByRole('heading', { name: 'Paramètres' })).toBeInTheDocument();
+    expect(within(dialog).getByRole('group', { name: 'Format' })).toBeInTheDocument();
+    expect(within(dialog).getByRole('group', { name: 'Modèles enregistrés' })).toBeInTheDocument();
     // A saved template's name is content.
-    expect(within(dialog).getByRole('button', { name: 'Our format' })).toBeInTheDocument();
+    expect(within(dialog).getByRole('radio', { name: 'Our format' })).toHaveAccessibleDescription('Colonnes\u00a0:');
     expect(within(dialog).getByRole('button', { name: 'Fermer la fenêtre de nouvelle rétrospective' })).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Annuler' })).toBeInTheDocument();
+    expect(within(dialog).getByTestId('new-retro-create')).toHaveAccessibleName('Créer la rétrospective');
+    expect(within(dialog).getByTestId('new-retro-create')).toHaveAccessibleDescription('Format\u00a0: Commencer, Arrêter, Continuer');
 
-    fireEvent.click(within(dialog).getByText(/Créer un modèle personnalisé/));
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Modèle personnalisé' }));
+    expect(within(dialog).getByRole('radio', { name: 'Modèle personnalisé' })).toHaveAccessibleDescription(/^Vos propres colonnes\./);
+    expect(within(dialog).getByTestId('new-retro-create')).toHaveAccessibleDescription('Format\u00a0: Modèle personnalisé');
     expect(within(dialog).getByLabelText('Nom du modèle (facultatif, pour l\'enregistrer)')).toBeInTheDocument();
     expect(within(dialog).getByRole('group', { name: 'Colonnes' })).toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: 'Choisir l\'icône de la colonne 1' })).toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: /Ajouter une colonne/ })).toBeInTheDocument();
-    expect(within(dialog).getByRole('button', { name: 'Retour' })).toBeInTheDocument();
-    expect(within(dialog).getByRole('button', { name: 'Démarrer la rétro' })).toBeInTheDocument();
 
     expect(screen.queryByText('Start New Retrospective')).not.toBeInTheDocument();
     expect(screen.queryByText('Session Name')).not.toBeInTheDocument();
-    expect(screen.queryByText('Start Retro')).not.toBeInTheDocument();
+    expect(screen.queryByText('Create retrospective')).not.toBeInTheDocument();
   });
 
   it('translates the retrospective and health check cards, keeping their names as typed', () => {

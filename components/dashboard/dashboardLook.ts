@@ -38,7 +38,7 @@ export const ICON_BUTTON =
 export const DANGER_ICON_BUTTON =
   'inline-flex items-center justify-center w-9 h-9 shrink-0 rounded-lg text-slate-600 hover:bg-rose-50 hover:text-rose-700 transition';
 
-/** A text link drawn as a button ("Add Column", "Create Custom Template"). */
+/** A text link drawn as a button ("Add Column"). */
 export const LINK_BUTTON =
   'inline-flex items-center gap-1 rounded-md text-sm font-semibold text-indigo-700 hover:text-indigo-800 hover:underline';
 
@@ -130,6 +130,21 @@ export const SWITCH_ON = 'bg-indigo-600';
 export const SWITCH_OFF = 'bg-slate-400';
 // The knob slides only for a reader who allows motion: the track's colour says the state.
 export const SWITCH_KNOB = 'absolute top-1 left-1 w-4 h-4 rounded-full bg-white shadow-sm motion-safe:transition-transform';
+
+/**
+ * One choice among many, drawn as a card (the new retrospective's formats): a
+ * native radio at its start says its state and takes the keyboard (the arrows,
+ * Space), the words beside it name and describe it, and the whole card shows
+ * the keyboard's focus. The chosen card takes the brand's edge, tint and a
+ * tick in its corner, never a fading of the others; `pr-10` keeps the words
+ * clear of the tick, chosen or not, so choosing moves nothing.
+ */
+export const CHOICE_CARD =
+  'relative flex items-start gap-3 rounded-xl border p-3.5 pr-10 cursor-pointer transition has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-indigo-600';
+export const CHOICE_CARD_ON = 'border-indigo-600 bg-indigo-50 ring-1 ring-indigo-600';
+export const CHOICE_CARD_OFF = 'border-slate-200 bg-white hover:border-slate-400 hover:bg-slate-50';
+/** The tick of the chosen card. Hidden from assistive technology: the radio says the state. */
+export const CHOICE_TICK_ICON = 'material-symbols-outlined pointer-events-none absolute right-3 top-3 text-xl! leading-none text-indigo-600';
 
 /** A segmented choice (board type, template language): the frame, and its two states. */
 export const SEGMENTED = 'inline-flex shrink-0 rounded-lg border border-slate-400 bg-white p-0.5 text-sm font-semibold';

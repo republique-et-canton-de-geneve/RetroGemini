@@ -2,6 +2,7 @@ import { readFile } from 'fs/promises';
 import { test, expect, type Download, type Locator, type Page } from '@playwright/test';
 import { dismissAnnouncementsIfPresent } from './helpers/announcements';
 import { audit } from './helpers/axe';
+import { createRetroFromDialog } from './helpers/newRetro';
 
 /**
  * Download, print and e-mail the results of a meeting
@@ -61,7 +62,7 @@ test('a retrospective’s summary is downloaded, printed and mailed, from the se
 
   await dashboardTab(page, 'Actions').click();
   await page.getByRole('button', { name: 'New Retrospective' }).click();
-  await page.locator('text=Start, Stop, Continue').first().click();
+  await createRetroFromDialog(page, 'start_stop_continue');
   await expect(page.getByRole('heading', { name: 'Icebreaker' })).toBeVisible({ timeout: 15_000 });
   await page.getByRole('button', { name: 'BRAINSTORM', exact: true }).click();
   const idea = page.getByRole('textbox', { name: 'Add an idea...' }).first();

@@ -2,6 +2,7 @@ import { test, expect, request as apiRequest, type Browser, type BrowserContext,
 import { JIRA_MOCK_PAT, startJiraMock, type JiraMock } from '../__tests__/helpers/jiraMock';
 import { dismissAnnouncementsIfPresent } from './helpers/announcements';
 import { audit } from './helpers/axe';
+import { createRetroFromDialog } from './helpers/newRetro';
 
 /**
  * Creating a team's actions in Jira, end to end, against the Jira mock the unit
@@ -171,7 +172,7 @@ const enableJira = async (page: Page, mock: JiraMock) => {
 const runRetroToReview = async (facilitator: Page, participant: Page, teamName: string, actions: string[]) => {
   await dashboardTab(facilitator, 'Actions').click();
   await facilitator.getByRole('button', { name: 'New Retrospective' }).click();
-  await facilitator.locator('text=Start, Stop, Continue').first().click();
+  await createRetroFromDialog(facilitator, 'start_stop_continue');
   await expect(facilitator.getByRole('heading', { name: 'Icebreaker' })).toBeVisible({ timeout: 15_000 });
   const inviteUrl = await readInviteLink(facilitator);
   await joinThroughInvite(participant, inviteUrl, teamName);
@@ -342,7 +343,7 @@ test.describe('Creating actions in Jira', () => {
     // ---- A retrospective with a participant, up to Review ------------------
     await dashboardTab(facilitator, 'Actions').click();
     await facilitator.getByRole('button', { name: 'New Retrospective' }).click();
-    await facilitator.locator('text=Start, Stop, Continue').first().click();
+    await createRetroFromDialog(facilitator, 'start_stop_continue');
     await expect(facilitator.getByRole('heading', { name: 'Icebreaker' })).toBeVisible({ timeout: 15_000 });
     const inviteUrl = await readInviteLink(facilitator);
     await joinThroughInvite(participant, inviteUrl);

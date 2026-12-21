@@ -1,6 +1,7 @@
 import { test, expect, type BrowserContext, type Page, type TestInfo } from '@playwright/test';
 import { dismissAnnouncementsIfPresent } from './helpers/announcements';
 import { audit } from './helpers/axe';
+import { createRetroFromDialog } from './helpers/newRetro';
 
 /**
  * The super-admin console in the axe audit (audit H42): the whole page, once
@@ -118,7 +119,7 @@ test('audits every tab of the super-admin console with axe-core', async ({ brows
     && /^\/api\/team\/[^/]+\/retrospective\/[^/]+$/.test(new URL(response.url()).pathname));
   await teamPage.locator('.dash-tab', { hasText: 'Actions' }).click();
   await teamPage.getByRole('button', { name: 'New Retrospective' }).click();
-  await teamPage.locator('text=Start, Stop, Continue').first().click();
+  await createRetroFromDialog(teamPage, 'start_stop_continue');
   await expect(teamPage.getByRole('heading', { name: 'Icebreaker' })).toBeVisible({ timeout: 15_000 });
   expect((await retroSaved).ok()).toBe(true);
 
