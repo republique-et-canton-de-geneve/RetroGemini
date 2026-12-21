@@ -116,6 +116,23 @@ describe('the kudos each member received, on the Members tab', () => {
     expect(pair.ratio, `${pair.fg} on ${pair.bg}`).toBeGreaterThanOrEqual(4.5);
   });
 
+  // Kudos go to any member of the team, in the session or not: the count is
+  // by id, whoever took part.
+  it('counts a kudos a member received in a session they were not in', () => {
+    const cleo: User = { id: 'mem-3', name: 'Cleo', color: 'bg-rose-500', role: 'participant' };
+    const absent = {
+      ...team(),
+      members: [facilitator, alice, bob, cleo],
+      retrospectives: [retro('r1', { participants: [facilitator, alice], kudos: [kudos('k1', 'mem-1', 'mem-3')] })],
+      healthChecks: [healthCheck({ participants: [facilitator, bob], kudos: [kudos('k2', 'fac-1', 'mem-3')] })]
+    };
+    render(
+      <Dashboard team={absent} currentUser={facilitator} onOpenSession={vi.fn()} onOpenHealthCheck={vi.fn()} onRefresh={vi.fn()} initialTab="MEMBERS" />
+    );
+    expect(within(cardOf('Cleo')).getByText('2 kudos received')).toBeInTheDocument();
+    expect(within(cardOf('Alice')).queryByText(/kudos received/)).toBeNull();
+  });
+
   // docs/agents/offline.md, rule 5: the icon rule of index.css is unlayered, so
   // a plain size class on an icon does nothing and the glyph stays 24px beside
   // the 12px count.

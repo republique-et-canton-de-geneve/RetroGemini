@@ -445,8 +445,10 @@ change to it lands in both.**
   step, a health check's review) list them. The dialog takes a list of tools
   and becomes tabs when it holds more than one. A poll's "n of m participants
   answered" and its results leave out who the facilitator marked as having
-  left, and a kudos in an anonymous session is sent to the team's members,
-  never to the live roster, as invitees are counted and never named.
+  left. A kudos goes to any member of the team, in the session or not, and
+  to a guest still in it; in an anonymous session to the team's members
+  only, in one plain list, never to the live roster, as invitees are counted
+  and never named.
 - **One timer** — `utils/sessionTimer.ts` (the rules, pure and
   coverage-gated), `components/session/useSessionTimer.ts` (the countdown, the
   expiry write, the alarm, the editor) and `components/session/SessionTimer.tsx`

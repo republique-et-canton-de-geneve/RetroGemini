@@ -71,7 +71,7 @@ describe('cardKudosRecipient', () => {
     ['a group, which has no author', { authorId: null }],
     ['an anonymous session', { anonymous: true }],
     ['kudos turned off', { kudosOff: true }],
-    ['an author no longer in the room', { recipientIds: new Set(['fac']) }]
+    ['an author the viewer may not thank (a guest who left)', { recipientIds: new Set(['fac']) }]
   ])('is nobody for %s', (_case, change) => {
     expect(cardKudosRecipient({ ...rule, ...change })).toBeNull();
   });
@@ -148,10 +148,18 @@ describe('a card’s tools button', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('is named in French too', () => {
-    render(<LanguageProvider initialLanguage="fr"><Harness initial={base()} userId="ana" cards={[CARD]} /></LanguageProvider>);
+  // "Sonder la salle" said "poll the room" word for word.
+  it('is named in French too, as a French speaker says it', () => {
+    render(<LanguageProvider initialLanguage="fr"><Harness initial={base()} userId="ana" cards={[CARD, { text: 'Ma carte', authorId: 'ana' }]} /></LanguageProvider>);
     const button = within(cardOf(CARD.text)).getByRole('button', { name: 'Outils de la carte' });
-    expect(button).toHaveAttribute('title', 'Sonder la salle, envoyer des kudos ou proposer un accord');
+    expect(button).toHaveAttribute('title', 'Lancer un sondage, envoyer des kudos ou proposer un accord');
+    expect(within(cardOf('Ma carte')).getByRole('button', { name: 'Outils de la carte' })).toHaveAttribute('title', 'Lancer un sondage ou proposer un accord');
+  });
+
+  it('says in French that the facilitator adds the agreement', () => {
+    render(<LanguageProvider initialLanguage="fr"><Harness initial={base()} userId="fac" facilitator cards={[CARD, { text: 'Ma carte', authorId: 'fac' }]} /></LanguageProvider>);
+    expect(within(cardOf(CARD.text)).getByRole('button', { name: 'Outils de la carte' })).toHaveAttribute('title', 'Lancer un sondage, envoyer des kudos ou ajouter un accord');
+    expect(within(cardOf('Ma carte')).getByRole('button', { name: 'Outils de la carte' })).toHaveAttribute('title', 'Lancer un sondage ou ajouter un accord');
   });
 });
 
@@ -175,10 +183,25 @@ describe('the card’s dialog', () => {
     ['a group', base(), { text: 'A group title', authorId: null }],
     ['an anonymous session', base({ settings: { isAnonymous: true } }), { text: 'Hidden author', authorId: 'ben' }],
     ['a session with kudos off', base({ settings: { isAnonymous: false, kudosDisabled: true } }), { text: 'Kudos off', authorId: 'ben' }],
-    ['an author who left', base(), { text: 'Gone author', authorId: 'gone' }]
+    // Gaston is not a member of the team: once gone, nobody can thank him.
+    ['a guest who left', base(), { text: 'Gone author', authorId: 'gone' }]
   ])('offers no kudos for %s', (_case, session, card) => {
     render(<Harness initial={session} userId="ana" cards={[card]} />);
     expect(tabsOf(openCard(card.text))).toEqual(['Poll', 'Agreement']);
+  });
+
+  // Kudos go to any member of the team, in the room or not.
+  it('offers kudos to a member who wrote the card and has left the room, already chosen', () => {
+    const sent: Session[] = [];
+    render(<Harness initial={base({ leftUsers: ['gone', 'ben'] })} userId="ana" sent={sent} cards={[CARD]} />);
+    expect(cardButton()).toHaveAttribute('title', 'Poll the room, send kudos or propose an agreement');
+    const dialog = openCard();
+    expect(tabsOf(dialog)).toEqual(['Poll', 'Kudos', 'Agreement']);
+    fireEvent.click(within(dialog).getByRole('tab', { name: /Kudos$/ }));
+    expect(within(dialog).getByLabelText('Recipient')).toHaveValue('ben');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Send kudos' }));
+    expect(sent.at(-1)!.kudos![0]).toMatchObject({ fromId: 'ana', toId: 'ben' });
+    expect(within(dialog).getByRole('status')).toHaveTextContent('Kudos sent to Ben.');
   });
 
   it('asks the poll, and stays on its tab with the poll shown', () => {

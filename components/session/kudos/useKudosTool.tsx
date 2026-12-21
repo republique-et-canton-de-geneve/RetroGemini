@@ -5,6 +5,7 @@ import { kudosDisabled, kudosRefusal, kudosSentCount, readKudos } from '../../..
 import { randomId } from '../../../utils/randomId';
 import type { SessionTool } from '../tools/SessionToolsDialog';
 import KudosPanel, { type KudosSendResult } from './KudosPanel';
+import type { KudosRecipientGroup } from './kudosRecipients';
 
 /**
  * The kudos tool of a session (docs/agents/session-tools.md): its writes, and
@@ -22,8 +23,8 @@ export type KudosSession = SessionToolFields & {
 interface Options<S extends KudosSession> {
   session: S;
   currentUserId: string;
-  /** Whom the viewer may thank, in the order the list offers them. */
-  recipients: { id: string; name: string }[];
+  /** Whom the viewer may thank, in the groups the list draws (kudosRecipients.ts). */
+  recipients: KudosRecipientGroup[];
   nameOf: (userId: string) => string;
   anonymous: boolean;
   isFacilitator: boolean;

@@ -188,14 +188,62 @@ describe('the session tools button', () => {
   });
 });
 
+// The recipient list's groups, each named by its label, and the options
+// outside any group: what a screen reader announces with each option.
+const recipientGroups = (select: HTMLElement) =>
+  within(select).queryAllByRole('group').map((group) => ({
+    label: group.getAttribute('label'),
+    options: within(group).getAllByRole('option').map((option) => option.textContent)
+  }));
+
 describe('kudos', () => {
-  it('thanks someone else in the room, never oneself nor someone who left, and lists it newest first', () => {
+  it('offers everyone still in the room, then the team’s other members, never oneself nor a guest who left', () => {
+    render(<Harness initial={base()} userId="ana" />);
+    const recipient = within(openTab('Kudos')).getByLabelText('Recipient');
+    const offered = within(recipient).getAllByRole('option').map((option) => option.textContent);
+    // Zoé is a member who is not in the session; Gaston, a guest who left.
+    expect(offered).toEqual(['Choose a person', 'Ben', 'Fatima', 'Zoé']);
+    expect(recipientGroups(recipient)).toEqual([
+      { label: 'In this session', options: ['Ben', 'Fatima'] },
+      { label: 'Other team members', options: ['Zoé'] }
+    ]);
+  });
+
+  it('offers a guest still in the room who is not a member, and a member who left among the other members', () => {
+    const people = [{ id: 'fac', name: 'Fatima' }, { id: 'ana', name: 'Ana' }, { id: 'ben', name: 'Ben' }, { id: 'gus', name: 'Gus' }];
+    render(<Harness initial={base({ leftUsers: ['ben'] })} people={people} userId="ana" />);
+    const recipient = within(openTab('Kudos')).getByLabelText('Recipient');
+    expect(recipientGroups(recipient)).toEqual([
+      { label: 'In this session', options: ['Fatima', 'Gus'] },
+      { label: 'Other team members', options: ['Ben', 'Zoé'] }
+    ]);
+  });
+
+  it('draws one plain list while every member is in the room', () => {
+    const members = [{ id: 'fac', name: 'Fatima' }, { id: 'ana', name: 'Ana' }, { id: 'ben', name: 'Ben' }];
+    render(<Harness initial={base()} members={members} userId="ana" />);
+    const recipient = within(openTab('Kudos')).getByLabelText('Recipient');
+    expect(within(recipient).getAllByRole('option').map((option) => option.textContent)).toEqual(['Choose a person', 'Ben', 'Fatima']);
+    expect(recipientGroups(recipient)).toEqual([]);
+  });
+
+  it('sends a kudos to a member who is not in the session, and lists it with their name', () => {
+    const sent: Session[] = [];
+    render(<Harness initial={base()} userId="ana" sent={sent} />);
+    const dialog = openTab('Kudos');
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Proud of you' }));
+    fireEvent.change(within(dialog).getByLabelText('Recipient'), { target: { value: 'zoe' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Send kudos' }));
+    expect(sent.at(-1)!.kudos).toEqual([expect.objectContaining({ kind: 'proud', fromId: 'ana', toId: 'zoe' })]);
+    expect(within(dialog).getByRole('status')).toHaveTextContent('Kudos sent to Zoé.');
+    expect(within(within(dialog).getByTestId('session-kudos')).getByRole('listitem')).toHaveTextContent('Proud of you for Zoé');
+  });
+
+  it('thanks someone else, and lists it newest first', () => {
     const sent: Session[] = [];
     render(<Harness initial={base({ kudos: [kudos('k0', 'ben', 'fac', { createdAt: 0 })] })} userId="ana" sent={sent} />);
     const dialog = openTab('Kudos');
     const recipient = within(dialog).getByLabelText('Recipient');
-    const offered = within(recipient).getAllByRole('option').map((option) => option.textContent);
-    expect(offered).toEqual(['Choose a person', 'Ben', 'Fatima']);
 
     fireEvent.click(within(dialog).getByRole('radio', { name: 'Impressive' }));
     expect(within(dialog).getByRole('radio', { name: 'Impressive' })).toBeChecked();
@@ -238,8 +286,39 @@ describe('kudos', () => {
     expect(item).toHaveTextContent('Great job for you');
     expect(item).not.toHaveTextContent('Ben');
     expect(item).not.toHaveTextContent(/From/);
-    const offered = within(within(dialog).getByLabelText('Recipient')).getAllByRole('option').map((option) => option.textContent);
+    // The team's members, in one plain list: a group of those in the room
+    // would say who is behind each "Participant n".
+    const recipient = within(dialog).getByLabelText('Recipient');
+    const offered = within(recipient).getAllByRole('option').map((option) => option.textContent);
     expect(offered).toEqual(['Choose a person', 'Ana', 'Ben', 'Zoé']);
+    expect(recipientGroups(recipient)).toEqual([]);
+  });
+
+  // Words a French-speaking team writes on a kudos card, not a translation of
+  // the English ones ("Quelle fierté", "Quel bonheur"), and a line that reads
+  // as a card addressed to someone ("Merci pour Zoé" said thanks for Zoé).
+  it('speaks French as a team writes it: its kinds, its groups and its lines', () => {
+    const sent: Session[] = [];
+    render(<LanguageProvider initialLanguage="fr"><Harness initial={base()} userId="ana" sent={sent} /></LanguageProvider>);
+    fireEvent.click(screen.getByRole('button', { name: /^Outils de la session/ }));
+    const dialog = screen.getByRole('dialog', { name: 'Outils de la session' });
+    fireEvent.click(within(dialog).getByRole('tab', { name: /Kudos$/ }));
+    expect(within(dialog).getAllByRole('radio').map((radio) => radio.closest('label')!.querySelector('[data-kudos-kind-word]')!.textContent)).toEqual([
+      'Merci', 'Bravo', 'Chapeau', 'Félicitations', 'Impressionnant', 'Un vrai plaisir'
+    ]);
+    const recipient = within(dialog).getByLabelText('Destinataire');
+    expect(recipientGroups(recipient)).toEqual([
+      { label: 'Dans cette session', options: ['Ben', 'Fatima'] },
+      { label: 'Autres membres de l’équipe', options: ['Zoé'] }
+    ]);
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Chapeau' }));
+    fireEvent.change(recipient, { target: { value: 'zoe' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Envoyer des kudos' }));
+    expect(within(dialog).getByRole('status')).toHaveTextContent('Kudos envoyés à Zoé.');
+    const line = within(within(dialog).getByTestId('session-kudos')).getByRole('listitem');
+    // U+00A0 before the colon: the mark never wraps onto a line of its own.
+    expect(line.querySelector('p')!.textContent).toBe('Pour Zoé\u00a0: Chapeau');
+    expect(line).toHaveTextContent('De votre part');
   });
 
   it('lets the facilitator turn kudos off, after which everyone reads the kudos given and nobody sends one', () => {

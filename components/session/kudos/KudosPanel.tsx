@@ -14,6 +14,7 @@ import {
   SWITCH_TRACK
 } from '../../dashboard/dashboardLook';
 import { KUDOS_KIND_LOOK } from './kudosKinds';
+import type { KudosRecipientGroup } from './kudosRecipients';
 
 /**
  * The kudos tool of a session (docs/agents/session-tools.md): the
@@ -26,8 +27,12 @@ export type KudosSendResult = 'sent' | 'self' | 'limit' | 'full';
 interface Props {
   /** The session's kudos, newest first. */
   kudos: SessionKudos[];
-  /** Whom the viewer may thank, in the order the list offers them. */
-  recipients: { id: string; name: string }[];
+  /**
+   * Whom the viewer may thank, in the groups the list draws: one plain list,
+   * or the people still in the session, then the team's other members, each
+   * under its label (kudosRecipients.ts).
+   */
+  recipients: KudosRecipientGroup[];
   /** A person's name, for a recipient or a sender. */
   nameOf: (userId: string) => string;
   /** False in an anonymous session: nobody reads who sent a kudos there. */
@@ -63,6 +68,11 @@ const KIND_TILE = 'relative flex items-center gap-2 rounded-lg border py-2 pl-3 
 const KIND_GRID = 'grid grid-cols-1 @md:grid-cols-2 gap-2';
 const KIND_ON = 'border-indigo-600 bg-indigo-50 text-indigo-800 ring-1 ring-indigo-600';
 const KIND_OFF = 'border-slate-300 bg-white text-slate-700 hover:border-slate-400 hover:bg-slate-50';
+// A group's label, said with each of its options: who is in the session and who is not.
+const GROUP_LABEL = {
+  inSession: 'kudos.recipientGroup.inSession',
+  otherMembers: 'kudos.recipientGroup.otherMembers'
+} as const;
 
 const KudosPanel: React.FC<Props> = ({
   kudos,
@@ -89,7 +99,8 @@ const KudosPanel: React.FC<Props> = ({
   const [notice, setNotice] = useState<{ tone: 'status' | 'error'; text: string; id: number } | null>(null);
   const sends = useRef(0);
 
-  const recipient = recipients.find((person) => person.id === toId);
+  const everyone = recipients.flatMap((group) => group.people);
+  const recipient = everyone.find((person) => person.id === toId);
   const limitReached = !!recipient && sentTo(recipient.id) >= KUDOS_PER_RECIPIENT_MAX;
   const canSend = isLive && !disabled && !!recipient && !limitReached;
 
@@ -170,7 +181,7 @@ const KudosPanel: React.FC<Props> = ({
 
           <div className="space-y-1.5">
             <label htmlFor={`${baseId}-to`} className={FIELD_LABEL}>{t('kudos.recipient')}</label>
-            {recipients.length === 0 ? (
+            {everyone.length === 0 ? (
               <p className="text-sm text-slate-600">{t('kudos.noRecipient')}</p>
             ) : (
               <select
@@ -185,9 +196,14 @@ const KudosPanel: React.FC<Props> = ({
                 disabled={!isLive}
               >
                 <option value="">{t('kudos.recipientPlaceholder')}</option>
-                {recipients.map((person) => (
-                  <option key={person.id} value={person.id}>{person.name}</option>
-                ))}
+                {recipients.map((group) => {
+                  const options = group.people.map((person) => (
+                    <option key={person.id} value={person.id}>{person.name}</option>
+                  ));
+                  return group.kind === 'all'
+                    ? <React.Fragment key={group.kind}>{options}</React.Fragment>
+                    : <optgroup key={group.kind} label={t(GROUP_LABEL[group.kind])}>{options}</optgroup>;
+                })}
               </select>
             )}
             {limitReached && recipient && (

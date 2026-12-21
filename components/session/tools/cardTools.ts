@@ -67,14 +67,18 @@ interface RecipientRule {
   anonymous: boolean;
   /** The facilitator turned kudos off for this session. */
   kudosOff: boolean;
-  /** Whom the viewer may thank: the people still in the room, the viewer aside. */
+  /**
+   * Whom the viewer may thank (kudosRecipients.ts): the team's members, in
+   * the room or not, and the guests still in it, the viewer aside.
+   */
   recipientIds: ReadonlySet<string>;
 }
 
 /**
  * The card's author when the viewer may send them kudos from it: a named
- * author who is not the viewer, still in the room, in a session where kudos
- * are on. Otherwise null, and the card's dialog offers no Kudos tab.
+ * author who is not the viewer and whom the kudos form offers (a member of
+ * the team, who may have left the room, or a guest still in it), in a session
+ * where kudos are on. Otherwise null, and the card's dialog offers no Kudos tab.
  */
 export const cardKudosRecipient = ({ authorId, viewerId, anonymous, kudosOff, recipientIds }: RecipientRule): string | null => {
   if (!authorId || anonymous || kudosOff || authorId === viewerId) return null;
