@@ -127,7 +127,10 @@ lists the tab. The text is the `insights.` namespace (`i18n/locales/*/insights.t
   out the stop words of the retrospective's `templateLanguage`. A
   retrospective with no stored language (before 33.0) applies both lists: its
   cards may be French. A word counts once per card; the list is the 20 most
-  frequent, by cards, then alphabetically. The stop words include the
+  frequent, by cards, then alphabetically. **A card that gives kudos counts the
+  message typed on it only** (`typedCards`, *Written with the card* in
+  `session-tools.md`), never the line that names a person and a kind: it put
+  colleagues' names among the team's most used words. The stop words include the
   evaluation words that top every retrospective without naming a topic (good,
   better, bien, mieux…), and « ça », with « ca » as a keyboard without a
   cedilla writes it ('ça marche', 'ça bloque'); topic words (team, sprint,

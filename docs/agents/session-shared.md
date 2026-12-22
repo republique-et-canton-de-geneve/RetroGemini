@@ -437,7 +437,8 @@ change to it lands in both.**
   aside while the sync chip's label says something other than "Live". A
   retrospective's card and each Discuss topic open the dialog on their own
   words (`CardToolsButton`), and draw the polls asked there, answered on
-  them (`CardPolls`). What changed that the viewer has not seen is
+  them (`CardPolls`); a retrospective's column writes a poll or kudos with the
+  card itself (`CardComposer`). What changed that the viewer has not seen is
   news on the rail and on the header's button, and one polite live region
   says what arrived for them. The straw vote is the action proposals' own
   control (`components/session/ProposalVoteButtons.tsx`, which

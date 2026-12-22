@@ -7,8 +7,8 @@ Version follows `X.Y` format where X increments for new features and Y for bug f
 
 ## [56.0] - 2026-12-22
 
-### Changed
-- See the results of a quick poll as soon as it is asked, while the answers come in, its author or the facilitator still free to hide them; and refer to each of your team's agreements by its number, the same on the Dashboard and in every session
+### Added
+- Ask a quick poll or give kudos right where you write a card, in the Brainstorm phase and on an open board: choose ready-made answers or your own and type your question, or choose the kind of kudos and the person you thank, with a message if you like, and everyone finds the poll or the kudos on the card; see the results of a quick poll as soon as it is asked, while the answers come in, its author or the facilitator still free to hide them; and refer to each of your team's agreements by its number, the same on the Dashboard and in every session
 
 ## [55.0] - 2026-12-21
 

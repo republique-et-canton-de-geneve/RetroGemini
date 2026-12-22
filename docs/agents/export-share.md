@@ -62,7 +62,9 @@ Where they are:
 - **Kudos and polls** follow both session types' own sections, each only when
   the session has one: the kudos in the order they were given, the polls in
   the order they were asked, with how many answered and, unless they are
-  hidden, their results (`utils/sessionToolsSummary.js`).
+  hidden, their results (`utils/sessionToolsSummary.js`). Kudos written as a
+  card are also in that card's column, in the card's own words ("To Marie:
+  Thank you. …"), as is the question of a poll written with one.
 - **Ready from the Review step.** A summary is offered from the Review step on,
   or once the session is closed (`isSummaryReady`); never on an open board,
   which has no Review step. The dashboard offers it on closed sessions only.

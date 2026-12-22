@@ -61,7 +61,10 @@ pickers, `IconPicker` and `ColorPicker`, in both template editors) listens on
 the document in the capture phase while it is open and stops the key there
 (`components/common/usePopoverEscape.ts`): one Escape closes the picker and
 leaves the dialog open, with what was typed in it; the next one closes the
-dialog. A popover with no `onClose` takes no key. Before it, one Escape closed
+dialog. A popover with no `onClose` takes no key, and one given a `within`
+takes it only from inside that element: the lists of a column's field
+(*Session tools*) stay open while the reader is elsewhere, in a dialog over
+them too, whose Escape is its own. Before it, one Escape closed
 the picker and the new retro dialog together, the custom template being built
 lost (`__tests__/columnPickers.test.tsx`, `__tests__/newRetroDialog.test.tsx`).
 

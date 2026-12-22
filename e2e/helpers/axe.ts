@@ -166,7 +166,7 @@ export const BASELINE: Record<string, number> = {
   // dialog they hand it over with, scoped.
   'retro-facilitated-by-participant': 0,
   'session-facilitator-dialog': 0,
-  // e2e/kudos-polls.spec.ts (56.0): a column's field with the answers a poll
+  // e2e/kudos-polls.spec.ts (56.1): a column's field with the answers a poll
   // can offer open under it, a poll chosen, the kudos' kinds and people open,
   // kudos chosen; then a card that gives kudos. Each scoped, joined at zero.
   'retro-composer-poll': 0,

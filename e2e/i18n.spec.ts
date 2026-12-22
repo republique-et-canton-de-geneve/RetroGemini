@@ -566,7 +566,7 @@ test.describe('headers fit in both languages', () => {
   // 230px beside the open side panel. At rest, with the answers a poll can
   // offer open under it and with the kudos' kinds, nothing passes its edge, and
   // the longest kind stays on one line in its tile, clear of the tick, in the
-  // two layouts the widths give: two tiles to a line, and one.
+  // three layouts these widths give: one, two and three tiles to a line.
   const assertComposerFits = async (page: Page, widths: readonly number[]) => {
     const composer = page.locator('[data-card-composer]').first();
     const tools = composer.locator('button[aria-expanded]');
@@ -601,7 +601,7 @@ test.describe('headers fit in both languages', () => {
         await tools.nth(1).click();
       }
     }
-    expect([...layouts].sort(), 'both layouts of the kinds measured').toEqual([1, 2]);
+    expect([...layouts].sort(), 'every layout of the kinds measured').toEqual([1, 2, 3]);
     await page.getByTestId('language-option-en').click();
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
     await page.setViewportSize({ width: 1280, height: 900 });
@@ -745,7 +745,7 @@ test.describe('headers fit in both languages', () => {
     // settings, the switch to an open board and Next Phase.
     await page.getByRole('button', { name: 'BRAINSTORM', exact: true }).click();
     await assertActionBarFits(page, 'brainstorm', [1024, 1280]);
-    await assertComposerFits(page, [320, 390, 1024, 1280, 1440]);
+    await assertComposerFits(page, [320, 390, 1024, 1280, 1440, 1920]);
     await page.getByRole('button', { name: 'VOTE', exact: true }).click();
     await assertActionBarFits(page, 'vote', [1024, 1280]);
 

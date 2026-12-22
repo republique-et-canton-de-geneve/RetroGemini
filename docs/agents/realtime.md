@@ -134,7 +134,12 @@ else's entry. A close is final: a broadcast that closed a poll keeps it closed,
 and an answer is no longer re-applied to it (`__tests__/sessionToolsLedger.test.ts`).
 An answer given on a card, and results shown there (`CardPolls`), are the
 same writes through the same choke point, kept by the same slices
-(`__tests__/cardPollsBoard.test.tsx`).
+(`__tests__/cardPollsBoard.test.tsx`). A card written with a poll or kudos is
+one write: a broadcast that lost it gets the card back as a pending creation
+and what it carries by its slice. **What goes with a card's deletion is claimed
+no more than the deletion**: the poll deleted with its card has no
+`pollControl` claim, or a refused deletion brought the card back without its
+poll.
 
 **`closedActionsSnapshot` is the one snapshot that is *not* add-only**, and it is
 the fourth instance of the gated shape rather than a sibling of the open/history
