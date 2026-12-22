@@ -50,11 +50,13 @@ export const placeStillThere = (session: { tickets?: unknown; groups?: unknown }
  * Brainstorm that hides the cards hides it from them (a group is read whole,
  * openBoard.ts). Its words are quoted and prefilled, and a poll or an
  * agreement sent from a card its viewer can no longer read would say what it
- * holds. A card naming neither keeps its tools.
+ * holds; and so would the poll and the kudos it carries, listed in the side
+ * panel (cardExtras.ts, `withoutHiddenCards`). A card naming neither keeps
+ * its tools.
  */
 export const cardStillShown = (
   session: Pick<RetroSession, 'phase' | 'settings' | 'tickets' | 'groups'>,
-  card: CardContext,
+  card: Partial<CardContext>,
   viewerId: string
 ): boolean => {
   const hidesCards = isOpenBoard(session) || session.phase === 'BRAINSTORM';

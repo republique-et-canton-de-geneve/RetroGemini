@@ -97,6 +97,10 @@ const polls = {
   'polls.card.title': 'Poll',
   'polls.card.hidden': 'Results hidden for now.',
   'polls.card.result': '{count} · {share}',
+  // The field that writes one with a new card, in a column.
+  'polls.card.askPlaceholder': 'Ask your question…',
+  'polls.card.add': 'Add the poll',
+  'polls.card.discard': 'Remove the poll',
   // Said in the session's polite live region when someone else asks one.
   'polls.announce': '{name} asked a poll: {question}',
   'polls.announceAnonymous': 'New poll: {question}',

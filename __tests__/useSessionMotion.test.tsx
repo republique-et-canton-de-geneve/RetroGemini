@@ -1,7 +1,7 @@
 import React from 'react';
 import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Group, RetroSession, Ticket } from '../types';
+import type { Group, RetroSession, SessionKudos, Ticket } from '../types';
 import {
   MAX_REVEALED_AT_ONCE,
   MOTION_HOOKS,
@@ -45,7 +45,12 @@ const Board: React.FC<{ session: RetroSession; isLive: boolean; pending: Readonl
       ))}
       {shown.tickets.filter((t) => !t.groupId).map((t) => (
         <div key={t.id} {...{ [MOTION_HOOKS.card]: t.id }} className="group relative" style={{ borderColor: '#ff0000' }}>
-          <div className="whitespace-pre-wrap">{t.text}</div>
+          {shown.kudos?.some((kudos) => kudos.ticketId === t.id) ? (
+            <div {...{ [MOTION_HOOKS.kudos]: 'thanks' }}>
+              <span data-testid={`badge-${t.id}`} {...{ [MOTION_HOOKS.kudosBadge]: '' }} />
+              {t.text && <div className="whitespace-pre-wrap">{t.text}</div>}
+            </div>
+          ) : <div className="whitespace-pre-wrap">{t.text}</div>}
           {Object.entries(t.reactions ?? {}).map(([emoji, users]) => (
             <button key={emoji} type="button" {...{ [MOTION_HOOKS.reaction]: emoji }}>{emoji} {users.length}</button>
           ))}
@@ -135,6 +140,33 @@ describe('useSessionMotion', () => {
     expect(delays).toEqual(['0ms', '80ms', '160ms']);
     // One's own card was never hidden from oneself.
     expect(card('mine').querySelector('.whitespace-pre-wrap')!.classList.contains('fx-reveal')).toBe(false);
+  });
+
+  describe('a card that gives kudos', () => {
+    const kudos = (ticketId: string): SessionKudos => ({ id: `k-${ticketId}`, kind: 'thanks', fromId: 'ana', toId: 'ben', createdAt: 1, ticketId });
+
+    it('springs its badge in as it arrives, one’s own included, and never again', () => {
+      const { show, getByTestId } = mount(session(), new Set(['mine']));
+      const both = session({ tickets: [ticket('t1'), ticket('k1'), ticket('mine', { authorId: 'me' })], kudos: [kudos('k1'), kudos('mine')] });
+      show(both);
+      expect(card('k1').classList.contains('fx-card-in')).toBe(true);
+      expect([...getByTestId('badge-k1').classList]).toEqual(['fx-pop']);
+      expect([...getByTestId('badge-mine').classList]).toEqual(['fx-pop']);
+      act(() => { vi.runOnlyPendingTimers(); });
+      show({ ...both, tickets: [...both.tickets.slice(0, 1), ticket('k1', { text: 'reworded' }), ...both.tickets.slice(2)] });
+      expect(decorated()).toEqual([]);
+    });
+
+    it('is shown whole when the cards are: its bubble once, not the words in it', () => {
+      const tickets = [ticket('k1'), ticket('k2', { text: '' }), ticket('t1')];
+      const hidden = session({ settings: { revealBrainstorm: false } as RetroSession['settings'], tickets, kudos: [kudos('k1'), kudos('k2')] });
+      const { show } = mount(hidden);
+      show({ ...hidden, settings: { revealBrainstorm: true } as RetroSession['settings'] });
+      const bubble = (id: string) => card(id).querySelector(`[${MOTION_HOOKS.kudos}]`) as HTMLElement;
+      expect(['k1', 'k2'].map((id) => bubble(id).classList.contains('fx-reveal'))).toEqual([true, true]);
+      expect(['k1', 'k2'].map((id) => bubble(id).style.getPropertyValue('--fx-delay'))).toEqual(['0ms', '80ms']);
+      expect(card('k1').querySelector('.whitespace-pre-wrap')!.classList.contains('fx-reveal')).toBe(false);
+    });
   });
 
   // The reveal is the one effect that grows with the board: a blur and a fade

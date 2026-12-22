@@ -87,7 +87,10 @@ import { evaluateLintBudget } from './lintBudget.mjs';
 // were clickable `<div>`s and `<span>`s (click-events-have-key-events and
 // no-static-element-interactions each); they are buttons now
 // (components/session/DiscussFocusButton.tsx, ProposalActionRow.tsx).
-const BUDGET = 72;
+// 72 -> 70: a column's add field is a component of its own
+// (components/session/composer/CardComposer.tsx), and its two non-null
+// assertions left Session.tsx with it.
+const BUDGET = 70;
 
 const eslint = new ESLint();
 const results = await eslint.lintFiles(['.']);

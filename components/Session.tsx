@@ -17,7 +17,6 @@ import {
   addTicketToGroup,
   applySuggestedClusters,
   deleteGroup,
-  deleteTicket,
   getTicketOriginColumn,
   groupTicketsTogether,
   removeColumn,
@@ -105,6 +104,10 @@ import SessionToolsButton from './session/tools/SessionToolsButton';
 import CardToolsButton from './session/tools/CardToolsButton';
 import CardPolls from './session/polls/CardPolls';
 import { inCardPolls } from './session/polls/cardPollsArea';
+import CardComposer, { type CardAdded } from './session/composer/CardComposer';
+import KudosBubble from './session/kudos/KudosBubble';
+import type { KudosPerson } from './session/kudos/kudosRecipients';
+import { deleteCard, kudosByCard, mayEmptyCard, ownCardWords, writeCardWords, type CardExtra } from './session/tools/cardExtras';
 import { cardStillShown } from './session/tools/cardTools';
 import { SessionToolsContext } from './session/tools/sessionToolsContext';
 import { useSessionTools } from './session/tools/useSessionTools';
@@ -153,7 +156,7 @@ import SessionFacilitation from './session/SessionFacilitation';
 import { isSessionFacilitator, mayChooseSessionFacilitator, sessionFacilitatorIdOf } from '../utils/sessionFacilitator.js';
 import { jiraLinkFields, mergeJiraLink, sameJiraLink } from './jira/jiraLinkMerge';
 import { applyTeamActionState, stampSessionActionChanges, teamActionState, type TeamActionState } from './session/teamActionState';
-import { avatarColorClasses } from '../utils/participantColors';
+import { avatarColorClasses, NEUTRAL_AVATAR_CLASSES } from '../utils/participantColors';
 import Avatar from './common/Avatar';
 import AvatarPicker from './common/AvatarPicker';
 import AvatarDiscoveryHint from './common/AvatarDiscoveryHint';
@@ -826,7 +829,21 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
   // the card, as a group title only focused shows a teammate's name: filled
   // once, as it mounted, it kept the old text, and typing in it then wrote
   // over an edit its typist never saw.
-  const editedTicketText = editingTicketId ? session?.tickets.find(t => t.id === editingTicketId)?.text : undefined;
+  const editedTicket = editingTicketId ? session?.tickets.find(t => t.id === editingTicketId) : undefined;
+  const editedTicketText = session && editedTicket
+    ? ownCardWords(editedTicket.text, kudosByCard(session).get(editedTicket.id))
+    : undefined;
+  // What an editor left with `typed` writes, or null: nothing when it shows
+  // what it opened on, nor when all its words went, but those of a kudos,
+  // which needs none (cardExtras.ts).
+  const changedCardWords = (ticketId: string, typed: string): string | null => {
+    const words = typed.trim();
+    if (words === editorOpenedTextRef.current) return null;
+    if (words) return words;
+    const current = sessionRef.current;
+    const ticket = current?.tickets.find(t => t.id === ticketId);
+    return current && ticket && mayEmptyCard(ticket.text, kudosByCard(current).get(ticketId)) ? words : null;
+  };
   useLayoutEffect(() => {
     const field = editorFieldRef.current;
     const draft = editorDraftRef.current;
@@ -857,11 +874,10 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
     // Left for a press, its text is the press's to write: with that press's
     // click, or as it ends (finishPress) — once.
     if (pressRef.current.leave?.ticketId === editingTicketId) return;
-    const text = draft?.ticketId === editingTicketId ? (draft.text ?? '').trim() : '';
     // A card deleted meanwhile takes its text with it: nothing to write.
-    if (!text || text === editorOpenedTextRef.current) return;
     if (!sessionRef.current?.tickets.some(t => t.id === editingTicketId)) return;
-    updateSession(writeTicketText(editingTicketId, text));
+    const text = draft?.ticketId === editingTicketId && draft.text !== null ? changedCardWords(editingTicketId, draft.text) : null;
+    if (text !== null) updateSession(writeTicketText(editingTicketId, text));
   // Its card leaves the screen with a new session state, or a new search; the
   // writer is read as the commit has it.
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1594,10 +1610,9 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
     };
     // The guard's state is a ref of its own, stable for the life of the screen.
   }, [gestureRef]);
-  const writeTicketText = (ticketId: string, text: string) => (s: RetroSession) => {
-    const ticket = s.tickets.find(x => x.id === ticketId);
-    if (ticket) ticket.text = text;
-  };
+  // What is typed in a card's editor, and what the card carries with it: the
+  // message of its kudos, the question of its author's poll.
+  const writeTicketText = (ticketId: string, text: string) => (s: RetroSession) => writeCardWords(s, ticketId, text);
 
     // Answers the session it wrote, or null when it wrote nothing.
     const updateSession = (updater: (s: RetroSession) => void): RetroSession | null => {
@@ -2148,6 +2163,39 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
   // An open board lists who is on it right now, and no one else.
   const connectedParticipants = participants.filter(p => connectedUsers.has(p.id));
   const assignableMembers = getAssignableMembers(team);
+  // A person's face in the list of people a new card can thank: no picture,
+  // and no tone of theirs, in an anonymous session.
+  const faceOf = (person: KudosPerson) => {
+    const known = participants.find(p => p.id === person.id) ?? team.members.find(m => m.id === person.id);
+    return (
+      <Avatar
+        colorClasses={known && !isAnonymousSession(session) ? avatarColorClasses(known.color) : NEUTRAL_AVATAR_CLASSES}
+        initials={person.name.substring(0, 2).toUpperCase()}
+        size={24}
+        avatarId={ownAvatar.avatarIdOf(person.id)}
+      />
+    );
+  };
+  // A card written in its column, with the poll or the kudos chosen for it
+  // (CardComposer): one write adds both. Not added (the session went offline,
+  // or a state that came meanwhile may not take what it carries), its words
+  // stay in the field.
+  const addWrittenCard = (colId: string, words: string, extra: CardExtra | null): CardAdded => {
+    const ticketId = generateLocalId();
+    const prepared = extra
+      ? sessionTools.controller.cardComposer.prepare(words, extra, ticketId)
+      : { text: words, add: () => true };
+    if ('refusal' in prepared) return { added: false, refusal: prepared.refusal };
+    registerPendingCreation(pendingCreationsRef.current, ticketId, 'ticket');
+    const written = updateSession(s => {
+      if (prepared.add(s)) s.tickets.push({ id: ticketId, colId, text: prepared.text, authorId: currentUser.id, groupId: null, votes: [] });
+    });
+    if (!written?.tickets.some(ticket => ticket.id === ticketId)) return { added: false };
+    keepWrittenCardInSearch(ticketId);
+    // Draft submitted: the field is empty again, clear the cue
+    stopMyActivity();
+    return { added: true };
+  };
   // The Jira control of each follow-up action accepted at Close (54.0), as
   // the Review step draws it: the links this browser's cache holds for the
   // retro win over none (a creation lands there before the server's patch of
@@ -3230,12 +3278,16 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
       const boardTakeBackOnly = !boardVotingOff && !visible;
       const showsBoardVotes = !session.settings.voteCountHidden
           || (!boardVotingOff && (visible || myVotesOnThis > 0));
-      const deleteCard = (e: React.MouseEvent) => {
+      // With what it carries, in one write.
+      const deleteThisCard = (e: React.MouseEvent) => {
           e.stopPropagation();
-          updateSession(s => {
-              deleteTicket(s, t.id);
-          });
+          updateSession(s => { deleteCard(s, t.id); });
       };
+      // The kudos it gives, drawn around its words, or around their editor.
+      const kudos = visible ? sessionTools.controller.cardKudos.get(t.id) : undefined;
+      const inKudos = (words: React.ReactNode, corner?: React.ReactNode) =>
+          kudos ? <KudosBubble kudos={kudos} corner={corner}>{words}</KudosBubble> : words;
+      const ownWords = ownCardWords(t.text, kudos);
 
       // Cross-column grouping keeps the ticket's origin visible: like a
       // physical post-it moved on a board, the card keeps the colour of the
@@ -3252,6 +3304,30 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
       // What a control on the card is painted in: the hue's ink, inline, on a
       // tinted card; on the white card, its own classes.
       const controlInk = cardTonesOf ? { color: cardTonesOf.ink } : undefined;
+
+      // On a kudos' white bubble it is drawn as on the white card.
+      const pencilInk = kudos ? undefined : controlInk;
+      const editButton = canEditText && (
+          <button
+              onClick={(e) => {
+                  e.stopPropagation();
+                  setEditingTicketId(t.id);
+                  setSearchKeptTicketIds(kept => (kept.has(t.id) ? kept : new Set([...kept, t.id])));
+              }}
+              // The hue's ink on a tinted card, as the comment button: an icon
+              // a phone always shows must be seen (1.4.11), and slate-300
+              // measured 1.48:1 on white. In the corner of the words, over the
+              // float and of its size (24px): the author signs at the foot of
+              // the card, so the corner is always free. A kudos' bubble has a
+              // corner of its own.
+              className={`${kudos ? '' : 'absolute top-0 right-0 '}w-6 h-6 flex items-center justify-center rounded-md ${pencilInk ? 'hover:bg-white' : 'text-slate-500 hover:text-indigo-600 hover:bg-slate-100'} [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus:opacity-100 transition`}
+              style={pencilInk}
+              title={tr('session.ticket.editTitle')}
+              aria-label={tr('session.ticket.editAria')}
+          >
+              <span className="material-symbols-outlined text-lg! leading-none" aria-hidden="true">edit</span>
+          </button>
+      );
 
       const cardAppearance = {
         isDragTarget,
@@ -3355,7 +3431,7 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
 
             {isSelected && <TicketGroupingBanner variant="selected" />}
 
-            {isEditing ? (
+            {isEditing ? inKudos(
                  <textarea
                     ref={attachEditorField}
                     aria-label={tr('session.ticket.textLabel')}
@@ -3367,7 +3443,7 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
                     // Drawn again while it was typed in — another person's
                     // write put its card in a group, or moved it — it shows
                     // the typing again, not the stored text.
-                    defaultValue={editorDraftRef.current?.ticketId === t.id ? editorDraftRef.current.text ?? t.text : t.text}
+                    defaultValue={editorDraftRef.current?.ticketId === t.id ? editorDraftRef.current.text ?? ownWords : ownWords}
                     onFocus={(e) => {
                         const field = e.currentTarget;
                         // Back in an editor a press left — the keyboard, before
@@ -3407,12 +3483,11 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
                     // moved with the keyboard is kept as each key goes up.
                     onKeyUp={(e) => keepEditorSelection(e.currentTarget)}
                     onBlur={(e) => {
-                        const val = e.currentTarget.value.trim();
                         const now = editorCommitsNowRef.current;
                         editorCommitsNowRef.current = false;
                         // Written only when changed: left as it was opened, the
                         // editor sent its old text back over a teammate's edit.
-                        const text = val && val !== editorOpenedTextRef.current ? val : null;
+                        const text = changedCardWords(t.id, e.currentTarget.value);
                         // Left for a press of the mouse: drawn until the press
                         // ends, its text riding the click's write (pressRef),
                         // and its draft kept for a copy drawn again meanwhile.
@@ -3424,7 +3499,7 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
                         }
                         editorDraftRef.current = null;
                         setEditingTicketId(null);
-                        if (text) updateSession(writeTicketText(t.id, text));
+                        if (text !== null) updateSession(writeTicketText(t.id, text));
                     }}
                     onKeyDown={(e) => {
                         if(e.key === 'Enter' && !e.shiftKey) {
@@ -3438,6 +3513,9 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
                     className="w-full max-h-[60vh] overflow-y-auto text-[14.5px] leading-[1.45] font-medium text-slate-900 bg-white border border-indigo-600 rounded-lg px-2 py-1 resize-none outline-hidden focus:ring-4 focus:ring-indigo-600/15"
                     rows={2}
                  />
+            ) : kudos ? inKudos(
+                ownWords && <div className="text-[14.5px] leading-[1.45] font-medium w-full whitespace-pre-wrap wrap-break-word text-slate-900">{ownWords}</div>,
+                editButton
             ) : (
                 <div className="relative">
                     {/* A card its viewer cannot read shows a blurred filler of
@@ -3460,27 +3538,7 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
                         )}
                         {visible ? t.text : hiddenCardFiller(t.text)}
                     </div>
-                    {canEditText && (
-                        <button
-                            onClick={(e) => {
-                                e.stopPropagation();
-                                setEditingTicketId(t.id);
-                                setSearchKeptTicketIds(kept => (kept.has(t.id) ? kept : new Set([...kept, t.id])));
-                            }}
-                            // The hue's ink on a tinted card, as the comment
-                            // button: an icon a phone always shows must be seen
-                            // (1.4.11), and slate-300 measured 1.48:1 on white.
-                            // In the corner of the words, over the float and
-                            // of its size (24px): the author signs at the foot
-                            // of the card, so the corner is always free.
-                            className={`absolute top-0 right-0 w-6 h-6 flex items-center justify-center rounded-md ${cardTonesOf ? 'hover:bg-white' : 'text-slate-500 hover:text-indigo-600 hover:bg-slate-100'} [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus:opacity-100 transition`}
-                            style={controlInk}
-                            title={tr('session.ticket.editTitle')}
-                            aria-label={tr('session.ticket.editAria')}
-                        >
-                            <span className="material-symbols-outlined text-lg! leading-none" aria-hidden="true">edit</span>
-                        </button>
-                    )}
+                    {editButton}
                 </div>
             )}
 
@@ -3665,7 +3723,7 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
                 foot row leaves this corner to it (drawsCornerDelete). */}
             {drawsCornerDelete && (
                 <button
-                    onClick={deleteCard}
+                    onClick={deleteThisCard}
                     className="absolute bottom-2 right-2 w-7 h-7 flex items-center justify-center rounded-lg bg-white text-slate-600 hover:text-rose-700 hover:bg-rose-50 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus:opacity-100 transition"
                     aria-label={tr('session.ticket.delete')}
                 >
@@ -3753,7 +3811,7 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
                 <div className="mt-2 flex items-center justify-between gap-2">
                     {canDeleteCard ? (
                         <button
-                            onClick={deleteCard}
+                            onClick={deleteThisCard}
                             className="w-7 h-7 flex items-center justify-center rounded-lg bg-white text-slate-600 hover:text-rose-700 hover:bg-rose-50 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus:opacity-100 transition"
                             aria-label={tr('session.ticket.delete')}
                         >
@@ -4727,70 +4785,20 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
                                 the whole row, so a row never leaves a hole. */}
                             <div className="p-3 grid grid-cols-[repeat(auto-fill,minmax(min(100%,18rem),1fr))] gap-3 relative">
                                 {(mode === 'BRAINSTORM' || isBoard) && (
-                                    // The field's outline is its only edge: slate-400
-                                    // reaches 3:1 on white (1.4.11). The focus is the
-                                    // brand's ring, whatever the column's hue.
-                                    <div className="col-span-full bg-white px-3 pt-2.5 pb-2 rounded-xl border border-slate-400 focus-within:border-indigo-600 focus-within:ring-4 focus-within:ring-indigo-600/15 transition-[border-color,box-shadow]">
-                                        <textarea
-                                            placeholder={isLive
-                                                ? tr('session.column.addIdeaPlaceholder')
-                                                // Refused (a revoked token, a denied join): no reconnection is coming.
-                                                : deniedReason ? tr('session.column.pausedPlaceholder') : tr('session.column.reconnectingPlaceholder')}
-                                            disabled={!isLive}
-                                            className="w-full text-sm resize-none outline-hidden bg-transparent text-slate-900 placeholder:text-slate-500 auto-textarea disabled:opacity-60 disabled:cursor-not-allowed"
-                                            data-brainstorm-input={col.id}
-                                            rows={1}
-                                            onInput={(e) => reportMyDraft('brainstorm', e.currentTarget.value, e.currentTarget)}
-                                            onFocus={(e) => reportMyDraft('brainstorm', e.currentTarget.value, e.currentTarget)}
-                                            onBlur={stopMyActivity}
-                                            onKeyDown={(e) => {
-                                                if(e.key === 'Enter' && !e.shiftKey) {
-                                                    e.preventDefault();
-                                                    const val = e.currentTarget.value.trim();
-                                                    if(val) {
-                                                        const ticketId = generateLocalId();
-                                                        registerPendingCreation(pendingCreationsRef.current, ticketId, 'ticket');
-                                                        keepWrittenCardInSearch(ticketId);
-                                                        updateSession(s => s.tickets.push({
-                                                            id: ticketId, colId: col.id, text: val, authorId: currentUser.id, groupId: null, votes: []
-                                                        }));
-                                                        e.currentTarget.value = '';
-                                                        // Draft submitted: the field is empty again, clear the cue
-                                                        stopMyActivity();
-                                                    }
-                                                }
-                                            }}
-                                        />
-                                        <div className="flex items-center justify-between mt-1">
-                                            <span className="text-xs text-slate-500 select-none">{tr('session.column.pressEnterToAdd')}</span>
-                                            <button
-                                                type="button"
-                                                aria-label={tr('session.column.addIdea')}
-                                                disabled={!isLive}
-                                                className="w-7 h-7 shrink-0 rounded-full flex items-center justify-center bg-indigo-50 text-indigo-700 hover:bg-indigo-600 hover:text-white transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-indigo-50 disabled:hover:text-indigo-700"
-                                                onClick={(e) => {
-                                                    const textarea = (e.currentTarget.parentElement!.parentElement!.querySelector('textarea') as HTMLTextAreaElement);
-                                                    const val = textarea.value.trim();
-                                                    if(val) {
-                                                        const ticketId = generateLocalId();
-                                                        registerPendingCreation(pendingCreationsRef.current, ticketId, 'ticket');
-                                                        keepWrittenCardInSearch(ticketId);
-                                                        updateSession(s => s.tickets.push({
-                                                            id: ticketId, colId: col.id, text: val, authorId: currentUser.id, groupId: null, votes: []
-                                                        }));
-                                                        textarea.value = '';
-                                                        // Draft submitted: the field is empty again, clear the cue
-                                                        stopMyActivity();
-                                                        textarea.focus();
-                                                    }
-                                                }}
-                                            >
-                                                <span className="material-symbols-outlined text-lg! leading-none" aria-hidden="true">add</span>
-                                            </button>
-                                        </div>
-                                    </div>
+                                    <CardComposer
+                                        colId={col.id}
+                                        isLive={isLive}
+                                        placeholder={isLive
+                                            ? tr('session.column.addIdeaPlaceholder')
+                                            // Refused (a revoked token, a denied join): no reconnection is coming.
+                                            : deniedReason ? tr('session.column.pausedPlaceholder') : tr('session.column.reconnectingPlaceholder')}
+                                        faceOf={faceOf}
+                                        onTyping={(field) => reportMyDraft('brainstorm', field.value, field)}
+                                        onLeave={stopMyActivity}
+                                        onAdd={(words, extra) => addWrittenCard(col.id, words, extra)}
+                                    />
                                 )}
-                                
+
                                 {/* All phases render groups + ungrouped tickets so grouped
                                     tickets stay visible in Brainstorm too. Grouping itself is
                                     only possible in the Group phase and on the open board

@@ -971,6 +971,13 @@ export interface SessionKudos {
   /** Optional, one short line (KUDOS_MESSAGE_MAX_LENGTH). */
   message?: string;
   createdAt: number;
+  /**
+   * The card it was written with (*Written with the card*), which draws it;
+   * `kudosCardId` (utils/kudos.js) reads it. Absent on a kudos sent from the
+   * side panel or a card's tools. An older client ignores it and reads the
+   * same kudos in the card's words, whose first line says it.
+   */
+  ticketId?: string;
 }
 
 export type PollPreset = 'yesNo' | 'agreeDisagree' | 'agreement' | 'likelihood' | 'satisfaction' | 'tshirt' | 'zeroToFive' | 'custom';

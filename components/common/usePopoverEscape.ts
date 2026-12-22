@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type RefObject } from 'react';
 
 /**
  * Escape closes a popover before the dialog it is drawn in
@@ -14,9 +14,11 @@ import { useEffect, useRef } from 'react';
  * opening, threw away the custom template being built.
  *
  * Nothing is taken without an `onClose`: a picker that cannot close leaves
- * Escape to the dialog.
+ * Escape to the dialog. Nor, given a `within`, from outside that element: the
+ * panel of a column's field stays open while the reader is elsewhere, in a
+ * dialog over it too, whose Escape is not the panel's.
  */
-export const usePopoverEscape = (onClose: (() => void) | undefined): void => {
+export const usePopoverEscape = (onClose: (() => void) | undefined, within?: RefObject<HTMLElement | null>): void => {
   // Read through a ref: call sites pass inline arrows, and the listener is
   // registered once for the popover's life.
   const onCloseRef = useRef(onClose);
@@ -27,11 +29,12 @@ export const usePopoverEscape = (onClose: (() => void) | undefined): void => {
     if (!closable) return undefined;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
+      if (within && !within.current?.contains(event.target as Node)) return;
       event.preventDefault();
       event.stopPropagation();
       onCloseRef.current?.();
     };
     document.addEventListener('keydown', onKeyDown, true);
     return () => document.removeEventListener('keydown', onKeyDown, true);
-  }, [closable]);
+  }, [closable, within]);
 };

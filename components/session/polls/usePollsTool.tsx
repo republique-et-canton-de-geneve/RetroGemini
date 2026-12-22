@@ -16,6 +16,7 @@ import {
   readPolls
 } from '../../../utils/polls.js';
 import { randomId } from '../../../utils/randomId';
+import type { Prepared } from '../tools/cardExtras';
 import type { SessionTool } from '../tools/SessionToolsDialog';
 import PollsPanel, { type PollView } from './PollsPanel';
 
@@ -34,13 +35,20 @@ import PollsPanel, { type PollView } from './PollsPanel';
  * A poll asked from a card's tools stores that card, or the Discuss topic's
  * group (`ticketId`, `groupId`), and is drawn and answered there too
  * (CardPolls): the same views and the same writes, handed out by `viewsAt`,
- * `answer` and `reveal`, never a second copy of these rules.
+ * `answer` and `reveal`, never a second copy of these rules. One written with
+ * its card (CardComposer) is made by the same `prepare`, for the write that
+ * adds the card to add it too.
  */
 
 export type PollsSession = SessionToolFields;
 
 interface Options<S extends PollsSession> {
   session: S;
+  /**
+   * The polls the viewer reads: the session's, but those of a card hidden
+   * from them (cardExtras.ts, `withoutHiddenCards`). The limit counts them all.
+   */
+  listed: unknown;
   currentUserId: string;
   /** The participants still in the session: whose answers count, and how many could answer. */
   activeIds: ReadonlySet<string>;
@@ -56,6 +64,11 @@ interface Options<S extends PollsSession> {
    * poll is on a card only then. Omit where no card asks a poll.
    */
   placeExists?: (place: PollPlace) => boolean;
+  /**
+   * Told the viewer's own poll as it is written: its results, shown from the
+   * start, are no news to who asks it, on screen or not.
+   */
+  onAsked?: (pollId: string) => void;
   updateSession: (updater: (draft: S) => void) => unknown;
 }
 
@@ -70,6 +83,10 @@ export interface PollsTool {
   reveal: (pollId: string, revealed: boolean) => void;
   /** The participants still in the session: the "m" of "n of m answered". */
   total: number;
+  /** A preset's answers, as its poll writes them: in the session's language. */
+  answersOf: (preset: PollPreset) => string[];
+  /** A poll asked with a card (cardExtras.ts), for the write that adds the card. */
+  prepare: (question: string, preset: PollPreset, options: string[], place?: PollPlace) => Prepared<PollsSession>;
 }
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
@@ -87,6 +104,7 @@ const OPTION_ERRORS: Record<'few' | 'many' | 'too_long' | 'duplicate', MessageKe
 
 export function usePollsTool<S extends PollsSession>({
   session,
+  listed,
   currentUserId,
   activeIds,
   askedByOf,
@@ -94,10 +112,12 @@ export function usePollsTool<S extends PollsSession>({
   isLive,
   contentLanguage,
   placeExists,
+  onAsked,
   updateSession
 }: Options<S>): PollsTool {
   const { t } = useTranslation();
-  const polls = readPolls(session.polls) as SessionPoll[];
+  const count = readPolls(session.polls).length;
+  const polls = readPolls(listed) as SessionPoll[];
 
   // One poll of the draft changed by `change`, the others kept as stored.
   const changePoll = (pollId: string, change: (poll: SessionPoll) => SessionPoll | null) => {
@@ -117,36 +137,50 @@ export function usePollsTool<S extends PollsSession>({
 
   const mayControl = (poll: SessionPoll) => isFacilitator || poll.authorId === currentUserId;
 
+  const contentT = createTranslator(contentLanguage);
+  const optionsOf = (preset: PollPreset, labels: string[]) =>
+    pollOptionsFor(preset, labels, (presetId: string, optionId: string) =>
+      contentT(`polls.option.${presetId}.${optionId}` as MessageKey));
+
   // `place`: the card or the topic's group of a card's tools, stored as read
   // back (`pollPlace`), so a poll never stores a place no screen would read.
-  const create = (rawQuestion: string, preset: PollPreset, rawOptions: string[], place?: PollPlace): MessageKey | null => {
+  const prepare = (rawQuestion: string, preset: PollPreset, rawOptions: string[], place?: PollPlace): Prepared<PollsSession> => {
     const question = cleanPollQuestion(rawQuestion);
-    if (!question.ok) return 'polls.error.question';
+    if (!question.ok) return { refusal: { key: 'polls.error.question' } };
     let labels: string[] = [];
     if (preset === 'custom') {
       const cleaned = cleanPollOptions(rawOptions);
-      if ('reason' in cleaned) return OPTION_ERRORS[cleaned.reason];
+      if ('reason' in cleaned) return { refusal: { key: OPTION_ERRORS[cleaned.reason] } };
       labels = cleaned.labels;
     }
-    if (polls.length >= POLLS_PER_SESSION_MAX) return null;
-    const contentT = createTranslator(contentLanguage);
+    if (count >= POLLS_PER_SESSION_MAX) return { refusal: { key: 'polls.full', params: { count: POLLS_PER_SESSION_MAX } } };
     const poll: SessionPoll = {
       id: `poll_${randomId(12)}`,
       authorId: currentUserId,
       question: question.text,
       preset,
-      options: pollOptionsFor(preset, labels, (presetId: string, optionId: string) =>
-        contentT(`polls.option.${presetId}.${optionId}` as MessageKey)),
+      options: optionsOf(preset, labels),
       createdAt: Date.now(),
       // Said on the poll, never read into its absence: a poll asked before, or
       // by an older client, says nothing and stays hidden, as it was asked.
       revealed: true,
       ...(place ? pollPlace(place) : null)
     };
-    updateSession((draft) => {
-      if (readPolls(draft.polls).length >= POLLS_PER_SESSION_MAX) return;
-      draft.polls = [...storedPolls(draft.polls), poll] as SessionPoll[];
-    });
+    return {
+      add: (draft) => {
+        if (readPolls(draft.polls).length >= POLLS_PER_SESSION_MAX) return false;
+        draft.polls = [...storedPolls(draft.polls), poll] as SessionPoll[];
+        onAsked?.(poll.id);
+        return true;
+      }
+    };
+  };
+
+  // The panel says by itself that the session holds as many polls as it can.
+  const create = (question: string, preset: PollPreset, options: string[], place?: PollPlace): MessageKey | null => {
+    const prepared = prepare(question, preset, options, place);
+    if ('refusal' in prepared) return prepared.refusal.key === 'polls.full' ? null : prepared.refusal.key;
+    updateSession((draft) => { prepared.add(draft); });
     return null;
   };
 
@@ -187,7 +221,7 @@ export function usePollsTool<S extends PollsSession>({
         <PollsPanel
           polls={views}
           total={activeIds.size}
-          count={polls.length}
+          count={count}
           isLive={isLive}
           onCreate={(question, preset, options) => create(question, preset, options, draft?.pollPlace)}
           onAnswer={answer}
@@ -202,6 +236,8 @@ export function usePollsTool<S extends PollsSession>({
     viewsAt: (place) => (pollsAt(polls, place) as SessionPoll[]).map(viewOf),
     answer,
     reveal,
-    total: activeIds.size
+    total: activeIds.size,
+    answersOf: (preset) => optionsOf(preset, []).map((option: { label: string }) => option.label),
+    prepare
   };
 }

@@ -217,6 +217,22 @@ describe('what the team writes about', () => {
     expect(all).not.toContain('le');
     expect(all).not.toContain('2');
   });
+
+  it('reads a kudos card by the message typed on it, never its person’s name nor its kind', () => {
+    const kudos = (id: string, ticketId: string) => ({ id, kind: 'thanks' as const, fromId: 'u1', toId: 'u2', createdAt: 1, ticketId });
+    const card = (id: string, text: string) => ({ ...sprint10.tickets[0], id, text });
+    const thanked = {
+      ...sprint10,
+      tickets: [card('k1', 'To Marie: Thank you.\nThe release notes'), card('k2', 'To Marie: Thank you'), card('t1', 'Marie answered the release questions')],
+      kudos: [kudos('a', 'k1'), kudos('b', 'k2')]
+    };
+    const { words } = computeInsights({ ...team(), retrospectives: [thanked] }, '6m', NOW);
+    expect(words.cards).toBe(3);
+    expect(words.list[0]).toEqual({ word: 'release', cards: 2 });
+    // Once: in the card somebody wrote about her.
+    expect(words.list.find((entry) => entry.word === 'marie')).toEqual({ word: 'marie', cards: 1 });
+    expect(words.list.map((entry) => entry.word)).not.toContain('thank');
+  });
 });
 
 describe('other periods', () => {

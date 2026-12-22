@@ -101,6 +101,10 @@ const polls: Record<keyof typeof en, string> = {
   'polls.card.title': 'Sondage',
   'polls.card.hidden': 'Résultats masqués pour l’instant.',
   'polls.card.result': '{count} · {share}',
+  // The field that writes one with a new card, in a column.
+  'polls.card.askPlaceholder': 'Posez votre question…',
+  'polls.card.add': 'Ajouter le sondage',
+  'polls.card.discard': 'Retirer le sondage',
   // The meeting export (utils/sessionToolsSummaryLabels.js re-declares these).
   'polls.doc.title': 'Sondages',
   'polls.doc.answered_one': 'Répondu par {count} participant',

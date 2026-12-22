@@ -30,8 +30,8 @@ export const KUDOS_PER_SESSION_MAX = 300;
 
 const isPlainObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 
-/** A person id as sessions store them: a short non-empty string. */
-const isPersonId = (value) => typeof value === 'string' && value.length > 0 && value.length <= 128;
+/** An id as sessions store one, a person's or a card's: a short non-empty string. */
+const isStoredId = (value) => typeof value === 'string' && value.length > 0 && value.length <= 128;
 
 export const isKudosKind = (value) => KUDOS_KINDS.includes(value);
 
@@ -49,8 +49,8 @@ const isKudos = (value) =>
   isPlainObject(value)
   && isAgreementId(value.id)
   && isKudosKind(value.kind)
-  && isPersonId(value.fromId)
-  && isPersonId(value.toId)
+  && isStoredId(value.fromId)
+  && isStoredId(value.toId)
   && value.fromId !== value.toId
   && (value.message === undefined || typeof value.message === 'string')
   && typeof value.createdAt === 'number'
@@ -62,6 +62,16 @@ const isKudos = (value) =>
  * were, and a screen cleans a message as it shows it (`cleanKudosMessage`).
  */
 export const readKudos = (value) => (Array.isArray(value) ? value.filter(isKudos) : []);
+
+/**
+ * The card a kudos was written with, which draws it (docs/agents/session-tools.md,
+ * *Written with the card*). Null for a kudos sent from the side panel or a
+ * card's tools, and for an id that is not one: the kudos is still read, and
+ * shows in the side panel only.
+ *
+ * @returns {string | null}
+ */
+export const kudosCardId = (kudos) => (isPlainObject(kudos) && isStoredId(kudos.ticketId) ? kudos.ticketId : null);
 
 /** Whether the facilitator turned kudos off for this session (absent means on). */
 export const kudosDisabled = (session) =>

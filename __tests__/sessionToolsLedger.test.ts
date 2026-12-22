@@ -254,6 +254,50 @@ describe('polls in the own-change ledger', () => {
   });
 });
 
+// A card and what was written with it (its kudos, its author's poll) are one
+// thing, and travel in one write: they are lost, kept and healed together.
+describe('a card and what it carries, in the own-change ledger', () => {
+  const card = (id: string) => ({ id, colId: 'c', text: 'Keep the daily?', authorId: ME, groupId: null, votes: [] });
+  const carried = () => retro({
+    tickets: [card('t1'), card('t2')],
+    kudos: [{ ...kudos('k1', ME, OTHER), ticketId: 't2' }],
+    polls: [poll('p1', { authorId: ME, ticketId: 't1' })]
+  });
+
+  it('puts back the card I wrote with its poll and its kudos when a broadcast lost them', () => {
+    const before = retro();
+    const after = carried();
+    const ledger: OwnChangeLedger = new Map();
+    registerOwnRetroChanges(ledger, before, after, ME, NOW);
+    const pending = new Map<string, PendingCreation>(['t1', 't2'].map((id) => [id, { kind: 'ticket', expiresAt: NOW + 60_000 }]));
+    const { merged, divergent } = mergeRemoteRetroSession(retro(), after, retroCtx(ledger), pending);
+    expect(divergent).toBe(true);
+    expect(merged.tickets.map((entry) => entry.id)).toEqual(['t1', 't2']);
+    expect(merged.kudos?.map((entry) => entry.ticketId)).toEqual(['t2']);
+    expect(merged.polls?.map((entry) => entry.ticketId)).toEqual(['t1']);
+  });
+
+  it('brings a card back whole when its deletion is refused: a card’s deletion is not claimed, nor its poll’s with it', () => {
+    const before = carried();
+    const after = retro({ tickets: [], kudos: [], polls: [] });
+    const ledger: OwnChangeLedger = new Map();
+    registerOwnRetroChanges(ledger, before, after, ME, NOW);
+    expect(ledger.size).toBe(0);
+    const { merged, divergent } = mergeRemoteRetroSession(carried(), after, retroCtx(ledger), noPending());
+    expect(divergent).toBe(false);
+    expect(merged.tickets).toHaveLength(2);
+    expect(merged.kudos).toHaveLength(1);
+    expect(merged.polls).toHaveLength(1);
+  });
+
+  it('claims a poll I deleted on its own, its card still there or long gone', () => {
+    const gone = retro({ tickets: [card('t1')], polls: [poll('p1', { authorId: ME, ticketId: 't1' }), poll('p2', { authorId: ME, ticketId: 'deleted-before' }), poll('p3', { authorId: ME, groupId: 'g1' })] });
+    const ledger: OwnChangeLedger = new Map();
+    registerOwnRetroChanges(ledger, gone, { ...gone, polls: [] }, ME, NOW);
+    expect([...ledger.keys()].sort()).toEqual(['pollControl:p1', 'pollControl:p2', 'pollControl:p3']);
+  });
+});
+
 describe('the facilitator’s kudos switch in the own-change ledger', () => {
   it('re-applies the switch over a healed snapshot while I facilitate, and drops it once I no longer do', () => {
     const before = retro();

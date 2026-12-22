@@ -4,6 +4,7 @@ import { cardsVisibleToEveryone, isOpenBoard } from '../../../utils/openBoard';
 import { effectiveSessionStatus } from '../../../utils/sessionStatus';
 import { DEFAULT_MOOD_QUESTION, moodAnswersOf, moodQuestionOf, type MoodQuestionId } from '../../../utils/moodQuestions.js';
 import { retroRotiSummary, type RetroRotiSummary, ROTI_MAX, rotiShown } from '../retroRoti';
+import { kudosByCard, ownCardWords } from '../../session/tools/cardExtras';
 import type { CardText } from './insightsWords';
 import { readTimestamp, startOfDay } from './insightsPeriod';
 
@@ -180,6 +181,18 @@ const onScale = (scores: Record<string, unknown>): Record<string, number> => {
   return kept;
 };
 
+/**
+ * The words the team typed on its cards: of a card that gives kudos, the
+ * message, not the line that names a person and the kind (kudosCard.ts), which
+ * put colleagues' names among the team's most used words.
+ */
+const typedCards = (retro: RetroSession, language: CardText['language']): CardText[] => {
+  const given = kudosByCard(retro);
+  return retro.tickets
+    .filter((ticket) => typeof ticket.text === 'string')
+    .map((ticket) => ({ text: ownCardWords(ticket.text, given.get(ticket.id)), language }));
+};
+
 const dayOf = (date: string, now: Date): number | null => {
   const timestamp = readTimestamp(date, now);
   return timestamp == null ? null : startOfDay(timestamp);
@@ -204,9 +217,7 @@ export const retroInsightsSession = (retro: RetroSession, index: number, now: Da
     // asked, read as the meeting export reads them (utils/moodQuestions.js).
     mood: moodShown(retro) ? retroRotiSummary({ roti: moodAnswersOf(retro, moodQuestion) }) : null,
     moodQuestion,
-    shownCards: cardsShownToEveryone(retro)
-      ? retro.tickets.filter((ticket) => typeof ticket.text === 'string').map((ticket) => ({ text: ticket.text, language }))
-      : []
+    shownCards: cardsShownToEveryone(retro) ? typedCards(retro, language) : []
   };
 };
 

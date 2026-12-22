@@ -1,6 +1,6 @@
 import type { SessionKudos, SessionPoll, SessionToolFields } from '../../../types';
 import { readKudos } from '../../../utils/kudos.js';
-import { answerOf, readPolls } from '../../../utils/polls.js';
+import { answerOf, pollPlace, readPolls } from '../../../utils/polls.js';
 
 /**
  * Kudos and quick polls in the own-change ledger (mergeRemoteSession.ts,
@@ -12,7 +12,7 @@ import { answerOf, readPolls } from '../../../utils/polls.js';
  * through `registerOwnToolChanges`; both merges re-apply them through
  * `mergeOwnToolChanges`, which only ever touches what the viewer did.
  *
- * Three rules decide a race:
+ * Four rules decide a race:
  *  - a poll someone else deleted is never brought back by a control the
  *    viewer had claimed on it, and a poll the viewer deleted is taken out of a
  *    broadcast that still carries it;
@@ -24,7 +24,10 @@ import { answerOf, readPolls } from '../../../utils/polls.js';
  *    for it, as for the review summary in mergeRemoteSession.ts;
  *  - a close says nothing of the results: every poll starts with them shown,
  *    and a close re-applied with them showed again what someone else had
- *    hidden at the same moment.
+ *    hidden at the same moment;
+ *  - a poll that goes with its card is not claimed, as a card's deletion is
+ *    not: a refused write brings the card back, and the poll asked with it
+ *    must come back too (cardExtras.ts, `deleteCard`).
  */
 
 const kudosKey = (kudosId: string) => `kudos:${kudosId}`;
@@ -34,7 +37,11 @@ const revealKey = (pollId: string) => `pollReveal:${pollId}`;
 const controlKey = (pollId: string) => `pollControl:${pollId}`;
 const KUDOS_SWITCH_KEY = 'kudosSwitch';
 
-type ToolSession = SessionToolFields & { settings?: { kudosDisabled?: boolean } | null };
+type ToolSession = SessionToolFields & {
+  settings?: { kudosDisabled?: boolean } | null;
+  /** A retrospective's cards: whether a poll went with the card it was asked on. */
+  tickets?: unknown;
+};
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -45,6 +52,15 @@ const idOf = (entry: unknown): string | undefined =>
 // What the author or the facilitator controls on a poll, an absent flag read as `false`.
 const sameResults = (a: Partial<SessionPoll>, b: Partial<SessionPoll>) => (a.revealed === true) === (b.revealed === true);
 const sameClose = (a: Partial<SessionPoll>, b: Partial<SessionPoll>) => (a.closed === true) === (b.closed === true);
+
+const holdsCard = (session: ToolSession, ticketId: string): boolean =>
+  Array.isArray(session.tickets) && session.tickets.some((entry) => idOf(entry) === ticketId);
+
+// Whether this change took the poll away with the card it was asked on.
+const wentWithItsCard = (poll: SessionPoll, before: ToolSession, after: ToolSession): boolean => {
+  const place = pollPlace(poll);
+  return !!place && 'ticketId' in place && holdsCard(before, place.ticketId) && !holdsCard(after, place.ticketId);
+};
 
 const switchOf = (session: ToolSession): boolean | undefined =>
   (isPlainObject(session.settings) && typeof session.settings.kudosDisabled === 'boolean' ? session.settings.kudosDisabled : undefined);
@@ -83,9 +99,9 @@ export const registerOwnToolChanges = (
     }
     if (answerOf(was, userId) !== answerOf(poll, userId)) claim(answerKey(id));
   }
-  // Deleted by this change: the viewer is its author or the facilitator.
-  for (const id of previous.keys()) {
-    if (!next.has(id)) claim(controlKey(id));
+  // Deleted by this change, on its own: the viewer is its author or the facilitator.
+  for (const [id, poll] of previous) {
+    if (!next.has(id) && !wentWithItsCard(poll, before, after)) claim(controlKey(id));
   }
 
   if (switchOf(before) !== switchOf(after)) claim(KUDOS_SWITCH_KEY);

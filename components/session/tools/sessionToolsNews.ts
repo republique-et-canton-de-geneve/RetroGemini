@@ -37,6 +37,8 @@ export interface NewsItem {
   marks: string[];
   /** News whatever was seen: an open poll the viewer has not answered. */
   pending?: boolean;
+  /** The viewer's own poll: it waits for their answer, and rings for nobody as it is asked. */
+  own?: boolean;
 }
 
 export type ToolItems = Record<ToolId, NewsItem[]>;
@@ -87,12 +89,13 @@ const pollItems = ({ session, viewerId }: ItemsInput): NewsItem[] => {
   const items: NewsItem[] = [];
   for (const poll of readPolls(session.polls) as SessionPoll[]) {
     const marks: string[] = [];
-    if (poll.authorId !== viewerId) marks.push(`p:${poll.id}`);
+    const own = poll.authorId === viewerId;
+    if (!own) marks.push(`p:${poll.id}`);
     if (poll.revealed === true) marks.push(resultsMark(poll.id));
     if (poll.closed === true) marks.push(`c:${poll.id}`);
     // The rule of `pollsAwaiting` (utils/polls.js): open, and unanswered by the viewer.
     const pending = poll.closed !== true && answerOf(poll, viewerId) === undefined;
-    if (marks.length > 0 || pending) items.push({ key: poll.id, marks, ...(pending ? { pending } : {}) });
+    if (marks.length > 0 || pending) items.push({ key: poll.id, marks, ...(pending ? { pending } : {}), ...(own ? { own } : {}) });
   }
   return items;
 };

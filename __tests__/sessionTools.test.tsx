@@ -189,6 +189,21 @@ describe('the session tools button', () => {
     act(() => setSession(base({ kudos: [kudos('k1', 'ben', 'fac'), kudos('k2', 'fac', 'ben'), kudos('k3', 'ben', 'ana')] })));
     expect(headerButton()).not.toHaveClass('fx-ring');
   });
+
+  it('plays no ring for a poll the viewer asks themselves, though it waits for their answer', () => {
+    prefersMotion('no-preference');
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(10_000);
+    let setSession: (session: Session) => void = () => undefined;
+    render(<Harness initial={base()} userId="ana" onSession={(set) => { setSession = set; }} />);
+    act(() => setSession(base({ polls: [] })));
+    vi.setSystemTime(20_000);
+    act(() => setSession(base({ polls: [poll('p1', { authorId: 'ana' })] })));
+    expect(headerButton()).toHaveAccessibleName(`${BUTTON_NAME}. 1 new`);
+    expect(headerButton()).not.toHaveClass('fx-ring');
+    act(() => setSession(base({ polls: [poll('p1', { authorId: 'ana' }), poll('p2')] })));
+    expect(headerButton()).toHaveClass('fx-ring');
+  });
 });
 
 // The recipient list's groups, each named by its label, and the options
@@ -507,7 +522,7 @@ describe('quick polls', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'New poll' }));
     expect(within(dialog).getByLabelText('Question')).toHaveFocus();
     fireEvent.change(within(dialog).getByLabelText('Question'), { target: { value: '  Ship   on Friday? ' } });
-    fireEvent.change(within(dialog).getByLabelText('Answers'), { target: { value: 'agreement' } });
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Strongly agree to strongly disagree' }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create the poll' }));
     const created = sent.at(-1)!.polls![0];
     expect(created).toMatchObject({ authorId: 'ana', question: 'Ship on Friday?', preset: 'agreement' });
@@ -515,6 +530,27 @@ describe('quick polls', () => {
       'Tout à fait d’accord', 'D’accord', 'Ni d’accord ni pas d’accord', 'Pas d’accord', 'Pas du tout d’accord'
     ]);
     expect(within(dialog).getByRole('button', { name: 'New poll' })).toHaveFocus();
+  });
+
+  // All in view, one press each, in the order the column's field lists them
+  // (PollPicker): a closed list said nothing of what a poll can offer.
+  it('lists every set of answers a poll can offer, options of one’s own first, “Yes / No” chosen', () => {
+    render(<Harness initial={base()} userId="ana" />);
+    const dialog = openTab('Polls');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'New poll' }));
+    const answers = within(dialog).getByRole('group', { name: 'Answers' });
+    const radios = within(answers).getAllByRole('radio');
+    expect(radios.map((radio) => radio.closest('label')!.textContent)).toEqual([
+      'Options of my own', 'Yes / No', 'Agree / Disagree', 'Strongly agree to strongly disagree', 'Very likely to very unlikely',
+      'Very satisfied to very dissatisfied', 'T-shirt sizes, XS to XL', '0 to 5'
+    ]);
+    expect(within(answers).getByRole('radio', { checked: true })).toHaveAccessibleName('Yes / No');
+    expect(within(dialog).queryByRole('textbox', { name: 'Option 1' })).not.toBeInTheDocument();
+    // Chosen, their fields open right under them.
+    fireEvent.click(radios[0]);
+    const first = within(answers).getByRole('textbox', { name: 'Option 1' });
+    expect(radios[0].compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(first.compareDocumentPosition(radios[1]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('writes a health check’s preset in its built-in model’s language', () => {
@@ -535,7 +571,7 @@ describe('quick polls', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create the poll' }));
     expect(within(dialog).getByRole('alert')).toHaveTextContent('Write a question.');
     fireEvent.change(within(dialog).getByLabelText('Question'), { target: { value: 'Lunch?' } });
-    fireEvent.change(within(dialog).getByLabelText('Answers'), { target: { value: 'custom' } });
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Options of my own' }));
     fireEvent.change(within(dialog).getByLabelText('Option 1'), { target: { value: 'Pizza' } });
     fireEvent.change(within(dialog).getByLabelText('Option 2'), { target: { value: 'pizza' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create the poll' }));
