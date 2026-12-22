@@ -224,8 +224,8 @@ export interface MemberJoinedChange {
  * event once, at mount, and their handler read the session they were mounted
  * with. Anyone who joined after that looked missing for good, so every join
  * and every reconnect wrote the whole session again — the same write of
- * nothing the roster used to send. Callers pass the state being rendered now,
- * never one captured in a closure.
+ * nothing the roster used to send. Callers pass the newest state they hold
+ * (useSessionState.ts, `sessionRef`), never one captured in a closure.
  *
  * Never mutates `state`.
  */

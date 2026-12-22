@@ -415,11 +415,8 @@ describe('HealthCheckSession Review with Jira', () => {
   // What these pin is the end state: the granular route is called, and the
   // session write carries the same value. The handler also calls the route
   // before `updateSession`, so the persist reads the new value from the
-  // cache, but that order cannot be observed here: the persist runs inside
-  // the `setSession` updater, which React runs after the handler returns,
-  // whichever of the two calls comes first in it. The order is pinned in the
-  // source, and the end state against the real data layer, by
-  // healthCheckReviewTeamRecord.test.tsx.
+  // cache: healthCheckReviewTeamRecord.test.tsx pins that order in the
+  // source, and the end state against the real data layer.
   describe('the done toggle and the assignee reach the team record (A-10)', () => {
     it('closes the action in the team record as well as in the session', async () => {
       installJiraFetch(routes());

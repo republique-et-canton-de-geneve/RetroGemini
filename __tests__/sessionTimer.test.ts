@@ -521,7 +521,8 @@ describe('finishTimer', () => {
   });
 
   // A finish built for one run must not stop the next one after a quick
-  // restart (the health check's updater runs late, inside React's state update).
+  // restart: it is applied to the newest state held, which can be ahead of the
+  // one drawn (components/session/useSessionState.ts).
   it('does nothing to a different run', () => {
     const settings = running({ timerStartedAt: T0 + seconds(5) });
     const before = structuredClone(settings);
@@ -529,10 +530,10 @@ describe('finishTimer', () => {
     expect(settings).toStrictEqual(before);
   });
 
-  // The same run, lengthened: +30 s / +1 min keep the start time. In a health
-  // check the expiry is applied to the newest queued state, so a tick overdue
-  // from a suspended phone would otherwise end a run the facilitator just
-  // extended — and, stamped with the newer revision, the server would accept it.
+  // The same run, lengthened: +30 s / +1 min keep the start time. The expiry
+  // is applied to the newest state held, so a tick overdue from a suspended
+  // phone would otherwise end a run the facilitator just extended — and,
+  // stamped with the newer revision, the server would accept it.
   it('does nothing to the run it was built for while that run still has time left', () => {
     const settings = running({ timerInitial: 60 });
     expect(addTimerSeconds(settings, 30, T0 + seconds(58), FALLBACK)).toBe(true);
