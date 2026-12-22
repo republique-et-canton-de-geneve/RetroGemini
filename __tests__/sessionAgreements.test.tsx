@@ -3,9 +3,11 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import ProposalActionRow from '../components/session/ProposalActionRow';
 import { AgreementsAcceptedHere, AgreementsReminder } from '../components/session/agreements/SessionAgreementLists';
+import LanguageProvider from '../i18n/LanguageProvider';
 import { dataService } from '../services/dataService';
 import type { TeamAgreement } from '../types';
 import { ToolsHarness, type HarnessSession as Session } from './helpers/sessionToolsHarness';
+import { effectivePair } from './helpers/tailwindTheme';
 
 /**
  * Team agreements in a session, one component for both session types
@@ -182,18 +184,53 @@ describe('team agreements in a session', () => {
 });
 
 describe('the agreements a session lists', () => {
+  // Each row as it is read: the digit drawn, the words a screen reader gets
+  // instead of it, and the agreement's text.
+  const numbered = (list: HTMLElement) =>
+    within(list).getAllByRole('listitem').map((row) => {
+      const number = within(row).queryByTestId('agreement-number');
+      return [
+        number?.querySelector('[aria-hidden="true"]')?.textContent ?? null,
+        number?.querySelector('.sr-only')?.textContent ?? null,
+        within(row).getByText(/^Rule/).textContent
+      ];
+    });
   const session = { id: 's1', teamAgreements: [agreement('a1'), agreement('a2', { archivedAt: 4, source: { kind: 'retrospective' as const, id: 's1', name: 'Sprint 12' } }), agreement('a3', { source: { kind: 'retrospective' as const, id: 's1', name: 'Sprint 12' } })] };
 
-  it('reminds the team of the agreements in force', () => {
+  it('reminds the team of the agreements in force, numbered', () => {
     render(<AgreementsReminder session={session} teamAgreements={[]} />);
     const reminder = screen.getByRole('region', { name: 'Team agreements' });
-    expect(within(reminder).getAllByRole('listitem').map((item) => item.textContent)).toEqual(['Rule a1', 'Rule a3']);
+    expect(numbered(reminder)).toEqual([['1', 'Agreement 1', 'Rule a1'], ['2', 'Agreement 2', 'Rule a3']]);
   });
 
-  it('lists the ones this session accepted, and nothing when there are none', () => {
+  // The number is the team's, not a count of what this list shows: "accord 2"
+  // is the same one on the Dashboard, in the reminder and here. Archived
+  // since, an agreement this session accepted has none.
+  it('lists the ones this session accepted, each with the team’s number, and nothing when there are none', () => {
     const { container, rerender } = render(<AgreementsAcceptedHere session={session} teamAgreements={[]} />);
-    expect(within(screen.getByRole('region', { name: 'Agreements accepted in this session' })).getAllByRole('listitem')).toHaveLength(2);
+    expect(numbered(screen.getByRole('region', { name: 'Agreements accepted in this session' }))).toEqual([
+      [null, null, 'Rule a2'],
+      ['2', 'Agreement 2', 'Rule a3']
+    ]);
     rerender(<AgreementsAcceptedHere session={{ id: 'other' }} teamAgreements={[]} />);
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it('numbers the agreements in force among the session tools the same way, and no proposal', () => {
+    const proposal = { id: 'p1', text: 'Cameras on', authorId: 'ana', createdAt: 2 };
+    render(<Harness initial={{ ...session, name: 'Sprint 12', agreementProposals: [proposal] }} userId="ana" facilitator={false} sent={[]} />);
+    const dialog = open();
+    expect(numbered(within(dialog).getByTestId('session-agreements'))).toEqual([['1', 'Agreement 1', 'Rule a1'], ['2', 'Agreement 2', 'Rule a3']]);
+    expect(within(within(dialog).getByTestId('agreement-proposals')).queryByTestId('agreement-number')).not.toBeInTheDocument();
+  });
+
+  it('says the number in French too, and paints it at 4.5:1 or more', () => {
+    render(<LanguageProvider initialLanguage="fr"><AgreementsReminder session={session} teamAgreements={[]} /></LanguageProvider>);
+    const reminder = screen.getByRole('region', { name: 'Accords d’équipe' });
+    expect(numbered(reminder)).toEqual([['1', 'Accord 1', 'Rule a1'], ['2', 'Accord 2', 'Rule a3']]);
+    for (const number of within(reminder).getAllByTestId('agreement-number')) {
+      expect(number).toHaveAttribute('title', number.querySelector('.sr-only')!.textContent);
+      expect(effectivePair(number.querySelector<HTMLElement>('[aria-hidden="true"]')!).ratio).toBeGreaterThanOrEqual(4.5);
+    }
   });
 });

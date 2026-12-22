@@ -9,11 +9,12 @@ team again by every later session.
 
 | Piece | Where |
 |---|---|
-| The rules both sides share (text, ids, votes, what a session shows) | `utils/agreements.js` |
+| The rules both sides share (text, ids, votes, numbers, what a session shows) | `utils/agreements.js` |
 | The routes, the only writers of the team's list | `server/routes/teamAgreementRoutes.js` (registered from `registerTeamRoutes`) |
 | The client calls | `services/agreementsApi.ts`, through `dataService.writeAgreements` |
 | The Dashboard's Agreements tab (after Actions) | `components/dashboard/agreements/` |
 | The panel and the lists in the steps; the tool's writes (`useAgreementsTool`) | `components/session/agreements/` |
+| An agreement's number, on every screen, the Dashboard's included | `components/session/agreements/AgreementNumber.tsx` |
 | The side panel's rail and drawer, the header's button and the dialog, shared with polls and kudos | `components/session/tools/`, `components/session/SessionPanelRail.tsx` (see *Session tools*) |
 | The straw vote: the action proposals' own vote control | `components/session/ProposalVoteButtons.tsx` |
 | The own-change ledger slices | `components/session/agreements/agreementLedger.ts`, called from `mergeRemoteSession.ts` |
@@ -56,6 +57,29 @@ team again by every later session.
 - A proposal is **accepted** when its decision says so or when an agreement in
   the list names it (`proposalDecision`): the team list is the truth, the
   decision only says it sooner.
+
+## The numbers
+
+Each agreement in force carries a **number** (56.0, asked by the product
+owner), so the team says "agreement 3" instead of reading it aloud. It is the
+agreement's place among those in force, in the list's order
+(`agreementNumbers`, `utils/agreements.js`): **derived, never stored**, so
+there is nothing to sync, to migrate or to merge.
+
+- **The same number on every screen**: the Dashboard's tab, a session's
+  agreements, the Open Actions reminder, and the agreements a session
+  accepted, which carry the team's number, never their own count. A session's
+  copy leaves out only archived agreements (`sessionAgreementMirror`), so it
+  numbers the others alike.
+- **An archived agreement has none**: on the Dashboard the agreements' icon
+  takes the number's room. A proposal has none until it is accepted.
+- **No gap is kept.** Archiving or deleting an agreement moves the next ones
+  up; restoring it gives it its place back. A number names an agreement while
+  the team talks, not for good: nothing refers to an agreement by its number.
+- `AgreementNumber` draws it: a pale rounded square, told apart from a Discuss
+  topic's solid one and a proposal's round black chip, kept beside the text
+  while it is edited. A screen reader hears "Agreement 3", the digit alone
+  hidden from it, and the same words are its tooltip.
 
 ## Who writes what
 
@@ -146,10 +170,10 @@ team again by every later session.
   the header's badge until the agreements are on screen; a proposal someone
   else makes is also said in the live region ("{name} proposed an agreement:
   {text}", nobody named in an anonymous session).
-- The panel (`AgreementsPanel`): the agreements in force; a field to **add**
-  (the facilitator) or **propose** (anyone else); the proposals, each with who
-  proposed it (never in an anonymous session, for anyone, the facilitator
-  included: `isAnonymousSession`), its state in words (waiting, accepted,
+- The panel (`AgreementsPanel`): the agreements in force, numbered; a field
+  to **add** (the facilitator) or **propose** (anyone else); the proposals,
+  each with who proposed it (never in an anonymous session, for anyone, the
+  facilitator included: `isAnonymousSession`), its state in words (waiting, accepted,
   rejected), the straw vote (`ProposalVoteButtons`, the action proposals' own
   control, named as a group: its three buttons, wording and look, each named
   with its count and `aria-pressed`, the same choice again taking the vote
@@ -238,12 +262,12 @@ All fields are new and optional; none changes meaning.
   token of the release before names no role and opens the seat until it
   expires (seven days; *Single sign-on*, *Zero downtime*). The other team
   routes do not tell the door apart at all.
-- The session's copy can stay **one write behind**. Two agreement writes close
-  together (two facilitator seats, the Dashboard in another tab) each patch
-  their own answered list into the sessions in progress, and the facilitator's
-  client writes the list it was answered: whichever lands last wins, the older
-  list included, and a patch that meets a conflict is retried after the other
-  has landed. A reload does not put it right (the copy is part of the
+- The session's copy can stay **one write behind**, its numbers with it. Two
+  agreement writes close together (two facilitator seats, the Dashboard in
+  another tab) each patch their own answered list into the sessions in
+  progress, and the facilitator's client writes the list it was answered:
+  whichever lands last wins, the older list included, and a patch that meets a
+  conflict is retried after the other has landed. A reload does not put it right (the copy is part of the
   session); the next agreement write does. The team's list, which the
   Dashboard shows, is never affected. Ordering the copies needs a revision
   that increases with each write whatever pod makes it: a stamp stored on the
@@ -251,7 +275,8 @@ All fields are new and optional; none changes meaning.
   and a facilitator-only session field; a clock alone inverts under the
   skew between pods.
 - A closed session keeps the copy it had when it closed: revisiting it later
-  shows the agreements as they were then, including one archived since.
+  shows the agreements, and their numbers, as they were then, including one
+  archived since.
 - The Dashboard's tab is its eighth, with Insights: the eight French tabs take
   about 1081px since the tabs were tightened (`px-2.5`, `gap-1.5`; *Insights*),
   so the strip fits from 1152px, where the dashboard stops growing, and
@@ -263,7 +288,8 @@ All fields are new and optional; none changes meaning.
 
 ## Guarding tests
 
-- `__tests__/agreementsRules.test.ts` — the shared rules.
+- `__tests__/agreementsRules.test.ts` — the shared rules, and the numbers (the
+  same from the team's list and from a session's copy of it, no gap kept).
 - `__tests__/teamAgreementRoutes.test.ts` — the credential rule (password,
   `team-password` and `sso` tokens; an `sso` token whose role is `participant`
   refused like an invitation link, one without a role, from the release
@@ -286,8 +312,10 @@ All fields are new and optional; none changes meaning.
   anything else retried across a rollout, each add's own request id carried by
   every re-send, the answered list in the cache.
 - `__tests__/dashboardAgreementsTab.test.tsx`, `__tests__/sessionAgreements.test.tsx`
-  (the agreements tool, proposals, votes, decisions, nobody named in an anonymous
-  session of either type, the straw vote drawn by the action proposals'
+  (each list's numbers, read in words in both languages and measured, none on
+  an archived agreement or a proposal; the agreements tool, proposals, votes,
+  decisions, nobody named in an anonymous session of either type, the straw
+  vote drawn by the action proposals'
   control, a proposal said in the live region); the header's button below lg
   and its news in `__tests__/sessionTools.test.tsx`, the rail in
   `__tests__/sessionSidePanel.test.tsx`; the facilitator's count and avatar in
@@ -296,7 +324,8 @@ All fields are new and optional; none changes meaning.
   `__tests__/currentItemState.test.tsx` and `__tests__/dashboardLook.test.tsx`.
 - `e2e/agreements.spec.ts` — the Dashboard tab, a retrospective with a
   participant (propose, vote, accept, reject, add, in the side panel's
-  drawer; the Open Actions reminder, the Review list) and a health check;
+  drawer; the Open Actions reminder, the Review list) and a health check,
+  each list with the team's numbers;
   five axe states (`dashboard-agreements`, `agreements-delete-dialog`,
   `session-agreements-participant`, `session-agreements-facilitator`,
   `retro-open-actions-agreements`). The header-fit checks of `e2e/i18n.spec.ts`

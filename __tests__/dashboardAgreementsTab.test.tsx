@@ -9,8 +9,9 @@ import type { Team, TeamAgreement } from '../types';
 /**
  * The Dashboard's Agreements tab (docs/agents/agreements.md): the
  * facilitator adds, edits, archives, restores and deletes — after a
- * confirmation — the team's agreements, each through its route; archived ones
- * are listed apart, and an empty team is told what an agreement is.
+ * confirmation — the team's agreements, each through its route; those in
+ * force are numbered, archived ones are listed apart, and an empty team is
+ * told what an agreement is.
  */
 
 vi.mock('../services/dataService', () => ({
@@ -53,6 +54,36 @@ describe('the Agreements tab', () => {
     fireEvent.click(within(archived).getByRole('button', { name: 'Restore the agreement “Rule a2”' }));
     await waitFor(() => expect(write).toHaveBeenCalledWith('restore', { agreementId: 'a2' }));
     await waitFor(() => expect(within(screen.getByRole('region', { name: 'In force' })).getByText('Rule a2')).toBeInTheDocument());
+  });
+
+  // A number to refer to an agreement by, the same in every session
+  // (docs/agents/agreements.md): its place among those in force, so an
+  // archived one has none and the ones after it close the gap.
+  it('numbers the agreements in force, not the archived ones, and follows an archive and a restore', async () => {
+    const three = (archived: string[] = []) => ['a1', 'a2', 'a3'].map((id) => agreement(id, archived.includes(id) ? { archivedAt: 5 } : {}));
+    const numbers = (region: 'In force' | 'Archived') =>
+      within(screen.getByRole('region', { name: region })).queryAllByRole('listitem').map((row) => [
+        within(row).queryByTestId('agreement-number')?.getAttribute('title') ?? null,
+        within(row).getByText(/^Rule/).textContent
+      ]);
+    render(<DashboardAgreementsTab team={team(three())} canEdit />);
+    expect(numbers('In force')).toEqual([['Agreement 1', 'Rule a1'], ['Agreement 2', 'Rule a2'], ['Agreement 3', 'Rule a3']]);
+
+    write.mockResolvedValueOnce({ ok: true, agreements: three(['a2']) });
+    fireEvent.click(screen.getByRole('button', { name: 'Archive the agreement “Rule a2”' }));
+    await waitFor(() => expect(numbers('Archived')).toEqual([[null, 'Rule a2']]));
+    expect(numbers('In force')).toEqual([['Agreement 1', 'Rule a1'], ['Agreement 2', 'Rule a3']]);
+
+    write.mockResolvedValueOnce({ ok: true, agreements: three() });
+    fireEvent.click(screen.getByRole('button', { name: 'Restore the agreement “Rule a2”' }));
+    await waitFor(() => expect(numbers('In force')).toEqual([['Agreement 1', 'Rule a1'], ['Agreement 2', 'Rule a2'], ['Agreement 3', 'Rule a3']]));
+  });
+
+  it('keeps an agreement’s number in view while its text is edited', () => {
+    render(<DashboardAgreementsTab team={team([agreement('a1'), agreement('a2')])} canEdit />);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit the agreement “Rule a2”' }));
+    const row = screen.getByLabelText('Agreement text').closest('li')!;
+    expect(within(row).getByTestId('agreement-number')).toHaveAttribute('title', 'Agreement 2');
   });
 
   it('edits the text in place and archives', async () => {

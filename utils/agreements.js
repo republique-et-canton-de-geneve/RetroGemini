@@ -118,6 +118,20 @@ export const sessionAgreementMirror = (agreements, sessionId) =>
 export const shownAgreements = (session, teamAgreements) =>
   Array.isArray(session?.teamAgreements) ? readAgreements(session.teamAgreements) : readAgreements(teamAgreements);
 
+/**
+ * The number each agreement in force is shown with, so the team says
+ * "agreement 3" instead of reading it aloud: its place among them, in the
+ * list's order, by id. Derived, never stored. A session's copy leaves out only
+ * archived agreements (`sessionAgreementMirror`), so every screen numbers them
+ * alike. An archived agreement has none: the ones after it close the gap, and
+ * it takes its place back once restored.
+ *
+ * @param {unknown} agreements  The team's list, or a session's copy of it.
+ * @returns {Map<string, number>}
+ */
+export const agreementNumbers = (agreements) =>
+  new Map(readAgreements(agreements).filter((entry) => !entry.archivedAt).map((entry, index) => [entry.id, index + 1]));
+
 /** The agreements one session produced. */
 export const agreementsAcceptedIn = (agreements, sessionId) =>
   readAgreements(agreements).filter((entry) => sourceIdOf(entry) === sessionId);

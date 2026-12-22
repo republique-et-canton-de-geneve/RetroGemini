@@ -10,6 +10,7 @@ const agreements: Record<keyof typeof en, string> = {
     'Les accords d’équipe sont les règles de fonctionnement que votre équipe s’engage à suivre\u00a0: comment vous vous réunissez, décidez et vous entraidez. Ajoutez-les ici, ou pendant une rétrospective ou un bilan de santé, où chacun peut en proposer.',
   'agreements.empty': 'Aucun accord d’équipe pour l’instant.',
   'agreements.inForce': 'En vigueur',
+  'agreements.number': 'Accord {number}',
   'agreements.archived': 'Archivés',
   'agreements.archivedNone': 'Aucun accord archivé.',
   'agreements.add.label': 'Nouvel accord',

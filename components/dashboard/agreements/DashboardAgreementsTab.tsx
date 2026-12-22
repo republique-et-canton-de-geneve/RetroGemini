@@ -3,7 +3,8 @@ import { useTranslation } from '../../../i18n/I18nContext';
 import { dataService } from '../../../services/dataService';
 import type { AgreementAction, AgreementWriteResult } from '../../../services/agreementsApi';
 import type { Team, TeamAgreement } from '../../../types';
-import { AGREEMENT_TEXT_MAX_LENGTH, cleanAgreementText, readAgreements } from '../../../utils/agreements.js';
+import { AGREEMENT_TEXT_MAX_LENGTH, agreementNumbers, cleanAgreementText, readAgreements } from '../../../utils/agreements.js';
+import AgreementNumber from '../../session/agreements/AgreementNumber';
 import {
   CARD,
   EMPTY_STATE,
@@ -20,9 +21,9 @@ import AgreementDeleteDialog from './AgreementDeleteDialog';
 
 /**
  * The Dashboard's Agreements tab (docs/agents/agreements.md): the team's
- * working agreements, in force and archived, each change made through its own
- * route. The list shown is the last one a route answered, else the team as
- * loaded; a refreshed team replaces it.
+ * working agreements, in force (each with its number) and archived, each
+ * change made through its own route. The list shown is the last one a route
+ * answered, else the team as loaded; a refreshed team replaces it.
  */
 
 interface Props {
@@ -47,6 +48,7 @@ const DashboardAgreementsTab: React.FC<Props> = ({ team, canEdit }) => {
 
   const active = agreements.filter((entry) => !entry.archivedAt);
   const archived = agreements.filter((entry) => entry.archivedAt);
+  const numbers = agreementNumbers(agreements);
 
   const run = async (action: AgreementAction, body: Record<string, unknown>): Promise<boolean> => {
     setBusy(true);
@@ -93,9 +95,10 @@ const DashboardAgreementsTab: React.FC<Props> = ({ team, canEdit }) => {
     const isEditing = editing?.id === entry.id;
     const origin = originOf(entry);
     return (
-      <li key={entry.id} className={`${CARD} px-4 py-3`} data-agreement={entry.id}>
+      <li key={entry.id} className={`${CARD} px-4 py-3 flex items-start gap-3`} data-agreement={entry.id}>
+        <AgreementNumber number={numbers.get(entry.id)} className="mt-0.5" />
         {isEditing ? (
-          <div className="space-y-2">
+          <div className="min-w-0 grow space-y-2">
             <label htmlFor={`${baseId}-edit`} className={FIELD_LABEL}>{t('agreements.editField')}</label>
             <input
               id={`${baseId}-edit`}
@@ -117,8 +120,7 @@ const DashboardAgreementsTab: React.FC<Props> = ({ team, canEdit }) => {
             </div>
           </div>
         ) : (
-          <div className="flex items-start gap-3">
-            <span className="material-symbols-outlined text-xl! leading-6 text-indigo-700" aria-hidden="true">handshake</span>
+          <>
             <div className="min-w-0 grow">
               <p className={`wrap-break-word ${entry.archivedAt ? 'text-slate-700' : 'font-medium text-slate-900'}`}>{entry.text}</p>
               <p className="text-xs text-slate-600 mt-0.5">
@@ -148,7 +150,7 @@ const DashboardAgreementsTab: React.FC<Props> = ({ team, canEdit }) => {
                 </button>
               </div>
             )}
-          </div>
+          </>
         )}
       </li>
     );
