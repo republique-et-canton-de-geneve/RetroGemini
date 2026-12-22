@@ -23,16 +23,20 @@ import AgreementDeleteDialog from './AgreementDeleteDialog';
  * The Dashboard's Agreements tab (docs/agents/agreements.md): the team's
  * working agreements, in force (each with its number) and archived, each
  * change made through its own route. The list shown is the last one a route
- * answered, else the team as loaded; a refreshed team replaces it.
+ * answered, else the team as loaded; a refreshed team replaces it, and each
+ * write asks for one: the Dashboard holds a copy of the team, and the tab
+ * opened again would list, and number, the agreements as they were before.
  */
 
 interface Props {
   team: Team;
   /** The facilitator changes them; anyone else only reads. */
   canEdit: boolean;
+  /** Draws the team as it is now stored. */
+  onRefresh: () => void;
 }
 
-const DashboardAgreementsTab: React.FC<Props> = ({ team, canEdit }) => {
+const DashboardAgreementsTab: React.FC<Props> = ({ team, canEdit, onRefresh }) => {
   const { t, locale } = useTranslation();
   const baseId = useId().replace(/:/g, '');
   const [agreements, setAgreements] = useState<TeamAgreement[]>(() => readAgreements(team.agreements) as TeamAgreement[]);
@@ -61,6 +65,7 @@ const DashboardAgreementsTab: React.FC<Props> = ({ team, canEdit }) => {
       return false;
     }
     setAgreements(result.agreements);
+    onRefresh();
     return true;
   };
 

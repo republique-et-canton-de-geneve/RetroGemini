@@ -80,12 +80,15 @@ const agreementItems = ({ session, teamAgreements, viewerId, isFacilitator }: It
   return items;
 };
 
+/** The mark of a poll's results shown. */
+export const resultsMark = (pollId: string): string => `r:${pollId}`;
+
 const pollItems = ({ session, viewerId }: ItemsInput): NewsItem[] => {
   const items: NewsItem[] = [];
   for (const poll of readPolls(session.polls) as SessionPoll[]) {
     const marks: string[] = [];
     if (poll.authorId !== viewerId) marks.push(`p:${poll.id}`);
-    if (poll.revealed === true) marks.push(`r:${poll.id}`);
+    if (poll.revealed === true) marks.push(resultsMark(poll.id));
     if (poll.closed === true) marks.push(`c:${poll.id}`);
     // The rule of `pollsAwaiting` (utils/polls.js): open, and unanswered by the viewer.
     const pending = poll.closed !== true && answerOf(poll, viewerId) === undefined;
@@ -121,7 +124,7 @@ export const marksOf = (items: readonly NewsItem[]): string[] => items.flatMap((
  * state lacks what the next one brings back, and that was seen.
  */
 export const takenBackMarks = (session: NewsSession): ReadonlySet<string> =>
-  new Set((readPolls(session.polls) as SessionPoll[]).filter((poll) => poll.revealed !== true).map((poll) => `r:${poll.id}`));
+  new Set((readPolls(session.polls) as SessionPoll[]).filter((poll) => poll.revealed !== true).map((poll) => resultsMark(poll.id)));
 
 // ---- Seen, in this browser ----
 
@@ -206,3 +209,14 @@ export const rememberSeenMarks = (
     // Seen for this page only: the next visit shows the news again.
   }
 };
+
+/** What a tool's seen marks become, from those held. */
+export type SeenChange = (marks: string[]) => string[];
+
+/**
+ * Changes what this browser remembers of one tool, from what it holds by
+ * then: another tab on the same session may have seen more since this one
+ * read it.
+ */
+export const changeSeenMarks = (sessionId: string, viewerId: string, tool: ToolId, change: SeenChange): void =>
+  rememberSeenMarks(sessionId, viewerId, tool, change([...readSeenMarks(sessionId, viewerId)[tool]]));

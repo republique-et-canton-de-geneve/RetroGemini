@@ -299,6 +299,75 @@ describe('the side panel', () => {
     expect(rings()).toBe(true);
   });
 
+  // From a card no tool is on screen: whoever shows the results there reads
+  // them on the card, and their own press is no news to them, their answer
+  // given or not, after a reload either.
+  it.each([
+    ['answered', { ana: 'yes' }, 'Polls'],
+    ['not answered', undefined, 'Polls, 1 new']
+  ])('neither counts nor rings the results the viewer shows from a card, the poll %s', (_case, answers, name) => {
+    prefersMotion('no-preference');
+    const matchMedia = window.matchMedia;
+    window.matchMedia = ((query: string) => ({ ...matchMedia(query), matches: query.includes('min-width: 64rem') || matchMedia(query).matches })) as typeof window.matchMedia;
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(10_000);
+    const sent: Session[] = [];
+    const card = { text: 'Deploys on Friday', authorId: 'ben', ticketId: 't-1' };
+    const asked = poll('p1', { authorId: 'ana', revealed: true, ticketId: 't-1', ...(answers ? { answers } : {}) });
+    const screenOf = (session: Session) => <Harness panel cardPolls cards={[card]} initial={session} sent={sent} userId="ana" />;
+    const { unmount } = render(screenOf(base({ polls: [asked], tickets: [{ id: 't-1' }] })));
+    vi.setSystemTime(20_000);
+    fireEvent.click(railButton(/^Polls/));
+    fireEvent.click(railButton(/^Participants/));
+    expect(railButton(/^Polls/)).toHaveAccessibleName(name);
+    railButton(/^Polls/).classList.remove('fx-ring');
+
+    const onCard = within(screen.getByRole('article', { name: card.text }));
+    fireEvent.click(onCard.getByRole('button', { name: /^Hide results/ }));
+    fireEvent.click(onCard.getByRole('button', { name: /^Show results/ }));
+    expect(sent.map((session) => session.polls?.[0].revealed)).toEqual([false, true]);
+    expect(railButton(/^Polls/)).toHaveAccessibleName(name);
+    expect(railButton(/^Polls/)).not.toHaveClass('fx-ring');
+
+    unmount();
+    render(screenOf(sent.at(-1)!));
+    expect(railButton(/^Polls/)).toHaveAccessibleName(name);
+  });
+
+  // Two tabs of one browser share what it remembers, and each reads it once,
+  // as it opens: the tab that hears of the hidden results last takes them
+  // back, and forgets nothing the other tab has seen since.
+  it('takes back the results hidden without forgetting what another tab has seen since', () => {
+    const answers = { ana: 'yes' };
+    const first = poll('p1', { revealed: true, answers });
+    const second = poll('p2', { revealed: true, answers });
+    const openTab = (session: Session) => {
+      let deliver: (next: Session) => void = () => undefined;
+      const { container, unmount } = render(<Harness panel initial={session} userId="ana" onSession={(set) => { deliver = set; }} />);
+      const button = (name: RegExp) => within(within(container).getByRole('group', { name: 'Side panel' })).getByRole('button', { name });
+      return {
+        polls: () => button(/^Polls/),
+        readPolls: () => { fireEvent.click(button(/^Polls/)); fireEvent.click(button(/^Participants/)); },
+        receive: (next: Session) => act(() => deliver(next)),
+        close: unmount
+      };
+    };
+    const one = openTab(base({ polls: [first] }));
+    one.readPolls();
+    const two = openTab(base({ polls: [first] }));
+    for (const tab of [one, two]) tab.receive(base({ polls: [first, second] }));
+    two.readPolls();
+    const hidden = base({ polls: [{ ...first, revealed: false }, second] });
+    for (const tab of [two, one]) tab.receive(hidden);
+    for (const tab of [one, two]) tab.close();
+
+    const reloaded = openTab(hidden);
+    expect(reloaded.polls()).toHaveAccessibleName('Polls');
+    // Shown at the end of the vote, the first poll's results are news again.
+    reloaded.receive(base({ polls: [first, second] }));
+    expect(reloaded.polls()).toHaveAccessibleName('Polls, 1 new');
+  });
+
   // Several pods: a broadcast older than the screen's state lacks what the
   // next one brings back. Seen before, it is no news again.
   it('does not count again what was seen, gone from one broadcast and back in the next', () => {

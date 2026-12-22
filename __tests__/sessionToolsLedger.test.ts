@@ -164,6 +164,36 @@ describe('polls in the own-change ledger', () => {
     expect(merged.polls?.[0]).toMatchObject({ revealed: true, closed: true });
   });
 
+  // A blind vote: hidden, the results come back with an answer written from
+  // the state of before, until the one who hid them hides them again.
+  it('re-applies the results I hid over a broadcast that still shows them, keeping the answer it brings', () => {
+    const before = retro({ polls: [poll('p1', { authorId: ME, revealed: true })] });
+    const after = retro({ polls: [poll('p1', { authorId: ME, revealed: false })] });
+    const ledger: OwnChangeLedger = new Map();
+    registerOwnRetroChanges(ledger, before, after, ME, NOW);
+    const answered = retro({ polls: [poll('p1', { authorId: ME, revealed: true, answers: { [OTHER]: 'yes' } })] });
+    const { merged, divergent } = mergeRemoteRetroSession(answered, after, retroCtx(ledger), noPending());
+    expect(divergent).toBe(true);
+    expect(merged.polls?.[0]).toMatchObject({ revealed: false, answers: { [OTHER]: 'yes' } });
+  });
+
+  // Every poll starts with its results shown: claimed as one with them, a
+  // close showed again what the facilitator hid at the same moment.
+  it('re-applies my close alone, never the results someone else hid meanwhile', () => {
+    const before = retro({ polls: [poll('p1', { authorId: ME, revealed: true })] });
+    const after = retro({ polls: [poll('p1', { authorId: ME, revealed: true, closed: true })] });
+    const ledger: OwnChangeLedger = new Map();
+    registerOwnRetroChanges(ledger, before, after, ME, NOW);
+    const hidden = retro({ polls: [poll('p1', { authorId: ME, revealed: false })] });
+    const { merged, divergent } = mergeRemoteRetroSession(hidden, after, retroCtx(ledger), noPending());
+    expect(divergent).toBe(true);
+    expect(merged.polls?.[0]).toMatchObject({ revealed: false, closed: true });
+
+    // The server carries the close: nothing is left to re-send.
+    const both = retro({ polls: [poll('p1', { authorId: ME, revealed: false, closed: true })] });
+    expect(mergeRemoteRetroSession(both, after, retroCtx(ledger), noPending()).divergent).toBe(false);
+  });
+
   it('keeps my own closing, and my answer given just before it, through a healed snapshot', () => {
     const before = check({ polls: [poll('p1', { authorId: ME })] });
     const answered = check({ polls: [poll('p1', { authorId: ME, answers: { [ME]: 'no' } })] });

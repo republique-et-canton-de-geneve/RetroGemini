@@ -208,14 +208,16 @@ of its marks is unseen.
 - **The viewer's own writes are never news**: a proposal or a kudos of theirs
   carries no mark, and a poll of theirs only its results and its close, which
   the facilitator may change too; they are seen as the poll is asked, its form
-  being on screen.
+  being on screen. Results they show from a card, where no tool is on screen,
+  are seen at their press (`revealOnCard`): without it, the button counted and
+  rang what they had just done.
 - **A mark taken back is no longer seen** (`takenBackMarks`): a poll's results
   hidden, whether the polls are on screen or not. A room that votes blind
   hides them first and shows them at the end: that end is news and rings for
-  everyone, who saw the poll before they were hidden included. Hiding them is
-  no news. Only that mark is taken back: with several pods, a broadcast older
-  than the screen's state can lack an entry the next one brings back, and what
-  was seen of it stays seen.
+  everyone else, who saw the poll before they were hidden included. Hiding
+  them is no news. Only that mark is taken back: with several pods, a
+  broadcast older than the screen's state can lack an entry the next one
+  brings back, and what was seen of it stays seen.
 - **Seen means on screen**: the tool's drawer section shown (from lg; the
   hook reads `(min-width: 64rem)`, below which no drawer is drawn) or its tab
   active in the dialog. A tool on screen counts every mark it holds as seen
@@ -225,10 +227,13 @@ of its marks is unseen.
   (`{ s, u, t, agreements?, polls?, kudos? }`), the 20 written most recently
   (`MAX_REMEMBERED_SESSIONS`), each tool's marks pruned to what it holds when
   written. Written only once the server's first state is drawn (`ready`): a
-  seed from the cache would prune marks it lacks. **Every read and write is
-  guarded and fails toward news**: storage that cannot be read shows
-  everything as new, and a write that throws (private mode, a full quota)
-  keeps the marks for the page's life only.
+  seed from the cache would prune marks it lacks. Two tabs on one session share
+  its entry, each reading it as it opens: a tool that is not on screen changes
+  only the marks concerned, in what the browser holds by then
+  (`changeSeenMarks`), never the others, which the other tab may have seen
+  since. **Every read and write is guarded and fails toward news**: storage
+  that cannot be read shows everything as new, and a write that throws
+  (private mode, a full quota) keeps the marks for the page's life only.
 - **Signals.** A badge on each rail button (aria-hidden, `rail-badge`) and
   the count in words in its name ("Agreements, 2 new", its `aria-label`, with
   a space between the word and the badge: *Accessibility*); below lg, the total
@@ -239,11 +244,11 @@ of its marks is unseen.
   nor for the quiet seconds after it (`useArrivals`, `QUIET_AFTER_LIVE_MS`): a
   snapshot a reconnection brings back is no news. **What becomes news rings,
   each time it does**: the watcher follows each item that is news and each of
-  its marks, and forgets what is news no longer (`forgetGone`), so a poll's
-  results shown, its close or a decision on a proposal rings once its item was
-  seen. What stays news never rings twice, and what goes (the results hidden)
-  never rings. The live region's watchers forget nothing: each thing is said
-  once.
+  its marks not seen, and forgets what is news no longer (`forgetGone`), so a
+  poll's results shown, its close or a decision on a proposal rings once its
+  item was seen. What stays news never rings twice, and what goes (the results
+  hidden) never rings. The live region's watchers forget nothing: each thing
+  is said once.
 
 ## The live region
 
@@ -558,12 +563,14 @@ to the CSV. A section exists only when the session has at least one entry.
 Each person's own writes survive a healed snapshot (*Realtime*):
 `registerOwnToolChanges` claims, from both screens' choke point, a slice per
 own new kudos (`kudos:<id>`), own new poll (`poll:<id>`), own answer
-(`pollAnswer:<id>`), own reveal, hide, close or deletion of a poll
-(`pollControl:<id>`; a poll this screen no longer holds is taken out of a
-broadcast that still carries it) and the facilitator's switch
-(`kudosSwitch`). An answer given, or results shown, on a card are the same
-writes through the same choke point (`usePollsTool`'s `answer` and `reveal`,
-handed to `CardPolls`), so the same slices keep them
+(`pollAnswer:<id>`), a poll's results shown or hidden (`pollReveal:<id>`), its
+close or deletion (`pollControl:<id>`; a poll this screen no longer holds is
+taken out of a broadcast that still carries it) and the facilitator's switch
+(`kudosSwitch`). The results and the close are claimed apart: every poll starts
+with its results shown, and a close re-applied with them showed again what
+someone else had hidden at the same moment. An answer given, or results shown,
+on a card are the same writes through the same choke point (`usePollsTool`'s
+`answer` and `reveal`, handed to `CardPolls`), so the same slices keep them
 (`__tests__/cardPollsBoard.test.tsx` → *the own-change ledger*). A poll's
 place is part of the poll: its slice re-adds it whole. `mergeOwnToolChanges` re-applies a
 claimed slice over a broadcast that lacks it until the server agrees or the
@@ -756,7 +763,8 @@ facilitator-only, so its claim is dropped when the viewer stops facilitating
   counted once, the viewer's own writes, a pending poll, the marks a poll that
   hides its results takes back, the facilitator's decisions and additions,
   what this browser keeps (per session and viewer, the 20 most recent,
-  pruned), and every way storage fails, toward news.
+  pruned, changed from what it holds by then), and every way storage fails,
+  toward news.
 - `__tests__/sessionSidePanel.test.tsx` — the rail and the drawer: the
   participants first, switching, closing, "Expand panel" on the section shown
   last, the focus kept on the toggle, each tool's news on its button in words
@@ -764,10 +772,11 @@ facilitator-only, so its claim is dropped when the viewer stops facilitating
   the name as axe reads them (in both languages), later changes, a pending
   poll kept, the ring (and none for a section on screen; again for a poll's
   results, its close and a decision once seen, never twice; for the results
-  shown at the end of a blind vote, none as they are hidden), what was seen
-  not counted again once a broadcast dropped it and the next brought it back,
-  the contrast of each word, the words in French, and the panel drawn without
-  the tools.
+  shown at the end of a blind vote, none as they are hidden, nor for whoever
+  shows them from a card), what was seen not counted again once a broadcast
+  dropped it and the next brought it back, nor forgotten by another tab as a
+  poll's results are hidden, the contrast of each word, the words in French,
+  and the panel drawn without the tools.
 - `__tests__/sessionTools.test.tsx` — the header's button (its name and badge
   with the news, opening on a poll that awaits, then on news, then on the tool
   viewed last, drawn below lg only, stepping aside for the sync chip, what was
@@ -826,7 +835,8 @@ facilitator-only, so its claim is dropped when the viewer stops facilitating
   the first state after a reconnection announcing nothing, however late it
   comes (each screen's `serverStateApplied`, set and put down).
 - `__tests__/sessionToolsLedger.test.ts` — every slice through a healed
-  snapshot, in both session types, and the switch's claim dropped with the role.
+  snapshot, in both session types, a close that never shows again the results
+  someone else hid, and the switch's claim dropped with the role.
 - `__tests__/sessionGuardRestore.test.ts` — the switch protected and restored.
 - `__tests__/sessionToolsSummary.test.ts` — the export: sections, order,
   anonymity, who left, results only when revealed, the CSV, the words' drift,

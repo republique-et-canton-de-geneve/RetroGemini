@@ -70,7 +70,9 @@ there is nothing to sync, to migrate or to merge.
   agreements, the Open Actions reminder, and the agreements a session
   accepted, which carry the team's number, never their own count. A session's
   copy leaves out only archived agreements (`sessionAgreementMirror`), so it
-  numbers the others alike.
+  numbers the others alike. The Dashboard draws a copy of the team, and its tab
+  asks for a fresh one after each write (`onRefresh`): without it, the tab
+  opened again listed and numbered the agreements as they were before.
 - **An archived agreement has none**: on the Dashboard the agreements' icon
   takes the number's room. A proposal has none until it is accepted.
 - **No gap is kept.** Archiving or deleting an agreement moves the next ones
@@ -313,7 +315,8 @@ All fields are new and optional; none changes meaning.
   every re-send, the answered list in the cache.
 - `__tests__/dashboardAgreementsTab.test.tsx`, `__tests__/sessionAgreements.test.tsx`
   (each list's numbers, read in words in both languages and measured, none on
-  an archived agreement or a proposal; the agreements tool, proposals, votes,
+  an archived agreement or a proposal, the Dashboard's right when its tab is
+  opened again after a write; the agreements tool, proposals, votes,
   decisions, nobody named in an anonymous session of either type, the straw
   vote drawn by the action proposals'
   control, a proposal said in the live region); the header's button below lg

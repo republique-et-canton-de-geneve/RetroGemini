@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   MAX_REMEMBERED_SESSIONS,
   SEEN_STORAGE_KEY,
+  changeSeenMarks,
   emptySeen,
   marksOf,
   newsOf,
@@ -160,6 +161,16 @@ describe('what this browser remembers having seen', () => {
     rememberSeenMarks('s1', ME, 'polls', ['p:a', 'p:b']);
     rememberSeenMarks('s1', ME, 'polls', ['p:b', 'p:c']);
     expect([...readSeenMarks('s1', ME).polls]).toEqual(['p:b', 'p:c']);
+  });
+
+  it('changes a tool’s marks from those the browser holds by then, the other tools’ kept', () => {
+    rememberSeenMarks('s1', ME, 'kudos', ['k:1']);
+    rememberSeenMarks('s1', ME, 'polls', ['p:a', 'r:a']);
+    changeSeenMarks('s1', ME, 'polls', (marks) => marks.filter((mark) => mark !== 'r:a'));
+    changeSeenMarks('s1', ME, 'polls', (marks) => [...marks, 'r:b']);
+    const seen = readSeenMarks('s1', ME);
+    expect([...seen.polls]).toEqual(['p:a', 'r:b']);
+    expect([...seen.kudos]).toEqual(['k:1']);
   });
 
   it(`keeps the ${MAX_REMEMBERED_SESSIONS} sessions written most recently`, () => {

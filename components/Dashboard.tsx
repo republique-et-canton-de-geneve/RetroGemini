@@ -1142,7 +1142,7 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
       {/* A tab that fails to render shows a translated fallback; the tabs
           stay, and another tab starts afresh (*When a screen fails*). */}
       <ErrorBoundary key={tab}>
-      {tab === 'AGREEMENTS' && <DashboardAgreementsTab team={team} canEdit={isAdmin} />}
+      {tab === 'AGREEMENTS' && <DashboardAgreementsTab team={team} canEdit={isAdmin} onRefresh={onRefresh} />}
       {tab === 'ACTIONS' && (
         <DashboardActionsTab
           team={team}

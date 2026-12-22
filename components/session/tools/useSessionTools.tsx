@@ -19,12 +19,14 @@ import type { PanelSection, SessionToolView, SessionToolsController } from './se
 import SessionToolsDialog, { type SessionTool, type ToolDraft } from './SessionToolsDialog';
 import {
   TOOL_IDS,
+  changeSeenMarks,
   marksOf,
   newsOf,
   readSeenMarks,
-  rememberSeenMarks,
+  resultsMark,
   takenBackMarks,
   toolItems,
+  type SeenChange,
   type SeenMarks,
   type ToolId
 } from './sessionToolsNews';
@@ -231,6 +233,14 @@ export function useSessionTools<S extends ToolsSession>({
   const tools: SessionToolView[] = TOOL_IDS.map((id) => ({ ...specs[id], id, news: newsItems[id].length }));
   const totalNews = tools.reduce((sum, tool) => sum + tool.news, 0);
 
+  // Changes what the viewer has seen of a tool, on this screen and in this
+  // browser, each from what it holds: another tab may have seen more since
+  // this one read it.
+  const changeSeen = useCallback((id: ToolId, change: SeenChange) => {
+    changeSeenMarks(sessionId, currentUserId, id, change);
+    setSeenState(({ key, marks }) => ({ key, marks: { ...marks, [id]: new Set(change([...marks[id]])) } }));
+  }, [sessionId, currentUserId]);
+
   // What a tool on screen holds is seen: written once the server's first
   // state is drawn (a seed from the cache would prune marks it lacks). A mark
   // the session takes back (a poll's results hidden) is no longer seen, the
@@ -243,19 +253,23 @@ export function useSessionTools<S extends ToolsSession>({
   takenBackRef.current = takenBackMarks(current);
   useEffect(() => {
     if (!ready || !sessionId) return;
-    const updates: Partial<Record<ToolId, Set<string>>> = {};
+    const takenBack = takenBackRef.current;
     for (const id of TOOL_IDS) {
+      const held = marksOf(itemsRef.current[id]);
+      const change: SeenChange = shownRef.current.has(id)
+        ? () => held
+        : (marks) => marks.filter((mark) => !takenBack.has(mark));
       const known = seenRef.current[id];
-      const marks = shownRef.current.has(id)
-        ? marksOf(itemsRef.current[id])
-        : [...known].filter((mark) => !takenBackRef.current.has(mark));
-      if (sameMarks(marks, known)) continue;
-      rememberSeenMarks(sessionId, currentUserId, id, marks);
-      updates[id] = new Set(marks);
+      if (!sameMarks(change([...known]), known)) changeSeen(id, change);
     }
-    if (Object.keys(updates).length === 0) return;
-    setSeenState((previous) => ({ key: previous.key, marks: { ...previous.marks, ...updates } }));
-  }, [ready, sessionId, currentUserId, marksSignature, shownSignature]);
+  }, [ready, sessionId, changeSeen, marksSignature, shownSignature]);
+
+  // Results the viewer shows from a card are no news to them, though no tool
+  // is on screen: seen at their press, in the render that shows them.
+  const revealOnCard = (pollId: string, revealed: boolean) => {
+    polls.reveal(pollId, revealed);
+    if (revealed) changeSeen('polls', (marks) => [...marks, resultsMark(pollId)]);
+  };
 
   // ---- Rings and the live region ----
 
@@ -278,11 +292,13 @@ export function useSessionTools<S extends ToolsSession>({
     playEffect(ringTargets.current.get(id), 'fx-ring');
     playEffect(ringTargets.current.get('header'), 'fx-ring');
   };
-  // An item and each of its marks: one that comes rings (a poll's results
-  // shown, its close, a decision on a proposal), and rings again once it went
-  // and came back, as the count does. One that goes (the results hidden) says
-  // nothing new, and never rings.
-  const newsKeys = (id: ToolId) => newsItems[id].flatMap((item) => [item.key, ...item.marks]).map((entry) => ({ id: entry }));
+  // An item and each of its marks not seen: one that comes rings (a poll's
+  // results shown, its close, a decision on a proposal), and rings again once
+  // it went and came back, as the count does. One that goes (the results
+  // hidden) says nothing new, and never rings.
+  const newsKeys = (id: ToolId) => newsItems[id]
+    .flatMap((item) => [item.key, ...item.marks.filter((mark) => !seen[id].has(mark))])
+    .map((entry) => ({ id: entry }));
   useArrivals({ items: newsKeys('agreements'), isLive, ready, forgetGone: true, onArrive: () => ring('agreements') });
   useArrivals({ items: newsKeys('polls'), isLive, ready, forgetGone: true, onArrive: () => ring('polls') });
   useArrivals({ items: newsKeys('kudos'), isLive, ready, forgetGone: true, onArrive: () => ring('kudos') });
@@ -450,7 +466,7 @@ export function useSessionTools<S extends ToolsSession>({
     expandPanel: () => setSection(lastSectionRef.current),
     openTool,
     cardOffersKudos: (authorId) => kudosRecipientOf(authorId) !== null,
-    cardPolls: { of: polls.viewsAt, total: polls.total, isLive, answer: polls.answer, reveal: polls.reveal },
+    cardPolls: { of: polls.viewsAt, total: polls.total, isLive, answer: polls.answer, reveal: revealOnCard },
     isFacilitator,
     ringRef
   };
