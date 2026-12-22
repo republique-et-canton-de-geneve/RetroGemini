@@ -823,8 +823,8 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
   };
 
   // Every action created here is pending until a server state confirms it, as
-  // in the retro. The id is drawn before updateSession, not inside the
-  // updater: the hold is keyed on it, and the updater runs inside setSession.
+  // in the retro. The id is drawn before updateSession: the hold is keyed on
+  // it, and is there when the write goes out.
   const createPendingActionId = () => {
     const id = randomId();
     registerPendingCreation(pendingCreationsRef.current, id, 'action');

@@ -308,10 +308,11 @@ export const acknowledgeTimer = (settings: TimerSettings, fallbackSeconds: numbe
  * The expiry, written by every client whose countdown reaches zero — the
  * facilitator's tab may be closed or throttled in the background, so nobody
  * can be the only writer. Applied only to the run the client watched: a write
- * built for one run must not stop the next one, which a health check (whose
- * session updater runs later, inside React's state update) would otherwise do
- * after a quick restart, nor the same run once the facilitator has lengthened
- * it. `timerStartedAt` is kept so every client can tell which run ended.
+ * is applied to the newest state held, which can be ahead of the one drawn
+ * (components/session/useSessionState.ts), and a write built for one run must
+ * not stop the next one after a quick restart, nor the same run once the
+ * facilitator has lengthened it. `timerStartedAt` is kept so every client can
+ * tell which run ended.
  */
 export const finishTimer = (settings: TimerSettings, startedAt: number, now: number): boolean => {
   if (settings.timerRunning !== true || settings.timerStartedAt !== startedAt) return false;

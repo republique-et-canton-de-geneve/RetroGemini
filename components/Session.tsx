@@ -1062,8 +1062,8 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
 
   // Write only when the roster changes the participant list — see
   // sessionRoster.ts (incident ISS: one write of nothing per roster event).
-  // The check runs on what is rendered; the write is rebuilt on the copy
-  // updateSession hands the updater, so no rendered object is ever touched.
+  // The check runs on the newest state held (sessionRef); the write is rebuilt
+  // on the copy updateSession hands the updater, so that state is never touched.
   const mergeRoster = (roster: { id: string; name: string }[]) => {
     const members = (dataService.getTeam(team.id) || team).members;
     if (!mergeRosterIntoParticipants(sessionRef.current?.participants ?? [], roster, members)) return;

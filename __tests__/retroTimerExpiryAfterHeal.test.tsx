@@ -13,8 +13,8 @@ import { RetroSession, Team, User } from '../types';
  * effect was built on the previous render's session. After the server healed a
  * refused expiry, the retry was built on the refused write itself — stale again,
  * refused again — so a retro reopened on a run that ran out unattended never
- * stopped. The ref is now synced in a layout effect, which runs before any
- * passive effect of the same commit.
+ * stopped. The ref now holds each state from the moment it is received or
+ * written, before React draws it (components/session/useSessionState.ts).
  */
 
 let deliver: ((session: unknown) => void) | null = null;

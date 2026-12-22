@@ -74,12 +74,13 @@ Rules when you touch it:
   its slice already, and the merge, handed the votes held before it, read the
   server as agreeing and dropped the claim. The vote had lost its race too
   (built on the state still drawn, its revision was old), and the heal took it
-  back, on every screen: of 180 votes given in quick bursts on a development
-  server, four were lost, and none since. Neither write nor merge goes back
-  into an updater, and nothing fills `sessionRef` from an effect: a
-  member who joins, or a roster, received in the same moment is compared with
-  it, and a roster compared with the state still drawn wrote the whole session
-  again (`__tests__/sessionStateReceivedBeforeRender.test.tsx`).
+  back on the voter's screen, the only one that had shown it: of 180 votes
+  given in quick bursts on a development server, four were lost, and none
+  since. Neither write nor merge goes back into an updater, and nothing fills
+  `sessionRef` from an effect: a member who joins, or a roster, received in the
+  same moment is compared with it, and a roster compared with the state still
+  drawn wrote the whole session again
+  (`__tests__/sessionStateReceivedBeforeRender.test.tsx`).
 - **A claim is confirmed by the server agreeing, so the ack must not lie.**
   The whole gate rests on "an incoming state that matches my value means my
   write landed" — which is only true while `session-ack` is answered with the
