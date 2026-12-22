@@ -512,7 +512,9 @@ test.describe('headers fit in both languages', () => {
         const tile = word.closest('label')!.getBoundingClientRect();
         const text = textOf(word).getBoundingClientRect();
         const tick = word.closest('label')!.querySelector('[data-kudos-kind-tick]')?.getBoundingClientRect();
-        const out = text.left < tile.left - 0.5 || text.right > tile.right + 0.5 || (tick !== undefined && text.right > tick.left + 0.5);
+        // Beside the tick, not under it: a tile may draw its tick above the word.
+        const overTick = tick !== undefined && text.right > tick.left + 0.5 && text.top < tick.bottom - 0.5 && text.bottom > tick.top + 0.5;
+        const out = text.left < tile.left - 0.5 || text.right > tile.right + 0.5 || overTick;
         if (out) spill.push(word.textContent ?? '');
       }
       const chosen = [...element.querySelectorAll('[data-kudos-kind-word]')].find((word) => word.textContent === chosenWord);
@@ -558,6 +560,51 @@ test.describe('headers fit in both languages', () => {
     }
     await page.getByTestId('language-option-en').click();
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  };
+
+  // A column's field is as wide as its column: about 294px on a phone, down to
+  // 230px beside the open side panel. At rest, with the answers a poll can
+  // offer open under it and with the kudos' kinds, nothing passes its edge, and
+  // the longest kind stays on one line in its tile, clear of the tick, in the
+  // two layouts the widths give: two tiles to a line, and one.
+  const assertComposerFits = async (page: Page, widths: readonly number[]) => {
+    const composer = page.locator('[data-card-composer]').first();
+    const tools = composer.locator('button[aria-expanded]');
+    const pastItsEdge = () => composer.evaluate((field) => {
+      const edge = field.getBoundingClientRect();
+      return [...field.querySelectorAll('button, input, label, li, p, textarea')]
+        .map((element) => ({ element, box: element.getBoundingClientRect() }))
+        .filter(({ box }) => box.width > 0 && (box.left < edge.left - 0.5 || box.right > edge.right + 0.5))
+        .map(({ element }) => (element.textContent ?? '').trim() || element.tagName);
+    });
+    const layouts = new Set<number>();
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const [language, longest] of [['en', 'Congratulations'], ['fr', 'Impressionnant']] as const) {
+        await page.getByTestId(`language-option-${language}`).click();
+        await expect(page.locator('html')).toHaveAttribute('lang', language);
+        const at = `a column's field at ${width}px (${language})`;
+        await expect(tools, `the poll and the kudos offered, ${at}`).toHaveCount(2);
+        expect(await pastItsEdge(), `past its edge at rest, ${at}`).toEqual([]);
+        await tools.nth(0).click();
+        await expect(tools.nth(0)).toHaveAttribute('aria-expanded', 'true');
+        expect(await pastItsEdge(), `past its edge, the poll's answers open, ${at}`).toEqual([]);
+        await tools.nth(1).click();
+        await composer.getByText(longest, { exact: true }).click();
+        await expect(composer.getByRole('radio', { name: longest })).toBeChecked();
+        expect(await pastItsEdge(), `past its edge, the kinds open, ${at}`).toEqual([]);
+        const m = await measureKudosKinds(composer, longest);
+        expect(m.overflow, `overflow, ${at}`).toBe(0);
+        expect(m.spill, `kudos words out of their tiles or over the tick, ${at}`).toEqual([]);
+        expect(m.lines, `"${longest}" on one line, ${at}`).toBe(1);
+        layouts.add(await composer.locator('fieldset label').first().evaluate((tile) => getComputedStyle(tile.parentElement!).gridTemplateColumns.split(' ').length));
+        await tools.nth(1).click();
+      }
+    }
+    expect([...layouts].sort(), 'both layouts of the kinds measured').toEqual([1, 2]);
+    await page.getByTestId('language-option-en').click();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await page.setViewportSize({ width: 1280, height: 900 });
   };
 
   // Below lg the header's button opens the session tools dialog, where the
@@ -698,6 +745,7 @@ test.describe('headers fit in both languages', () => {
     // settings, the switch to an open board and Next Phase.
     await page.getByRole('button', { name: 'BRAINSTORM', exact: true }).click();
     await assertActionBarFits(page, 'brainstorm', [1024, 1280]);
+    await assertComposerFits(page, [320, 390, 1024, 1280, 1440]);
     await page.getByRole('button', { name: 'VOTE', exact: true }).click();
     await assertActionBarFits(page, 'vote', [1024, 1280]);
 

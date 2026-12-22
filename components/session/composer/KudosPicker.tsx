@@ -96,7 +96,7 @@ const KudosPicker: React.FC<Props> = ({ id, recipients, refusalOf, faceOf, onCho
                 />
                 <KudosBadge kind={value} small />
                 <span className="max-w-full wrap-break-word" data-kudos-kind-word>{t(KUDOS_KIND_LOOK[value].label)}</span>
-                {chosen && <span className="material-symbols-outlined absolute right-1 top-1 text-base! leading-none" aria-hidden="true">check</span>}
+                {chosen && <span className="material-symbols-outlined absolute right-1 top-1 text-base! leading-none" aria-hidden="true" data-kudos-kind-tick>check</span>}
               </label>
             );
           })}
