@@ -7,6 +7,7 @@ import {
   newsOf,
   readSeenMarks,
   rememberSeenMarks,
+  takenBackMarks,
   toolItems,
   type NewsSession
 } from '../components/session/tools/sessionToolsNews';
@@ -64,6 +65,20 @@ describe('what is news in each tool', () => {
     expect(count(tools.polls, seenFirst)).toBe(0);
     const revealed = items({ polls: [poll('mine', { authorId: ME, answers: { [ME]: 'yes' }, revealed: true })] });
     expect(count(revealed.polls, seenFirst)).toBe(1);
+  });
+
+  // Hidden again, the results are no longer seen: showing them is news. A poll
+  // that is gone takes nothing back: the next broadcast may bring it back.
+  it('takes back the results of the polls that hide them, and nothing else', () => {
+    expect([...takenBackMarks({
+      polls: [
+        poll('hidden', { revealed: false }),
+        poll('asked-before', { closed: true }),
+        poll('shown', { revealed: true })
+      ],
+      kudos: [kudos('k1')]
+    })]).toEqual(['r:hidden', 'r:asked-before']);
+    expect(takenBackMarks({}).size).toBe(0);
   });
 
   it('keeps an open poll the viewer has not answered as news, seen or not, as the badge did', () => {

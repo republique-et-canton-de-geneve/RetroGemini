@@ -209,7 +209,7 @@ describe('the card’s dialog', () => {
     render(<Harness initial={base()} userId="ana" sent={sent} cards={[CARD]} />);
     const dialog = openCard();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create the poll' }));
-    expect(sent.at(-1)!.polls![0]).toMatchObject({ authorId: 'ana', question: WORDS, preset: 'yesNo' });
+    expect(sent.at(-1)!.polls![0]).toMatchObject({ authorId: 'ana', question: WORDS, preset: 'yesNo', revealed: true });
     expect(screen.getByRole('dialog', { name: 'Card tools' })).toBe(dialog);
     expect(within(dialog).getByRole('tab', { name: /Poll$/ })).toHaveAttribute('aria-selected', 'true');
     expect(within(dialog).getByRole('article', { name: WORDS })).toBeInTheDocument();

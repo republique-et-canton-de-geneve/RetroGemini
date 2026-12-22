@@ -260,6 +260,60 @@ describe('the side panel', () => {
     expect(rings(/^Agreements/)).toBe(false);
   });
 
+  // A poll shows its results from the start, so a room that votes blind hides
+  // them first and shows them at the end: that end is news and rings, for who
+  // saw the poll before they were hidden as for who did not. Hiding them says
+  // nothing new, and never rings.
+  it.each([true, false])('counts and rings the results shown at the end of a blind vote, the poll seen before they were hidden: %s', (seenBefore) => {
+    prefersMotion('no-preference');
+    const matchMedia = window.matchMedia;
+    window.matchMedia = ((query: string) => ({ ...matchMedia(query), matches: query.includes('min-width: 64rem') || matchMedia(query).matches })) as typeof window.matchMedia;
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(10_000);
+    let setSession: (session: Session) => void = () => undefined;
+    render(<Harness panel initial={base()} userId="ana" onSession={(set) => { setSession = set; }} />);
+    vi.setSystemTime(20_000);
+    const rings = () => {
+      const rang = railButton(/^Polls/).classList.contains('fx-ring');
+      railButton(/^Polls/).classList.remove('fx-ring');
+      return rang;
+    };
+    const answerIt = () => {
+      fireEvent.click(railButton(/^Polls/));
+      fireEvent.click(within(drawer()!).getByRole('radio', { name: 'Yes' }));
+      fireEvent.click(railButton(/^Participants/));
+      expect(railButton(/^Polls/)).toHaveAccessibleName('Polls');
+    };
+    const answers = { ana: 'yes' };
+
+    act(() => setSession(base({ polls: [poll('p1', { revealed: true })] })));
+    expect(railButton(/^Polls/)).toHaveAccessibleName('Polls, 1 new');
+    expect(rings()).toBe(true);
+    if (seenBefore) answerIt();
+    act(() => setSession(base({ polls: [poll('p1', { revealed: false, ...(seenBefore ? { answers } : {}) })] })));
+    expect(rings()).toBe(false);
+    if (!seenBefore) answerIt();
+    expect(railButton(/^Polls/)).toHaveAccessibleName('Polls');
+    act(() => setSession(base({ polls: [poll('p1', { revealed: true, answers })] })));
+    expect(railButton(/^Polls/)).toHaveAccessibleName('Polls, 1 new');
+    expect(rings()).toBe(true);
+  });
+
+  // Several pods: a broadcast older than the screen's state lacks what the
+  // next one brings back. Seen before, it is no news again.
+  it('does not count again what was seen, gone from one broadcast and back in the next', () => {
+    let setSession: (session: Session) => void = () => undefined;
+    const answered = poll('p1', { revealed: true, answers: { ana: 'yes' } });
+    render(<Harness panel initial={base({ polls: [answered], kudos: [kudos('k1', 'ben', 'ana')] })} userId="ana" onSession={(set) => { setSession = set; }} />);
+    for (const tool of [/^Polls/, /^Kudos/, /^Participants/]) fireEvent.click(railButton(tool));
+    expect(railNames()).toEqual(['Participants (shown)', 'Agreements', 'Polls', 'Kudos']);
+
+    act(() => setSession(base()));
+    act(() => setSession(base({ polls: [answered], kudos: [kudos('k1', 'ben', 'ana')] })));
+    expect(railButton(/^Polls/)).toHaveAccessibleName('Polls');
+    expect(railButton(/^Kudos/)).toHaveAccessibleName('Kudos');
+  });
+
   it('paints each word of the rail, the one shown, a badge and a drawer’s heading at 4.5:1 or more', () => {
     render(<Harness panel initial={base({ kudos: [kudos('k1', 'ben', 'fac')] })} userId="ana" />);
     fireEvent.click(railButton(/^Polls/));

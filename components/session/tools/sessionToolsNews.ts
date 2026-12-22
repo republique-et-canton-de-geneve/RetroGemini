@@ -113,6 +113,16 @@ export const newsOf = (items: readonly NewsItem[], seen: ReadonlySet<string>): N
 /** Every mark a tool holds: what looking at it sees. */
 export const marksOf = (items: readonly NewsItem[]): string[] => items.flatMap((item) => item.marks);
 
+/**
+ * The marks a session takes back, seen or not: a poll's results hidden again.
+ * Shown once more, they are news once more: a room that votes blind hides them
+ * first, and showing them ends the vote. The marks of an entry that is gone
+ * are not taken back: with several pods, a broadcast older than the screen's
+ * state lacks what the next one brings back, and that was seen.
+ */
+export const takenBackMarks = (session: NewsSession): ReadonlySet<string> =>
+  new Set((readPolls(session.polls) as SessionPoll[]).filter((poll) => poll.revealed !== true).map((poll) => `r:${poll.id}`));
+
 // ---- Seen, in this browser ----
 
 export const SEEN_STORAGE_KEY = 'retro-session-tools-seen';

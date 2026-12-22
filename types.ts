@@ -981,7 +981,7 @@ export interface PollOption {
   label: string;
 }
 
-/** A quick poll anyone asks in a session; its author or the facilitator reveals, hides, closes or deletes it. */
+/** A quick poll anyone asks in a session; its author or the facilitator hides or shows its results, closes or deletes it. */
 export interface SessionPoll {
   id: string;
   authorId: string;
@@ -989,7 +989,11 @@ export interface SessionPoll {
   preset: PollPreset;
   options: PollOption[];
   createdAt: number;
-  /** The results are shown to everyone. */
+  /**
+   * The results are shown to everyone: written `true` as the poll is asked,
+   * `false` once its author or the facilitator hides them. Absent reads as
+   * hidden, as a poll asked by a client older than 56.0 says nothing.
+   */
   revealed?: boolean;
   /** No more answers; final. */
   closed?: boolean;

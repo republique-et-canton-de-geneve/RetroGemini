@@ -4,12 +4,12 @@
  *
  * Any participant asks a question in a retrospective or a health check and
  * offers a preset scale or options of their own; each participant answers
- * once and may change their answer until the poll is closed. The results stay
- * hidden until the author or the facilitator reveals them, and who answered
- * what is never shown, in any session. A poll lives in the session's `polls`
- * list, its answers inside it (`answers`, person id → option id). Every
- * client writes that list, so everything stored is read as data until
- * checked here.
+ * once and may change their answer until the poll is closed. The results are
+ * shown from the start, as the answers come in, unless the author or the
+ * facilitator hides them; who answered what is never shown, in any session. A
+ * poll lives in the session's `polls` list, its answers inside it (`answers`,
+ * person id → option id). Every client writes that list, so everything stored
+ * is read as data until checked here.
  */
 
 import { isAgreementId, oneLine } from './agreements.js';

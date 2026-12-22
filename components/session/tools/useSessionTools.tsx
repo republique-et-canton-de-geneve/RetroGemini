@@ -23,6 +23,7 @@ import {
   newsOf,
   readSeenMarks,
   rememberSeenMarks,
+  takenBackMarks,
   toolItems,
   type SeenMarks,
   type ToolId
@@ -231,17 +232,24 @@ export function useSessionTools<S extends ToolsSession>({
   const totalNews = tools.reduce((sum, tool) => sum + tool.news, 0);
 
   // What a tool on screen holds is seen: written once the server's first
-  // state is drawn (a seed from the cache would prune marks it lacks).
+  // state is drawn (a seed from the cache would prune marks it lacks). A mark
+  // the session takes back (a poll's results hidden) is no longer seen, the
+  // tool on screen or not.
   const marksSignature = TOOL_IDS.map((id) => marksOf(items[id]).join(',')).join('|');
   const shownSignature = [...shown].sort().join(',');
   const itemsRef = useRef(items);
   itemsRef.current = items;
+  const takenBackRef = useRef<ReadonlySet<string>>(new Set());
+  takenBackRef.current = takenBackMarks(current);
   useEffect(() => {
     if (!ready || !sessionId) return;
     const updates: Partial<Record<ToolId, Set<string>>> = {};
-    for (const id of shownRef.current) {
-      const marks = marksOf(itemsRef.current[id]);
-      if (sameMarks(marks, seenRef.current[id])) continue;
+    for (const id of TOOL_IDS) {
+      const known = seenRef.current[id];
+      const marks = shownRef.current.has(id)
+        ? marksOf(itemsRef.current[id])
+        : [...known].filter((mark) => !takenBackRef.current.has(mark));
+      if (sameMarks(marks, known)) continue;
       rememberSeenMarks(sessionId, currentUserId, id, marks);
       updates[id] = new Set(marks);
     }
@@ -270,13 +278,14 @@ export function useSessionTools<S extends ToolsSession>({
     playEffect(ringTargets.current.get(id), 'fx-ring');
     playEffect(ringTargets.current.get('header'), 'fx-ring');
   };
-  // An item with its marks: seen, then news again because something changed
-  // about it (a poll's results shown, its close, a decision on a proposal),
-  // it arrives anew and rings again. The same item and marks never ring twice.
-  const newsKeys = (id: ToolId) => newsItems[id].map((item) => ({ id: `${item.key}\n${item.marks.join(' ')}` }));
-  useArrivals({ items: newsKeys('agreements'), isLive, ready, onArrive: () => ring('agreements') });
-  useArrivals({ items: newsKeys('polls'), isLive, ready, onArrive: () => ring('polls') });
-  useArrivals({ items: newsKeys('kudos'), isLive, ready, onArrive: () => ring('kudos') });
+  // An item and each of its marks: one that comes rings (a poll's results
+  // shown, its close, a decision on a proposal), and rings again once it went
+  // and came back, as the count does. One that goes (the results hidden) says
+  // nothing new, and never rings.
+  const newsKeys = (id: ToolId) => newsItems[id].flatMap((item) => [item.key, ...item.marks]).map((entry) => ({ id: entry }));
+  useArrivals({ items: newsKeys('agreements'), isLive, ready, forgetGone: true, onArrive: () => ring('agreements') });
+  useArrivals({ items: newsKeys('polls'), isLive, ready, forgetGone: true, onArrive: () => ring('polls') });
+  useArrivals({ items: newsKeys('kudos'), isLive, ready, forgetGone: true, onArrive: () => ring('kudos') });
 
   // Numbered, so each line replaces the last: the same words set again
   // change nothing, and a live region speaks only when its content changes.

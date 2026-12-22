@@ -13,9 +13,10 @@ import { pollTally, readPolls } from './polls.js';
  * A kudos names its recipient, as every screen does. Its sender is named
  * outside an anonymous session and never in one, so `sender` is `null` there,
  * whatever the stored entry says. A poll gives how many participants answered
- * and, once the author or the facilitator revealed it, each option's count and
- * share; never who answered what, in any session. Who left the session counts
- * neither as having answered nor in the results, as on the Polls tab.
+ * and, unless its author or the facilitator hid its results, each option's
+ * count and share; never who answered what, in any session. Who left the
+ * session counts neither as having answered nor in the results, as on the
+ * Polls tab.
  */
 
 /** @typedef {import('./sessionSummaryLabels.js').SummaryLabels} SummaryLabels */
@@ -41,7 +42,7 @@ import { pollTally, readPolls } from './polls.js';
  * @property {string} question
  * @property {boolean} closed
  * @property {number} answered  How many of the participants still in the session answered.
- * @property {SummaryPollResult[] | null} results  Each option's count and share, once revealed.
+ * @property {SummaryPollResult[] | null} results  Each option's count and share; `null` while they are hidden.
  */
 
 /**

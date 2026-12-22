@@ -69,6 +69,10 @@ tools add one, on a poll: the place it was asked from.
   five-point agreement, likelihood, satisfaction, XS to XL, 0 to 5) or
   `custom`, two to ten options of one's own, each at most 60 characters, no
   two the same once case and spaces are set aside (`cleanPollOptions`).
+  **A poll is asked with `revealed: true`** (56.0, asked by the product
+  owner): its results are shown from the start. Hiding them writes `false`,
+  and an absent `revealed` still reads as hidden, as it always has: a poll
+  asked before 56.0 stays as it was asked.
 - **`ticketId?`, `groupId?` on a poll** (since 2026-12-21): the card a
   poll was asked from, or the Discuss topic's group, on which it is drawn and
   answered (*Tools from a card*). A poll writes at most one; a poll asked
@@ -99,10 +103,10 @@ Every person writes the session, as they write a card (D2 in
   switch is on (*What each tool shows*). The checks (oneself, the limit, the session's maximum) run on
   the screen and again inside the write's updater, against the state the
   write is applied to.
-- **Polls**: anyone asks one. Each participant answers once and may change
-  their answer until the poll is closed. Its **author and the facilitator**
-  show or hide the results, close it (final) and delete it, after a
-  confirmation dialog.
+- **Polls**: anyone asks one, its results shown. Each participant answers
+  once and may change their answer until the poll is closed. Its **author and
+  the facilitator** hide or show the results, close it (final) and delete it,
+  after a confirmation dialog.
 - **The switch**: the facilitator only, enforced by the server.
 - **Screen rules, not server rules.** The per-recipient limit, the bounds,
   who controls a poll and a closed poll's answers are kept by the screens, as
@@ -195,13 +199,23 @@ of its marks is unseen.
   agreement in force in the list the tool shows (`a:id`). The agreement an
   accepted proposal became is counted once, through its decision; one the
   facilitator added in this session is not news to them.
-- **Polls**: a poll someone else asked (`p:id`), its results shown (`r:id`),
-  its close (`c:id`). An open poll the viewer has not answered is news until
-  they answer it, even on screen (`pending`: what the header's badge counted
-  before the side panel).
+- **Polls**: a poll someone else asked (`p:id`), its results shown (`r:id`,
+  from the start: seen with the poll, and one item with it), its close
+  (`c:id`). An open poll the viewer has not answered is news until they answer
+  it, even on screen (`pending`: what the header's badge counted before the
+  side panel).
 - **Kudos**: a kudos someone else sent, to anyone (`k:id`).
-- **The viewer's own writes are never news**: a poll, a proposal or a kudos
-  of theirs carries no mark.
+- **The viewer's own writes are never news**: a proposal or a kudos of theirs
+  carries no mark, and a poll of theirs only its results and its close, which
+  the facilitator may change too; they are seen as the poll is asked, its form
+  being on screen.
+- **A mark taken back is no longer seen** (`takenBackMarks`): a poll's results
+  hidden, whether the polls are on screen or not. A room that votes blind
+  hides them first and shows them at the end: that end is news and rings for
+  everyone, who saw the poll before they were hidden included. Hiding them is
+  no news. Only that mark is taken back: with several pods, a broadcast older
+  than the screen's state can lack an entry the next one brings back, and what
+  was seen of it stays seen.
 - **Seen means on screen**: the tool's drawer section shown (from lg; the
   hook reads `(min-width: 64rem)`, below which no drawer is drawn) or its tab
   active in the dialog. A tool on screen counts every mark it holds as seen
@@ -223,10 +237,13 @@ of its marks is unseen.
   `playEffect` checks `motionAllowed()`; an outline drawn by `::after`, so no
   box moves). Not for a tool on screen, nor before the server's first state,
   nor for the quiet seconds after it (`useArrivals`, `QUIET_AFTER_LIVE_MS`): a
-  snapshot a reconnection brings back is no news. **An item seen that is news
-  again rings again**: the watcher keys each item with its marks, so a poll's
-  results shown, its close or a decision on a proposal arrives anew once its
-  item was seen; the same item and marks never ring twice.
+  snapshot a reconnection brings back is no news. **What becomes news rings,
+  each time it does**: the watcher follows each item that is news and each of
+  its marks, and forgets what is news no longer (`forgetGone`), so a poll's
+  results shown, its close or a decision on a proposal rings once its item was
+  seen. What stays news never rings twice, and what goes (the results hidden)
+  never rings. The live region's watchers forget nothing: each thing is said
+  once.
 
 ## The live region
 
@@ -434,8 +451,14 @@ viewed last, in the drawer or the dialog (the team agreements to begin with).
   row wraps): in a group's small card on a 320px phone, 53px were left
   beside "1 · 100%" and "Strongly disagree" broke inside both its words;
   **hidden**, no count at all and one line says so ("Results hidden for
-  now."). Its foot: "n of m
-  participants answered", counting only those still in the session.
+  now."). **A count keeps the room of the widest it can be**, everyone in the
+  session on that answer (`COUNT_ROOM`, its words in `data-widest`, drawn by
+  the style sheet: no text, nothing reads it), here and in the side panel. The
+  results being shown from the start, every answer changes the counts while
+  the poll is pressed: from "0 · 0%" to "1 · 100%" a count took 14px from the
+  words beside it, and choosing another answer moved the rows under it by
+  22px at 320px. Its foot: "n of m participants answered", counting only
+  those still in the session.
   **The one button**, for its author and the facilitator only, is Show or
   Hide results, named after the question (`polls.revealNamed`,
   `polls.hideNamed`; `pollLook`'s `POLL_CONTROL`, as in the side panel), at
@@ -472,16 +495,21 @@ viewed last, in the drawer or the dialog (the team agreements to begin with).
   the polls, the open ones first, each newest first. A poll shows its question,
   Open or Closed and Results shown or hidden **in words**, "Asked by …" (never
   in an anonymous session), "n of m participants answered", the viewer's own
-  answer as radio pills in a fieldset named after the question, and, once
-  revealed, the results as a list named after the question whose items write
-  out each option's count and share (the bars are decoration, aria-hidden).
+  answer as radio pills in a fieldset named after the question, and, while
+  they are shown, the results as a list named after the question whose items
+  write out each option's count and share (the bars are decoration,
+  aria-hidden).
   As on a card, a closed poll's answers, and offline its Show or Hide, Close
   and Delete, stay in the tab order, `aria-disabled`, a press writing nothing
   (`PollCard`; "Closed" says the one, the offline line above the polls the
   other, the cursor shows both).
+- **The results are shown from the start** (56.0), to everyone, as the answers
+  come in. Its author or the facilitator hides them, from everyone, themselves
+  included, and shows them again: a room that wants to vote blind hides them
+  before anyone answers. The form has no choice to make: Hide results is on
+  the poll as soon as it is asked.
 - **Who answered what is never shown**, in any session, to anyone, the
-  facilitator included. The results stay hidden from everyone, the author
-  included, until revealed.
+  facilitator included.
 - **Who left counts for nothing.** "m" is the participants still in the
   session; an answer from someone the facilitator marked as having left counts
   neither in "n" nor in the results. It is kept, and counts again if they come
@@ -518,8 +546,8 @@ to the CSV. A section exists only when the session has at least one entry.
   session's sender; the CSV has no Sent by column there at all.
 - Polls are listed in the order they were asked, each with how many answered
   (who left aside), Open or Closed, and its results (count and share, the
-  share written the reader's way) **only when revealed**, else "Results not
-  revealed.".
+  share written the reader's way) **unless they are hidden**, which it says
+  ("Results not revealed.").
 - The words are the dictionaries' `kudos.kind.*`, `kudos.doc.*` and
   `polls.doc.*`, re-declared in plain JavaScript for the server
   (`utils/sessionToolsSummaryLabels.js`, merged into `SUMMARY_LABELS`);
@@ -583,6 +611,10 @@ facilitator-only, so its claim is dropped when the viewer stops facilitating
   it sends the whole blob it holds). **Residual:** during the rollout, a
   poll asked from a card by an older client stores no place, and is drawn on
   no card, only in the side panel, as before.
+- **Results shown from the start** (56.0) change no field's meaning: the poll
+  says `revealed: true`, which every release that knows polls reads. A poll
+  asked by a client of the previous release says nothing and stays hidden, on
+  every screen, until its results are shown.
 - The header's button keeps its test ids (`session-agreements-button`,
   `session-tools-badge`); the panel footer's button
   (`session-agreements-panel-button`) is gone, the rail taking its place, and
@@ -605,6 +637,10 @@ facilitator-only, so its claim is dropped when the viewer stops facilitating
   session receives the session. The screens and the export never show it; a
   participant reading the socket traffic can. Likewise an anonymous session's
   kudos keep their sender's id.
+- **Results shown as the answers come in let the room guess** who gave one: an
+  answer that lands as someone presses reads as theirs, and in a room of two
+  each knows the other's, in an anonymous session too. Hiding the results
+  before anyone answers is the way to a vote nobody can read.
 - An answer and a close sent at the same moment: the order the server takes
   them in decides. An answer taken before the close counts; one that meets
   the closed poll is dropped (the closed state settles its claim) and the
@@ -617,7 +653,8 @@ facilitator-only, so its claim is dropped when the viewer stops facilitating
   same news again, and so does clearing the site's data; a browser that
   refuses storage (some private modes) shows it again after each reload. A
   21st session written pushes out the oldest, whose news comes back if it is
-  opened again.
+  opened again. A poll's results hidden, then shown again, while the viewer
+  was away are not news to them: this browser never saw them hidden.
 - **The agreements in force are news once per session.** The list belongs to
   the team and what was seen to the session: a team with ten agreements in
   force reads "10 new" on Agreements in each new session until the viewer
@@ -653,12 +690,14 @@ facilitator-only, so its claim is dropped when the viewer stops facilitating
   a native radio group checks the radio the arrow reaches, and each is a
   write.
 - **Results shown, the counts take room**: each row's count and share sits
-  beside its words, or under them in a narrow row, so showing the results
-  can rewrap a long answer or put a count on a line of its own, and move
-  the rows below once, as the line "Results hidden for now." goes. With the
-  results shown, a vote that changes a count can move its row the same way.
-  The tick's corner keeps choosing an answer from moving anything while the
-  results are hidden; the button sits above all of it. A word longer than a
+  beside its words, or under them in a narrow row, so hiding or showing the
+  results can rewrap a long answer or put a count on a line of its own, and
+  move the rows below once, as the line "Results hidden for now." comes or
+  goes; the button sits above all of it. On a card, an answer moves nothing,
+  the results shown or hidden: the tick has its corner and each count the room
+  of the widest, which only the tenth or the hundredth participant widens. In
+  the side panel the tick still widens the pill chosen, which can rewrap the
+  pills and move the results under them by a line. A word longer than a
   narrow row (an option of one's own) still breaks rather than overflow.
 - **Offline, "New poll" and the poll form are still `disabled`** (the side
   panel): a field typed in when the connection goes loses the keyboard to
@@ -680,7 +719,8 @@ facilitator-only, so its claim is dropped when the viewer stops facilitating
   is not the card's words; answering (checked, ticked, outlined, written
   through the session); the tick's corner kept on every row, the chosen
   row's padding the others'; no count while hidden and the line that says
-  so; each count and share with its bar once shown; "n of m" without who
+  so; each count and share with its bar once shown, and the room of the widest
+  count kept on every row; "n of m" without who
   left; the one button for the author and the facilitator only, in the
   header beside the title and "Closed", before the answers and the hidden
   line, its two words in one grid cell, and none for another participant;
@@ -713,17 +753,21 @@ facilitator-only, so its claim is dropped when the viewer stops facilitating
   anonymous session's members only in one plain list, entries that are not
   people skipped.
 - `__tests__/sessionToolsNews.test.ts` — the marks of each tool, an item
-  counted once, the viewer's own writes, a pending poll, the facilitator's
-  decisions and additions, what this browser keeps (per session and viewer,
-  the 20 most recent, pruned), and every way storage fails, toward news.
+  counted once, the viewer's own writes, a pending poll, the marks a poll that
+  hides its results takes back, the facilitator's decisions and additions,
+  what this browser keeps (per session and viewer, the 20 most recent,
+  pruned), and every way storage fails, toward news.
 - `__tests__/sessionSidePanel.test.tsx` — the rail and the drawer: the
   participants first, switching, closing, "Expand panel" on the section shown
   last, the focus kept on the toggle, each tool's news on its button in words
   and on a badge, cleared once on screen, the word and the badge's figure in
   the name as axe reads them (in both languages), later changes, a pending
   poll kept, the ring (and none for a section on screen; again for a poll's
-  results, its close and a decision once seen, never twice), the contrast of
-  each word, the words in French, and the panel drawn without the tools.
+  results, its close and a decision once seen, never twice; for the results
+  shown at the end of a blind vote, none as they are hidden), what was seen
+  not counted again once a broadcast dropped it and the next brought it back,
+  the contrast of each word, the words in French, and the panel drawn without
+  the tools.
 - `__tests__/sessionTools.test.tsx` — the header's button (its name and badge
   with the news, opening on a poll that awaits, then on news, then on the tool
   viewed last, drawn below lg only, stepping aside for the sync chip, what was
@@ -740,11 +784,15 @@ facilitator-only, so its claim is dropped when the viewer stops facilitating
   the live region (a kudos and its anonymous form, a
   kudos that reads like the one before it said again, nothing while the kudos
   are on screen, a poll someone else asks, never named in an anonymous
-  session, the newest said of arrivals in several tools at once), the "full"
+  session, a poll gone from one broadcast and back said once, the newest said
+  of arrivals in several tools at once), the "full"
   alert said again on a second try, preset labels in the
   template language, options of one's own, "n of m" with a participant who
-  left, the offline notice in both languages, the author's and the
-  facilitator's controls, the focus kept on a poll its viewer closes, a
+  left, a new poll's results shown from the start and following each answer,
+  its author free to hide them, the room of the widest count kept on every
+  result in both languages, the offline notice in both languages, the
+  author's and the facilitator's controls, the focus kept on a poll its
+  viewer closes, a
   closed poll's answers `aria-disabled` and writing nothing, the keyboard
   kept on a poll that locks (on an answer once someone else closes it, on
   Show, Close and Delete once offline, each pressed in vain), the delete
@@ -789,8 +837,9 @@ facilitator-only, so its claim is dropped when the viewer stops facilitating
 - `__tests__/teamMerge.test.ts` (*kudos and polls*), `__tests__/teamRestore.test.ts`
   (*kudos and polls*).
 - `e2e/kudos-polls.spec.ts` — a retrospective with a participant, from the
-  rail (ask, answer, "n of m" live, show, close with the focus kept on the
-  poll and its answers `aria-disabled`, delete; the facilitator's Polls
+  rail (ask, answer, "n of m" and the results following live on both
+  screens, hide, answer, show again, close with the focus kept on the poll
+  and its answers `aria-disabled`, delete; the facilitator's Polls
   button counting the poll, and the header's button with its badge at
   320px; a proposal and a kudos news on the
   facilitator's rail, said in the live region and cleared once their section
@@ -798,12 +847,12 @@ facilitator-only, so its claim is dropped when the viewer stops facilitating
   never joins, on both screens; the switch; a poll asked from a card, its
   question filled, that reaches the other screen, "On a card" in the
   facilitator's side panel, then drawn on the card on both screens in Group,
-  answered there by the participant, its results shown there by the
-  facilitator, the button's box the same before and after the press, who
-  answers too, each count following on both screens; a poll on the
-  agreement scale asked on a second card by the facilitator, answered and
-  its results shown; that card grouped from the keyboard with the first, a
-  poll asked on the group's topic in Discuss, its answer and its Show
+  answered there by the participant, its results hidden and shown again there
+  by the facilitator, the button's box the same after each press, who answers
+  too, each count following on both screens; a poll on the agreement scale
+  asked on a second card by the facilitator and answered; that card grouped
+  from the keyboard with the first, a
+  poll asked on the group's topic in Discuss, its answer, its Hide and Show
   results and the small card's Hide results pressed for real above the
   focus button, which none of them toggles; the topic's header measured at
   1280px (one line), then at 390 and 320px (the column beside the number as
@@ -811,9 +860,9 @@ facilitator-only, so its claim is dropped when the viewer stops facilitating
   at the line's end, no word of an answer broken, the small card's long
   answers and their counts included (beside them at 390px, under them at
   320px), nothing past the side), and at 320px choosing another answer
-  moving no row and narrowing no answer's words), the Members tab's
-  counts, the absent member's too, and a health check's poll with options
-  of one's own; ten axe states
+  moving no row and narrowing no answer's words, the results shown, then
+  hidden), the Members tab's counts, the absent member's too, and a health
+  check's poll with options of one's own; ten axe states
   (`session-polls-form`, `session-polls-custom-form`, `session-polls-open`,
   `session-polls-results`, `session-polls-delete-dialog`, `session-kudos`,
   `session-kudos-off`, `session-rail-news`, `dashboard-members-kudos`, and

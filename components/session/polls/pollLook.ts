@@ -17,3 +17,14 @@ export const POLL_CONTROL = `${POLL_CONTROL_BOX} bg-white text-slate-700 hover:b
  * a test measures what is painted.
  */
 export const POLL_CONTROL_LOCKED = `${POLL_CONTROL_BOX} cursor-not-allowed bg-slate-100 text-slate-600`;
+
+/**
+ * An option's count, once the results are shown: it keeps the room of the
+ * widest it can be, given in `data-widest` (everyone in the session on that
+ * answer). A poll shows its results from the start, so the figures change with
+ * every answer while the poll is pressed: from "0 · 0%" to "1 · 100%" a count
+ * took 14px from the words beside it, and a long answer rewrapped and moved
+ * what is under it. Drawn by the style sheet, the reserve is no text: nothing
+ * reads it, and a poll's words stay its own.
+ */
+export const COUNT_ROOM = 'text-right before:invisible before:block before:h-0 before:content-[attr(data-widest)]';

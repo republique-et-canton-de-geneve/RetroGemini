@@ -22,10 +22,11 @@ import PollsPanel, { type PollView } from './PollsPanel';
 /**
  * The polls tool of a session (docs/agents/session-tools.md): its writes, and
  * the panel the side panel's drawer and the dialog show (in card mode, the
- * new poll's form open with the card's words as its question). Anyone adds a poll and their own
- * answer to the session's `polls` list; its author or the facilitator shows
- * or hides its results, closes it or deletes it. Who may control a poll is a
- * rule of the screens, the author being the id the poll stores (self-asserted,
+ * new poll's form open with the card's words as its question). Anyone adds a
+ * poll, its results shown from the start, and their own answer to the
+ * session's `polls` list; the poll's author or the facilitator hides or shows
+ * the results, closes it or deletes it. Who may control a poll is a rule of
+ * the screens, the author being the id the poll stores (self-asserted,
  * HARDENING_STATUS.md D2), as for rewording an action. The own-change ledger
  * keeps each of these writes through a healed snapshot
  * (tools/sessionToolsLedger.ts).
@@ -137,6 +138,9 @@ export function usePollsTool<S extends PollsSession>({
       options: pollOptionsFor(preset, labels, (presetId: string, optionId: string) =>
         contentT(`polls.option.${presetId}.${optionId}` as MessageKey)),
       createdAt: Date.now(),
+      // Said on the poll, never read into its absence: a poll asked before, or
+      // by an older client, says nothing and stays hidden, as it was asked.
+      revealed: true,
       ...(place ? pollPlace(place) : null)
     };
     updateSession((draft) => {

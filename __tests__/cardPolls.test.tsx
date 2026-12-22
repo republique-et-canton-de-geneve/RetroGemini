@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { formatPercent } from '../components/dashboard/insights/insightsFormat';
 import CardPolls from '../components/session/polls/CardPolls';
 import { inCardPolls } from '../components/session/polls/cardPollsArea';
+import { COUNT_ROOM } from '../components/session/polls/pollLook';
 import LanguageProvider from '../i18n/LanguageProvider';
 import type { SessionPoll } from '../types';
 import { classColor, effectivePair, tokenContrast } from './helpers/tailwindTheme';
@@ -160,6 +161,26 @@ describe('a poll on its card', () => {
     expect(bar).toHaveAttribute('aria-hidden', 'true');
     expect(bar.style.width).toBe('67%');
     expect(rowOf(no).querySelector<HTMLElement>('[style]')!.style.width).toBe('33%');
+  });
+
+  // A poll shows its results from the start, so its figures change with every
+  // answer, the viewer's and everyone else's, while the rows are pressed: from
+  // "0 · 0%" to "1 · 100%" a count took 14px from the words beside it, and a
+  // long answer rewrapped and moved the rows below. Each count keeps the room
+  // of the widest it can be, everyone still here on one answer; the reserve is
+  // drawn by the style sheet, never text (e2e/kudos-polls.spec.ts measures it).
+  it('keeps the room of the widest count on every row, whatever the count says', () => {
+    show([poll('p1', { revealed: true })]);
+    const frame = pollOf(WORDS);
+    const countOf = (name: string) => rowOf(within(frame).getByRole('radio', { name })).querySelector<HTMLElement>('[data-widest]')!;
+    const rooms = () => ['Yes', 'No'].map((name) => ({ widest: countOf(name).dataset.widest, says: countOf(name).textContent, classes: countOf(name).className }));
+    const before = rooms();
+    expect(before.map((room) => [room.widest, room.says])).toEqual([['3 · 100%', '0 · 0%'], ['3 · 100%', '0 · 0%']]);
+    for (const room of before) expect(room.classes.split(/\s+/)).toEqual(expect.arrayContaining(COUNT_ROOM.split(/\s+/)));
+    fireEvent.click(within(frame).getByRole('radio', { name: 'No' }));
+    const after = rooms();
+    expect(after.map((room) => [room.widest, room.says])).toEqual([['3 · 100%', '0 · 0%'], ['3 · 100%', '1 · 100%']]);
+    expect(after.map((room) => room.classes)).toEqual(before.map((room) => room.classes));
   });
 
   it('counts only the participants still in the session', () => {
