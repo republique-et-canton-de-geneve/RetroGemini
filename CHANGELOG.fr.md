@@ -4,6 +4,11 @@ French translation of `CHANGELOG.md`, shown in the "What's New" list to readers
 whose interface is in French. `CHANGELOG.md` is the source; this file only
 translates the releases it already lists.
 
+## [56.0] - 2026-12-22
+
+### Changed
+- Voyez les résultats d'un sondage rapide dès son lancement, à mesure que les réponses arrivent, la personne qui l'a lancé ou le facilitateur pouvant toujours les masquer ; et désignez chaque accord de votre équipe par son numéro, le même sur le tableau de bord et dans chaque session
+
 ## [55.0] - 2026-12-21
 
 ### Added

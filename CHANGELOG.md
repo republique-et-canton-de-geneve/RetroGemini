@@ -5,6 +5,11 @@ All notable changes to RetroGemini will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 Version follows `X.Y` format where X increments for new features and Y for bug fixes.
 
+## [56.0] - 2026-12-22
+
+### Changed
+- See the results of a quick poll as soon as it is asked, while the answers come in, its author or the facilitator still free to hide them; and refer to each of your team's agreements by its number, the same on the Dashboard and in every session
+
 ## [55.0] - 2026-12-21
 
 ### Added
