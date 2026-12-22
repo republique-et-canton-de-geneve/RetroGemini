@@ -44,7 +44,7 @@ soon as an incoming state agrees (the write landed). A client with nothing
 outstanding therefore takes the server's word for its own data — which is how
 the second browser learns what the first one did.
 
-Four rules when you touch it:
+Rules when you touch it:
 
 - **Register from `updateSession`, never from a handler.** Both session
   components diff the state the updater was built on against the state it
@@ -64,6 +64,22 @@ Four rules when you touch it:
   `happiness`, `moodAnswer`, `roti` and `finished` are bare keys, so both components clear
   the ledger when `sessionId` changes; without that a claim from the previous
   retro re-asserts stale data into the next one.
+- **The merge runs when the state arrives, never inside a React updater.** Both
+  screens hold their session through `useSessionState`
+  (`components/session/useSessionState.ts`): the state drawn, and `sessionRef`,
+  the newest one held. A write of the viewer's and a state received are both
+  worked out on `sessionRef` as they happen, and `setSession` replaces it at
+  once. The merge used to run in `setSession(prev => …)`, which React runs when
+  it draws: a vote given between a state's arrival and that draw had claimed
+  its slice already, and the merge, handed the votes held before it, read the
+  server as agreeing and dropped the claim. The vote had lost its race too
+  (built on the state still drawn, its revision was old), and the heal took it
+  back, on every screen: of 180 votes given in quick bursts on a development
+  server, four were lost, and none since. Neither write nor merge goes back
+  into an updater, and nothing fills `sessionRef` from an effect: a
+  member who joins, or a roster, received in the same moment is compared with
+  it, and a roster compared with the state still drawn wrote the whole session
+  again (`__tests__/sessionStateReceivedBeforeRender.test.tsx`).
 - **A claim is confirmed by the server agreeing, so the ack must not lie.**
   The whole gate rests on "an incoming state that matches my value means my
   write landed" — which is only true while `session-ack` is answered with the

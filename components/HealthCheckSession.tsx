@@ -50,6 +50,7 @@ import AvatarPicker from './common/AvatarPicker';
 import ViewerAvatarButton from './session/ViewerAvatarButton';
 import { useOwnAvatar } from './session/useOwnAvatar';
 import { useSessionJoinName } from './session/useSessionJoinName';
+import { useSessionState } from './session/useSessionState';
 import { isAnonymousSession, sessionAvatarOf, stampOwnAvatarEntry, viewerInitials } from './session/sessionAvatars';
 import DiscussFocusButton from './session/DiscussFocusButton';
 import { orderCommentsForSession } from './session/anonymousCommentOrder';
@@ -178,7 +179,8 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
   // Every session this screen takes in has its participant list read as data
   // (sessionRoster.ts → listedPeople): an entry that is not a person threw as
   // it opened (`entersWriting`), and in every write, for everyone in the room.
-  const [session, setSession] = useState<HealthCheckSessionType | undefined>(() => {
+  // As drawn, and the newest one held — see Session.tsx.
+  const { session, sessionRef, setSession } = useSessionState<HealthCheckSessionType>(() => {
     const opened = team.healthChecks?.find(h => h.id === sessionId);
     return opened && { ...opened, participants: listedPeople(opened.participants) };
   });
@@ -211,9 +213,7 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
   const sessionRevoked = useSessionRevoked({ isLiveRef, setIsLive, joinDeniedRef });
   const deniedReason = sessionRevoked ? JOIN_DENIED_REVOKED : joinDeniedReason;
   const presenceBroadcasted = useRef(false);
-  const sessionRef = useRef(session);
 
-  useEffect(() => { sessionRef.current = session; }, [session]);
   useEffect(() => { presenceBroadcasted.current = false; }, [sessionId]);
 
   // One-shot timer for re-sending own data (ratings, ROTI, proposal votes)
@@ -331,43 +331,41 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
     if (!isLiveRef.current) {
       return;
     }
-    // Use functional setState to ensure we always work with the latest state
-    setSession(prevSession => {
-      const baseSession = prevSession
-        ?? dataService.getHealthCheck(team.id, sessionId)
-        ?? null;
+    // Built on the newest state held, never inside a React updater, which React
+    // may run later, and twice: each run sent the write again (useSessionState.ts).
+    const baseSession = sessionRef.current
+      ?? dataService.getHealthCheck(team.id, sessionId)
+      ?? null;
 
-      if (!baseSession) return prevSession;
+    if (!baseSession) return;
 
-      const newSession = JSON.parse(JSON.stringify(baseSession));
-      // The team record's copy may hold an entry that is not a person.
-      newSession.participants = listedPeople(newSession.participants);
+    const newSession = JSON.parse(JSON.stringify(baseSession));
+    // The team record's copy may hold an entry that is not a person.
+    newSession.participants = listedPeople(newSession.participants);
 
-      const existingIds = new Set(newSession.participants.map((p: User) => p.id));
-      participants.forEach(m => {
-        if (!existingIds.has(m.id)) {
-          newSession.participants!.push(m);
-          existingIds.add(m.id);
-        }
-      });
-      if (!existingIds.has(currentUser.id)) {
-        newSession.participants!.push(currentUser);
+    const existingIds = new Set(newSession.participants.map((p: User) => p.id));
+    participants.forEach(m => {
+      if (!existingIds.has(m.id)) {
+        newSession.participants!.push(m);
+        existingIds.add(m.id);
       }
-
-      updater(newSession);
-      // The viewer's own entry carries their avatar from the write that adds
-      // them (see the same call in Session.tsx).
-      stampOwnAvatarEntry(newSession, team, currentUser.id);
-      stampSessionActionChanges(baseSession, newSession);
-      // Declare the own-data slices this write changed before it goes out —
-      // see the same call in Session.tsx.
-      registerOwnHealthCheckChanges(ownChangesRef.current, baseSession, newSession, currentUser.id);
-      dataService.updateHealthCheckSession(team.id, newSession, { actorId: currentUser.id });
-      dataService.persistParticipants(team.id, newSession.participants);
-      syncService.updateSession(newSession);
-
-      return newSession;
     });
+    if (!existingIds.has(currentUser.id)) {
+      newSession.participants!.push(currentUser);
+    }
+
+    updater(newSession);
+    // The viewer's own entry carries their avatar from the write that adds
+    // them (see the same call in Session.tsx).
+    stampOwnAvatarEntry(newSession, team, currentUser.id);
+    stampSessionActionChanges(baseSession, newSession);
+    // Declare the own-data slices this write changed before it goes out —
+    // see the same call in Session.tsx.
+    registerOwnHealthCheckChanges(ownChangesRef.current, baseSession, newSession, currentUser.id);
+    dataService.updateHealthCheckSession(team.id, newSession, { actorId: currentUser.id });
+    dataService.persistParticipants(team.id, newSession.participants);
+    setSession(newSession);
+    syncService.updateSession(newSession);
   };
 
   // Whether entering this session sends a write (the effect further down): the
@@ -470,9 +468,10 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
       // proposal votes) on top of the incoming authoritative state, and
       // re-send when the server does not know some of it yet so no user
       // action is lost.
-      setSession(prevSession => {
-        if (!prevSession) return normalizedSession;
-
+      const prevSession = sessionRef.current;
+      if (!prevSession) {
+        setSession(normalizedSession);
+      } else {
         const { merged, divergent } = mergeRemoteHealthCheckSession(
           normalizedSession,
           prevSession,
@@ -488,8 +487,8 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
             syncService.getResendDelayMs()
           );
         }
-        return merged;
-      });
+        setSession(merged);
+      }
 
       // Local cache only — the originator already persisted (see Session.tsx).
       dataService.applyRemoteHealthCheckSession(team.id, normalizedSession);
