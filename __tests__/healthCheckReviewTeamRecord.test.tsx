@@ -254,12 +254,9 @@ describe('a participant’s write keeps the assignee the facilitator chose in Re
   });
 });
 
-// The step asks for the record to be written before the session (A-10), and
-// no screen test can see that order: the session persist runs inside the
-// `setSession` updater, which React calls after the handler under jsdom
-// whichever of the two calls comes first in it. In production React may run
-// that updater inside `setSession` itself, and the persist would then read a
-// cache the granular write has not reached yet. So the order is pinned in the
+// The step asks for the record to be written before the session (A-10): the
+// session persists within `updateSession`, and called first it would read a
+// cache the granular write has not reached yet. The order is pinned in the
 // source, walked with the TypeScript parser (AGENTS.md: never a regular
 // expression over JSX); a comment cannot trip it.
 describe('the health check Review writes the team record before the session', () => {

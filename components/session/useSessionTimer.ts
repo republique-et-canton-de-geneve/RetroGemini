@@ -95,8 +95,8 @@ export const useSessionTimer = ({ settings, phase, fallbackSeconds, isLive, upda
   // Every write — a gesture or the expiry — is checked on a copy of what this
   // client is showing first, so one with nothing to change sends nothing, then
   // applied to the session as one write. The mutators re-check against the
-  // state they are applied to, which in a health check is only known inside
-  // React's state update.
+  // state they are applied to: the newest one held, which can be ahead of the
+  // one drawn here (useSessionState.ts).
   const apply = useCallback((mutate: TimerMutation) => {
     const { settings: current, fallbackSeconds: fallback, update: write } = latest.current;
     const at = Date.now();
