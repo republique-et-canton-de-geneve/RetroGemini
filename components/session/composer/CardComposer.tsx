@@ -185,7 +185,8 @@ const CardComposer: React.FC<Props> = ({ colId, isLive, placeholder, faceOf, onT
           onKeyDown={(event) => {
             if (event.key !== 'Enter' || event.shiftKey) return;
             event.preventDefault();
-            add();
+            // Held down since it chose from a list, it adds nothing by itself.
+            if (!event.repeat) add();
           }}
         />
       </KudosBubble>

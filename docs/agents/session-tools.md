@@ -454,9 +454,10 @@ the card's tools, which stay. A health check has no card, and changes nothing.
   screen and again in the write), never a second copy of their rules. What is
   missing or refused (no question, two options alike, a session that holds as
   many polls as it can, kudos turned off meanwhile) is said in an alert under
-  the field, nothing is written and the words stay. **✕ takes the poll or the
-  kudos off and keeps the words.** After ✓ the field is empty, focused and an
-  idea's again.
+  the field, nothing is written and the words stay. An Enter held down since it
+  chose from a list adds nothing by itself (`event.repeat`): it sent the kudos
+  before their message was typed. **✕ takes the poll or the kudos off and keeps
+  the words.** After ✓ the field is empty, focused and an idea's again.
 - **React never fills the field** and never draws it again: it is the same
   element whatever is chosen (`KudosBubble` without kudos draws nothing around
   it), so neither the words nor the focus are lost. What was chosen is this

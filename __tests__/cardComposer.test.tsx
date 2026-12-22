@@ -221,6 +221,9 @@ describe('a poll asked as its card is written', () => {
     pressed('Options of my own');
     const first = within(composer()).getByRole('textbox', { name: 'Option 1' });
     expect(first).toHaveFocus();
+    // Enter held down since the choice is no attempt to add.
+    fireEvent.keyDown(first, { key: 'Enter', repeat: true });
+    expect(alertText()).toBeUndefined();
     pressed('Add the poll');
     expect(alertText()).toBe('Give at least two options.');
     fireEvent.change(first, { target: { value: 'Monday' } });
@@ -332,6 +335,19 @@ describe('kudos given as a card', () => {
     expect(drawn).toHaveTextContent('To Bruno');
     expect(within(composer()).getByRole('button', { name: 'Kudos' })).toBeInTheDocument();
     expect(field()).toHaveFocus();
+  });
+
+  it('adds nothing for an Enter held down since it chose the person', () => {
+    show(alice, retro());
+    pressed('Kudos');
+    const search = within(composer()).getByRole('searchbox', { name: 'Find a teammate…' });
+    fireEvent.change(search, { target: { value: 'bru' } });
+    enter(search);
+    expect(field()).toHaveFocus();
+    fireEvent.keyDown(field(), { key: 'Enter', repeat: true });
+    expect(writes()).toHaveLength(0);
+    enter();
+    expect(written().kudos?.[0]).toMatchObject({ toId: 'bruno' });
   });
 
   it('chooses the one person left in the search with Enter', () => {

@@ -51,7 +51,7 @@ const PollOptionFields: React.FC<Props> = ({ values, onChange, disabled, onEnter
                 onKeyDown={onEnter && ((event) => {
                   if (event.key !== 'Enter') return;
                   event.preventDefault();
-                  onEnter();
+                  if (!event.repeat) onEnter();
                 })}
                 className={FIELD}
                 disabled={disabled}
