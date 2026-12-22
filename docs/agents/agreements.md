@@ -73,8 +73,9 @@ there is nothing to sync, to migrate or to merge.
   numbers the others alike. The Dashboard draws a copy of the team, and its tab
   asks for a fresh one after each write (`onRefresh`): without it, the tab
   opened again listed and numbered the agreements as they were before.
-- **An archived agreement has none**: on the Dashboard the agreements' icon
-  takes the number's room. A proposal has none until it is accepted.
+- **An archived agreement has none**: the agreements' icon takes the number's
+  room, on the Dashboard and among the agreements a session accepted. A
+  proposal has none until it is accepted.
 - **No gap is kept.** Archiving or deleting an agreement moves the next ones
   up; restoring it gives it its place back. A number names an agreement while
   the team talks, not for good: nothing refers to an agreement by its number.
@@ -337,4 +338,4 @@ All fields are new and optional; none changes meaning.
   md to lg, the facilitator's count from 360px and avatar from 440px, a
   participant's header at 320px, and the dialog opened by a facilitator at
   320px in both session types; `e2e/no-stray-scrollbars.spec.ts` measures the
-  seven tabs' strip and the facilitator's avatar band from 440px.
+  eight tabs' strip and the facilitator's avatar band from 440px.

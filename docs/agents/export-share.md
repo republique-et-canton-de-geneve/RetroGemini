@@ -61,8 +61,8 @@ Where they are:
   answered what (*Session tools*).
 - **Kudos and polls** follow both session types' own sections, each only when
   the session has one: the kudos in the order they were given, the polls in
-  the order they were asked, with how many answered and their results only
-  once revealed (`utils/sessionToolsSummary.js`).
+  the order they were asked, with how many answered and, unless they are
+  hidden, their results (`utils/sessionToolsSummary.js`).
 - **Ready from the Review step.** A summary is offered from the Review step on,
   or once the session is closed (`isSummaryReady`); never on an open board,
   which has no Review step. The dashboard offers it on closed sessions only.

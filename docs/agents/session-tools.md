@@ -35,7 +35,7 @@ poll. It is now drawn on its card, *Tools from a card*.)
 | A poll on its card: the polls drawn there, where a tap or a drag there belongs | `components/session/polls/CardPolls.tsx`, `cardPollsArea.ts` (`inCardPolls`); drawn by `Session.tsx` (`renderTicketCard`) and `DiscussPhase.tsx` (a topic, each card of a group); read through the controller's `cardPolls` |
 | The own-change ledger slices | `components/session/tools/sessionToolsLedger.ts`, called from `mergeRemoteSession.ts` |
 | Kudos: the kinds, whom a kudos goes to (pure), the panel, the writes | `components/session/kudos/` (`kudosKinds`, `kudosRecipients`, `KudosPanel`, `useKudosTool`) |
-| Polls: the form, a poll, the delete dialog, the panel, the writes, a control's look | `components/session/polls/` (`PollForm`, `PollCard`, `PollDeleteDialog`, `PollsPanel`, `usePollsTool`, `pollLook`) |
+| Polls: the form, a poll, the delete dialog, the panel, the writes, a control's look and a count's room | `components/session/polls/` (`PollForm`, `PollCard`, `PollDeleteDialog`, `PollsPanel`, `usePollsTool`, `pollLook`) |
 | The agreements tool's writes, as a tool | `components/session/agreements/useAgreementsTool.tsx` |
 | The Dashboard's count of kudos received | `components/dashboard/MemberKudosCount.tsx`, `useKudosReceived.ts` |
 | The meeting export | `utils/sessionToolsSummary.js`, `utils/sessionToolsSummaryLabels.js` |
@@ -205,12 +205,13 @@ of its marks is unseen.
   it, even on screen (`pending`: what the header's badge counted before the
   side panel).
 - **Kudos**: a kudos someone else sent, to anyone (`k:id`).
-- **The viewer's own writes are never news**: a proposal or a kudos of theirs
-  carries no mark, and a poll of theirs only its results and its close, which
-  the facilitator may change too; they are seen as the poll is asked, its form
-  being on screen. Results they show from a card, where no tool is on screen,
-  are seen at their press (`revealOnCard`): without it, the button counted and
-  rang what they had just done.
+- **The viewer's own writes are never news**: a kudos of theirs carries no
+  mark, a proposal of theirs only the facilitator's decision on it, and a poll
+  of theirs only its results and its close, which the facilitator may change
+  too; they are seen as the poll is asked, its form being on screen. Results
+  they show from a card, where no tool is on screen, are seen at their press
+  (`revealOnCard`): without it, the button counted and rang what they had just
+  done.
 - **A mark taken back is no longer seen** (`takenBackMarks`): a poll's results
   hidden, whether the polls are on screen or not. A room that votes blind
   hides them first and shows them at the end: that end is news and rings for

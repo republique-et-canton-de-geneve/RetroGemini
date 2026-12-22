@@ -13,9 +13,9 @@ import { answerOf, readPolls } from '../../../utils/polls.js';
  * it, and the **marks** that say what changed: an item is news while one of
  * its marks is unseen, or while it waits for the viewer (an open poll they
  * have not answered, all the header's badge counted before the side panel's
- * rail). Looking at a tool sees
- * every mark it holds. What the viewer wrote carries no mark of its own: a
- * poll, a proposal or a kudos of theirs is never news to them.
+ * rail). Looking at a tool sees every mark it holds. What the viewer wrote is
+ * never news to them; what becomes of it is (the facilitator's decision on
+ * their proposal, their poll's results and close).
  *
  * Seen is the viewer's own, never the session's: kept in this browser
  * (`localStorage`), per session and viewer, the most recent sessions only, a
