@@ -164,6 +164,36 @@ describe('polls in the own-change ledger', () => {
     expect(merged.polls?.[0]).toMatchObject({ revealed: true, closed: true });
   });
 
+  // A blind vote: hidden, the results come back with an answer written from
+  // the state of before, until the one who hid them hides them again.
+  it('re-applies the results I hid over a broadcast that still shows them, keeping the answer it brings', () => {
+    const before = retro({ polls: [poll('p1', { authorId: ME, revealed: true })] });
+    const after = retro({ polls: [poll('p1', { authorId: ME, revealed: false })] });
+    const ledger: OwnChangeLedger = new Map();
+    registerOwnRetroChanges(ledger, before, after, ME, NOW);
+    const answered = retro({ polls: [poll('p1', { authorId: ME, revealed: true, answers: { [OTHER]: 'yes' } })] });
+    const { merged, divergent } = mergeRemoteRetroSession(answered, after, retroCtx(ledger), noPending());
+    expect(divergent).toBe(true);
+    expect(merged.polls?.[0]).toMatchObject({ revealed: false, answers: { [OTHER]: 'yes' } });
+  });
+
+  // Every poll starts with its results shown: claimed as one with them, a
+  // close showed again what the facilitator hid at the same moment.
+  it('re-applies my close alone, never the results someone else hid meanwhile', () => {
+    const before = retro({ polls: [poll('p1', { authorId: ME, revealed: true })] });
+    const after = retro({ polls: [poll('p1', { authorId: ME, revealed: true, closed: true })] });
+    const ledger: OwnChangeLedger = new Map();
+    registerOwnRetroChanges(ledger, before, after, ME, NOW);
+    const hidden = retro({ polls: [poll('p1', { authorId: ME, revealed: false })] });
+    const { merged, divergent } = mergeRemoteRetroSession(hidden, after, retroCtx(ledger), noPending());
+    expect(divergent).toBe(true);
+    expect(merged.polls?.[0]).toMatchObject({ revealed: false, closed: true });
+
+    // The server carries the close: nothing is left to re-send.
+    const both = retro({ polls: [poll('p1', { authorId: ME, revealed: false, closed: true })] });
+    expect(mergeRemoteRetroSession(both, after, retroCtx(ledger), noPending()).divergent).toBe(false);
+  });
+
   it('keeps my own closing, and my answer given just before it, through a healed snapshot', () => {
     const before = check({ polls: [poll('p1', { authorId: ME })] });
     const answered = check({ polls: [poll('p1', { authorId: ME, answers: { [ME]: 'no' } })] });
@@ -221,6 +251,50 @@ describe('polls in the own-change ledger', () => {
     registerOwnRetroChanges(ledger, before, after, ME, NOW);
     const { merged } = mergeRemoteRetroSession(retro({ polls: [] }), after, retroCtx(ledger), noPending());
     expect(merged.polls).toEqual([]);
+  });
+});
+
+// A card and what was written with it (its kudos, its author's poll) are one
+// thing, and travel in one write: they are lost, kept and healed together.
+describe('a card and what it carries, in the own-change ledger', () => {
+  const card = (id: string) => ({ id, colId: 'c', text: 'Keep the daily?', authorId: ME, groupId: null, votes: [] });
+  const carried = () => retro({
+    tickets: [card('t1'), card('t2')],
+    kudos: [{ ...kudos('k1', ME, OTHER), ticketId: 't2' }],
+    polls: [poll('p1', { authorId: ME, ticketId: 't1' })]
+  });
+
+  it('puts back the card I wrote with its poll and its kudos when a broadcast lost them', () => {
+    const before = retro();
+    const after = carried();
+    const ledger: OwnChangeLedger = new Map();
+    registerOwnRetroChanges(ledger, before, after, ME, NOW);
+    const pending = new Map<string, PendingCreation>(['t1', 't2'].map((id) => [id, { kind: 'ticket', expiresAt: NOW + 60_000 }]));
+    const { merged, divergent } = mergeRemoteRetroSession(retro(), after, retroCtx(ledger), pending);
+    expect(divergent).toBe(true);
+    expect(merged.tickets.map((entry) => entry.id)).toEqual(['t1', 't2']);
+    expect(merged.kudos?.map((entry) => entry.ticketId)).toEqual(['t2']);
+    expect(merged.polls?.map((entry) => entry.ticketId)).toEqual(['t1']);
+  });
+
+  it('brings a card back whole when its deletion is refused: a card’s deletion is not claimed, nor its poll’s with it', () => {
+    const before = carried();
+    const after = retro({ tickets: [], kudos: [], polls: [] });
+    const ledger: OwnChangeLedger = new Map();
+    registerOwnRetroChanges(ledger, before, after, ME, NOW);
+    expect(ledger.size).toBe(0);
+    const { merged, divergent } = mergeRemoteRetroSession(carried(), after, retroCtx(ledger), noPending());
+    expect(divergent).toBe(false);
+    expect(merged.tickets).toHaveLength(2);
+    expect(merged.kudos).toHaveLength(1);
+    expect(merged.polls).toHaveLength(1);
+  });
+
+  it('claims a poll I deleted on its own, its card still there or long gone', () => {
+    const gone = retro({ tickets: [card('t1')], polls: [poll('p1', { authorId: ME, ticketId: 't1' }), poll('p2', { authorId: ME, ticketId: 'deleted-before' }), poll('p3', { authorId: ME, groupId: 'g1' })] });
+    const ledger: OwnChangeLedger = new Map();
+    registerOwnRetroChanges(ledger, gone, { ...gone, polls: [] }, ME, NOW);
+    expect([...ledger.keys()].sort()).toEqual(['pollControl:p1', 'pollControl:p2', 'pollControl:p3']);
   });
 });
 

@@ -8,6 +8,8 @@ const agreements = {
     'Team agreements are the working norms your team commits to: how you meet, decide and help each other. Add them here, or during a retrospective or a health check, where anyone can propose one.',
   'agreements.empty': 'No team agreements yet.',
   'agreements.inForce': 'In force',
+  // An agreement's number, read instead of its bare digit, on every screen.
+  'agreements.number': 'Agreement {number}',
   'agreements.archived': 'Archived',
   'agreements.archivedNone': 'No archived agreements.',
   'agreements.add.label': 'New agreement',

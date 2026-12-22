@@ -1,6 +1,9 @@
 import { createContext } from 'react';
-import type { PollPlace } from '../../../types';
+import type { Language } from '../../../i18n/languages';
+import type { KudosKind, PollPlace, PollPreset, SessionToolFields } from '../../../types';
+import type { KudosRecipientGroup } from '../kudos/kudosRecipients';
 import type { PollView } from '../polls/PollsPanel';
+import type { CardExtra, Refusal } from './cardExtras';
 import type { CardContext } from './cardTools';
 import type { SessionTool } from './SessionToolsDialog';
 import type { ToolId } from './sessionToolsNews';
@@ -10,9 +13,10 @@ import type { ToolId } from './sessionToolsNews';
  * held once by `useSessionTools` in each session type (Session.tsx,
  * HealthCheckSession.tsx) and read here by what draws them: the side panel's
  * rail and drawer, the header's button below lg, each card's tools button,
- * and the polls drawn on a card (CardPolls). Without it (a panel drawn alone,
- * as in its tests) the side panel shows the participants only, and no card
- * draws a tools button or a poll.
+ * the polls drawn on a card (CardPolls), and what a new card can be written
+ * with (CardComposer). Without it (a panel drawn alone, as in its tests) the
+ * side panel shows the participants only, and no card draws a tools button or
+ * a poll.
  */
 
 /** What the side panel's drawer shows: the participants, or one tool. */
@@ -42,6 +46,38 @@ export interface CardPollsController {
   reveal: (pollId: string, revealed: boolean) => void;
 }
 
+/** The kudos a card gives, as the card draws it (KudosBubble). */
+export interface CardKudosView {
+  kind: KudosKind;
+  /** To whom: a name, or "you". */
+  recipient: string;
+}
+
+/**
+ * What a new card can be written with, beside its words (CardComposer, *Written
+ * with the card*): the polls tool's and the kudos tool's own rules.
+ */
+export interface CardComposerController {
+  /** Whom the viewer may thank; null once the facilitator turned kudos off. */
+  recipients: KudosRecipientGroup[] | null;
+  /** Why this person may not be thanked now, said as they are chosen; null when they may. */
+  kudosRefusal: (toId: string) => Refusal | null;
+  /** The name of a person thanked, or "someone" for one nobody knows. */
+  nameOf: (userId: string) => string;
+  /** The answers a preset writes, in `contentLanguage`. */
+  pollAnswers: (preset: PollPreset) => string[];
+  contentLanguage: Language;
+  /**
+   * What the card and what it carries are written as: the card's text, and
+   * the change that adds the poll or the kudos to the same session write
+   * (false when that state may not take it); or what to say of what is wrong.
+   */
+  prepare: (words: string, extra: CardExtra, ticketId: string) => { refusal: Refusal } | { text: string; add: (draft: CardDraft) => boolean };
+}
+
+/** What a write of a card changes beside the card: the slices the tools hold. */
+export type CardDraft = SessionToolFields & { settings?: { readonly isAnonymous?: boolean; kudosDisabled?: boolean } | null };
+
 export interface SessionToolsController {
   /** Agreements, polls and kudos, in that order. */
   tools: SessionToolView[];
@@ -66,6 +102,10 @@ export interface SessionToolsController {
   cardOffersKudos: (authorId: string | null | undefined) => boolean;
   /** The polls each card, or Discuss topic, draws (CardPolls). */
   cardPolls: CardPollsController;
+  /** The kudos each card gives, by the card's id. */
+  cardKudos: ReadonlyMap<string, CardKudosView>;
+  /** What a new card can be written with, beside its words. */
+  cardComposer: CardComposerController;
   isFacilitator: boolean;
   /** Where a tool's ring plays when its news grows: its rail button, and the header's button. */
   ringRef: (target: ToolId | 'header') => (element: HTMLElement | null) => void;

@@ -29,7 +29,7 @@ import { STOP_WORDS } from './insightsStopWords';
 export type CardLanguage = Language | 'unknown';
 
 export interface CardText {
-  /** The card's text, as stored: anything a client wrote. */
+  /** The words typed on the card, as stored: anything a client wrote. */
   text: unknown;
   language: CardLanguage;
 }

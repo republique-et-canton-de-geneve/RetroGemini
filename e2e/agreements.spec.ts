@@ -5,7 +5,8 @@ import { createRetroFromDialog } from './helpers/newRetro';
 
 /**
  * Team agreements (docs/agents/agreements.md): the facilitator keeps them on
- * the Dashboard; in a retrospective and a health check everyone reads them in
+ * the Dashboard, each in force with its number, the same wherever the team
+ * reads it; in a retrospective and a health check everyone reads them in
  * the side panel's drawer, proposes one and gives a straw vote, and the
  * facilitator accepts or rejects it, everyone seeing it live; the Open
  * Actions step reminds the team of them, and the Review steps list the ones
@@ -45,6 +46,9 @@ const openAgreements = async (page: Page) => {
   return drawer;
 };
 
+/** An agreement in a list, after its number, read "Agreement 2": the team's, on every screen. */
+const numbered = (number: number, text: string) => new RegExp(`Agreement ${number}\\s*${text}`);
+
 const proposalRow = (page: Page, text: string) =>
   page.getByTestId('session-tool-drawer').locator('[data-agreement-proposal]').filter({ hasText: text });
 
@@ -56,6 +60,13 @@ test('the facilitator keeps the team agreements on the Dashboard', async ({ page
 
   await addOnDashboard(page, 'We start every meeting on time');
   await addOnDashboard(page, 'Cameras on in planning');
+  await addOnDashboard(page, 'No deploys on Fridays');
+  const inForce = tab.getByRole('region', { name: 'In force' }).getByRole('listitem');
+  await expect(inForce).toHaveText([
+    numbered(1, 'We start every meeting on time'),
+    numbered(2, 'Cameras on in planning'),
+    numbered(3, 'No deploys on Fridays')
+  ]);
 
   await tab.getByRole('button', { name: 'Edit the agreement “Cameras on in planning”' }).click();
   await tab.getByLabel('Agreement text').fill('Cameras on when we can');
@@ -68,8 +79,11 @@ test('the facilitator keeps the team agreements on the Dashboard', async ({ page
   await page.waitForLoadState('networkidle');
   await dismissAnnouncementsIfPresent(page);
   await page.getByRole('button', { name: 'Agreements' }).click();
-  await expect(tab.getByRole('region', { name: 'In force' }).getByText('We start every meeting on time')).toBeVisible({ timeout: 10_000 });
-  await expect(tab.getByRole('region', { name: 'Archived' }).getByText('Cameras on when we can')).toBeVisible();
+  // Archived, an agreement has no number: the next one takes its place.
+  await expect(inForce).toHaveText([numbered(1, 'We start every meeting on time'), numbered(2, 'No deploys on Fridays')], { timeout: 10_000 });
+  const archived = tab.getByRole('region', { name: 'Archived' });
+  await expect(archived.getByText('Cameras on when we can')).toBeVisible();
+  await expect(archived.getByTestId('agreement-number')).toHaveCount(0);
   await audit(page, testInfo, 'dashboard-agreements');
 
   await tab.getByRole('button', { name: 'Delete the agreement “Cameras on when we can”' }).click();
@@ -129,7 +143,7 @@ test.describe('team agreements in a retrospective', () => {
 
     // Everyone reads the team's agreements; a participant proposes one.
     const participantDrawer = await openAgreements(participant);
-    await expect(participantDrawer.getByText('We start on time')).toBeVisible();
+    await expect(participantDrawer.getByTestId('session-agreements').getByRole('listitem')).toHaveText([numbered(1, 'We start on time')]);
     await participantDrawer.getByLabel('Propose an agreement').fill('Cameras on');
     await participantDrawer.getByRole('button', { name: 'Propose' }).click();
     await expect(proposalRow(participant, 'Cameras on').getByText('Waiting for the facilitator')).toBeVisible();
@@ -170,13 +184,17 @@ test.describe('team agreements in a retrospective', () => {
     await facilitator.getByRole('button', { name: 'OPEN ACTIONS', exact: true }).click();
     const reminder = participant.getByTestId('agreements-reminder');
     await expect(reminder).toBeVisible({ timeout: 10_000 });
-    await expect(reminder.getByRole('listitem')).toHaveText(['We start on time', 'Cameras on', 'Rotate the note taker']);
+    await expect(reminder.getByRole('listitem')).toHaveText([
+      numbered(1, 'We start on time'),
+      numbered(2, 'Cameras on'),
+      numbered(3, 'Rotate the note taker')
+    ]);
     await audit(participant, test.info(), 'retro-open-actions-agreements', { scope: reminder });
 
-    // The Review step lists the ones this session accepted.
+    // The Review step lists the ones this session accepted, with the same numbers.
     await facilitator.getByRole('button', { name: 'REVIEW', exact: true }).click();
     const accepted = participant.getByRole('region', { name: 'Agreements accepted in this session' });
-    await expect(accepted.getByRole('listitem')).toHaveText(['Cameras on', 'Rotate the note taker'], { timeout: 10_000 });
+    await expect(accepted.getByRole('listitem')).toHaveText([numbered(2, 'Cameras on'), numbered(3, 'Rotate the note taker')], { timeout: 10_000 });
   });
 });
 
@@ -198,5 +216,5 @@ test('a health check reads and adds team agreements, and lists the ones it accep
   await page.getByRole('button', { name: 'Next: Discuss' }).click();
   await page.getByRole('button', { name: 'Next: Review' }).click();
   const accepted = page.getByRole('region', { name: 'Agreements accepted in this session' });
-  await expect(accepted.getByRole('listitem')).toHaveText(['Ask for help early'], { timeout: 10_000 });
+  await expect(accepted.getByRole('listitem')).toHaveText([numbered(1, 'Ask for help early')], { timeout: 10_000 });
 });

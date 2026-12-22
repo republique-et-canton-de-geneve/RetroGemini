@@ -44,6 +44,20 @@ const kudos: Record<keyof typeof en, string> = {
   'kudos.from': 'Envoyé par {name}',
   'kudos.fromYou': 'De votre part',
   'kudos.someone': 'Quelqu’un',
+  // The first line of a card written to give kudos: content, written in the
+  // session's language (components/session/kudos/kudosCard.ts reads it back by
+  // what stands before and after the name).
+  'kudos.card.words': 'Pour {recipient}\u00a0: {kind}',
+  // The same card on the board, and the field that writes one in a column.
+  'kudos.card.to': 'Pour {recipient}',
+  'kudos.card.toWhom': 'Pour',
+  'kudos.card.search': 'Chercher un nom…',
+  'kudos.card.found_one': '{count} personne',
+  'kudos.card.found_other': '{count} personnes',
+  'kudos.card.nobody': 'Personne ne porte ce nom.',
+  'kudos.card.messagePlaceholder': 'Message facultatif…',
+  'kudos.card.add': 'Ajouter les kudos',
+  'kudos.card.discard': 'Retirer les kudos',
   // Said in a polite live region when the viewer receives one.
   'kudos.received': '{name} vous a envoyé des kudos\u00a0: {kind}',
   'kudos.receivedAnonymous': 'Vous avez reçu des kudos\u00a0: {kind}',

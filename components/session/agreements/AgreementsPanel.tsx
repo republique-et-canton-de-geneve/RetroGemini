@@ -1,13 +1,14 @@
 import React, { useId, useState } from 'react';
 import { useTranslation } from '../../../i18n/I18nContext';
 import type { AgreementProposal, AgreementVote, TeamAgreement } from '../../../types';
-import { AGREEMENT_TEXT_MAX_LENGTH, agreementTally } from '../../../utils/agreements.js';
+import { AGREEMENT_TEXT_MAX_LENGTH, agreementNumbers, agreementTally } from '../../../utils/agreements.js';
 import { CHIP, ERROR_NOTICE, FIELD, FIELD_LABEL, PRIMARY_BUTTON, SECTION_LABEL } from '../../dashboard/dashboardLook';
 import ProposalVoteButtons from '../ProposalVoteButtons';
+import AgreementNumber from './AgreementNumber';
 
 /**
  * The team agreements tool of a session (docs/agents/agreements.md): the
- * agreements in force, a field to add one (the facilitator) or propose one
+ * agreements in force, numbered, a field to add one (the facilitator) or propose one
  * (everyone else), and the proposals with their straw votes and the
  * facilitator's decision. Presentational: useAgreementsTool holds the writes.
  */
@@ -66,6 +67,7 @@ const AgreementsPanel: React.FC<Props> = ({
   const baseId = useId().replace(/:/g, '');
   const [draft, setDraft] = useState(initialDraft ?? '');
   const active = agreements.filter((entry) => !entry.archivedAt);
+  const numbers = agreementNumbers(agreements);
   const fieldId = `${baseId}-field`;
 
   const submit = async (event: React.FormEvent) => {
@@ -95,7 +97,7 @@ const AgreementsPanel: React.FC<Props> = ({
           <ul className="space-y-1.5" data-testid="session-agreements">
             {active.map((entry) => (
               <li key={entry.id} className="flex items-start gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900">
-                <span className="material-symbols-outlined text-base! leading-5 text-indigo-700" aria-hidden="true">handshake</span>
+                <AgreementNumber number={numbers.get(entry.id)} />
                 <span className="min-w-0 wrap-break-word">{entry.text}</span>
               </li>
             ))}

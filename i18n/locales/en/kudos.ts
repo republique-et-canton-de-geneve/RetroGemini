@@ -40,6 +40,20 @@ const kudos = {
   'kudos.from': 'From {name}',
   'kudos.fromYou': 'From you',
   'kudos.someone': 'Someone',
+  // The first line of a card written to give kudos: content, written in the
+  // session's language (components/session/kudos/kudosCard.ts reads it back by
+  // what stands before and after the name).
+  'kudos.card.words': 'To {recipient}: {kind}',
+  // The same card on the board, and the field that writes one in a column.
+  'kudos.card.to': 'To {recipient}',
+  'kudos.card.toWhom': 'To',
+  'kudos.card.search': 'Find a teammate…',
+  'kudos.card.found_one': '{count} person',
+  'kudos.card.found_other': '{count} people',
+  'kudos.card.nobody': 'Nobody by that name.',
+  'kudos.card.messagePlaceholder': 'Optional message…',
+  'kudos.card.add': 'Add the kudos',
+  'kudos.card.discard': 'Remove the kudos',
   // Said in a polite live region when the viewer receives one.
   'kudos.received': '{name} sent you kudos: {kind}',
   'kudos.receivedAnonymous': 'You received kudos: {kind}',

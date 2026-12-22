@@ -119,12 +119,18 @@ export const canDropHeldCard = (
     && (!ticket.groupId || canReadGroup(session, ticket.groupId, viewerId));
 };
 
+const PHASES_SHOWING_EVERY_CARD: readonly string[] = ['GROUP', 'VOTE', 'DISCUSS', 'REVIEW', 'CLOSE'];
+
 /**
- * The guided phases that show every card to everyone, whatever "Reveal cards"
- * says. A retro turned into a board from one of them shows its cards on the
- * board too: switching must not hide what everyone was reading a moment ago.
+ * Whether the session is at a guided phase that shows every card to everyone,
+ * whatever "Reveal cards" says: from Group on. A retro turned into a board from
+ * one of them shows its cards on the board too: switching must not hide what
+ * everyone was reading a moment ago. The steps before Brainstorm draw no card,
+ * but the side panel is on screen there: a card hidden stays so when the
+ * facilitator goes back to one.
  */
-const PHASES_SHOWING_EVERY_CARD: readonly string[] = ['GROUP', 'VOTE', 'DISCUSS', 'REVIEW'];
+export const phaseShowsEveryCard = (session: { phase?: string }): boolean =>
+  PHASES_SHOWING_EVERY_CARD.some((phase) => phase === session.phase);
 
 /**
  * A retro that reached Close is finished and stays finished
@@ -191,7 +197,7 @@ export const recordBoardTypeChange = (session: RetroSession, nextPhase: string):
   const noCardYet = session.tickets.length === 0;
   if (toBoard && !isOpenBoard(session)) {
     if (noCardYet) Object.assign(session.settings, BOARD_TYPE_SETTINGS);
-    else if (PHASES_SHOWING_EVERY_CARD.includes(session.phase)) session.settings.revealBrainstorm = true;
+    else if (phaseShowsEveryCard(session)) session.settings.revealBrainstorm = true;
     session.guidedPhase = session.phase;
   } else if (!toBoard && isOpenBoard(session)) {
     if (noCardYet) Object.assign(session.settings, GUIDED_TYPE_SETTINGS);

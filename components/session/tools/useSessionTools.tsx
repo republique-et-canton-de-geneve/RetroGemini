@@ -5,25 +5,30 @@ import { toLanguage, type Language } from '../../../i18n/languages';
 import type { AgreementProposal, SessionKudos, SessionPoll, SessionToolFields, TeamAgreement } from '../../../types';
 import { readAgreementProposals } from '../../../utils/agreements.js';
 import { builtInHealthCheckModelLanguage } from '../../../utils/healthCheckModelLanguages.js';
-import { kudosDisabled, readKudos } from '../../../utils/kudos.js';
+import { cleanKudosMessage, kudosDisabled, readKudos } from '../../../utils/kudos.js';
 import { readPolls } from '../../../utils/polls.js';
 import { playEffect } from '../../common/motion/effects';
 import { useAgreementsTool, type AgreementSession } from '../agreements/useAgreementsTool';
+import { kudosCardText } from '../kudos/kudosCard';
 import { KUDOS_KIND_LOOK } from '../kudos/kudosKinds';
 import { kudosRecipientGroups } from '../kudos/kudosRecipients';
 import { useKudosTool } from '../kudos/useKudosTool';
 import { usePollsTool } from '../polls/usePollsTool';
 import { isAnonymousSession } from '../sessionAvatars';
+import { kudosByCard, withoutHiddenCards, type CardExtra } from './cardExtras';
 import { cardDraftTexts, cardKudosRecipient, cardPlace, placeStillThere, type CardContext } from './cardTools';
-import type { PanelSection, SessionToolView, SessionToolsController } from './sessionToolsContext';
+import type { CardKudosView, PanelSection, SessionToolView, SessionToolsController } from './sessionToolsContext';
 import SessionToolsDialog, { type SessionTool, type ToolDraft } from './SessionToolsDialog';
 import {
   TOOL_IDS,
+  changeSeenMarks,
   marksOf,
   newsOf,
   readSeenMarks,
-  rememberSeenMarks,
+  resultsMark,
+  takenBackMarks,
   toolItems,
+  type SeenChange,
   type SeenMarks,
   type ToolId
 } from './sessionToolsNews';
@@ -47,6 +52,10 @@ import { useArrivals } from './useArrivals';
  * live region. Neither for a tool on screen, nor before that first state,
  * nor for the quiet seconds after it (useArrivals): the snapshot a
  * reconnection brings back is no news. Nobody is named in an anonymous session.
+ *
+ * What a card hidden from the viewer carries (a poll, a kudos) is hidden with
+ * it: everything here that lists, counts or says reads `listed`, the session
+ * without them, and only the limits and the writes read it whole.
  */
 
 export type ToolsSession = AgreementSession & SessionToolFields & {
@@ -91,11 +100,12 @@ interface Options<S extends ToolsSession> {
    */
   ready?: boolean;
   /**
-   * Whether what a card's tools were opened from still shows to the viewer
-   * (cardTools.ts, `cardStillShown`): the card's dialog closes once it does
-   * not. Omit for a screen whose cards open no tools.
+   * Whether a card, or a Discuss topic's group, shows to the viewer
+   * (cardTools.ts, `cardStillShown`): the dialog its tools opened closes once
+   * it does not, and the poll and the kudos it carries are not listed, nor
+   * news, until it does. Omit for a screen that has no cards.
    */
-  cardShown?: (card: CardContext) => boolean;
+  cardShown?: (card: Partial<CardContext>) => boolean;
   updateSession: (updater: (draft: S) => void) => unknown;
 }
 
@@ -145,6 +155,10 @@ export function useSessionTools<S extends ToolsSession>({
   const { t, language, locale } = useTranslation();
   const current = (session ?? EMPTY_SESSION) as S;
   const sessionId = current.id;
+  // A card that is gone hides nothing: what it carried is listed on its own.
+  const listed = cardShown
+    ? withoutHiddenCards(current, (place) => placeStillThere(current, place) && !cardShown(place))
+    : current;
 
   const anonymous = isAnonymousSession(current);
   const left = useMemo(() => new Set(Array.isArray(current.leftUsers) ? current.leftUsers : []), [current.leftUsers]);
@@ -167,8 +181,11 @@ export function useSessionTools<S extends ToolsSession>({
     : builtInHealthCheckModelLanguage(current.templateId) ?? language;
 
   const agreements = useAgreementsTool({ session: current, sessionKind, teamAgreements, currentUserId, people, isFacilitator, isLive, updateSession });
+  // Declared below, once the marks it changes are read.
+  const ownPollAskedRef = useRef<(pollId: string) => void>(() => undefined);
   const polls = usePollsTool({
     session: current,
+    listed: listed.polls,
     currentUserId,
     activeIds,
     askedByOf: (authorId) => {
@@ -180,10 +197,11 @@ export function useSessionTools<S extends ToolsSession>({
     isLive,
     contentLanguage,
     placeExists: (place) => placeStillThere(current, place),
+    onAsked: (pollId) => ownPollAskedRef.current(pollId),
     updateSession
   });
-  const kudos = useKudosTool({ session: current, currentUserId, recipients, nameOf, anonymous, isFacilitator, isLive, updateSession });
-  const specs: Record<ToolId, SessionTool> = { agreements: agreements.tool, polls: polls.tool, kudos };
+  const kudos = useKudosTool({ session: current, listed: listed.kudos, currentUserId, recipients, nameOf, anonymous, isFacilitator, isLive, updateSession });
+  const specs: Record<ToolId, SessionTool> = { agreements: agreements.tool, polls: polls.tool, kudos: kudos.tool };
 
   // ---- Where the tools are on screen ----
 
@@ -213,7 +231,8 @@ export function useSessionTools<S extends ToolsSession>({
 
   // ---- News ----
 
-  const items = toolItems({ session: current, teamAgreements, viewerId: currentUserId, isFacilitator });
+  const itemsOf = (from: S) => toolItems({ session: from, teamAgreements, viewerId: currentUserId, isFacilitator });
+  const items = itemsOf(listed);
   const seenKey = `${sessionId}\n${currentUserId}`;
   const [seenState, setSeenState] = useState<{ key: string; marks: SeenMarks }>(() => ({ key: seenKey, marks: readSeenMarks(sessionId, currentUserId) }));
   // Another session or viewer on the same screen reads its own marks.
@@ -230,24 +249,51 @@ export function useSessionTools<S extends ToolsSession>({
   const tools: SessionToolView[] = TOOL_IDS.map((id) => ({ ...specs[id], id, news: newsItems[id].length }));
   const totalNews = tools.reduce((sum, tool) => sum + tool.news, 0);
 
+  // Changes what the viewer has seen of a tool, on this screen and in this
+  // browser, each from what it holds: another tab may have seen more since
+  // this one read it.
+  const changeSeen = useCallback((id: ToolId, change: SeenChange) => {
+    changeSeenMarks(sessionId, currentUserId, id, change);
+    setSeenState(({ key, marks }) => ({ key, marks: { ...marks, [id]: new Set(change([...marks[id]])) } }));
+  }, [sessionId, currentUserId]);
+
   // What a tool on screen holds is seen: written once the server's first
-  // state is drawn (a seed from the cache would prune marks it lacks).
+  // state is drawn (a seed from the cache would prune marks it lacks). What
+  // was seen of a card hidden since stays seen, for when it is shown again. A
+  // mark the session takes back (a poll's results hidden) is no longer seen,
+  // the tool on screen or not.
   const marksSignature = TOOL_IDS.map((id) => marksOf(items[id]).join(',')).join('|');
   const shownSignature = [...shown].sort().join(',');
   const itemsRef = useRef(items);
   itemsRef.current = items;
+  const heldItemsRef = useRef(() => items);
+  heldItemsRef.current = () => itemsOf(current);
+  const takenBackRef = useRef<ReadonlySet<string>>(new Set());
+  takenBackRef.current = takenBackMarks(current);
   useEffect(() => {
     if (!ready || !sessionId) return;
-    const updates: Partial<Record<ToolId, Set<string>>> = {};
-    for (const id of shownRef.current) {
-      const marks = marksOf(itemsRef.current[id]);
-      if (sameMarks(marks, seenRef.current[id])) continue;
-      rememberSeenMarks(sessionId, currentUserId, id, marks);
-      updates[id] = new Set(marks);
+    const takenBack = takenBackRef.current;
+    const heldItems = heldItemsRef.current();
+    for (const id of TOOL_IDS) {
+      const onScreen = marksOf(itemsRef.current[id]);
+      const held = new Set(marksOf(heldItems[id]));
+      const change: SeenChange = shownRef.current.has(id)
+        ? (marks) => [...new Set([...onScreen, ...marks.filter((mark) => held.has(mark))])]
+        : (marks) => marks.filter((mark) => !takenBack.has(mark));
+      const known = seenRef.current[id];
+      if (!sameMarks(change([...known]), known)) changeSeen(id, change);
     }
-    if (Object.keys(updates).length === 0) return;
-    setSeenState((previous) => ({ key: previous.key, marks: { ...previous.marks, ...updates } }));
-  }, [ready, sessionId, currentUserId, marksSignature, shownSignature]);
+  }, [ready, sessionId, changeSeen, marksSignature, shownSignature]);
+
+  // Results the viewer shows from a card, or from the start of a poll they
+  // write with one, are no news to them, though no tool is on screen: seen at
+  // their press, in the render that shows them.
+  const seeResults = (pollId: string) => changeSeen('polls', (marks) => [...marks, resultsMark(pollId)]);
+  ownPollAskedRef.current = seeResults;
+  const revealOnCard = (pollId: string, revealed: boolean) => {
+    polls.reveal(pollId, revealed);
+    if (revealed) seeResults(pollId);
+  };
 
   // ---- Rings and the live region ----
 
@@ -270,13 +316,17 @@ export function useSessionTools<S extends ToolsSession>({
     playEffect(ringTargets.current.get(id), 'fx-ring');
     playEffect(ringTargets.current.get('header'), 'fx-ring');
   };
-  // An item with its marks: seen, then news again because something changed
-  // about it (a poll's results shown, its close, a decision on a proposal),
-  // it arrives anew and rings again. The same item and marks never ring twice.
-  const newsKeys = (id: ToolId) => newsItems[id].map((item) => ({ id: `${item.key}\n${item.marks.join(' ')}` }));
-  useArrivals({ items: newsKeys('agreements'), isLive, ready, onArrive: () => ring('agreements') });
-  useArrivals({ items: newsKeys('polls'), isLive, ready, onArrive: () => ring('polls') });
-  useArrivals({ items: newsKeys('kudos'), isLive, ready, onArrive: () => ring('kudos') });
+  // An item and each of its marks not seen: one that comes rings (a poll's
+  // results shown, its close, a decision on a proposal), and rings again once
+  // it went and came back, as the count does. One that goes (the results
+  // hidden) says nothing new, and never rings, nor does the viewer's own poll
+  // as they ask it, though it waits for their answer.
+  const newsKeys = (id: ToolId) => newsItems[id]
+    .flatMap((item) => [...(item.own ? [] : [item.key]), ...item.marks.filter((mark) => !seen[id].has(mark))])
+    .map((entry) => ({ id: entry }));
+  useArrivals({ items: newsKeys('agreements'), isLive, ready, forgetGone: true, onArrive: () => ring('agreements') });
+  useArrivals({ items: newsKeys('polls'), isLive, ready, forgetGone: true, onArrive: () => ring('polls') });
+  useArrivals({ items: newsKeys('kudos'), isLive, ready, forgetGone: true, onArrive: () => ring('kudos') });
 
   // Numbered, so each line replaces the last: the same words set again
   // change nothing, and a live region speaks only when its content changes.
@@ -293,7 +343,7 @@ export function useSessionTools<S extends ToolsSession>({
   };
 
   useArrivals({
-    items: (readKudos(current.kudos) as SessionKudos[]).filter((entry) => entry.toId === currentUserId),
+    items: (readKudos(listed.kudos) as SessionKudos[]).filter((entry) => entry.toId === currentUserId),
     isLive,
     ready,
     onArrive: (arrived) => {
@@ -304,7 +354,7 @@ export function useSessionTools<S extends ToolsSession>({
     }
   });
   useArrivals({
-    items: (readPolls(current.polls) as SessionPoll[]).filter((entry) => entry.authorId !== currentUserId),
+    items: (readPolls(listed.polls) as SessionPoll[]).filter((entry) => entry.authorId !== currentUserId),
     isLive,
     ready,
     onArrive: (arrived) => {
@@ -397,8 +447,8 @@ export function useSessionTools<S extends ToolsSession>({
       ...(recipientId ? [{
         id: 'kudos',
         label: t('kudos.tab'),
-        icon: kudos.icon,
-        render: () => kudos.render(draft.recipientId === undefined ? undefined : { recipientId: draft.recipientId, onUsed: () => dropDraft('recipientId') })
+        icon: kudos.tool.icon,
+        render: () => kudos.tool.render(draft.recipientId === undefined ? undefined : { recipientId: draft.recipientId, onUsed: () => dropDraft('recipientId') })
       }] : []),
       {
         id: 'agreements',
@@ -427,6 +477,23 @@ export function useSessionTools<S extends ToolsSession>({
     );
   }
 
+  // ---- What a card is written with, and draws ----
+
+  const cardKudos = useMemo(() => kudosByCard({ kudos: current.kudos }), [current.kudos]);
+  const cardKudosViews = new Map<string, CardKudosView>([...cardKudos].map(([ticketId, entry]) =>
+    [ticketId, { kind: entry.kind, recipient: entry.toId === currentUserId ? t('kudos.you') : nameOf(entry.toId) }]));
+
+  const prepareCard: SessionToolsController['cardComposer']['prepare'] = (words, extra: CardExtra, ticketId) => {
+    if (extra.kind === 'poll') {
+      const prepared = polls.prepare(cardDraftTexts(words).question, extra.preset, extra.options, { ticketId });
+      return 'refusal' in prepared ? prepared : { text: words, add: prepared.add };
+    }
+    const prepared = kudos.prepare(extra.kudos, extra.toId, cleanKudosMessage(words), ticketId);
+    return 'refusal' in prepared
+      ? prepared
+      : { text: kudosCardText(contentLanguage, extra.kudos, nameOf(extra.toId), words), add: prepared.add };
+  };
+
   const controller: SessionToolsController = {
     tools,
     totalNews,
@@ -441,7 +508,16 @@ export function useSessionTools<S extends ToolsSession>({
     expandPanel: () => setSection(lastSectionRef.current),
     openTool,
     cardOffersKudos: (authorId) => kudosRecipientOf(authorId) !== null,
-    cardPolls: { of: polls.viewsAt, total: polls.total, isLive, answer: polls.answer, reveal: polls.reveal },
+    cardPolls: { of: polls.viewsAt, total: polls.total, isLive, answer: polls.answer, reveal: revealOnCard },
+    cardKudos: cardKudosViews,
+    cardComposer: {
+      recipients: kudosOff ? null : recipients,
+      kudosRefusal: kudos.refusalOf,
+      nameOf,
+      pollAnswers: polls.answersOf,
+      contentLanguage,
+      prepare: prepareCard
+    },
     isFacilitator,
     ringRef
   };

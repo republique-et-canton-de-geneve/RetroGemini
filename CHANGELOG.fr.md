@@ -4,6 +4,11 @@ French translation of `CHANGELOG.md`, shown in the "What's New" list to readers
 whose interface is in French. `CHANGELOG.md` is the source; this file only
 translates the releases it already lists.
 
+## [56.0] - 2026-12-22
+
+### Added
+- Lancez un sondage rapide ou envoyez des kudos là même où vous écrivez une carte, à l'étape Brainstorming et sur un tableau ouvert : choisissez des réponses toutes prêtes ou les vôtres et tapez votre question, ou choisissez le type de kudos et la personne à remercier, avec un message si vous le souhaitez, et chacun retrouve le sondage ou les kudos sur la carte ; voyez les résultats d'un sondage rapide dès son lancement, à mesure que les réponses arrivent, la personne qui l'a lancé ou le facilitateur pouvant toujours les masquer ; et désignez chaque accord de votre équipe par son numéro, le même sur le tableau de bord et dans chaque session
+
 ## [55.0] - 2026-12-21
 
 ### Added

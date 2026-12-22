@@ -6,7 +6,7 @@ import { formatPercent } from '../../dashboard/insights/insightsFormat';
 import { cardDraftTexts } from '../tools/cardTools';
 import { SessionToolsContext, type CardPollsController } from '../tools/sessionToolsContext';
 import type { PollView } from './PollsPanel';
-import { POLL_CONTROL, POLL_CONTROL_LOCKED } from './pollLook';
+import { COUNT_ROOM, POLL_CONTROL, POLL_CONTROL_LOCKED } from './pollLook';
 
 /**
  * The polls asked from one card, or one Discuss topic's group, drawn and
@@ -59,7 +59,7 @@ const ROW = 'relative flex flex-wrap items-start gap-x-2 gap-y-0.5 overflow-hidd
 // the row's end: in a group's small card on a 320px phone, 53px were left
 // beside "1 · 100%", and "Strongly disagree" broke inside both its words.
 const ANSWER_WORDS = 'relative min-w-0 grow basis-20 wrap-break-word';
-const ANSWER_COUNT = 'relative ml-auto shrink-0 text-xs leading-5 tabular-nums text-slate-700';
+const ANSWER_COUNT = `relative ml-auto shrink-0 text-xs leading-5 tabular-nums text-slate-700 ${COUNT_ROOM}`;
 const ROW_ON = 'border-indigo-600 ring-1 ring-indigo-600';
 const ROW_OFF = 'border-slate-200';
 const ROW_OPEN = 'cursor-pointer hover:border-slate-400';
@@ -81,6 +81,7 @@ const CardPoll: React.FC<{ view: PollView; words: string; polls: CardPollsContro
   // them, it only said them again.
   const asksOther = question !== cardDraftTexts(words).question;
   const results = new Map(tally.options.map((option) => [option.id, option]));
+  const widestCount = t('polls.card.result', { count: polls.total, share: formatPercent(1, locale) });
 
   return (
     <div className="rounded-lg border border-slate-200 bg-white p-2 text-slate-900" data-poll-id={poll.id}>
@@ -145,7 +146,7 @@ const CardPoll: React.FC<{ view: PollView; words: string; polls: CardPollsContro
                 <span id={labelId} className={ANSWER_WORDS}>{option.label}</span>
                 {revealed && result && (
                   <>
-                    <span aria-hidden="true" className={ANSWER_COUNT}>
+                    <span aria-hidden="true" className={ANSWER_COUNT} data-widest={widestCount}>
                       {t('polls.card.result', { count: result.count, share })}
                     </span>
                     <span id={resultId} className="sr-only">{tp('polls.optionResult', result.count, { share })}</span>

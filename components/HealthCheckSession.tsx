@@ -523,11 +523,11 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
     // credential does not, so editing stays paused until the user logs in
     // again (audit H12).
     const unsubConn = syncService.onConnectionChange((connected) => {
-      // Pause the own-change claim clock while offline — see Session.tsx.
+      // Pause the clock of what is not confirmed while offline — see Session.tsx.
       if (!connected) {
         if (offlineSinceRef.current === null) offlineSinceRef.current = Date.now();
       } else if (offlineSinceRef.current !== null) {
-        extendOwnChanges(ownChangesRef.current, Date.now() - offlineSinceRef.current);
+        extendOwnChanges(pendingCreationsRef.current, ownChangesRef.current, Date.now() - offlineSinceRef.current);
         offlineSinceRef.current = null;
       }
       const live = isSessionLive(connected, joinDeniedRef.current);

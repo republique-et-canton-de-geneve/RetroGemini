@@ -1,6 +1,6 @@
 import type { PollPlace, RetroSession } from '../../../types';
 import { AGREEMENT_TEXT_MAX_LENGTH, oneLine } from '../../../utils/agreements.js';
-import { canReadCard, canReadGroup, isOpenBoard } from '../../../utils/openBoard';
+import { canReadCard, canReadGroup, phaseShowsEveryCard } from '../../../utils/openBoard';
 import { POLL_QUESTION_MAX_LENGTH } from '../../../utils/polls.js';
 import { cutCodeUnits } from '../../../utils/textCut.js';
 
@@ -46,18 +46,20 @@ export const placeStillThere = (session: { tickets?: unknown; groups?: unknown }
 
 /**
  * Whether what a card's tools were opened from still shows to this viewer:
- * the card, or the topic's group, is still there, and neither a board nor a
- * Brainstorm that hides the cards hides it from them (a group is read whole,
+ * the card, or the topic's group, is still there, and is not hidden from them
+ * on a board, in Brainstorm or in a step before it (a group is read whole,
  * openBoard.ts). Its words are quoted and prefilled, and a poll or an
  * agreement sent from a card its viewer can no longer read would say what it
- * holds. A card naming neither keeps its tools.
+ * holds; and so would the poll and the kudos it carries, listed in the side
+ * panel (cardExtras.ts, `withoutHiddenCards`). A card naming neither keeps
+ * its tools.
  */
 export const cardStillShown = (
   session: Pick<RetroSession, 'phase' | 'settings' | 'tickets' | 'groups'>,
-  card: CardContext,
+  card: Partial<CardContext>,
   viewerId: string
 ): boolean => {
-  const hidesCards = isOpenBoard(session) || session.phase === 'BRAINSTORM';
+  const hidesCards = !phaseShowsEveryCard(session);
   if (card.groupId !== undefined) {
     const groupId = card.groupId;
     return session.groups.some((group) => group.id === groupId)

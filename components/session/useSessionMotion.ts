@@ -36,6 +36,10 @@ export const MOTION_HOOKS = Object.freeze({
   reaction: 'data-reaction',
   /** The vote number a card's or group's control shows this viewer (no value). */
   voteCount: 'data-vote-count',
+  /** The bubble of a card that gives kudos: their kind (KudosBubble). */
+  kudos: 'data-kudos-bubble',
+  /** The badge in that bubble (no value). */
+  kudosBadge: 'data-kudos-badge',
 });
 
 /** A card's words, inside its root (the class is kept on that element: the reveal and the tests read it). */
@@ -246,8 +250,9 @@ function playSessionMotion(
     if (shown.length >= MAX_REVEALED_AT_ONCE) break;
     const card = cardOf(id);
     if (!card || !inWindow(card)) continue;
-    const text = partOf(card, CARD_TEXT_SELECTOR);
-    if (text) shown.push(text);
+    // Kudos are shown whole, badge and all, with a message or without.
+    const words = partOf(card, `[${MOTION_HOOKS.kudos}]`) ?? partOf(card, CARD_TEXT_SELECTOR);
+    if (words) shown.push(words);
   }
 
   for (const id of [...motion.arrivedCards, ...motion.ownCards]) {
@@ -255,6 +260,7 @@ function playSessionMotion(
     if (!card) continue;
     playEffect(card, 'fx-card-in');
     playEffect(card, 'fx-ring', ringOptions(card));
+    playEffect(partOf(card, `[${MOTION_HOOKS.kudosBadge}]`), 'fx-pop');
   }
 
   staggerDelays(shown.length, REVEAL_STEP_MS, REVEAL_CAP_MS).forEach((delay, index) => {

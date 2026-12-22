@@ -1,18 +1,18 @@
 import type { SessionKudos, SessionPoll, SessionToolFields } from '../../../types';
 import { readKudos } from '../../../utils/kudos.js';
-import { answerOf, readPolls } from '../../../utils/polls.js';
+import { answerOf, pollPlace, readPolls } from '../../../utils/polls.js';
 
 /**
  * Kudos and quick polls in the own-change ledger (mergeRemoteSession.ts,
  * docs/agents/realtime.md, docs/agents/session-tools.md): one slice per own
- * new kudos, per own new poll, per own answer, per poll the viewer revealed,
- * hid, closed or deleted (its author or the facilitator), and the
- * facilitator's kudos switch. `registerOwnRetroChanges` and
- * `registerOwnHealthCheckChanges` claim them through `registerOwnToolChanges`;
- * both merges re-apply them through `mergeOwnToolChanges`, which only ever
- * touches what the viewer did.
+ * new kudos, per own new poll, per own answer, per poll whose results the
+ * viewer showed or hid, per poll they closed or deleted (its author or the
+ * facilitator), and the facilitator's kudos switch.
+ * `registerOwnRetroChanges` and `registerOwnHealthCheckChanges` claim them
+ * through `registerOwnToolChanges`; both merges re-apply them through
+ * `mergeOwnToolChanges`, which only ever touches what the viewer did.
  *
- * Two rules decide a race:
+ * Four rules decide a race:
  *  - a poll someone else deleted is never brought back by a control the
  *    viewer had claimed on it, and a poll the viewer deleted is taken out of a
  *    broadcast that still carries it;
@@ -21,16 +21,27 @@ import { answerOf, readPolls } from '../../../utils/polls.js';
  *    longer re-applied to it; and a broadcast older than the state on screen
  *    (several pods) never reopens a poll the screen holds closed, whoever
  *    closed it. The server holds the newer state then, so nothing is re-sent
- *    for it, as for the review summary in mergeRemoteSession.ts.
+ *    for it, as for the review summary in mergeRemoteSession.ts;
+ *  - a close says nothing of the results: every poll starts with them shown,
+ *    and a close re-applied with them showed again what someone else had
+ *    hidden at the same moment;
+ *  - a poll that goes with its card is not claimed, as a card's deletion is
+ *    not: a refused write brings the card back, and the poll asked with it
+ *    must come back too (cardExtras.ts, `deleteCard`).
  */
 
 const kudosKey = (kudosId: string) => `kudos:${kudosId}`;
 const pollKey = (pollId: string) => `poll:${pollId}`;
 const answerKey = (pollId: string) => `pollAnswer:${pollId}`;
+const revealKey = (pollId: string) => `pollReveal:${pollId}`;
 const controlKey = (pollId: string) => `pollControl:${pollId}`;
 const KUDOS_SWITCH_KEY = 'kudosSwitch';
 
-type ToolSession = SessionToolFields & { settings?: { kudosDisabled?: boolean } | null };
+type ToolSession = SessionToolFields & {
+  settings?: { kudosDisabled?: boolean } | null;
+  /** A retrospective's cards: whether a poll went with the card it was asked on. */
+  tickets?: unknown;
+};
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -38,8 +49,18 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> =>
 const idOf = (entry: unknown): string | undefined =>
   (isPlainObject(entry) && typeof entry.id === 'string' ? entry.id : undefined);
 
-// What the author or the facilitator controls on a poll, as one comparable value.
-const controlOf = (poll: Partial<SessionPoll>) => `${poll.revealed === true}|${poll.closed === true}`;
+// What the author or the facilitator controls on a poll, an absent flag read as `false`.
+const sameResults = (a: Partial<SessionPoll>, b: Partial<SessionPoll>) => (a.revealed === true) === (b.revealed === true);
+const sameClose = (a: Partial<SessionPoll>, b: Partial<SessionPoll>) => (a.closed === true) === (b.closed === true);
+
+const holdsCard = (session: ToolSession, ticketId: string): boolean =>
+  Array.isArray(session.tickets) && session.tickets.some((entry) => idOf(entry) === ticketId);
+
+// Whether this change took the poll away with the card it was asked on.
+const wentWithItsCard = (poll: SessionPoll, before: ToolSession, after: ToolSession): boolean => {
+  const place = pollPlace(poll);
+  return !!place && 'ticketId' in place && holdsCard(before, place.ticketId) && !holdsCard(after, place.ticketId);
+};
 
 const switchOf = (session: ToolSession): boolean | undefined =>
   (isPlainObject(session.settings) && typeof session.settings.kudosDisabled === 'boolean' ? session.settings.kudosDisabled : undefined);
@@ -72,14 +93,15 @@ export const registerOwnToolChanges = (
     const was = previous.get(id);
     if (!was) {
       if (poll.authorId === userId) claim(pollKey(id));
-    } else if (controlOf(was) !== controlOf(poll)) {
-      claim(controlKey(id));
+    } else {
+      if (!sameResults(was, poll)) claim(revealKey(id));
+      if (!sameClose(was, poll)) claim(controlKey(id));
     }
     if (answerOf(was, userId) !== answerOf(poll, userId)) claim(answerKey(id));
   }
-  // Deleted by this change: the viewer is its author or the facilitator.
-  for (const id of previous.keys()) {
-    if (!next.has(id)) claim(controlKey(id));
+  // Deleted by this change, on its own: the viewer is its author or the facilitator.
+  for (const [id, poll] of previous) {
+    if (!next.has(id) && !wentWithItsCard(poll, before, after)) claim(controlKey(id));
   }
 
   if (switchOf(before) !== switchOf(after)) claim(KUDOS_SWITCH_KEY);
@@ -145,8 +167,12 @@ export const mergeOwnToolChanges = (
     const own = id === undefined ? undefined : mine.get(id);
     if (!own || !isPlainObject(entry) || id === undefined) return entry;
     let next: Record<string, unknown> = entry;
-    if (wins(controlKey(id), controlOf(own) === controlOf(entry as Partial<SessionPoll>))) {
-      next = { ...next, revealed: own.revealed === true, closed: own.closed === true || entry.closed === true };
+    if (wins(revealKey(id), sameResults(own, entry as Partial<SessionPoll>))) {
+      next = { ...next, revealed: own.revealed === true };
+      pollsChanged = true;
+    }
+    if (wins(controlKey(id), sameClose(own, entry as Partial<SessionPoll>))) {
+      next = { ...next, closed: true };
       pollsChanged = true;
     }
     // Closing is final: a broadcast older than the screen's state never

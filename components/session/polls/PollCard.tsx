@@ -5,19 +5,19 @@ import { CHIP } from '../../dashboard/dashboardLook';
 import { formatPercent } from '../../dashboard/insights/insightsFormat';
 import { WORD_BAR, WORD_TRACK } from '../../dashboard/insights/insightsLook';
 import PollDeleteDialog from './PollDeleteDialog';
-import { POLL_CONTROL, POLL_CONTROL_LOCKED, POLL_FOCUS_RING } from './pollLook';
+import { COUNT_ROOM, POLL_CONTROL, POLL_CONTROL_LOCKED, POLL_FOCUS_RING } from './pollLook';
 
 /**
  * One poll of the Polls tab (docs/agents/session-tools.md): its question, who
  * asked it (not in an anonymous session), how many of the participants
- * answered, the viewer's own answer while it is open, and its results once
- * revealed, as a list whose counts and shares are written out (the bars are
- * decoration). Who answered what is never shown. Its author and the
- * facilitator show or hide the results, close it and delete it. A poll asked
- * from a card says so in words while that card, or its group, is still there
- * ("On a card"): it is drawn and answered there too (CardPolls). Never a word
- * of the card: a card hidden from the viewer, or a poll asked from a card the
- * viewer cannot read, would tell what it holds.
+ * answered, the viewer's own answer while it is open, and its results while
+ * they are shown (from the start, unless hidden), as a list whose counts and
+ * shares are written out (the bars are decoration). Who answered what is never
+ * shown. Its author and the facilitator hide or show the results, close it and
+ * delete it. A poll asked from a card says so in words while that card, or its
+ * group, is still there ("On a card"): it is drawn and answered there too
+ * (CardPolls). Never a word of the card: a card hidden from the viewer, or a
+ * poll asked from a card the viewer cannot read, would tell what it holds.
  *
  * Closing takes "Close poll" away, and moves the poll below the open ones:
  * the focus it held goes to the poll's results button, which stays, once the
@@ -77,6 +77,7 @@ const PollCard: React.FC<Props> = ({ poll, tally, total, myAnswer, askedBy, mayC
   const locked = closed || !isLive;
   const control = isLive ? POLL_CONTROL : POLL_CONTROL_LOCKED;
   const lockedControl = isLive ? undefined : true;
+  const widestCount = tp('polls.optionResult', total, { share: formatPercent(1, locale) });
 
   // After the commit that draws the close: the card may have moved meanwhile.
   // A close that was not applied puts the request down, so a later close by
@@ -144,7 +145,7 @@ const PollCard: React.FC<Props> = ({ poll, tally, total, myAnswer, askedBy, mayC
             <li key={option.id}>
               <span className="flex items-baseline justify-between gap-3">
                 <span className="min-w-0 text-sm text-slate-900 wrap-break-word">{option.label}</span>
-                <span className="shrink-0 text-xs tabular-nums text-slate-700">
+                <span className={`shrink-0 text-xs tabular-nums text-slate-700 ${COUNT_ROOM}`} data-widest={widestCount}>
                   {tp('polls.optionResult', option.count, { share: formatPercent(option.share, locale) })}
                 </span>
               </span>

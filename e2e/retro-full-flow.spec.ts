@@ -281,8 +281,8 @@ test.describe('Full Retrospective Flow', () => {
     await participant.keyboard.press('Enter');
     await waitForSync();
 
-    // Verify "Press Enter to add" hint is visible
-    await expect(facilitator.getByText('Press Enter to add').first()).toBeVisible({ timeout: 5_000 });
+    // The field says how to add a card, written beside it where a column has the room
+    await expect(facilitatorTextareas.nth(0)).toHaveAccessibleDescription('Press Enter to add');
 
     // Test the "Add idea" button as an alternative to pressing Enter
     await facilitatorTextareas.nth(0).click();

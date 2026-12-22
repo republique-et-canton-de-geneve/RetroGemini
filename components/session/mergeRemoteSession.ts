@@ -308,15 +308,20 @@ const pruneOwnChanges = (ledger: OwnChangeLedger, now: number) => {
 // user's edit at exactly the moment the re-join snapshot is about to overwrite
 // it. The components call this with the duration they spent disconnected.
 //
+// The creations still waiting for the server keep the same clock: a card
+// written with a poll or kudos is one write (docs/agents/session-tools.md), and
+// a cut of over a minute brought back the poll, a claim, without its card, a
+// creation — with the words of a card that no longer hid them.
+//
 // The trade is deliberate: a claim that survives a long reconnect can also
 // re-assert a value another client of the same user has since changed. That
 // possibility is not new — before the ledger the local value won unconditionally
 // and forever — and losing the user's own edit is the more likely error of the
 // two, since it needs one browser rather than two.
-const extendOwnChanges = (ledger: OwnChangeLedger, offlineMs: number) => {
+const extendOwnChanges = (pending: Map<string, PendingCreation>, ledger: OwnChangeLedger, offlineMs: number) => {
   if (!(offlineMs > 0)) return;
-  for (const claim of ledger.values()) {
-    claim.expiresAt += offlineMs;
+  for (const entry of [...pending.values(), ...ledger.values()]) {
+    entry.expiresAt += offlineMs;
   }
 };
 

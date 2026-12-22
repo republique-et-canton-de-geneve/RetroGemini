@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   AGREEMENT_SOURCE_NAME_MAX_LENGTH,
   AGREEMENT_TEXT_MAX_LENGTH,
+  agreementNumbers,
   agreementsAcceptedIn,
   agreementTally,
   cleanAgreementSourceName,
@@ -21,7 +22,8 @@ const LONE_SURROGATE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[
 /**
  * The rules the agreement routes and the screens share (AGENTS.md, *Team
  * agreements*): what a valid text, id and vote are, which agreements a
- * session mirrors, and how a proposal's decision is read.
+ * session mirrors, the number each one in force is shown with, and how a
+ * proposal's decision is read.
  */
 
 const agreement = (id: string, extra: Record<string, unknown> = {}) => ({ id, text: `Text ${id}`, createdAt: 1, ...extra });
@@ -125,6 +127,36 @@ describe('what a session shows', () => {
 
   it('lists the agreements accepted in one session', () => {
     expect(agreementsAcceptedIn(list, 's1').map((a) => a.id)).toEqual(['c', 'd']);
+  });
+});
+
+describe('agreementNumbers', () => {
+  const list = [
+    agreement('a'),
+    agreement('b', { archivedAt: 5 }),
+    agreement('c', { archivedAt: 6, source: { kind: 'retrospective', id: 's1', name: 'Retro 1' } }),
+    agreement('d', { source: { kind: 'retrospective', id: 's1', name: 'Retro 1' } }),
+    agreement('e')
+  ];
+
+  it('numbers the agreements in force from 1, in the list’s order, and no archived one', () => {
+    expect([...agreementNumbers(list)]).toEqual([['a', 1], ['d', 2], ['e', 3]]);
+  });
+
+  it('gives the same numbers to a session’s copy of the list, whichever session it is', () => {
+    expect([...agreementNumbers(sessionAgreementMirror(list, 's1'))]).toEqual([...agreementNumbers(list)]);
+    expect([...agreementNumbers(sessionAgreementMirror(list, 'other'))]).toEqual([...agreementNumbers(list)]);
+  });
+
+  it('closes the gap when one is archived, and gives it back its place once restored', () => {
+    const archived = list.map((entry) => (entry.id === 'a' ? { ...entry, archivedAt: 9 } : entry));
+    expect([...agreementNumbers(archived)]).toEqual([['d', 1], ['e', 2]]);
+    expect(agreementNumbers(list).get('a')).toBe(1);
+  });
+
+  it('counts nothing it cannot read', () => {
+    expect([...agreementNumbers([null, { id: 'x' }, agreement('a'), 'text', agreement('b')])]).toEqual([['a', 1], ['b', 2]]);
+    expect(agreementNumbers(undefined).size).toBe(0);
   });
 });
 

@@ -4,6 +4,8 @@ import { act, render, screen, fireEvent, within } from '@testing-library/react';
 import type { SessionKudos, SessionPoll } from '../types';
 import { KUDOS_PER_SESSION_MAX } from '../utils/kudos.js';
 import LanguageProvider from '../i18n/LanguageProvider';
+import { formatPercent } from '../components/dashboard/insights/insightsFormat';
+import { COUNT_ROOM } from '../components/session/polls/pollLook';
 import { SEEN_STORAGE_KEY } from '../components/session/tools/sessionToolsNews';
 import { breakStorage } from './helpers/brokenStorage';
 import { prefersMotion, restoreMotionPreference } from './helpers/motionPreference';
@@ -15,9 +17,10 @@ import { ToolsHarness as Harness, type HarnessSession as Session } from './helpe
  * (`useSessionTools`): the header's button says what is new in every tool and
  * opens the tools dialog there; a kudos thanks someone else (never oneself,
  * three times at most), a poll is answered once and changed until closed, its
- * results hidden until revealed and never by person, and an anonymous session
- * never says who sent a kudos or asked a poll. The one live region says what
- * arrived, never for a tool on screen.
+ * results shown from the start unless its author or the facilitator hides
+ * them, and never by person, and an anonymous session never says who sent a
+ * kudos or asked a poll. The one live region says what arrived, never for a
+ * tool on screen.
  */
 
 vi.mock('../services/dataService', () => ({
@@ -185,6 +188,21 @@ describe('the session tools button', () => {
     openTab('Kudos');
     act(() => setSession(base({ kudos: [kudos('k1', 'ben', 'fac'), kudos('k2', 'fac', 'ben'), kudos('k3', 'ben', 'ana')] })));
     expect(headerButton()).not.toHaveClass('fx-ring');
+  });
+
+  it('plays no ring for a poll the viewer asks themselves, though it waits for their answer', () => {
+    prefersMotion('no-preference');
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(10_000);
+    let setSession: (session: Session) => void = () => undefined;
+    render(<Harness initial={base()} userId="ana" onSession={(set) => { setSession = set; }} />);
+    act(() => setSession(base({ polls: [] })));
+    vi.setSystemTime(20_000);
+    act(() => setSession(base({ polls: [poll('p1', { authorId: 'ana' })] })));
+    expect(headerButton()).toHaveAccessibleName(`${BUTTON_NAME}. 1 new`);
+    expect(headerButton()).not.toHaveClass('fx-ring');
+    act(() => setSession(base({ polls: [poll('p1', { authorId: 'ana' }), poll('p2')] })));
+    expect(headerButton()).toHaveClass('fx-ring');
   });
 });
 
@@ -453,6 +471,22 @@ describe('quick polls', () => {
     expect(announcer().firstChild).toBe(line);
   });
 
+  // With several pods, a broadcast can be older than the state on screen. The
+  // rail's ring follows what comes back; the live region says a thing once.
+  it('does not say again a poll gone from one broadcast and back in the next', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(10_000);
+    let setSession: (session: Session) => void = () => undefined;
+    render(<Harness initial={base()} userId="ana" onSession={(set) => { setSession = set; }} />);
+    vi.setSystemTime(20_000);
+    act(() => setSession(base({ polls: [poll('p1')] })));
+    const line = announcer().firstChild;
+    expect(line).toHaveTextContent(/^Ben asked a poll: Ship on Friday p1\?$/);
+    act(() => setSession(base()));
+    act(() => setSession(base({ polls: [poll('p1')] })));
+    expect(announcer().firstChild).toBe(line);
+  });
+
   // One state can bring arrivals in several tools (two broadcasts drawn at
   // once, as Socket.IO's polling fallback can deliver them): the newest is
   // said, whichever tool it is in, not the last tool's.
@@ -488,7 +522,7 @@ describe('quick polls', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'New poll' }));
     expect(within(dialog).getByLabelText('Question')).toHaveFocus();
     fireEvent.change(within(dialog).getByLabelText('Question'), { target: { value: '  Ship   on Friday? ' } });
-    fireEvent.change(within(dialog).getByLabelText('Answers'), { target: { value: 'agreement' } });
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Strongly agree to strongly disagree' }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create the poll' }));
     const created = sent.at(-1)!.polls![0];
     expect(created).toMatchObject({ authorId: 'ana', question: 'Ship on Friday?', preset: 'agreement' });
@@ -496,6 +530,27 @@ describe('quick polls', () => {
       'Tout à fait d’accord', 'D’accord', 'Ni d’accord ni pas d’accord', 'Pas d’accord', 'Pas du tout d’accord'
     ]);
     expect(within(dialog).getByRole('button', { name: 'New poll' })).toHaveFocus();
+  });
+
+  // All in view, one press each, in the order the column's field lists them
+  // (PollPicker): a closed list said nothing of what a poll can offer.
+  it('lists every set of answers a poll can offer, options of one’s own first, “Yes / No” chosen', () => {
+    render(<Harness initial={base()} userId="ana" />);
+    const dialog = openTab('Polls');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'New poll' }));
+    const answers = within(dialog).getByRole('group', { name: 'Answers' });
+    const radios = within(answers).getAllByRole('radio');
+    expect(radios.map((radio) => radio.closest('label')!.textContent)).toEqual([
+      'Options of my own', 'Yes / No', 'Agree / Disagree', 'Strongly agree to strongly disagree', 'Very likely to very unlikely',
+      'Very satisfied to very dissatisfied', 'T-shirt sizes, XS to XL', '0 to 5'
+    ]);
+    expect(within(answers).getByRole('radio', { checked: true })).toHaveAccessibleName('Yes / No');
+    expect(within(dialog).queryByRole('textbox', { name: 'Option 1' })).not.toBeInTheDocument();
+    // Chosen, their fields open right under them.
+    fireEvent.click(radios[0]);
+    const first = within(answers).getByRole('textbox', { name: 'Option 1' });
+    expect(radios[0].compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(first.compareDocumentPosition(radios[1]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('writes a health check’s preset in its built-in model’s language', () => {
@@ -516,7 +571,7 @@ describe('quick polls', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create the poll' }));
     expect(within(dialog).getByRole('alert')).toHaveTextContent('Write a question.');
     fireEvent.change(within(dialog).getByLabelText('Question'), { target: { value: 'Lunch?' } });
-    fireEvent.change(within(dialog).getByLabelText('Answers'), { target: { value: 'custom' } });
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Options of my own' }));
     fireEvent.change(within(dialog).getByLabelText('Option 1'), { target: { value: 'Pizza' } });
     fireEvent.change(within(dialog).getByLabelText('Option 2'), { target: { value: 'pizza' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create the poll' }));
@@ -528,6 +583,52 @@ describe('quick polls', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create the poll' }));
     expect(sent.at(-1)!.polls![0]).toMatchObject({ preset: 'custom', options: [{ id: 'o1', label: 'Pizza' }, { id: 'o2', label: 'Sushi' }] });
     expect(sent).toHaveLength(1);
+  });
+
+  // The product owner's default: a poll is read as its answers come in. The
+  // poll says it when it is asked; nothing is read into its absence, so a poll
+  // asked before, or by an older client, stays hidden as it was asked.
+  it('shows the results of a new poll from the start, as the answers come in, its author free to hide them', () => {
+    const sent: Session[] = [];
+    render(<Harness initial={base()} userId="ana" sent={sent} />);
+    const dialog = openTab('Polls');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'New poll' }));
+    fireEvent.change(within(dialog).getByLabelText('Question'), { target: { value: 'Ready?' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Create the poll' }));
+    expect(sent.at(-1)!.polls![0].revealed).toBe(true);
+    const rows = () =>
+      within(within(dialog).getByRole('list', { name: 'Results of “Ready?”' })).getAllByRole('listitem').map((row) => row.textContent);
+    expect(within(dialog).getByText('Results shown')).toBeInTheDocument();
+    expect(rows()).toEqual(['Yes0 answers, 0%', 'No0 answers, 0%']);
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Yes' }));
+    expect(rows()).toEqual(['Yes1 answer, 100%', 'No0 answers, 0%']);
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Hide results of the poll “Ready?”' }));
+    expect(sent.at(-1)!.polls![0].revealed).toBe(false);
+    expect(within(dialog).getByText('Results hidden')).toBeInTheDocument();
+    expect(within(dialog).queryByTestId('poll-results')).not.toBeInTheDocument();
+  });
+
+  // Shown from the start, the figures change under the eyes of whoever is
+  // about to press Hide, Close or Delete below them: each count keeps the room
+  // of the widest it can be, everyone still here on one answer, so the words
+  // beside it never rewrap and nothing below moves. The reserve is not text.
+  it('keeps the room of the widest count on every result, in both languages', () => {
+    const answers = { ben: 'yes', gone: 'yes' };
+    for (const [language, widest] of [['en', '3 answers, 100%'], ['fr', `3 réponses, ${formatPercent(1, 'fr-CH')}`]] as const) {
+      const { unmount } = render(
+        <LanguageProvider initialLanguage={language}>
+          <Harness initial={base({ polls: [poll('p1', { revealed: true, answers })] })} userId="ana" />
+        </LanguageProvider>
+      );
+      fireEvent.click(headerButton());
+      const results = within(screen.getByRole('dialog')).getByTestId('poll-results');
+      const counts = [...results.querySelectorAll<HTMLElement>('[data-widest]')];
+      expect(counts.map((count) => count.dataset.widest)).toEqual([widest, widest]);
+      for (const count of counts) expect(count.className.split(/\s+/)).toEqual(expect.arrayContaining(COUNT_ROOM.split(/\s+/)));
+      expect(results).not.toHaveTextContent(widest);
+      unmount();
+    }
   });
 
   it('counts who answered among the participants still here, and keeps the results hidden until revealed', () => {

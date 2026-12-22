@@ -5177,18 +5177,19 @@ describe('Board chrome — measured on the surfaces it lands on', () => {
   it('draws the add field with an edge that can be seen, and its hint at 12px', async () => {
     renderBoard(createBoard({ phase: 'BRAINSTORM' }));
     const field = await screen.findAllByPlaceholderText('Add an idea...');
-    const frame = field[0].parentElement!;
+    const frame = field[0].closest<HTMLElement>('[data-card-composer]')!;
     // Its outline is its only edge: 3:1 against the column's white (1.4.11).
     expect(tokenContrast(borderToken(frame), 'white')).toBeGreaterThanOrEqual(3);
     // The focus is shown (2.4.7).
     expect(frame.className).toMatch(/focus-within:ring-\d/);
     const hint = within(frame).getByText('Press Enter to add');
-    expect(hint.className).not.toMatch(/text-\[(9|10|11)px\]/);
+    expect(hint.closest('.text-xs')).not.toBeNull();
     expect(effectivePair(hint).ratio).toBeGreaterThanOrEqual(4.5);
-    // The add button stays a grandchild of the frame: its click finds the
-    // field through parentElement.parentElement.
-    const add = within(frame).getByRole('button', { name: 'Add idea' });
-    expect(add.parentElement!.parentElement).toBe(frame);
+    // The two tools beside it, at rest and with their list open.
+    const poll = within(frame).getByRole('button', { name: 'Poll' });
+    expect(effectivePair(poll).ratio).toBeGreaterThanOrEqual(4.5);
+    fireEvent.click(poll);
+    expect(effectivePair(poll).ratio).toBeGreaterThanOrEqual(4.5);
   });
 
   it('writes the column head in the look’s ink, its count readable, its icon on its hue', async () => {

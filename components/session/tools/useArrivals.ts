@@ -15,6 +15,10 @@ import { QUIET_AFTER_LIVE_MS } from '../../../utils/sessionMotion';
  * from the state of before the outage, so the snapshot that comes back holds
  * entries added meanwhile that are no news. They are counted as seen, and
  * never told later.
+ *
+ * What is said is said once: an entry told stays told, gone from the list and
+ * back. A ring goes with a count, which comes back with what comes back
+ * (`forgetGone`): a poll's results hidden, then shown again.
  */
 
 interface Options<T extends { id: string }> {
@@ -23,10 +27,12 @@ interface Options<T extends { id: string }> {
   isLive: boolean;
   /** The server's first state since the session was last live is drawn. */
   ready: boolean;
+  /** An entry that leaves the list is new again when it comes back. */
+  forgetGone?: boolean;
   onArrive: (arrived: T[]) => void;
 }
 
-export function useArrivals<T extends { id: string }>({ items, isLive, ready, onArrive }: Options<T>) {
+export function useArrivals<T extends { id: string }>({ items, isLive, ready, forgetGone = false, onArrive }: Options<T>) {
   const seenRef = useRef<Set<string> | null>(null);
   const liveSinceRef = useRef<number | null>(null);
   const onArriveRef = useRef(onArrive);
@@ -53,10 +59,11 @@ export function useArrivals<T extends { id: string }>({ items, isLive, ready, on
       return;
     }
     const arrived = current.filter((entry) => !seen.has(entry.id));
+    if (forgetGone) seen.clear();
+    for (const entry of current) seen.add(entry.id);
     if (arrived.length === 0) return;
-    for (const entry of arrived) seen.add(entry.id);
     const since = liveSinceRef.current;
     if (since === null || Date.now() - since < QUIET_AFTER_LIVE_MS) return;
     onArriveRef.current(arrived);
-  }, [signature, isLive, ready]);
+  }, [signature, isLive, ready, forgetGone]);
 }

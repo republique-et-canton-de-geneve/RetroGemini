@@ -13,9 +13,9 @@ import { answerOf, readPolls } from '../../../utils/polls.js';
  * it, and the **marks** that say what changed: an item is news while one of
  * its marks is unseen, or while it waits for the viewer (an open poll they
  * have not answered, all the header's badge counted before the side panel's
- * rail). Looking at a tool sees
- * every mark it holds. What the viewer wrote carries no mark of its own: a
- * poll, a proposal or a kudos of theirs is never news to them.
+ * rail). Looking at a tool sees every mark it holds. What the viewer wrote is
+ * never news to them; what becomes of it is (the facilitator's decision on
+ * their proposal, their poll's results and close).
  *
  * Seen is the viewer's own, never the session's: kept in this browser
  * (`localStorage`), per session and viewer, the most recent sessions only, a
@@ -37,6 +37,8 @@ export interface NewsItem {
   marks: string[];
   /** News whatever was seen: an open poll the viewer has not answered. */
   pending?: boolean;
+  /** The viewer's own poll: it waits for their answer, and rings for nobody as it is asked. */
+  own?: boolean;
 }
 
 export type ToolItems = Record<ToolId, NewsItem[]>;
@@ -80,16 +82,20 @@ const agreementItems = ({ session, teamAgreements, viewerId, isFacilitator }: It
   return items;
 };
 
+/** The mark of a poll's results shown. */
+export const resultsMark = (pollId: string): string => `r:${pollId}`;
+
 const pollItems = ({ session, viewerId }: ItemsInput): NewsItem[] => {
   const items: NewsItem[] = [];
   for (const poll of readPolls(session.polls) as SessionPoll[]) {
     const marks: string[] = [];
-    if (poll.authorId !== viewerId) marks.push(`p:${poll.id}`);
-    if (poll.revealed === true) marks.push(`r:${poll.id}`);
+    const own = poll.authorId === viewerId;
+    if (!own) marks.push(`p:${poll.id}`);
+    if (poll.revealed === true) marks.push(resultsMark(poll.id));
     if (poll.closed === true) marks.push(`c:${poll.id}`);
     // The rule of `pollsAwaiting` (utils/polls.js): open, and unanswered by the viewer.
     const pending = poll.closed !== true && answerOf(poll, viewerId) === undefined;
-    if (marks.length > 0 || pending) items.push({ key: poll.id, marks, ...(pending ? { pending } : {}) });
+    if (marks.length > 0 || pending) items.push({ key: poll.id, marks, ...(pending ? { pending } : {}), ...(own ? { own } : {}) });
   }
   return items;
 };
@@ -112,6 +118,16 @@ export const newsOf = (items: readonly NewsItem[], seen: ReadonlySet<string>): N
 
 /** Every mark a tool holds: what looking at it sees. */
 export const marksOf = (items: readonly NewsItem[]): string[] => items.flatMap((item) => item.marks);
+
+/**
+ * The marks a session takes back, seen or not: a poll's results hidden again.
+ * Shown once more, they are news once more: a room that votes blind hides them
+ * first, and showing them ends the vote. The marks of an entry that is gone
+ * are not taken back: with several pods, a broadcast older than the screen's
+ * state lacks what the next one brings back, and that was seen.
+ */
+export const takenBackMarks = (session: NewsSession): ReadonlySet<string> =>
+  new Set((readPolls(session.polls) as SessionPoll[]).filter((poll) => poll.revealed !== true).map((poll) => resultsMark(poll.id)));
 
 // ---- Seen, in this browser ----
 
@@ -196,3 +212,14 @@ export const rememberSeenMarks = (
     // Seen for this page only: the next visit shows the news again.
   }
 };
+
+/** What a tool's seen marks become, from those held. */
+export type SeenChange = (marks: string[]) => string[];
+
+/**
+ * Changes what this browser remembers of one tool, from what it holds by
+ * then: another tab on the same session may have seen more since this one
+ * read it.
+ */
+export const changeSeenMarks = (sessionId: string, viewerId: string, tool: ToolId, change: SeenChange): void =>
+  rememberSeenMarks(sessionId, viewerId, tool, change([...readSeenMarks(sessionId, viewerId)[tool]]));

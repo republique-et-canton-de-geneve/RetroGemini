@@ -36,8 +36,11 @@ rules:
   session into events, and `components/session/useSessionMotion.ts` plays them
   in a layout effect on the elements concerned, found by the data attributes of
   its `MOTION_HOOKS` table (`data-ticket-id`, `data-group-id`,
-  `data-column-count`, `data-reaction`, `data-vote-count`, and the card text's
-  `.whitespace-pre-wrap`). The participants panel does the same for people
+  `data-column-count`, `data-reaction`, `data-vote-count`,
+  `data-kudos-bubble`, `data-kudos-badge`, and the card text's
+  `.whitespace-pre-wrap`). A card that gives kudos springs its badge in as it
+  arrives (`fx-pop`: small, and nothing to aim at), and is revealed whole, its
+  bubble and not only its words. The participants panel does the same for people
   (`components/session/usePanelMotion.ts`, with `arrivedPeople`), and the
   session tools for their news: when a tool's news grows, its button on the
   side panel's rail and the header's session tools button ring (`fx-ring`, a
@@ -73,7 +76,8 @@ rules:
   vote's flight, a dialog's entrance, an arriving row, the writing pencil, the
   avatar picker's swap. So does every smooth scroll, written `behavior:
   motionAllowed() ? 'smooth' : 'auto'`: the Discuss focus of both session
-  types, the release analysis' result, the board's column navigator. A smooth
+  types, the release analysis' result, the board's column navigator, a list
+  opened under a column's field (*Session tools*). A smooth
   scroll has no media query of its own, and the Discuss focus and the release
   analysis' result glided for every reader until 45.3.
   `__tests__/reducedMotionGate.test.ts` reads the code of `components/`,

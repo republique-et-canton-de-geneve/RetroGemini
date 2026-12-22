@@ -94,11 +94,12 @@ describe('cardStillShown', () => {
   const card = { text: 'Deploys on Friday', authorId: 'ben', ticketId: 't-ben' };
   const group = { text: 'Tooling', groupId: 'g-1' };
 
-  it.each(['GROUP', 'VOTE', 'DISCUSS'])('keeps a card and a group shown in %s, which shows every card', (phase) => {
+  it.each(['GROUP', 'VOTE', 'DISCUSS', 'REVIEW', 'CLOSE'])('keeps a card and a group shown in %s, which shows every card', (phase) => {
     expect(cardStillShown(board(phase, false), card, 'ana')).toBe(true);
     expect(cardStillShown(board(phase, false), group, 'ana')).toBe(true);
   });
-  it.each(['BRAINSTORM', 'OPEN_BOARD'])('hides from its reader, in %s, a card or a group the cards hidden keep from them', (phase) => {
+  // Not in the earlier steps either, which draw no card: the side panel is there all along.
+  it.each(['ICEBREAKER', 'WELCOME', 'OPEN_ACTIONS', 'BRAINSTORM', 'OPEN_BOARD'])('hides from its reader, in %s, a card or a group the cards hidden keep from them', (phase) => {
     expect(cardStillShown(board(phase, false), card, 'ana')).toBe(false);
     expect(cardStillShown(board(phase, false), group, 'ana')).toBe(false);
     // Their author reads them still, and everyone once the cards are shown.
@@ -209,7 +210,7 @@ describe('the card’s dialog', () => {
     render(<Harness initial={base()} userId="ana" sent={sent} cards={[CARD]} />);
     const dialog = openCard();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create the poll' }));
-    expect(sent.at(-1)!.polls![0]).toMatchObject({ authorId: 'ana', question: WORDS, preset: 'yesNo' });
+    expect(sent.at(-1)!.polls![0]).toMatchObject({ authorId: 'ana', question: WORDS, preset: 'yesNo', revealed: true });
     expect(screen.getByRole('dialog', { name: 'Card tools' })).toBe(dialog);
     expect(within(dialog).getByRole('tab', { name: /Poll$/ })).toHaveAttribute('aria-selected', 'true');
     expect(within(dialog).getByRole('article', { name: WORDS })).toBeInTheDocument();

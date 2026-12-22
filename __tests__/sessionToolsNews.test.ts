@@ -2,11 +2,13 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   MAX_REMEMBERED_SESSIONS,
   SEEN_STORAGE_KEY,
+  changeSeenMarks,
   emptySeen,
   marksOf,
   newsOf,
   readSeenMarks,
   rememberSeenMarks,
+  takenBackMarks,
   toolItems,
   type NewsSession
 } from '../components/session/tools/sessionToolsNews';
@@ -64,6 +66,20 @@ describe('what is news in each tool', () => {
     expect(count(tools.polls, seenFirst)).toBe(0);
     const revealed = items({ polls: [poll('mine', { authorId: ME, answers: { [ME]: 'yes' }, revealed: true })] });
     expect(count(revealed.polls, seenFirst)).toBe(1);
+  });
+
+  // Hidden again, the results are no longer seen: showing them is news. A poll
+  // that is gone takes nothing back: the next broadcast may bring it back.
+  it('takes back the results of the polls that hide them, and nothing else', () => {
+    expect([...takenBackMarks({
+      polls: [
+        poll('hidden', { revealed: false }),
+        poll('asked-before', { closed: true }),
+        poll('shown', { revealed: true })
+      ],
+      kudos: [kudos('k1')]
+    })]).toEqual(['r:hidden', 'r:asked-before']);
+    expect(takenBackMarks({}).size).toBe(0);
   });
 
   it('keeps an open poll the viewer has not answered as news, seen or not, as the badge did', () => {
@@ -145,6 +161,16 @@ describe('what this browser remembers having seen', () => {
     rememberSeenMarks('s1', ME, 'polls', ['p:a', 'p:b']);
     rememberSeenMarks('s1', ME, 'polls', ['p:b', 'p:c']);
     expect([...readSeenMarks('s1', ME).polls]).toEqual(['p:b', 'p:c']);
+  });
+
+  it('changes a tool’s marks from those the browser holds by then, the other tools’ kept', () => {
+    rememberSeenMarks('s1', ME, 'kudos', ['k:1']);
+    rememberSeenMarks('s1', ME, 'polls', ['p:a', 'r:a']);
+    changeSeenMarks('s1', ME, 'polls', (marks) => marks.filter((mark) => mark !== 'r:a'));
+    changeSeenMarks('s1', ME, 'polls', (marks) => [...marks, 'r:b']);
+    const seen = readSeenMarks('s1', ME);
+    expect([...seen.polls]).toEqual(['p:a', 'r:b']);
+    expect([...seen.kudos]).toEqual(['k:1']);
   });
 
   it(`keeps the ${MAX_REMEMBERED_SESSIONS} sessions written most recently`, () => {

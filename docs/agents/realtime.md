@@ -91,11 +91,13 @@ Rules when you touch it:
   re-asserted while the client is receiving nothing; editing is paused for the
   whole disconnect, so no new claim is made either. `extendOwnChanges` credits
   the offline span back on reconnect. Without it a slow reconnect burned the
-  claim and the re-join snapshot then silently overwrote the user's edit. The
-  trade is deliberate and written at the function: a claim that survives a long
-  reconnect can also re-assert a value another client of the same user has since
-  changed — bounded here, where before the ledger the local value won
-  unconditionally and forever.
+  claim and the re-join snapshot then silently overwrote the user's edit. It
+  credits the pending creations too (56.1): a card whose write was lost with the
+  connection was gone after a cut of over a minute, and the poll or the kudos it
+  was written with, a claim, came back without it. The trade is deliberate and
+  written at the function: a claim that survives a long reconnect can also
+  re-assert a value another client of the same user has since changed — bounded
+  here, where before the ledger the local value won unconditionally and forever.
 - **A stall stops the clock too, an ordinary refusal does not.** While
   `syncService` reports `stalled`, every refusal (and the transition itself)
   calls `holdOwnStateWhileRefused` through the shared
@@ -139,18 +141,24 @@ its context's `facilitates`.
 The session's copy of the team's agreements (`teamAgreements`) is not a slice:
 the server writes it through `liveSessionPatch` after every agreement write.
 
-**Kudos and quick polls add five more** (see *Session tools*): `kudos:<id>`
+**Kudos and quick polls add six more** (see *Session tools*): `kudos:<id>`
 (an own kudos), `poll:<id>` (an own new poll), `pollAnswer:<id>` (an own
-answer, a removal winning too), `pollControl:<id>` (a reveal, hide, close or
-deletion by the poll's author or the facilitator) and `kudosSwitch` (the
-facilitator's switch, dropped with the role by `dropFacilitatorToolClaims`).
+answer, a removal winning too), `pollReveal:<id>` (its results shown or hidden)
+and `pollControl:<id>` (its close or deletion), both by the poll's author or
+the facilitator, and `kudosSwitch` (the facilitator's switch, dropped with the
+role by `dropFacilitatorToolClaims`).
 `components/session/tools/sessionToolsLedger.ts` claims and re-applies them
 from the same calls as the agreements' slices, and never touches anyone
 else's entry. A close is final: a broadcast that closed a poll keeps it closed,
 and an answer is no longer re-applied to it (`__tests__/sessionToolsLedger.test.ts`).
 An answer given on a card, and results shown there (`CardPolls`), are the
 same writes through the same choke point, kept by the same slices
-(`__tests__/cardPollsBoard.test.tsx`).
+(`__tests__/cardPollsBoard.test.tsx`). A card written with a poll or kudos is
+one write: a broadcast that lost it gets the card back as a pending creation
+and what it carries by its slice. **What goes with a card's deletion is claimed
+no more than the deletion**: the poll deleted with its card has no
+`pollControl` claim, or a refused deletion brought the card back without its
+poll.
 
 **`closedActionsSnapshot` is the one snapshot that is *not* add-only**, and it is
 the fourth instance of the gated shape rather than a sibling of the open/history
