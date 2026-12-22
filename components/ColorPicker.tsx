@@ -1,6 +1,7 @@
 import React from 'react';
 import { useTranslation } from '../i18n/I18nContext';
 import type { MessageKey } from '../i18n/translate';
+import { usePopoverEscape } from './common/usePopoverEscape';
 
 interface ColorPickerProps {
   initialColor?: string;
@@ -56,6 +57,8 @@ export const ColorPicker: React.FC<ColorPickerProps> = ({ initialColor = '#6366F
   const [selectedColor, setSelectedColor] = React.useState(initialColor);
   // A code is the same colour in either case: a column may store it in capitals.
   const chosen = selectedColor.toLowerCase();
+  // Escape is the picker's before it is its dialog's.
+  usePopoverEscape(onClose);
 
   const handleColorSelect = (color: string) => {
     setSelectedColor(color);

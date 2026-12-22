@@ -3,7 +3,8 @@
 // component rendered before it was translated.
 //
 // Dimension names and their good/bad descriptions are NOT here: they are
-// template data, authored in both languages (team_health_en / team_health_fr)
+// template data, authored in both languages (team_health_en / team_health_fr,
+// and the content library's models in i18n/content/healthCheckModels.ts)
 // and stored on the session, so every participant reads the same wording.
 const healthCheck = {
   'healthCheck.notFound': 'Session not found',

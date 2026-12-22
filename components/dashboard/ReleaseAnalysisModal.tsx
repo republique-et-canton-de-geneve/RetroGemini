@@ -3,6 +3,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { RetroSession } from '../../types';
 import { dataService } from '../../services/dataService';
 import { noteRevokedResponse } from '../../services/sessionRevocation';
+import { moodForAi } from '../../utils/moodQuestions.js';
 import MarkdownContent from '../common/MarkdownContent';
 import ModalDialog from '../common/ModalDialog';
 import { motionAllowed } from '../common/motion/effects';
@@ -146,7 +147,8 @@ const ReleaseAnalysisModal: React.FC<Props> = ({ retrospectives, members = [], o
         groups: r.groups,
         actions: r.actions,
         reviewSummary: r.reviewSummary,
-        happiness: r.happiness,
+        // The opening question each asked, never leftover sprint answers (docs/agents/mood.md).
+        ...moodForAi(r),
         roti: r.roti
       }));
 

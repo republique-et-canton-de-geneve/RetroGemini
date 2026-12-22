@@ -195,13 +195,15 @@ describe('the stored-backup restore, as the console reports it', () => {
       // application's JSON.
       return body instanceof Response ? body : json(status, body);
     };
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
     const page = <SuperAdmin sessionToken="admin-token" onExit={vi.fn()} />;
     render(french ? <LanguageProvider initialLanguage="fr">{page}</LanguageProvider> : page);
     fireEvent.click(screen.getByRole('button', { name: french ? /Sauvegardes$/ : /Backups$/ }));
     const restore = await screen.findByRole('button', { name: french ? 'Restaurer la sauvegarde' : 'Restore backup' });
     expect(listCalls()).toBe(1);
     fireEvent.click(restore);
+    // The restore replaces every team: it runs once the confirmation is given.
+    const dialog = screen.getByRole('dialog', { name: french ? /^Restaurer la sauvegarde/ : /^Restore the backup/ });
+    fireEvent.click(within(dialog).getByRole('button', { name: french ? 'Restaurer cette sauvegarde' : 'Restore this backup' }));
   };
 
   // A 404 says the row is gone, so the list is read again; a 422 or a 413 is
@@ -259,6 +261,9 @@ describe('the whole-store upload (Upload & Restore), as the console reports a re
     const input = screen.getByLabelText(french ? 'Fichier de sauvegarde à restaurer' : 'Backup file to restore');
     fireEvent.change(input, { target: { files: [new File(['gzip bytes'], 'all.json.gz', { type: 'application/gzip' })] } });
     fireEvent.click(screen.getByRole('button', { name: french ? /Importer et restaurer$/ : /Upload & Restore$/ }));
+    // The upload replaces every team: it runs once the confirmation is given.
+    const dialog = await screen.findByRole('dialog', { name: french ? /^Remplacer toutes les données par ce fichier/ : 'Replace all data with this file?' });
+    fireEvent.click(within(dialog).getByRole('button', { name: french ? 'Remplacer toutes les données' : 'Replace all data' }));
   };
 
   it('says a proxy refused the file when the 413 is a page, not the application\'s JSON', async () => {
@@ -316,11 +321,11 @@ describe('deleting a stored backup another tab has already deleted', () => {
       deleted = true;
       return json(404, { error: 'backup_not_found' });
     };
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
     render(<SuperAdmin sessionToken="admin-token" onExit={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: /Backups$/ }));
 
     fireEvent.click(await screen.findByRole('button', { name: 'Delete backup' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete this backup' }));
 
     await waitFor(() => expect(listCalls()).toBe(2));
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Delete backup' })).toBeNull());

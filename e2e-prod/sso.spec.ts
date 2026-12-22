@@ -2,6 +2,7 @@ import { test, expect, type Browser, type BrowserContext, type Locator, type Pag
 import { dismissAnnouncementsIfPresent } from '../e2e/helpers/announcements';
 import { audit } from '../e2e/helpers/axe';
 import { watchForViolations } from './helpers';
+import { createRetroFromDialog } from '../e2e/helpers/newRetro';
 
 /**
  * Single sign-on in a real browser (`docs/agents/sso.md`), against the built
@@ -166,7 +167,7 @@ test('a participant signs in from an invitation\'s join screen, and the next sig
   await facilitator.getByRole('button', { name: '+ New Team' }).click();
   await fillTeamForm(facilitator, team);
   await facilitator.getByRole('button', { name: 'New Retrospective' }).click();
-  await facilitator.locator('text=Start, Stop, Continue').first().click();
+  await createRetroFromDialog(facilitator, 'start_stop_continue');
   await expect(facilitator.getByRole('heading', { name: 'Icebreaker' })).toBeVisible({ timeout: 10_000 });
   await facilitator.locator('button[title="Invite / Join"]').click();
   await facilitator.getByRole('button', { name: 'CODE & LINK' }).click();
@@ -381,7 +382,7 @@ test('a facilitator signed in finds a colleague in the directory and invites the
   await page.getByRole('button', { name: '+ New Team' }).click();
   await fillTeamForm(page, team);
   await page.getByRole('button', { name: 'New Retrospective' }).click();
-  await page.locator('text=Start, Stop, Continue').first().click();
+  await createRetroFromDialog(page, 'start_stop_continue');
   await expect(page.getByRole('heading', { name: 'Icebreaker' })).toBeVisible({ timeout: 10_000 });
   await page.locator('button[title="Invite / Join"]').click();
 

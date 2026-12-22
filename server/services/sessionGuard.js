@@ -30,6 +30,10 @@ const PROTECTED_SESSION_FIELDS = [
   'date',
   'columns',
   'icebreakerQuestion',
+  // Who answers the icebreaker next (utils/speakerDraw.ts): drawn by the
+  // facilitator, shown on every screen. A participant who could write it
+  // would put another name there, or skip their own turn.
+  'speakerDraw',
   'discussionFocusId',
   'reviewSummary',
   'templateId',
@@ -54,7 +58,18 @@ const PROTECTED_SESSION_FIELDS = [
   // facilitator hands it on; the team's facilitator may also take it back,
   // the one field the guard leaves them while another member facilitates
   // (`keep` below, socketHandlers.js).
-  'facilitatorId'
+  'facilitatorId',
+  // The session's copy of the team's agreements, and the facilitator's
+  // decisions on the proposals made in it (docs/agents/agreements.md). The
+  // agreement routes write both through the session compare-and-swap, the
+  // facilitator's client after them; proposals and votes stay everyone's.
+  'teamAgreements',
+  'agreementDecisions',
+  // How many times the facilitator reset everyone's votes (utils/voteOptions.ts).
+  // The merges read a new round as every vote taken back
+  // (components/session/boardOptions/voteResetLedger.ts): a participant who
+  // could move it would make every screen drop its own unconfirmed votes.
+  'voteRound'
 ];
 
 // settings.* keys reserved to the facilitator. Retrospectives and health checks
@@ -93,7 +108,22 @@ const PROTECTED_SETTINGS_FIELDS = [
   // server/services/proposalReviews.js; absent means on): the facilitator's
   // call, in retros and health checks alike. A participant who could write it
   // would switch the check off for everyone, or on against that call.
-  'aiActionReview'
+  'aiActionReview',
+  // "I'm finished" waits until every vote is placed (utils/voteOptions.ts), and
+  // which topics the Discuss step takes up (utils/discussScope.ts): a
+  // participant who could write them would finish with votes in hand, or
+  // choose for the room what it discusses.
+  'mustCastAllVotes',
+  'discussScope',
+  'discussTopCount',
+  // The Welcome step's opening question (utils/moodQuestions.js; absent means
+  // the sprint question). A participant who could write it would change the
+  // question everyone is answering. The answers themselves are everyone's.
+  'moodQuestion',
+  // Kudos turned off for the session (docs/agents/session-tools.md; absent
+  // means on): the facilitator's call, in retros and health checks alike. The
+  // kudos and the polls themselves stay everyone's to write.
+  'kudosDisabled'
 ];
 
 // Deep structural equality, insensitive to object key order, with null and

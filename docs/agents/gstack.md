@@ -114,6 +114,17 @@ session on this repository, a teammate's included, which then no longer shows
 the warning that a workflow can use a large share of the usage limit. Remove the
 entry to bring that confirmation back.
 
+**The credential scan's reviewed exceptions.** gstack's pre-push scan
+(`gstack-redact-prepush`, which `/ship` offers to install once) refuses a push
+whose added lines hold a value shaped like a credential. `.gstack-redact-allowlist`,
+at the repository root, lists the exact matched text of the test values reviewed
+as harmless, one per line, each with a comment saying which tests use it and
+why: the address with a user name and password that the AI settings tests prove
+is refused. The hook reads the file from the pushed commit, never the working
+tree, and every push lists what it suppressed. Add an entry only for a value
+that is no credential; never bypass the hook (`--no-verify`,
+`GSTACK_REDACT_PREPUSH=skip`), and never reshape a test to slip past it.
+
 > ⚠️ Re-running `gstack-team-init required` **overwrites** `check-gstack.sh` and
 > rewrites `.claude/settings.json`. It knows neither the two hooks above nor the
 > `Workflow` allow rule, so re-add them to `settings.json` afterwards — otherwise

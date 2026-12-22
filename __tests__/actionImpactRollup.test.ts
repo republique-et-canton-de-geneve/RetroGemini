@@ -316,3 +316,49 @@ describe('retroImpactSummaries', () => {
     expect(retroImpactSummaries(team()).size).toBe(0);
   });
 });
+
+describe('the rollup on stored dates as browsers wrote them', () => {
+  // A Swiss browser writes "10.02.2026" for 10 February, which `Date.parse`
+  // read as 2 October, and "05.01.2026" (5 January) as 1 May: an action of
+  // 20 January went to the January retrospective's line, which comes first.
+  it('places a Swiss retrospective of the first twelve days in its own month', () => {
+    const mid = action({ id: 'mid', createdAt: new Date(2026, 0, 20, 10).toISOString(), impactRatings: { u1: 3 } });
+    const t = team({
+      globalActions: [mid],
+      retrospectives: [retro('feb', '10.02.2026'), retro('jan', '05.01.2026')]
+    });
+
+    expect(actionsAttributedToRetro(t, 'feb').map((entry) => entry.action.id)).toEqual(['mid']);
+    expect(actionsAttributedToRetro(t, 'jan')).toEqual([]);
+    expect(retroImpactSummaries(t).get('feb')?.outsideRetroCount).toBe(1);
+  });
+
+  // The Dashboard computes the line on every render, from the record as the
+  // server answered it: one malformed entry used to blank the whole Dashboard.
+  it('reads a malformed record without throwing, and keeps what it can read', () => {
+    const t = team({
+      retrospectives: [
+        retro('r-number', 1767999600000 as unknown as string, [action({ id: 'own', impactRatings: { u1: 2 } })]),
+        { id: 'r-object', date: {}, actions: 'not a list' } as unknown as RetroSession,
+        null as unknown as RetroSession,
+        retro('r-ok', '6/1/2026')
+      ],
+      globalActions: [
+        action({ id: 'g-object', createdAt: {} as unknown as string, impactRatings: { u1: 1 } }),
+        null as unknown as ActionItem,
+        action({ id: 'g-number', createdAt: 42 as unknown as string, impactRatings: { u1: 1 } }),
+        action({ id: 'g-ok', createdAt: new Date(2026, 4, 20).toISOString(), impactRatings: { u1: 3 } })
+      ],
+      healthChecks: { not: 'a list' } as unknown as Team['healthChecks']
+    });
+
+    expect(() => retroImpactSummaries(t)).not.toThrow();
+    const all = retroImpactSummaries(t);
+    expect(all.get('r-number')).toEqual({ actionCount: 1, ratedCount: 1, outsideRetroCount: 0, average: 2 });
+    expect(all.get('r-object')).toBeNull();
+    expect(all.get('r-ok')).toEqual({ actionCount: 1, ratedCount: 1, outsideRetroCount: 1, average: 3 });
+    expect(() => actionsAttributedToRetro(t, 'r-object')).not.toThrow();
+    expect(() => retroImpactSummary(t, 'r-ok')).not.toThrow();
+    expect(() => retroImpactSummaries(team({ retrospectives: { r: 1 } as unknown as RetroSession[] }))).not.toThrow();
+  });
+});

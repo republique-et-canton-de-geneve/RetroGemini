@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useContext, useEffect, useRef } from 'react';
 import { useTranslation } from '../../i18n/I18nContext';
 import { MessageKey, Translator } from '../../i18n/translate';
 import { ParticipantActivity, SessionInvitee, User } from '../../types';
@@ -8,6 +8,9 @@ import Avatar from '../common/Avatar';
 import { joinNames, splitTypingNames, typingMembers } from '../../utils/typingNow';
 import { usePanelMotion } from './usePanelMotion';
 import { motionAllowed } from '../common/motion/effects';
+import SessionPanelRail, { PANEL_TOGGLE } from './SessionPanelRail';
+import SessionToolDrawer from './tools/SessionToolDrawer';
+import { SessionToolsContext, type PanelSection } from './tools/sessionToolsContext';
 
 /**
  * The participants panel of every live session — a retrospective or a health
@@ -22,6 +25,14 @@ import { motionAllowed } from '../common/motion/effects';
  * drifted: invitations sent from a health check never showed as "waiting to
  * join", nobody could be marked as having left, and collapsing it collapsed it
  * for everyone. Add a shared behaviour here, not in one session type.
+ *
+ * The side panel (docs/agents/session-tools.md): from lg, a rail at the
+ * right edge, always drawn, with a button per section (the participants,
+ * then each session tool), and a drawer to its left showing the section
+ * chosen: the participants (this list, `participants-panel`) or a tool. The
+ * session tools come from `SessionToolsContext`, held once by each session
+ * screen; without it (a panel drawn alone, as in its tests) the rail offers
+ * the participants only, opened and closed through `isCollapsed`.
  */
 
 export type ParticipantRowStatus =
@@ -57,7 +68,11 @@ interface Props {
   connectedUsers: Set<string>;
   currentUser: User;
   isFacilitator: boolean;
-  isCollapsed: boolean;
+  /**
+   * Whether the participants are not shown, for a panel drawn without the
+   * session tools: with them, the section shown is theirs (SessionToolsContext).
+   */
+  isCollapsed?: boolean;
   /** userId -> live "is typing" signal, shown in place of the role line. */
   activityUsers?: Record<string, ParticipantActivity>;
   /**
@@ -99,7 +114,8 @@ interface Props {
    * (the band under the header names who facilitates).
    */
   facilitatorId?: string | null;
-  onToggleCollapse: () => void;
+  /** Shows or hides the participants, for a panel drawn without the session tools. */
+  onToggleCollapse?: () => void;
   onInvite: () => void;
   /** Opens "Who facilitates this session?" Omit for a viewer who may not choose. */
   onChooseFacilitator?: () => void;
@@ -268,7 +284,7 @@ const SessionParticipantsPanel: React.FC<Props> = ({
   connectedUsers,
   currentUser,
   isFacilitator,
-  isCollapsed,
+  isCollapsed = false,
   activityUsers,
   typingKind,
   contributionCounts,
@@ -288,6 +304,38 @@ const SessionParticipantsPanel: React.FC<Props> = ({
 }) => {
   const { t, tp, locale } = useTranslation();
   const lineFacilitatorId = anonymous ? null : facilitatorId;
+  // The section the drawer shows: the session tools' when they are given.
+  const sessionTools = useContext(SessionToolsContext);
+  const section: PanelSection | null = sessionTools ? sessionTools.section : isCollapsed ? null : 'participants';
+  const participantsShown = section === 'participants';
+  const toolShown = sessionTools && section && section !== 'participants'
+    ? sessionTools.tools.find((tool) => tool.id === section) ?? null
+    : null;
+  const toggle = onToggleCollapse ?? (() => {});
+  const choose = sessionTools ? sessionTools.chooseSection : (next: PanelSection) => { if (next === 'participants') toggle(); };
+  // Collapsing removes the button pressed, and expanding the rail's: the focus
+  // goes on to the button that takes its place, as it stayed on the one toggle
+  // the panel used to have. Only to a button that is there: a click the panel
+  // did not follow moves nothing.
+  const expandButtonRef = useRef<HTMLButtonElement>(null);
+  const collapseButtonRef = useRef<HTMLButtonElement>(null);
+  const focusNext = useRef<'expand' | 'collapse' | null>(null);
+  useEffect(() => {
+    const next = focusNext.current;
+    if (!next) return;
+    focusNext.current = null;
+    (next === 'expand' ? expandButtonRef : collapseButtonRef).current?.focus();
+  });
+  const collapse = () => {
+    focusNext.current = 'expand';
+    if (sessionTools) sessionTools.collapsePanel();
+    else toggle();
+  };
+  const expand = () => {
+    focusNext.current = 'collapse';
+    if (sessionTools) sessionTools.expandPanel();
+    else toggle();
+  };
 
   // Participants marked by the facilitator as having left mid-session stay
   // visible (grey, at the bottom) but are excluded from every counter.
@@ -336,61 +384,44 @@ const SessionParticipantsPanel: React.FC<Props> = ({
     activeIds: activeParticipants.map((p) => p.id),
     checkedIds: activeParticipants.filter((p) => statusOf.get(p.id)?.kind === 'check').map((p) => p.id),
     count: activeParticipants.length,
-    isCollapsed,
+    isCollapsed: !participantsShown,
     isLive,
     ready: rosterReceived,
     scope: motionScope,
     currentUserId: currentUser.id,
   });
-  const collapseLabel = isCollapsed ? t('phases.participants.expand') : t('phases.participants.collapse');
+  const collapseLabel = t('phases.participants.collapse');
 
   return (
-    <div
-      data-testid="participants-panel"
-      className={`bg-white border-l border-slate-200 flex flex-col shrink-0 hidden lg:flex motion-safe:transition-[width] motion-safe:duration-200 ${isCollapsed ? 'w-12' : 'w-64'}`}
-    >
-      <div className={`border-b border-slate-200 flex items-center py-3 ${isCollapsed ? 'justify-center px-2' : 'justify-between gap-2 pl-4 pr-2.5'}`}>
-        {!isCollapsed && (
-          <h3 className="min-w-0 text-sm font-semibold text-slate-900 flex items-center gap-2">
-            <span className="material-symbols-outlined shrink-0 text-xl! leading-none text-slate-600" aria-hidden="true">groups</span>
-            {/* The whole title bumps, from its left edge, when its count changes:
-                the number is inside one translated sentence, and tests and
-                people find the panel by that sentence. Keyed, so a second
-                change restarts it. It wraps rather than cuts: cut, "Connectés en ce
-                moment (3)" lost its count. */}
-            <span key={motion.bump} className={`min-w-0 inline-block origin-left leading-5 tabular-nums ${motion.bump ? 'fx-bump' : ''}`}>
-              {t(headingKey, { count: activeParticipants.length })}
-            </span>
-          </h3>
-        )}
-        <button
-          type="button"
-          onClick={onToggleCollapse}
-          className="shrink-0 w-8 h-8 grid place-items-center rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
-          title={collapseLabel}
-          aria-label={collapseLabel}
-        >
-          <span className="material-symbols-outlined text-xl! leading-none" aria-hidden="true">
-            {isCollapsed ? 'chevron_left' : 'chevron_right'}
-          </span>
-        </button>
-      </div>
-      {/* The collapsed rail counts who is typing, never names them. It sits outside
-          the expand button, so that button's name stays its words. */}
-      {isCollapsed && typingKind && typists.length > 0 && (
+    <div data-testid="session-side-panel" className="hidden lg:flex shrink-0 min-h-0">
+      {participantsShown && (
         <div
-          data-testid="typing-now-rail"
-          role="img"
-          aria-label={typingCount}
-          title={typingCount}
-          className="flex flex-col items-center gap-0.5 py-2.5 text-indigo-700"
+          data-testid="participants-panel"
+          className="bg-white border-l border-slate-200 flex flex-col w-64 min-h-0"
         >
-          <span className="material-symbols-outlined text-base! leading-none" aria-hidden="true">{activityIcon(typingKind)}</span>
-          <span className="font-mono text-xs font-semibold leading-4 tabular-nums">{typists.length}</span>
-        </div>
-      )}
-      {!isCollapsed && (
-        <>
+          <div className="shrink-0 border-b border-slate-200 flex items-center py-3 justify-between gap-2 pl-4 pr-2.5">
+            <h3 className="min-w-0 text-sm font-semibold text-slate-900 flex items-center gap-2">
+              <span className="material-symbols-outlined shrink-0 text-xl! leading-none text-slate-600" aria-hidden="true">groups</span>
+              {/* The whole title bumps, from its left edge, when its count changes:
+                  the number is inside one translated sentence, and tests and
+                  people find the panel by that sentence. Keyed, so a second
+                  change restarts it. It wraps rather than cuts: cut, "Connectés en ce
+                  moment (3)" lost its count. */}
+              <span key={motion.bump} className={`min-w-0 inline-block origin-left leading-5 tabular-nums ${motion.bump ? 'fx-bump' : ''}`}>
+                {t(headingKey, { count: activeParticipants.length })}
+              </span>
+            </h3>
+            <button
+              ref={collapseButtonRef}
+              type="button"
+              onClick={collapse}
+              className={PANEL_TOGGLE}
+              title={collapseLabel}
+              aria-label={collapseLabel}
+            >
+              <span className="material-symbols-outlined text-xl! leading-none" aria-hidden="true">chevron_right</span>
+            </button>
+          </div>
           {/* Pinned between the title and the list, outside its scroll, one height
               whatever it says (three lines reserved): a line that came, went or grew would
               move every row under the pointer, the hover-revealed "Mark as left" with them.
@@ -573,8 +604,19 @@ const SessionParticipantsPanel: React.FC<Props> = ({
               </button>
             )}
           </div>
-        </>
+        </div>
       )}
+      {toolShown && <SessionToolDrawer tool={toolShown} onCollapse={collapse} collapseRef={collapseButtonRef} />}
+      <SessionPanelRail
+        section={section}
+        tools={sessionTools?.tools ?? []}
+        onChoose={choose}
+        onExpand={expand}
+        expandRef={expandButtonRef}
+        ringRef={sessionTools?.ringRef}
+        // The rail counts who is typing while the list that names them is not shown.
+        typing={!participantsShown && typingKind ? { label: typingCount, icon: activityIcon(typingKind), count: typists.length } : null}
+      />
     </div>
   );
 };

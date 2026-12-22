@@ -1,7 +1,10 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useTranslation } from '../../i18n/I18nContext';
 import { RetroSession, User } from '../../types';
 import { getTicketOriginColumn } from '../../utils/retroGrouping';
+import { normalizeForSearch } from '../../utils/boardView';
+import { readDiscussScope, selectDiscussedTopics, writeDiscussScope } from '../../utils/discussScope';
+import { topicMatchesSearch } from '../../utils/topicSearch';
 import { cardHue } from '../../utils/cardHue';
 import { cardTones } from '../../utils/cardTones';
 import { columnHue } from '../../utils/columnHue';
@@ -11,10 +14,17 @@ import ProposalCheck from './ProposalCheck';
 import ProposalNumber from './ProposalNumber';
 import { numberTopicProposals } from './proposalNumbering';
 import { sessionParticipants } from './sessionRoster';
+import { isAnonymousSession } from './sessionAvatars';
+import DiscussFocusButton from './DiscussFocusButton';
 import TicketOriginBadge from './TicketOriginBadge';
 import TopicNumber from './TopicNumber';
 import { moveOnVoters } from './moveOnVoters';
 import ActionCheckSwitch from './ActionCheckSwitch';
+import BoardSearch from './BoardSearch';
+import CardPolls from './polls/CardPolls';
+import CardToolsButton from './tools/CardToolsButton';
+import DiscussScopeSelect from './boardOptions/DiscussScopeSelect';
+import { NoneVotedNotice, SetAsideBadge, SetAsideHeading } from './boardOptions/DiscussSetAside';
 
 interface DiscussItem {
   id: string;
@@ -106,6 +116,22 @@ const DiscussPhase: React.FC<Props> = ({
   const showVoteTypes = session.settings.showParticipantVotes ?? false;
   // The people the board lists, where it finds a card's author.
   const people = sessionParticipants(session.participants, currentUser);
+  // What the facilitator's choice takes up (utils/discussScope.ts): the topics
+  // it leaves out stay listed after the others, said to be set aside, and keep
+  // their numbers.
+  const scope = readDiscussScope(session.settings);
+  const { discussed, setAside } = selectDiscussedTopics(sortedItems, scope);
+  const setAsideIds = new Set(setAside.map((item) => item.id));
+  // The viewer's own search of the topics (utils/topicSearch.ts), never
+  // written; gone with the phase. The topic in focus stays drawn whatever it
+  // finds, uncounted: the room is talking about it.
+  const [topicSearch, setTopicSearch] = useState('');
+  const searching = normalizeForSearch(topicSearch) !== '';
+  const foundIds = new Set(searching
+    ? sortedItems.filter((item) => topicMatchesSearch(item, session.tickets, topicSearch)).map((item) => item.id)
+    : []);
+  const isDrawn = (item: DiscussItem) => !searching || foundIds.has(item.id) || item.id === activeDiscussTicket;
+  const firstDrawnSetAsideId = setAside.find(isDrawn)?.id;
 
   return (
     <div className="flex flex-col h-full overflow-hidden bg-slate-50">
@@ -114,6 +140,20 @@ const DiscussPhase: React.FC<Props> = ({
       <div className="bg-white border-b border-slate-200 px-4 md:px-6 py-3 flex flex-wrap justify-between items-center gap-x-4 gap-y-2 shadow-xs z-30 shrink-0">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <h2 className="font-semibold tracking-tight text-slate-900 text-lg">{t('phases.discuss.title')}</h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <BoardSearch
+              search={topicSearch}
+              onSearch={setTopicSearch}
+              resultCount={searching ? foundIds.size : null}
+              label={t('boardOptions.search.topics')}
+            />
+          </div>
+          {isFacilitator && (
+            <DiscussScopeSelect
+              scope={scope}
+              onChange={(next) => updateSession((s) => { writeDiscussScope(s.settings, next); })}
+            />
+          )}
           {isFacilitator && (
             <label className="flex items-center gap-1.5 cursor-pointer text-sm font-medium text-slate-700">
               <input
@@ -148,7 +188,10 @@ const DiscussPhase: React.FC<Props> = ({
           second time, and a topic brought into view scrolled both — the bar
           out of view for the whole room (e2e/no-stray-scrollbars.spec.ts). */}
       <div className="relative grow overflow-auto p-4 sm:p-6 max-w-4xl mx-auto w-full space-y-4">
+        {discussed.length === 0 && setAside.length > 0 && <NoneVotedNotice />}
         {sortedItems.map((item, index) => {
+          // Left out by the search: not drawn, its number kept by the others.
+          if (!isDrawn(item)) return null;
           const subItems = item.type === 'group' ? session.tickets.filter((ticket) => ticket.groupId === item.id) : [];
           // For groups, also match actions linked to member tickets (created before grouping)
           const linkedIds = new Set([item.id, ...subItems.map((t) => t.id)]);
@@ -187,31 +230,36 @@ const DiscussPhase: React.FC<Props> = ({
           const topicProposals = session.actions.filter((action) => proposalNumbers.has(action.id));
 
           return (
+            <React.Fragment key={item.id}>
+            {item.id === firstDrawnSetAsideId && <SetAsideHeading count={setAside.length} />}
             <div
               ref={(element) => {
                 discussRefs.current[item.id] = element;
               }}
-              key={item.id}
               data-topic-id={item.id}
               // The topic in focus takes the brand's edge and halo over its
               // tint; the halo is a ring, so focusing a topic moves nothing.
-              className={`bg-white rounded-xl border shadow-xs transition-shadow ${
+              // A named group: its hover shows the topic's tools button.
+              className={`group/topic bg-white rounded-xl border shadow-xs transition-shadow ${
                 isActive
                   ? 'border-indigo-600 ring-4 ring-indigo-600/15'
                   : `border-slate-200 ${isFacilitator ? 'hover:shadow-md' : ''}`
               }`}
               style={tones ? { backgroundColor: tones.tint, ...(isActive ? {} : { borderColor: tones.line }) } : undefined}
             >
-              <div
-                className={`p-4 flex items-start ${isFacilitator ? 'cursor-pointer' : 'cursor-default'}`}
-                onClick={() => {
-                  if (!isFacilitator) return;
-                  updateSession((draft) => {
-                    draft.discussionFocusId = draft.discussionFocusId === item.id ? null : item.id;
-                  });
-                  setActiveDiscussTicket(activeDiscussTicket === item.id ? null : item.id);
-                }}
-              >
+              {/* The facilitator brings a topic into focus with the button on
+                  its words, stretched over this header (DiscussFocusButton);
+                  "Move on" sits above it.
+                  On a phone the header wraps: the number and the topic's
+                  column (its words, votes, polls and cards) take the first
+                  line, "Move on" and the chevron the end of the second.
+                  Beside them on one line, the column kept 70 to 130px of a
+                  390px screen, and a poll's answers broke letter by letter.
+                  From sm, one line, as before. */}
+              <div className="relative p-4 flex flex-wrap sm:flex-nowrap items-start gap-y-3">
+                {/* Not positioned, so the stretched button still covers the
+                    whole header, the second line included. */}
+                <div className="flex items-start grow min-w-0 basis-full sm:basis-auto">
                 {/* The topic's number, so the room can name it (TopicNumber):
                     its place in the order every client sorts the same way.
                     A column of its own, so the title, the votes and the
@@ -220,8 +268,24 @@ const DiscussPhase: React.FC<Props> = ({
                   <TopicNumber number={index + 1} />
                 </div>
                 <div className="grow min-w-0">
-                  <div className="text-lg text-slate-900 font-medium mb-1 wrap-break-word">{item.text}</div>
+                  {isFacilitator ? (
+                    <DiscussFocusButton
+                      isOpen={isActive}
+                      onToggle={() => {
+                        updateSession((draft) => {
+                          draft.discussionFocusId = draft.discussionFocusId === item.id ? null : item.id;
+                        });
+                        setActiveDiscussTicket(activeDiscussTicket === item.id ? null : item.id);
+                      }}
+                      className="block w-full text-lg text-slate-900 font-medium mb-1 wrap-break-word"
+                    >
+                      {item.text}
+                    </DiscussFocusButton>
+                  ) : (
+                    <div className="text-lg text-slate-900 font-medium mb-1 wrap-break-word">{item.text}</div>
+                  )}
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs font-semibold text-slate-600">
+                    {setAsideIds.has(item.id) && <SetAsideBadge />}
                     {myVotes > 0 && (
                       <span
                         data-testid="topic-my-votes"
@@ -259,7 +323,30 @@ const DiscussPhase: React.FC<Props> = ({
                       </span>
                     )}
                     {itemOriginColumn && <TicketOriginBadge column={itemOriginColumn} />}
+                    {/* The topic's tools, as on a card of the board
+                        (docs/agents/session-tools.md, *Tools from a card*):
+                        a group's title, or a card's words and its author,
+                        closed once the card or the group is gone or hidden.
+                        Above the stretched focus button, as "Move on"; its
+                        negative margin keeps the row's height, shown or not. */}
+                    <CardToolsButton
+                      card={item.type === 'ticket'
+                        ? { text: item.text, authorId: item.ref.authorId, ticketId: item.id }
+                        : { text: item.text, groupId: item.id }}
+                      ink={tones?.ink}
+                      reveal="topic"
+                      className="relative z-10 -my-1"
+                    />
                   </div>
+
+                  {/* The polls asked from the topic's card, or its group,
+                      answered here (CardPolls); above the stretched focus
+                      button, as the topic's other controls. */}
+                  <CardPolls
+                    place={item.type === 'ticket' ? { ticketId: item.id } : { groupId: item.id }}
+                    words={item.text}
+                    className="relative z-10 mt-3 max-w-xl"
+                  />
 
                   {/* Each card of the group is its own small white card: as
                       lines of text, a card that wrapped read as two. A list,
@@ -276,18 +363,17 @@ const DiscussPhase: React.FC<Props> = ({
                                 <TicketOriginBadge column={subOriginColumn} />
                               </div>
                             )}
+                            <CardPolls place={{ ticketId: sub.id }} words={sub.text} className="relative z-10 mt-2" />
                           </li>
                         );
                       })}
                     </ul>
                   )}
                 </div>
+                </div>
                 <button
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    handleToggleNextTopicVote(item.id);
-                  }}
-                  className={`ml-4 flex items-center space-x-2 px-3 py-2 rounded-lg border text-xs font-semibold transition shrink-0 ${hasVotedNext ? 'bg-indigo-100 text-indigo-800 border-indigo-600 ring-1 ring-indigo-600' : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300 hover:bg-slate-50'}`}
+                  onClick={() => handleToggleNextTopicVote(item.id)}
+                  className={`relative z-10 ml-auto sm:ml-4 flex items-center space-x-2 px-3 py-2 rounded-lg border text-xs font-semibold transition shrink-0 ${hasVotedNext ? 'bg-indigo-100 text-indigo-800 border-indigo-600 ring-1 ring-indigo-600' : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300 hover:bg-slate-50'}`}
                   title={t('phases.discuss.moveOnTitle', { voted: nextTopicVotesCount, total: participantsCount })}
                   aria-pressed={hasVotedNext}
                 >
@@ -400,6 +486,7 @@ const DiscussPhase: React.FC<Props> = ({
                             onReject={() => handleRejectProposal(action.id)}
                             onDelete={() => handleDeleteProposal(action.id)}
                             showVoteTypes={showVoteTypes}
+                            anonymous={isAnonymousSession(session)}
                             number={number}
                           />
                         );
@@ -439,6 +526,7 @@ const DiscussPhase: React.FC<Props> = ({
                 </div>
               )}
             </div>
+            </React.Fragment>
           );
         })}
       </div>

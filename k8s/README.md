@@ -701,11 +701,19 @@ curl -sS -o /dev/null -w '%{http_code} %{content_type}\n' \
 Every privileged action leaves a row in `security_events` (audit H45) — the
 super-admin logins including the **failed** ones, team deletions, renames and
 merges, a change of a team's recovery email, password changes, every backup
-create / download / restore / delete and the restore of one team, AI
-reconfiguration, the console's Jira connection (`jira-settings.update`), a
+create / download / restore / delete, a backup's label or protection changed
+(`backup.update`) and the restore of one team, every AI reconfiguration
+(`ai-settings.update`, the console's Test included, with what became of the
+key and never the key), the info banner (`info-message.update`, with its
+beginning), the console's notification address (`admin-email.change`, never
+the address) and its new-team mail (`new-team-notification.change`), an
+administrator's comment on a team's feedback and the deletion of one
+(`feedback.comment`, `feedback.delete`), the console's Jira connection (`jira-settings.update`), a
 team's Jira token being saved, replaced or removed (`team.jira-token-change`,
 never the token), a team linked to or removed from a person's single sign-on
 (`team.sso-link`, `team.sso-unlink`, actor `sso:<the provider's subject>`),
+a session's summary mailed to the team (`team.session-summary-email`, with
+how many mails left, never an address),
 and clearing the log viewer — the one action whose purpose can
 be to remove evidence, which is why the row goes to the database the clear does
 not touch. It survives the pod, which the super admin's in-memory log

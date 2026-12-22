@@ -392,3 +392,46 @@ describe('helpers', () => {
     expect(restoredSessionEntry(team, 'nope')).toBeNull();
   });
 });
+
+// Team agreements (docs/agents/agreements.md) are the team's work: they come
+// back with the backup, like its templates, and a list that is not one is
+// refused rather than dropped.
+describe('planTeamRestore — team agreements', () => {
+  const kept = [{ id: 'agr_1', text: 'Start on time', createdAt: 1 }];
+
+  it('brings the backup\'s agreements back, over the current ones', () => {
+    const { team } = plan({
+      archived: { ...archivedTeam(), agreements: kept },
+      current: { ...currentTeam(), agreements: [{ id: 'agr_2', text: 'Added later', createdAt: 2 }] }
+    });
+    expect(team.agreements).toEqual(kept);
+  });
+
+  it('refuses an agreements value that is not a list, naming it', () => {
+    try {
+      plan({ archived: { ...archivedTeam(), agreements: { broken: true } } });
+      expect.unreachable();
+    } catch (err) {
+      expect((err as TeamRestoreError).details).toEqual({ fields: ['agreements'] });
+    }
+  });
+});
+
+// Kudos and quick polls (docs/agents/session-tools.md) live inside their
+// session, so a restore brings them back with it, as the backup holds them,
+// with the facilitator's switch that turned kudos off.
+describe('planTeamRestore — kudos and polls', () => {
+  it('brings a session\'s kudos, polls and kudos switch back as the backup holds them', () => {
+    const archived = archivedTeam();
+    const kudos = [{ id: 'k1', kind: 'thanks', fromId: 'm1', toId: 'm2', message: 'For the demo', createdAt: 1 }];
+    const polls = [{
+      id: 'p1', authorId: 'm2', question: 'Ship?', preset: 'yesNo', createdAt: 2, revealed: true, closed: true,
+      options: [{ id: 'yes', label: 'Yes' }, { id: 'no', label: 'No' }], answers: { m1: 'yes', m2: 'no' }
+    }];
+    archived.retrospectives[0] = { ...archived.retrospectives[0], kudos, polls, settings: { kudosDisabled: true } };
+    archived.healthChecks[0] = { ...archived.healthChecks[0], kudos, polls };
+    const { team } = plan({ archived });
+    expect(team.retrospectives[0]).toMatchObject({ kudos, polls, settings: { kudosDisabled: true } });
+    expect(team.healthChecks[0]).toMatchObject({ kudos, polls });
+  });
+});

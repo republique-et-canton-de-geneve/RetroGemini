@@ -23,7 +23,10 @@ const adminFeedbacks = {
   'adminFeedbacks.card.comments': 'Comments ({count}):',
   'adminFeedbacks.card.markRead': 'Mark as Read',
   'adminFeedbacks.card.statusLabel': 'Status of the feedback: {title}',
-  'adminFeedbacks.confirm.delete': 'Are you sure you want to delete this feedback from "{team}"?',
+  // The confirmation a card's Delete asks for (components/admin/ConsoleConfirmation.tsx).
+  'adminFeedbacks.deleteDialog.title': 'Delete this feedback from "{team}"?',
+  'adminFeedbacks.deleteDialog.body': '"{title}" is deleted for good, with its comments and images.',
+  'adminFeedbacks.deleteDialog.confirm': 'Delete this feedback',
 
   // Comment composer (the card's button, the dialog title and its submit)
   'adminFeedbacks.addComment': 'Add Comment',

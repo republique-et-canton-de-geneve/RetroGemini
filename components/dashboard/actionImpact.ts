@@ -1,6 +1,7 @@
-import { ActionItem, Team } from '../../types';
+import { ActionItem, RetroSession, Team } from '../../types';
 import { actionImpactScore } from '../../utils/actionImpact.js';
-import { parseDate } from './actionSorting';
+import { readStoredDate } from './storedDate';
+import { entriesOf } from './storedEntries';
 
 /**
  * Rolling the team's impact votes up to the retrospective that produced the
@@ -43,10 +44,15 @@ export interface RetroImpactSummary {
   average: number;
 }
 
+// The record's lists are read with `entriesOf` (storedEntries.ts): the
+// Dashboard computes the impact lines on every render, so one malformed entry
+// must not take the whole Dashboard down.
+const retrospectivesOf = (team: Team): RetroSession[] => entriesOf<RetroSession>(team.retrospectives);
+
 /** Actions that live outside any retrospective: dashboard-created and health-check. */
 const outOfRetroActions = (team: Team): ActionItem[] => [
-  ...(team.globalActions ?? []),
-  ...(team.healthChecks ?? []).flatMap((hc) => hc.actions ?? [])
+  ...entriesOf<ActionItem>(team.globalActions),
+  ...entriesOf(team.healthChecks).flatMap((hc) => entriesOf(hc.actions))
 ];
 
 /**
@@ -76,8 +82,8 @@ interface RetroDay {
  */
 const retroDays = (team: Team): RetroDay[] => {
   const days: RetroDay[] = [];
-  for (const retro of team.retrospectives ?? []) {
-    const parsedRetro = parseDate(retro.date ?? '');
+  for (const retro of retrospectivesOf(team)) {
+    const parsedRetro = readStoredDate(retro.date);
     if (parsedRetro == null) continue;
     days.push({ id: retro.id, at: startOfDay(parsedRetro) });
   }
@@ -90,8 +96,8 @@ const retroDays = (team: Team): RetroDay[] => {
  * gets one as soon as the next retro exists. Of two retros on the same day,
  * the first listed wins.
  */
-const retroFollowing = (days: RetroDay[], createdAt: string | undefined): string | null => {
-  const parsed = createdAt ? parseDate(createdAt) : null;
+const retroFollowing = (days: RetroDay[], createdAt: unknown): string | null => {
+  const parsed = readStoredDate(createdAt);
   if (parsed == null) return null;
   const created = startOfDay(parsed);
 
@@ -122,7 +128,7 @@ const attributedActions = (
   ownActions: ActionItem[] | undefined,
   adopted: ActionItem[] | undefined
 ): AttributedAction[] => [
-  ...(ownActions ?? [])
+  ...entriesOf<ActionItem>(ownActions)
     .filter((action) => action.type !== 'proposal')
     .map((action) => ({ action, createdOutsideRetro: false })),
   ...(adopted ?? []).map((action) => ({ action, createdOutsideRetro: true }))
@@ -133,7 +139,7 @@ const attributedActions = (
  * plus the out-of-retro ones created during the sprint it closes.
  */
 export const actionsAttributedToRetro = (team: Team, retroId: string): AttributedAction[] => {
-  const retro = (team.retrospectives ?? []).find((entry) => entry.id === retroId);
+  const retro = retrospectivesOf(team).find((entry) => entry.id === retroId);
   if (!retro) return [];
   return attributedActions(retro.actions, adoptedActionsByRetro(team).get(retroId));
 };
@@ -179,7 +185,7 @@ export const retroImpactSummary = (team: Team, retroId: string): RetroImpactSumm
 export const retroImpactSummaries = (team: Team): Map<string, RetroImpactSummary | null> => {
   const adopted = adoptedActionsByRetro(team);
   const summaries = new Map<string, RetroImpactSummary | null>();
-  for (const retro of team.retrospectives ?? []) {
+  for (const retro of retrospectivesOf(team)) {
     if (summaries.has(retro.id)) continue;
     summaries.set(retro.id, summarize(attributedActions(retro.actions, adopted.get(retro.id))));
   }

@@ -8,7 +8,7 @@ import { registerSuperAdminRoutes } from '../server/routes/superAdminRoutes.js';
 import { postJson, request } from './helpers/routeTestServer';
 
 /**
- * The five console routes that write one key of `global-settings`, against a
+ * The six console routes that write one key of `global-settings`, against a
  * real SQLite store.
  *
  * The row holds the admin email, the new-team notification switch, the info
@@ -145,6 +145,10 @@ const WRITERS: [string, Record<string, unknown>, (settings: Record<string, any>)
   }],
   ['/api/super-admin/test-ai', { apiUrl: 'https://llm.other.example/v1', apiKey: 'sk-new', model: 'llama' }, (s) => {
     expect(s.ai).toEqual({ enabled: true, apiUrl: 'https://llm.other.example/v1', apiKey: 'sk-new', model: 'llama', allowSelfSignedCerts: false });
+  }],
+  // The console's own save: what it leaves out, the key included, is kept.
+  ['/api/super-admin/ai-settings/save', { apiUrl: 'https://llm.internal.example/v2', model: 'llama' }, (s) => {
+    expect(s.ai).toEqual({ enabled: true, apiUrl: 'https://llm.internal.example/v2', apiKey: 'sk-stored-key', model: 'llama', allowSelfSignedCerts: false });
   }]
 ];
 
@@ -153,7 +157,8 @@ const KEY_OF: Record<string, keyof typeof STORED> = {
   '/api/super-admin/update-admin-email': 'adminEmail',
   '/api/super-admin/update-notify-new-team': 'notifyNewTeam',
   '/api/super-admin/update-ai-settings': 'ai',
-  '/api/super-admin/test-ai': 'ai'
+  '/api/super-admin/test-ai': 'ai',
+  '/api/super-admin/ai-settings/save': 'ai'
 };
 
 describe('console routes writing global-settings (SQLite)', () => {

@@ -87,10 +87,17 @@ describe('super-admin console — a team recovery address', () => {
   });
 });
 
+// The card saves once the stored settings are read (AdminNotificationsCard).
+const adminAddressField = async (label: string, save: RegExp) => {
+  const field = await screen.findByLabelText(label);
+  await waitFor(() => expect(screen.getByRole('button', { name: save })).not.toHaveAttribute('aria-disabled'));
+  return field;
+};
+
 describe('super-admin console — the admin address', () => {
   it('refuses an invalid admin address without calling the API', async () => {
     render(<SuperAdmin sessionToken="test-token" onExit={vi.fn()} />);
-    const field = await screen.findByLabelText('Admin Email Address');
+    const field = await adminAddressField('Admin Email Address', /Save Email/);
     fireEvent.change(field, { target: { value: 'admin@corp' } });
 
     fireEvent.click(screen.getByRole('button', { name: /Save Email/ }));
@@ -103,7 +110,7 @@ describe('super-admin console — the admin address', () => {
 
   it('sends the cleaned admin address', async () => {
     render(<SuperAdmin sessionToken="test-token" onExit={vi.fn()} />);
-    const field = await screen.findByLabelText('Admin Email Address');
+    const field = await adminAddressField('Admin Email Address', /Save Email/);
     fireEvent.change(field, { target: { value: 'mailto:Admin@Example.ch' } });
 
     fireEvent.click(screen.getByRole('button', { name: /Save Email/ }));
@@ -119,7 +126,7 @@ describe('super-admin console — the admin address', () => {
         <SuperAdmin sessionToken="test-token" onExit={vi.fn()} />
       </LanguageProvider>
     );
-    const field = await screen.findByLabelText('Adresse e-mail de l’administrateur');
+    const field = await adminAddressField('Adresse e-mail de l’administrateur', /Enregistrer l’e-mail/);
     fireEvent.change(field, { target: { value: 'admin@corp' } });
 
     fireEvent.click(screen.getByRole('button', { name: /Enregistrer l’e-mail/ }));

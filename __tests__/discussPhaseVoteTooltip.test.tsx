@@ -44,6 +44,12 @@ const createMockSession = (overrides: Partial<RetroSession> = {}): RetroSession 
   ...overrides
 });
 
+// The vote count beside a proposal (ProposalVoterList.tsx): a button since it
+// became a toggletip, found by its test id rather than by its cursor. A hover
+// on its wrapper still previews the list; __tests__/proposalVoterList.test.tsx
+// holds the press, the keyboard and the anonymous count.
+const VOTE_PROGRESS = '[data-testid="proposal-vote-progress"]';
+
 describe('DiscussPhase - Vote Status Tooltip', () => {
   const facilitator = createMockUser({ id: 'facilitator-1', name: 'Facilitator', role: 'facilitator' });
   const participant1 = createMockUser({ id: 'p1', name: 'Alice', color: 'bg-red-500' });
@@ -110,7 +116,7 @@ describe('DiscussPhase - Vote Status Tooltip', () => {
       />
     );
 
-    const totalElement = container.querySelector('.cursor-help');
+    const totalElement = container.querySelector(VOTE_PROGRESS);
     expect(totalElement).toBeTruthy();
     // 2 of the 3 non-facilitator participants voted
     expect(totalElement?.textContent).toContain('2/3 voted');
@@ -144,7 +150,7 @@ describe('DiscussPhase - Vote Status Tooltip', () => {
       />
     );
 
-    const totalElement = container.querySelector('.cursor-help');
+    const totalElement = container.querySelector(VOTE_PROGRESS);
     expect(totalElement).toBeTruthy();
     fireEvent.mouseEnter(totalElement!.parentElement!);
 
@@ -191,7 +197,7 @@ describe('DiscussPhase - Vote Status Tooltip', () => {
       />
     );
 
-    const totalElement = container.querySelector('.cursor-help');
+    const totalElement = container.querySelector(VOTE_PROGRESS);
     fireEvent.mouseEnter(totalElement!.parentElement!);
 
     await waitFor(() => {
@@ -229,7 +235,7 @@ describe('DiscussPhase - Vote Status Tooltip', () => {
       />
     );
 
-    const totalBadge = container.querySelector('.cursor-help');
+    const totalBadge = container.querySelector(VOTE_PROGRESS);
     expect(totalBadge?.textContent).toContain('0/1 voted');
     fireEvent.mouseEnter(totalBadge!.parentElement!);
 
@@ -268,7 +274,7 @@ describe('DiscussPhase - Vote Status Tooltip', () => {
       />
     );
 
-    const totalWrapper = container.querySelector('.cursor-help')!.parentElement!;
+    const totalWrapper = container.querySelector(VOTE_PROGRESS)!.parentElement!;
 
     fireEvent.mouseEnter(totalWrapper);
     await waitFor(() => {
@@ -321,7 +327,7 @@ describe('DiscussPhase - Vote Status Tooltip', () => {
       />
     );
 
-    const totalElement = container.querySelector('.cursor-help');
+    const totalElement = container.querySelector(VOTE_PROGRESS);
     fireEvent.mouseEnter(totalElement!.parentElement!);
 
     await waitFor(() => {
@@ -373,7 +379,7 @@ describe('DiscussPhase - Vote Status Tooltip', () => {
       />
     );
 
-    const totalElement = container.querySelector('.cursor-help');
+    const totalElement = container.querySelector(VOTE_PROGRESS);
     fireEvent.mouseEnter(totalElement!.parentElement!);
 
     await waitFor(() => {

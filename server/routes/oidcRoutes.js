@@ -38,7 +38,7 @@
  * routes answer `404 sso_disabled`. Nothing else in the application changes.
  */
 
-import rateLimit from 'express-rate-limit';
+import { rateLimit } from 'express-rate-limit';
 import { OIDC_CALLBACK_PATH } from '../services/oidcConfig.js';
 import { SsoError } from '../services/oidcService.js';
 import { createPublicAccess } from '../services/publicAccess.js';
@@ -400,7 +400,9 @@ export const registerOidcRoutes = ({
       if (status === 'revoked') return res.status(409).json({ error: 'sso_link_revoked' });
       if (status === 'member_removed') return res.status(409).json({ error: 'sso_member_removed' });
 
-      const sessionToken = tokenService.createSessionToken(team.id, null, { sessionEpoch: authState.sessionEpoch, via: 'sso' });
+      // The link's role travels in the token (`role`): a participant's link
+      // opens no facilitator seat (the agreement routes read it).
+      const sessionToken = tokenService.createSessionToken(team.id, null, { sessionEpoch: authState.sessionEpoch, via: 'sso', role: link.role });
       return res.json({
         team: teamService.sanitizeTeamForClient(team),
         sessionToken,

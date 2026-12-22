@@ -141,4 +141,17 @@ describe('the identity token', () => {
     expect(tokens.validateSessionToken(tokens.createSessionToken('team-a', null, { sessionEpoch: '0', via: 'owner' }))?.via).toBeNull();
     expect(tokens.validateSessionToken(tokens.createSessionToken('team-a', null, { sessionEpoch: '0' }))?.via).toBeNull();
   });
+
+  it("carries the role of the single sign-on link that opened the session, and only on such a token", () => {
+    const claimsOf = (options: { via?: string; role?: string }) =>
+      tokens.validateSessionToken(tokens.createSessionToken('team-a', null, { sessionEpoch: '0', ...options }));
+    expect(claimsOf({ via: 'sso', role: 'participant' })?.role).toBe('participant');
+    expect(claimsOf({ via: 'sso', role: 'facilitator' })?.role).toBe('facilitator');
+    // A token of the release before names none, and keeps its meaning.
+    expect(claimsOf({ via: 'sso' })?.role).toBeNull();
+    expect(claimsOf({ via: 'sso', role: 'owner' })?.role).toBeNull();
+    // The password and an invitation say who holds them through `via` alone.
+    expect(claimsOf({ via: 'team-password', role: 'participant' })?.role).toBeNull();
+    expect(claimsOf({ via: 'invite', role: 'facilitator' })?.role).toBeNull();
+  });
 });

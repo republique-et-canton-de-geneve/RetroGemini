@@ -17,6 +17,7 @@ import LanguageSwitcher from './common/LanguageSwitcher';
 import { avatarColorClasses } from '../utils/participantColors';
 import Avatar from './common/Avatar';
 import { memberAvatarId } from '../utils/avatars.js';
+import { infoMessageOfAnswer } from '../utils/infoMessage.js';
 import { Star } from './common/StarRating';
 import SsoPanel from './login/SsoPanel';
 import { enterErrorKey } from './login/ssoMessages';
@@ -511,7 +512,7 @@ const TeamLogin: React.FC<Props> = ({ onLogin, onJoin, inviteData, onSuperAdminL
         const response = await appFetch('/api/info-message');
         if (response.ok) {
           const data = await response.json();
-          setInfoMessage(data.infoMessage || '');
+          setInfoMessage(infoMessageOfAnswer(data));
         }
       } catch (err) {
         console.error('Failed to load info message', err);

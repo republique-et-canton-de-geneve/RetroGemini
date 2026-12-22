@@ -1,4 +1,4 @@
-import rateLimit from 'express-rate-limit';
+import { rateLimit } from 'express-rate-limit';
 import { TEAM_NAME_MAX_LENGTH } from '../../utils/teamNamePolicy.js';
 import { carryJiraLinks } from '../../utils/actionImpact.js';
 import { claimTeamNameKey, nameHeldByAnotherRecord, releaseTeamNameKey } from '../services/teamNameIndex.js';

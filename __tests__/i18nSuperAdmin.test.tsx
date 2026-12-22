@@ -163,6 +163,10 @@ const routes = (): Record<string, Reply> => ({
   '/api/info-message': { status: 200, body: { infoMessage: '' } },
   '/api/super-admin/admin-email': { status: 200, body: { adminEmail: 'ops@example.com', notifyNewTeam: false } },
   '/api/super-admin/ai-settings': { status: 200, body: { ai: { enabled: true, apiUrl: 'https://llm.internal/v1' } } },
+  '/api/super-admin/ai-settings/save': {
+    status: 200,
+    body: { success: true, ai: { enabled: true, apiUrl: 'https://llm.internal/v1', allowSelfSignedCerts: false, apiKeySet: false } }
+  },
   '/api/super-admin/active-sessions': { status: 200, body: { sessions } },
   '/api/super-admin/logs': { status: 200, body: { logs } },
   '/api/super-admin/backups/list': {
@@ -362,7 +366,7 @@ describe('the super-admin console in French', () => {
     // the endpoint was never called, so "connection failed" would send the
     // admin looking at the LLM URL, a proxy or a certificate for nothing.
     overrides = {
-      '/api/super-admin/test-ai': { status: 500, body: { error: 'failed_to_save' } }
+      '/api/super-admin/ai-settings/save': { status: 500, body: { error: 'failed_to_save' } }
     };
     await renderConsole();
 
@@ -370,6 +374,8 @@ describe('the super-admin console in French', () => {
     fireEvent.click(screen.getByRole('button', { name: /Tester la connexion/ }));
     await waitFor(() => expect(screen.getByText('L’enregistrement des paramètres d’IA a échoué')).toBeTruthy());
     expect(screen.queryByText('La connexion a échoué')).toBeNull();
+    const calls = (global.fetch as unknown as { mock: { calls: [string][] } }).mock.calls;
+    expect(calls.some(([url]) => url === '/api/super-admin/test-ai')).toBe(false);
 
     fireEvent.click(screen.getByTestId('language-option-en'));
 
@@ -377,7 +383,7 @@ describe('the super-admin console in French', () => {
     expect(screen.queryByText('Connection failed')).toBeNull();
   });
 
-  it('translates the Feedbacks tab and its comment dialog while feedback text stays as written', async () => {
+  it('translates the Feedbacks tab and its dialogs while feedback text stays as written', async () => {
     const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false);
     await renderConsole();
     openTab(/Retours \(2\)/);
@@ -409,10 +415,16 @@ describe('the super-admin console in French', () => {
     expect(screen.getByText('Alpha report')).toBeTruthy();
     expect(screen.getByText('Same here')).toBeTruthy();
 
+    // The confirmation is the page's, in its language, never the browser's.
     fireEvent.click(screen.getAllByRole('button', { name: 'Supprimer' })[0]);
-    expect(confirmSpy).toHaveBeenCalledWith(
-      'Voulez-vous vraiment supprimer ce retour de l’équipe «\u00a0Team One\u00a0»\u202f?'
-    );
+    const deleteDialog = screen.getByRole('dialog', { name: 'Supprimer ce retour de l’équipe «\u00a0Team One\u00a0»\u202f?' });
+    // getByText normalises the no-break spaces; the text keeps them.
+    const body = within(deleteDialog).getByText('« Alpha report » est supprimé définitivement, avec ses commentaires et ses images.');
+    expect(body.textContent).toBe('«\u00a0Alpha report\u00a0» est supprimé définitivement, avec ses commentaires et ses images.');
+    expect(within(deleteDialog).getByRole('button', { name: 'Supprimer ce retour' })).toBeTruthy();
+    fireEvent.click(within(deleteDialog).getByRole('button', { name: 'Annuler' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(confirmSpy).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getAllByRole('button', { name: 'Ajouter un commentaire' })[0]);
     const dialog = screen.getByRole('dialog', { name: 'Ajouter un commentaire' });
@@ -574,7 +586,13 @@ describe('the super-admin console in French', () => {
     expect(screen.getByText(new Date('2026-09-01T08:30:00.000Z').toLocaleString(FR_LOCALE))).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: /Effacer les journaux/ }));
-    expect(confirmSpy).toHaveBeenCalledWith('Voulez-vous vraiment effacer tous les journaux du serveur\u202f?');
+    const clearDialog = screen.getByRole('dialog', { name: 'Effacer les journaux du serveur\u202f?' });
+    expect(within(clearDialog).getByText(/Le journal d’audit garde une trace de leur effacement/)).toBeTruthy();
+    expect(within(clearDialog).getByText(/les entrées conservées par l’instance du serveur qui reçoit la demande/)).toBeTruthy();
+    expect(within(clearDialog).getByText(/les autres gardent leurs propres entrées/)).toBeTruthy();
+    expect(within(clearDialog).getByRole('button', { name: 'Effacer les journaux' })).toBeTruthy();
+    fireEvent.click(within(clearDialog).getByRole('button', { name: 'Annuler' }));
+    expect(confirmSpy).not.toHaveBeenCalled();
 
     for (const english of ['Clear Logs', 'All Levels', 'Timestamp', '1 log entries', '1 log entry']) {
       expect(screen.queryByText(english), english).toBeNull();
@@ -614,7 +632,15 @@ describe('the super-admin console in French', () => {
     expect(within(backupTable).getAllByRole('button', { name: 'Restaurer la sauvegarde' })).toHaveLength(3);
 
     fireEvent.click(screen.getAllByRole('button', { name: 'Supprimer la sauvegarde' })[0]);
-    expect(confirmSpy).toHaveBeenCalledWith('Supprimer la sauvegarde «\u00a0Démarrage du serveur\u00a0»\u202f?');
+    const deleteDialog = screen.getByRole('dialog', { name: 'Supprimer la sauvegarde «\u00a0Démarrage du serveur\u00a0»\u202f?' });
+    expect(within(deleteDialog).getByRole('button', { name: 'Supprimer cette sauvegarde' })).toBeTruthy();
+    fireEvent.click(within(deleteDialog).getByRole('button', { name: 'Annuler' }));
+
+    fireEvent.click(within(backupTable).getAllByRole('button', { name: 'Restaurer la sauvegarde' })[0]);
+    const restoreDialog = screen.getByRole('dialog', { name: 'Restaurer la sauvegarde «\u00a0Démarrage du serveur\u00a0»\u202f?' });
+    expect(within(restoreDialog).getByText(/Un instantané protégé des données actuelles est pris d’abord/)).toBeTruthy();
+    fireEvent.click(within(restoreDialog).getByRole('button', { name: 'Annuler' }));
+    expect(confirmSpy).not.toHaveBeenCalled();
 
     for (const english of ['Create Checkpoint', 'Server startup', 'Loading backups...', 'Enabled', 'startup', 'imported', 'Import a backup file']) {
       expect(screen.queryByText(english), english).toBeNull();

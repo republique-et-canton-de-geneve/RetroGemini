@@ -631,11 +631,11 @@ describe.each<Kind>(['retro', 'health check'])('avatars on the %s screen', (kind
       expect(JSON.parse(localStorage.getItem(HINT_KEY) ?? 'null')).toEqual(['me']);
     });
 
-    it("takes the opener's width: from 360px for a facilitator, at every width for a participant", () => {
+    it("takes the opener's width: from 440px for a facilitator, at every width for a participant", () => {
       renderScreen(kind, team(undefined), sessionOf(kind), fran);
       const classes = (element: Element) => element.className.split(/\s+/);
-      expect(classes(screen.getByRole('note', { name: HINT }))).toEqual(expect.arrayContaining(['hidden', 'min-[360px]:flex']));
-      expect(classes(opener())).toEqual(expect.arrayContaining(['hidden', 'min-[360px]:flex']));
+      expect(classes(screen.getByRole('note', { name: HINT }))).toEqual(expect.arrayContaining(['hidden', 'min-[440px]:flex']));
+      expect(classes(opener())).toEqual(expect.arrayContaining(['hidden', 'min-[440px]:flex']));
       cleanup();
       renderScreen(kind, team(undefined), sessionOf(kind));
       expect(classes(screen.getByRole('note', { name: HINT }))).not.toContain('hidden');
@@ -761,8 +761,8 @@ describe.each<Kind>(['retro', 'health check'])('avatars on the %s screen', (kind
 
     // A key's "Got it" hands the keyboard on to the first drawn control after
     // the band. jsdom applies no stylesheet, so that is the phase's own first
-    // control: the Brainstorm bar's "I'm Finished" in a retrospective, the
-    // survey's first score in a health check.
+    // control: the Brainstorm bar's search of the cards in a retrospective
+    // (BoardSearch), the survey's first score in a health check.
     it('hands the keyboard to the first control after the band when a key presses "Got it", and is remembered', () => {
       renderScreen(kind, team(undefined), sessionOf(kind));
       const note = screen.getByRole('note', { name: HINT });
@@ -774,7 +774,7 @@ describe.each<Kind>(['retro', 'health check'])('avatars on the %s screen', (kind
       expect(dot()).toBeNull();
       expect(JSON.parse(localStorage.getItem(HINT_KEY) ?? 'null')).toEqual(['me']);
       const firstAfterTheBand = kind === 'retro'
-        ? screen.getByRole('button', { name: "I'm Finished" })
+        ? screen.getByRole('searchbox', { name: 'Search the cards' })
         : within(screen.getByRole('heading', { name: 'Communication' }).parentElement as HTMLElement).getByRole('button', { name: '1' });
       expect(firstAfterTheBand).toHaveFocus();
     });

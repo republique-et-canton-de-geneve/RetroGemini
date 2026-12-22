@@ -19,8 +19,10 @@ const adminFeedbacks: Record<keyof typeof en, string> = {
   'adminFeedbacks.card.comments': 'Commentaires ({count})\u00a0:',
   'adminFeedbacks.card.markRead': 'Marquer comme lu',
   'adminFeedbacks.card.statusLabel': 'Statut du retour\u00a0: {title}',
-  'adminFeedbacks.confirm.delete':
-    'Voulez-vous vraiment supprimer ce retour de l’équipe «\u00a0{team}\u00a0»\u202f?',
+  'adminFeedbacks.deleteDialog.title': 'Supprimer ce retour de l’équipe «\u00a0{team}\u00a0»\u202f?',
+  'adminFeedbacks.deleteDialog.body':
+    '«\u00a0{title}\u00a0» est supprimé définitivement, avec ses commentaires et ses images.',
+  'adminFeedbacks.deleteDialog.confirm': 'Supprimer ce retour',
 
   // Comment composer (the card's button, the dialog title and its submit)
   'adminFeedbacks.addComment': 'Ajouter un commentaire',

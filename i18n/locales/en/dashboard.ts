@@ -59,10 +59,12 @@ const dashboard = {
     'Phase by phase: icebreaker, brainstorm, grouping, vote, discussion and actions.',
   'dashboard.newRetro.boardTypeOpenHint':
     'Everything on one screen, and it stays open: add, group, move and vote on cards at any time. It starts with the cards hidden and voting off: show them and turn voting on in its settings. Ideal for a Lean Coffee. You can switch it to a guided retrospective later, and back.',
-  'dashboard.newRetro.savedTemplates': 'Saved Templates',
-  'dashboard.newRetro.createCustom': 'Create Custom Template',
   'dashboard.newRetro.customTemplateName': 'Template Name (Optional, to save)',
-  'dashboard.newRetro.start': 'Start Retro',
+  // The settings column's heading, and the footer: the chosen format, then Create.
+  'dashboard.newRetro.settings': 'Settings',
+  'dashboard.newRetro.chosenFormat': 'Format: {name}',
+  'dashboard.newRetro.chosenHidden': 'Hidden by the search, still chosen.',
+  'dashboard.newRetro.create': 'Create retrospective',
 
   // Column rows of the custom template and retro template builders
   'dashboard.columns.label': 'Columns',
@@ -102,6 +104,7 @@ const dashboard = {
   'dashboard.hcTemplate.goodPlaceholder': 'Good description (what it looks like when things are good)',
   'dashboard.hcTemplate.badPlaceholder': 'Bad description (what it looks like when things are bad)',
   'dashboard.hcTemplate.addDimension': 'Add Dimension',
+  'dashboard.hcTemplate.dimensionLimit': 'A template holds at most {max} dimensions.',
 
   // Session cards (retrospectives and health checks)
   'dashboard.session.resume': 'Resume',

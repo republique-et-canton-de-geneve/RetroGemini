@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { usePopoverEscape } from './common/usePopoverEscape';
 import { useReturnFocus } from './common/useReturnFocus';
 import { useTranslation } from '../i18n/I18nContext';
 import { ICON_PICKER_ICONS, columnIconName } from './iconPickerIcons';
@@ -31,6 +32,8 @@ export const IconPicker: React.FC<IconPickerProps> = ({ initialIcon = 'star', on
   // (Codex, PR #437). It is not a `ModalDialog`: this is a popover beside its
   // trigger, not a modal, so it takes the focus half and none of the rest.
   useReturnFocus();
+  // Escape is the picker's before it is its dialog's.
+  usePopoverEscape(onClose);
 
   const handleIconSelect = (iconName: string) => {
     setSelectedIcon(iconName);
@@ -54,7 +57,7 @@ export const IconPicker: React.FC<IconPickerProps> = ({ initialIcon = 'star', on
             aria-label={t('shared.iconPicker.close')}
             className="text-slate-500 hover:text-slate-700 transition-colors"
           >
-            <span className="material-symbols-outlined text-xl">close</span>
+            <span className="material-symbols-outlined text-xl" aria-hidden="true">close</span>
           </button>
         )}
       </div>
@@ -112,7 +115,7 @@ export const IconPicker: React.FC<IconPickerProps> = ({ initialIcon = 'star', on
               title={icon.name}
               aria-label={t('shared.iconPicker.choose', { name: icon.name })}
             >
-              <span className="material-symbols-outlined text-2xl text-slate-700">
+              <span className="material-symbols-outlined text-2xl text-slate-700" aria-hidden="true">
                 {icon.name}
               </span>
             </button>

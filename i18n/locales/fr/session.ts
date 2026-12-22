@@ -231,6 +231,8 @@ const session: Record<keyof typeof en, string> = {
   'session.comments.justNow': 'à l’instant',
   'session.comments.minutesAgo': 'il y a {count} min',
   'session.comments.hoursAgo': 'il y a {count} h',
+  'session.comments.anonymousAuthor': 'Anonyme',
+  'session.comments.youAuthor': 'Vous',
 };
 
 export default session;

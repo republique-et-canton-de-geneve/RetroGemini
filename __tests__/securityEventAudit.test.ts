@@ -76,6 +76,10 @@ const createMockDataStore = () => {
     seedResetToken: (entry: Record<string, unknown>) => {
       meta = { ...meta, resetTokens: [entry] };
     },
+    seedFeedback: (teamId: string, feedback: Record<string, unknown>) => {
+      const team = teams.get(teamId)!;
+      team.teamFeedbacks = [...((team.teamFeedbacks as unknown[]) || []), clone(feedback)];
+    },
     readTeam: (id: string) => teams.get(id),
     readSecret: (id: string) => secrets.get(id),
     seedJiraSettings: (next: Record<string, unknown>) => {
@@ -221,7 +225,8 @@ const buildApp = () => {
     tokenSecret: 'security-event-audit-test-secret'
   });
   const teamService = createTeamService({ dataStore, tokenService });
-  const mailerService = { smtpEnabled: false, mailer: null };
+  // Off, as most deployments under test; the summary e-mail turns it on.
+  const mailerService: { smtpEnabled: boolean; mailer: unknown } = { smtpEnabled: false, mailer: null };
   const logService = { addServerLog: vi.fn(), getServerLogs: vi.fn(() => []), clearServerLogs: vi.fn() };
   const escapeHtml = (value: string) => String(value ?? '');
 
@@ -267,7 +272,7 @@ const buildApp = () => {
     env: {}
   });
 
-  return { app, dataStore, tokenService, recorded, securityEvents };
+  return { app, dataStore, tokenService, recorded, securityEvents, mailerService };
 };
 
 const listen = async (app: express.Express) =>
@@ -532,6 +537,105 @@ describe('H45 — every privileged route records a security event', () => {
     expect(JSON.stringify(event)).not.toContain('sk-secret-key-value');
   });
 
+  it('records the AI settings saved by the console and by a test, with what became of the key, never the key', async () => {
+    const saved = await post('/api/super-admin/ai-settings/save', {
+      password: SUPER_ADMIN_PASSWORD,
+      enabled: true,
+      apiUrl: 'https://llm.internal.example/v1',
+      apiKey: 'sk-secret-key-value'
+    });
+    expect(saved.status).toBe(200);
+    expect(eventFor(SECURITY_ACTIONS.AI_SETTINGS_UPDATE)).toMatchObject({
+      actor: 'super-admin',
+      outcome: 'success',
+      detail: { enabled: true, apiUrl: 'https://llm.internal.example/v1', keyChange: 'set', route: 'save' }
+    });
+
+    // The previous console's Test saves the form it sends first: that save is
+    // a reconfiguration like any other. (The test itself fails here: this
+    // harness has no AI service.)
+    events().length = 0;
+    await post('/api/super-admin/test-ai', {
+      password: SUPER_ADMIN_PASSWORD,
+      apiUrl: 'https://llm.internal.example/v2',
+      apiKey: ''
+    });
+    expect(eventFor(SECURITY_ACTIONS.AI_SETTINGS_UPDATE)).toMatchObject({
+      actor: 'super-admin',
+      outcome: 'success',
+      detail: { enabled: true, apiUrl: 'https://llm.internal.example/v2', keyChange: 'kept', route: 'test-ai' }
+    });
+    expect(JSON.stringify(harness.recorded)).not.toContain('sk-secret-key-value');
+  });
+
+  it('records a backup protected or unprotected, with what changed', async () => {
+    const response = await post('/api/super-admin/backups/update', {
+      password: SUPER_ADMIN_PASSWORD, backupId: 'backup-1', protected: false
+    });
+    expect(response.status).toBe(200);
+
+    expect(eventFor(SECURITY_ACTIONS.BACKUP_UPDATE)).toMatchObject({
+      actor: 'super-admin', outcome: 'success', target: 'backup-1', detail: { protected: false }
+    });
+  });
+
+  it('records the banner every visitor reads, with its beginning', async () => {
+    const banner = `Maintenance on Friday at 18:00. ${'More details. '.repeat(30)}`;
+    const response = await post('/api/super-admin/info-message', { password: SUPER_ADMIN_PASSWORD, infoMessage: banner });
+    expect(response.status).toBe(200);
+
+    expect(eventFor(SECURITY_ACTIONS.INFO_MESSAGE_UPDATE)).toMatchObject({
+      actor: 'super-admin',
+      outcome: 'success',
+      detail: { cleared: false, length: banner.length, excerpt: banner.slice(0, 200) }
+    });
+
+    events().length = 0;
+    await post('/api/super-admin/info-message', { password: SUPER_ADMIN_PASSWORD, infoMessage: '' });
+    expect(eventFor(SECURITY_ACTIONS.INFO_MESSAGE_UPDATE)).toMatchObject({ detail: { cleared: true, length: 0 } });
+  });
+
+  it('records the notification address changed, never the address, and the new-team mail turned off', async () => {
+    const address = await post('/api/super-admin/update-admin-email', {
+      password: SUPER_ADMIN_PASSWORD, adminEmail: 'Someone.Else@Example.org'
+    });
+    expect(address.status).toBe(200);
+    expect(eventFor(SECURITY_ACTIONS.ADMIN_EMAIL_CHANGE)).toMatchObject({
+      actor: 'super-admin', outcome: 'success', detail: { cleared: false }
+    });
+    expect(JSON.stringify(events()).toLowerCase()).not.toContain('someone.else');
+
+    const notify = await post('/api/super-admin/update-notify-new-team', { password: SUPER_ADMIN_PASSWORD, notifyNewTeam: false });
+    expect(notify.status).toBe(200);
+    expect(eventFor(SECURITY_ACTIONS.NEW_TEAM_NOTIFICATION_CHANGE)).toMatchObject({
+      actor: 'super-admin', outcome: 'success', detail: { enabled: false }
+    });
+  });
+
+  it('records an admin comment on a team’s feedback and its deletion, and nothing for an id that matches none', async () => {
+    harness.dataStore.seedFeedback(TEAM_ID, { id: 'fb-1', title: 'Timer drifts', type: 'bug', status: 'pending' });
+
+    const comment = await post('/api/super-admin/feedbacks/comment', {
+      password: SUPER_ADMIN_PASSWORD, teamId: TEAM_ID, feedbackId: 'fb-1', content: 'Fixed in the next release'
+    });
+    expect(comment.status).toBe(200);
+    const { comment: stored } = await comment.json();
+    expect(eventFor(SECURITY_ACTIONS.FEEDBACK_COMMENT)).toMatchObject({
+      actor: 'super-admin', outcome: 'success', target: 'fb-1', detail: { teamId: TEAM_ID, commentId: stored.id, length: 25 }
+    });
+
+    const deleted = await post('/api/super-admin/feedbacks/delete', { password: SUPER_ADMIN_PASSWORD, teamId: TEAM_ID, feedbackId: 'fb-1' });
+    expect(deleted.status).toBe(200);
+    expect(eventFor(SECURITY_ACTIONS.FEEDBACK_DELETE)).toMatchObject({
+      actor: 'super-admin', outcome: 'success', target: 'fb-1', detail: { teamId: TEAM_ID, from: 'team' }
+    });
+
+    events().length = 0;
+    const again = await post('/api/super-admin/feedbacks/delete', { password: SUPER_ADMIN_PASSWORD, teamId: TEAM_ID, feedbackId: 'fb-1' });
+    expect(again.status).toBe(404);
+    expect(eventFor(SECURITY_ACTIONS.FEEDBACK_DELETE)).toBeUndefined();
+  });
+
   it('records the log viewer being cleared — the one action meant to remove evidence', async () => {
     // Not in H45's own list of events, and the omission would have been the
     // first thing a reviewer noticed. The row lands in the database, which the
@@ -709,9 +813,47 @@ describe('H45 — every privileged route records a security event', () => {
     expect(events().filter((e) => e.action === SECURITY_ACTIONS.TEAM_SSO_UNLINK)).toHaveLength(1);
   });
 
+  // The summary e-mail (docs/agents/export-share.md): a team whose facilitator
+  // has an address and a closed retrospective, on a server that can mail.
+  const sendSessionSummary = async () => {
+    harness.dataStore.seed({
+      id: TEAM_ID,
+      name: 'Platform Team',
+      passwordHash: teamPasswordHash,
+      members: [{ id: 'fac', name: 'Fac', role: 'facilitator', email: 'fac@example.org' }],
+      retrospectives: [{
+        id: 'retro-1', teamId: TEAM_ID, name: 'Sprint', status: 'CLOSED', phase: 'CLOSE',
+        columns: [], tickets: [], groups: [], actions: [], settings: {}
+      }]
+    });
+    harness.mailerService.smtpEnabled = true;
+    harness.mailerService.mailer = { sendMail: vi.fn(async () => ({})) };
+    try {
+      return await post(`/api/team/${TEAM_ID}/session-summary/email`, {
+        sessionToken: teamToken, sessionType: 'retrospective', sessionId: 'retro-1', memberId: 'fac', recipientIds: ['fac'], language: 'en'
+      });
+    } finally {
+      harness.mailerService.smtpEnabled = false;
+      harness.mailerService.mailer = null;
+    }
+  };
+
+  it('records a session summary e-mail, with how many left and never an address', async () => {
+    const response = await sendSessionSummary();
+    expect(response.status).toBe(200);
+    expect(eventFor(SECURITY_ACTIONS.TEAM_SESSION_SUMMARY_EMAIL)).toMatchObject({
+      actor: `team:${TEAM_ID}`,
+      outcome: 'success',
+      target: TEAM_ID,
+      detail: { sessionType: 'retrospective', sessionId: 'retro-1', sent: 1, failed: 0, credential: 'session-token' }
+    });
+    expect(JSON.stringify(events())).not.toContain('fac@example.org');
+  });
+
   it('leaves no declared action unreachable', async () => {
     // A constant nobody emits reads, from the list, exactly like coverage.
     // Drive one route per action and assert the set is complete.
+    expect((await sendSessionSummary()).status).toBe(200);
     await post('/api/super-admin/verify', { password: SUPER_ADMIN_PASSWORD });
     await post('/api/super-admin/rename-team', {
       password: SUPER_ADMIN_PASSWORD, teamId: TEAM_ID, newName: 'Another Name'
@@ -730,11 +872,20 @@ describe('H45 — every privileged route records a security event', () => {
       ['/api/super-admin/backups/restore', { backupId: 'backup-1' }],
       ['/api/super-admin/backups/restore-team', { backupId: 'backup-1', teamId: TEAM_ID }],
       ['/api/super-admin/backups/delete', { backupId: 'backup-1' }],
+      ['/api/super-admin/backups/update', { backupId: 'backup-1', protected: true }],
       ['/api/super-admin/update-ai-settings', { enabled: false }],
+      ['/api/super-admin/info-message', { infoMessage: 'Maintenance on Friday' }],
+      ['/api/super-admin/update-admin-email', { adminEmail: 'admin@example.org' }],
+      ['/api/super-admin/update-notify-new-team', { notifyNewTeam: true }],
       ['/api/super-admin/clear-logs', {}]
     ] as [string, Record<string, unknown>][]) {
       await post(path, { password: SUPER_ADMIN_PASSWORD, ...body });
     }
+    harness.dataStore.seedFeedback(TEAM_ID, { id: 'fb-audit', title: 'Audit', type: 'bug', status: 'pending' });
+    await post('/api/super-admin/feedbacks/comment', {
+      password: SUPER_ADMIN_PASSWORD, teamId: TEAM_ID, feedbackId: 'fb-audit', content: 'Seen'
+    });
+    await post('/api/super-admin/feedbacks/delete', { password: SUPER_ADMIN_PASSWORD, teamId: TEAM_ID, feedbackId: 'fb-audit' });
     expect((await importFile()).status).toBe(200);
     expect((await mergeTeams({ name: 'Merged', passwordSource: 'primary' })).status).toBe(201);
     await post('/api/super-admin/update-email', {
@@ -756,7 +907,13 @@ describe('H45 — every privileged route records a security event', () => {
     expect(SECURITY_ACTIONS).toMatchObject({
       BACKUP_IMPORT: 'backup.import',
       JIRA_SETTINGS_UPDATE: 'jira-settings.update',
-      TEAM_JIRA_TOKEN_CHANGE: 'team.jira-token-change'
+      TEAM_JIRA_TOKEN_CHANGE: 'team.jira-token-change',
+      BACKUP_UPDATE: 'backup.update',
+      INFO_MESSAGE_UPDATE: 'info-message.update',
+      ADMIN_EMAIL_CHANGE: 'admin-email.change',
+      NEW_TEAM_NOTIFICATION_CHANGE: 'new-team-notification.change',
+      FEEDBACK_DELETE: 'feedback.delete',
+      FEEDBACK_COMMENT: 'feedback.comment'
     });
     expect(Object.values(SECURITY_ACTIONS).filter((action) => !emitted.has(action))).toEqual([]);
     noJiraSecretIn(events());

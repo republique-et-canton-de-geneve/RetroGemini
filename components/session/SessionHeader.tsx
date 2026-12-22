@@ -9,6 +9,7 @@ import { getRetroPhaseDefaultTimerSeconds } from './retroTips';
 import { DEFAULT_TIMER_SECONDS } from '../../utils/sessionTimer';
 import ViewerAvatarButton from './ViewerAvatarButton';
 import { isOpenBoard } from '../../utils/openBoard';
+import { moodAnswersOf } from '../../utils/moodQuestions.js';
 
 interface Props {
   session: RetroSession;
@@ -38,6 +39,12 @@ interface Props {
   viewerAvatarRef?: React.Ref<HTMLButtonElement>;
   /** The picker the viewer's avatar opens also stores their name: the button says so. */
   viewerOffersName?: boolean;
+  /**
+   * The session tools' button (team agreements, polls, kudos), shared with the
+   * health check header. Below lg only: from lg the side panel's rail opens
+   * each tool (docs/agents/session-tools.md).
+   */
+  toolsButton?: React.ReactNode;
 }
 
 const SessionHeader: React.FC<Props> = ({
@@ -59,7 +66,8 @@ const SessionHeader: React.FC<Props> = ({
   onOpenAvatarPicker = () => {},
   viewerAvatarMarked = false,
   viewerAvatarRef,
-  viewerOffersName = false
+  viewerOffersName = false,
+  toolsButton = null
 }) => {
   const { t, language } = useTranslation();
   // When the bar is narrower than its phases it scrolls, and nothing would
@@ -157,7 +165,13 @@ const SessionHeader: React.FC<Props> = ({
       isLive={isLive}
       onUpdate={(mutate) => updateSession((draft) => mutate(draft.settings))}
     />
-    <div className="flex shrink-0 justify-end items-center gap-1 sm:gap-2">
+    {/* From md to lg the cluster carries the most (the tips, the sync chip's
+        label, the session tools, the count, invite, the language switcher and
+        the avatar) beside the timer's shortcuts, with no phase bar to give
+        way: its gaps are 2px narrower there, so a two-digit count ("12/15")
+        fits at 768px in French (e2e/i18n.spec.ts). The health check's cluster
+        is drawn the same (healthCheckLook.test.tsx). */}
+    <div className="flex shrink-0 justify-end items-center gap-1 sm:gap-2 md:max-lg:gap-1.5">
       <button
         type="button"
         onClick={onToggleRetroTips}
@@ -183,22 +197,26 @@ const SessionHeader: React.FC<Props> = ({
           connection, a refused join or a stalled sync always shows. The chip
           decides that itself, since only it knows the sync health. */}
       <SessionSyncChip isLive={isLive} joinDeniedReason={joinDeniedReason} />
+      {toolsButton}
 
-      {/* A count, never a control: below lg the panel is not drawn, and from
-          lg the collapsed panel's rail has its own button, which the keyboard
-          reaches and which keeps the focus as it toggles. A click here used to
-          expand the panel from lg and do nothing below it. Both headers draw
-          the same chip (healthCheckLook.test.tsx). While the panel is
-          expanded it steps aside where the panel shows, by the panel's own
+      {/* A count, never a control: below lg the side panel is not drawn, and
+          from lg its rail's Participants button shows them, which the
+          keyboard reaches. A click here used to expand the panel from lg and
+          do nothing below it. Both headers draw the same chip
+          (healthCheckLook.test.tsx). While the participants are shown it
+          steps aside where the side panel shows, by the panel's own
           breakpoint: lg is in rem, and the window's width in pixels hid both
-          from 1024 to 1279px at a 20px default font (WCAG 1.4.4). */}
-      <div className={`${localParticipantsPanelCollapsed ? 'flex' : 'flex lg:hidden'} items-center gap-0.5 sm:gap-1 h-8 rounded-full border border-slate-200 bg-white px-1.5 sm:px-2.5`}>
+          from 1024 to 1279px at a 20px default font (WCAG 1.4.4). Below
+          360px a facilitator's gives way to the session tools button, which
+          is their only way to the tools below lg, where the side panel and
+          its rail are not drawn (e2e/i18n.spec.ts). */}
+      <div className={`${isFacilitator ? 'hidden min-[360px]:flex' : 'flex'}${localParticipantsPanelCollapsed ? '' : ' lg:hidden'} items-center gap-0.5 sm:gap-1 h-8 rounded-full border border-slate-200 bg-white px-1.5 sm:px-2.5`}>
         <span className="material-symbols-outlined text-lg! leading-none text-slate-600" aria-hidden="true">groups</span>
         <span className="text-xs font-semibold tabular-nums text-slate-700">
           {board
             ? participantsCount
             : session.phase === 'WELCOME'
-            ? `${activeCount(session.happiness)}/${participantsCount}`
+            ? `${activeCount(moodAnswersOf(session))}/${participantsCount}`
             : session.phase === 'CLOSE'
             ? `${activeCount(session.roti)}/${participantsCount}`
             : `${activeFinishedCount}/${participantsCount}`}
@@ -211,7 +229,7 @@ const SessionHeader: React.FC<Props> = ({
         <span className="text-xs text-slate-500 sr-only 2xl:not-sr-only">
           {board
             ? t('phases.header.progressConnected')
-            : session.phase === 'CLOSE' ? t('phases.header.progressVoted') : t('phases.header.progressFinished')}
+            : session.phase === 'CLOSE' || session.phase === 'WELCOME' ? t('phases.header.progressVoted') : t('phases.header.progressFinished')}
         </span>
       </div>
 
@@ -237,13 +255,14 @@ const SessionHeader: React.FC<Props> = ({
         <span className="max-w-32 truncate text-sm font-semibold text-slate-900" title={currentUser.name}>{currentUser.name}</span>
       </div>
       {/* The viewer's own avatar opens the avatar picker (AGENTS.md, *Avatars*): at
-          every width for a participant, from 360px for a facilitator, whose
-          header also carries the invite button and play. */}
+          every width for a participant, from 440px for a facilitator, whose
+          header also carries the invite button, play and the session tools
+          button; the Dashboard's top bar offers it at every width. */}
       <ViewerAvatarButton
         user={currentUser}
         avatarId={viewerAvatarId}
         onClick={onOpenAvatarPicker}
-        visibilityClass={isFacilitator ? 'hidden min-[360px]:flex' : 'flex'}
+        visibilityClass={isFacilitator ? 'hidden min-[440px]:flex' : 'flex'}
         marked={viewerAvatarMarked}
         ref={viewerAvatarRef}
         offersName={viewerOffersName}

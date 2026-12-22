@@ -55,6 +55,16 @@ string literals only.
 > `hidden` attribute, `display: none` or `visibility: hidden` on it or above
 > it.
 
+**A popover inside a dialog takes Escape first.** `ModalDialog` hears Escape
+on the document as it bubbles, so a popover drawn in a dialog (the column
+pickers, `IconPicker` and `ColorPicker`, in both template editors) listens on
+the document in the capture phase while it is open and stops the key there
+(`components/common/usePopoverEscape.ts`): one Escape closes the picker and
+leaves the dialog open, with what was typed in it; the next one closes the
+dialog. A popover with no `onClose` takes no key. Before it, one Escape closed
+the picker and the new retro dialog together, the custom template being built
+lost (`__tests__/columnPickers.test.tsx`, `__tests__/newRetroDialog.test.tsx`).
+
 **Anything a pointer can do, the keyboard must be able to do.** The Group phase
 was pointer-only for the life of the product and **no automated tool in this
 repository could report it**: the markup was well-formed, there was simply no
@@ -76,7 +86,10 @@ claim it. **A tap a handler claims sends no emulated click**: the handler calls
 under the finger, and the mousedown and click a browser emulates for a tap then
 went to whatever control came there — on the open board a grouping tap deleted
 a card with no confirmation, added a vote or opened an editor, and took the
-focus off the new group's title. A scroll, or a tap on a control, keeps them.
+focus off the new group's title. A scroll, or a tap on a control, keeps them;
+so does a tap in a poll drawn on a card, every part of which is the poll's
+(`inCardPolls`: the label of an answer's row checks its radio through the
+click the browser emulates).
 **What the cancelled mousedown did besides is done by hand** (`actOnClaimedTap`
 in `Session.tsx`, the one path every claimed tap takes): before acting, the tap
 takes the focus out of the field being typed and closes the reaction picker.
@@ -152,7 +165,8 @@ layout:
 - **What a press presses** (`pressKey`): the control around its target (the
   button around an icon); else the card or the group around it, whatever
   inline element of their words it reached; else its target. Text a click
-  turns into its own field, in place (a proposal's text), carries the same
+  turns into its own field, in place (a proposal's text, a button the
+  keyboard reaches, whose focus comes back when the edit ends), carries the same
   `data-press-key` as that field, so a double click there still selects a
   word — put a key on such a pair only, never on a container, where it would
   let the next press reach every control inside.
@@ -191,6 +205,68 @@ taps on two cards land at two places, as on a real board),
 `__tests__/sessionOpenBoard.test.tsx` and `e2e/retro-touch-card-controls.spec.ts`
 (a real browser, on a phone and a computer: a double click on a card's Delete,
 a double tap half a second apart on its Comments, the steady pace).
+
+**The console confirms in the page, never with the browser's `confirm()`.**
+Clearing the logs, restoring or deleting a stored backup, deleting a feedback
+and saving another Jira address asked with `confirm()` until 2026-12-20: a
+prompt in the browser's language rather than the interface's, buttons named
+"OK" and "Cancel" whatever they did, out of reach of the axe audit, and,
+once its "prevent this page from creating additional dialogs" box was ticked,
+answering "no" unseen for the rest of the visit. Each is a
+`components/admin/ConsoleConfirmDialog.tsx` now (a `ModalDialog` on the
+dialog frame, laid out as `StoreRestoreConfirmDialog`): named by its
+question, which names what it acts on; what the action does and cannot undo
+said before the buttons; Cancel first, taking the keyboard; Escape and the
+backdrop cancel; the confirm button named by what it does. The page holds the
+open one as data (`components/admin/ConsoleConfirmation.tsx`), so its words
+follow the language switcher. The confirm button ignores a click the browser
+counts as the next of a double click (`detail > 1`), the double-gesture rule
+for the one button that cannot be undone: `confirm()` took no click from the
+page, but this dialog opens under the pointer, and on a phone its confirm
+button can sit where the row's Delete was. The console mounts no
+double-gesture guard of its own (the session screens' is a window listener
+with stated costs); stated residuals: Firefox for Android counts every tap as
+a first, so a double tap there is not caught, and a second click landing on
+the backdrop cancels the dialog it opened. Each dialog promises only what its
+route does: the logs clear's says that it removes the entries of the server
+instance that receives the request, and that with several instances the others
+keep theirs (each holds its own in memory, `server/services/logService.js`,
+and the route clears the one that answers); it said they "cannot be shown
+again". Guarded by
+`__tests__/consoleConfirmDialog.test.tsx`,
+`__tests__/superAdminConsoleFailures.test.tsx` → *the confirmations of the
+tabs*, `__tests__/jiraSettingsCard.test.tsx` and
+`__tests__/i18nSuperAdmin.test.tsx` (the French dialogs, and no `confirm()`
+call); audited by `e2e/admin-console-accessibility.spec.ts`, each dialog
+scoped, the keyboard checked on Cancel. Three `confirm()`/`alert()` calls
+remain on the team's feedback board (`components/TeamFeedback.tsx`), counted
+by the lint budget's `no-alert`.
+
+**The console says how its actions went in live regions.** Every row action
+and settings save says its failure in the page's error banner and its success
+in the page's confirmation banner (`SuperAdmin.tsx`), which had no role: a
+screen reader heard nothing, the focus staying on the button pressed. The
+error banner is `role="alert"`, announced as it appears; the confirmation
+lands in a `role="status"` region mounted with the page, which a screen
+reader is already watching when the text arrives. Each row action clears both
+banners as it starts: the same failure said again would leave the alert's
+text as it was, so React would change nothing in the page and nothing would
+be announced, and a success would stand beside the earlier failure. Deleting
+and downloading a stored backup did not clear them until 2026-12-21
+(`superAdminConsoleFailures.test.tsx` → *says a backup deletion that fails
+again in a new alert…*, *…download…*: the alert leaves while the retry runs).
+The whole-store restore clears them as its confirmation opens. Stated
+residual: the feedback comment dialog says its failure in this banner, behind
+itself, and does not clear it first. The info message and
+notification cards (`components/admin/InfoMessageCard.tsx`,
+`AdminNotificationsCard.tsx`) say a read that failed in a status region of
+their own with "Try again", as the Jira and AI cards do
+(`components/admin/useSettingsRead.ts`): nothing they would save is
+available meanwhile (Save `aria-disabled` and described by that line, the
+switch disabled), and the switch says that no address is set only once the
+settings say so. Guarded by `__tests__/superAdminConsoleFailures.test.tsx`
+and `__tests__/superAdminSettingsRead.test.tsx`; audited by
+`admin-console-settings-read-failed`.
 
 **A control shown on hover is shown on focus, and never hidden where nothing
 hovers.** A card's edit, delete and first-comment controls were `opacity-0`
@@ -273,6 +349,114 @@ row that draws it, light and dark (an accepted row's green tint, the ROTI
 follow-up's dark rows), and `e2e/action-check.spec.ts` audits the Discuss
 screen with the reason and the rewordings open (`discuss-action-check`).
 
+**The list of who voted on a proposal is a toggletip too**
+(`components/session/ProposalVoterList.tsx`). The count ("1/3 voted") is a
+button named "1/3 voted, show who voted", with `aria-expanded` and
+`aria-controls`; a click, a tap, Enter or Space opens the list and keeps it
+open, Escape closes it (the focus goes back to the count when it was inside),
+a press anywhere else closes it. The list is a group named "Who voted" that
+the keyboard can focus, so a long list scrolls without a pointer, and each
+vote in it is said in words ("for", "against", "neutral"), its icon hidden:
+read aloud, the icons said "thumb_down" and "how_to_reg". Hovering
+still shows it as a preview, closing after a short grace, so the pointer can
+travel from the count to the list. Drawn fixed to the window, the list also
+closes when the page scrolls or the window changes size under it and when the
+focus moves past it, so it never floats over other rows nor hides the control
+the keyboard reached (WCAG 2.4.7); a live update that moves the row places it
+again beside its count. It used to open on hover alone: the
+keyboard and a phone never saw who voted. In an anonymous session nothing
+opens: the count is words, and naming who voted beside the tally would say
+how they voted. `__tests__/proposalVoterList.test.tsx` holds the behaviour,
+and `e2e/retro-full-flow.spec.ts` opens it with the keyboard, audits it
+(`retro-discuss-voter-list`) and tabs past it.
+
+**A header that opens something is a button, stretched over the header**
+(`components/session/DiscussFocusButton.tsx`, the Discuss topics of a
+retrospective and the dimensions of a health check). The title is the
+button, which says its state with `aria-expanded`; its `after:absolute
+after:inset-0` covers the `relative` header, so a click anywhere on the header
+still presses it, and the header's other controls are lifted above it with
+`relative z-10` so they keep their own press (no `stopPropagation`). A box
+put inside the header for its layout stays unpositioned, or it becomes the
+press area's box: the one that holds a Discuss topic's number and column,
+so the header can wrap on a phone (*Session tools*, *Tools from a card*), is
+a plain flex box. Inside a heading, the button goes in the heading
+(`<h3><button>`), never the other way round. Both headers were clickable
+`div`s, which the keyboard never reached and a screen reader announced as
+nothing (the lint run's
+`click-events-have-key-events` and `no-static-element-interactions`). What it
+costs: the facilitator cannot drag-select a header's words, and a `title`
+under the press area shows no tooltip to them; nothing else lies there.
+Participants get the words, not the button: the focus is the facilitator's.
+`__tests__/discussFocusButton.test.tsx` (which also reads that no box between
+a topic's button and its header is positioned, on any screen size), and both
+full-flow e2e specs press it with the keyboard
+(`healthcheck-discuss-facilitator`).
+
+**A button that waits says why, and keeps its place** (the board options,
+*Session-shared* → *Vote options*). While "Must cast all votes" holds a
+participant's "I'm Finished" back, the button stays in the tab order with
+`aria-disabled` (never `disabled`, which drops it from the keyboard and from
+the screen reader's list of buttons), a press of it does nothing, and its
+reason is a visible line beside it ("Place your 3 remaining votes to finish")
+that is also its `aria-describedby`: read with the button, seen without it.
+A poll that takes no answer does the same, on its card and in the side panel
+(*Session tools*): closed, its radios, and offline its buttons, stay in the
+tab order with `aria-disabled`, a press or a key there writes nothing (the
+radio checked stays the answer), the lock is said in words ("Closed", the
+offline line, the session's banner) and shown by the cursor. Disabled, the
+control holding the keyboard dropped it to the page when someone else closed
+the poll or the connection went (`__tests__/cardPolls.test.tsx`,
+`__tests__/sessionTools.test.tsx`).
+The other new states follow the rules above: the reset's confirmation is a
+`ModalDialog` whose focus starts on the safe choice ("Keep the votes"); the
+topics the facilitator sets aside are said by a heading and a chip in words,
+never by a fading; each search field is named ("Search the cards", "Search
+the topics"), cleared by Escape, and its count is said by a `role="status"`
+that is always in the page. `__tests__/sessionBoardOptions.test.tsx` and
+`__tests__/discussBoardOptions.test.tsx` hold them, and
+`e2e/board-options.spec.ts` audits the three states (`retro-vote-must-cast-all`,
+`retro-vote-reset-dialog`, `retro-discuss-set-aside`).
+
+**A toggle that goes away hands the focus to the one that takes its place**
+(the side panel, *Session tools*). "Collapse panel" sits in the drawer's
+header and goes with the drawer, and "Expand panel" sits on the rail and goes
+once the drawer is back: the panel focuses the button that replaces the one
+pressed, in an effect after the render that draws it, and only a button that
+is there, so a press the panel did not follow moves nothing. The panel's one
+toggle used to keep the focus by staying where it was; a focus left on a
+removed button falls to the page's top. A rail button stays where it is, and
+keeps the focus. **A count on a badge is hidden and said in the name**: the
+rail's news badge and the header's are `aria-hidden`, and the button's name
+says the count in words after its word ("Agreements, 2 new",
+`agreements.tools.news`), given whole in its `aria-label`. **Never compose
+such a name from a word and an `sr-only` span**: `sr-only` is absolutely
+placed, so the span is a box of its own, and Chromium, which puts a space
+between boxes, read "Polls , 1 new", even with both inside one inline span
+(jsdom loads no style sheet and reads "Polls, 1 new", so only
+`e2e/kudos-polls.spec.ts` catches it). The badge's figure, though
+`aria-hidden`, is text on screen: axe's `label-content-name-mismatch` reads
+every text node of the button joined with nothing between boxes, so a space
+(a run of spaces alone, which a flex box does not draw) sits between the
+word and the badge, or the button reads "Polls1", a word its name lacks.
+`__tests__/sessionSidePanel.test.tsx` holds the focus, the names and that
+reading of them.
+
+**A choice among cards is a native radio, and choosing never acts**
+("Start New Retrospective", *Content library*). Each card is a `<label>`
+around an `<input type="radio">` of one group, named by the card's title
+(`aria-labelledby`) and described by its text (`aria-describedby`): the
+browser gives it the keyboard (Tab to the group, the arrows or Space to
+choose) and says its state, which the card also shows by a tick and its edge,
+never by colour alone. Choosing only chooses; the one button that acts sits in
+a footer that is always in view, and the line naming what was chosen is that
+button's `aria-describedby`. A search that hides the card chosen keeps it
+chosen and says so in words, in its status line and beside the button.
+`__tests__/newRetroDialog.test.tsx` and `__tests__/retroTemplatePicker.test.tsx`
+hold the names, the keyboard and the states; `e2e/accessibility-audit.spec.ts`
+audits the dialog as it opens and with the custom template's editor open
+(`dashboard-new-retro`, `dashboard-new-retro-custom`).
+
 **An icon is not a name, and `title` does not rescue it (audit H52).** A button
 whose only content is `<span className="material-symbols-outlined">delete</span>`
 is announced as **"delete"**: in the accessible-name algorithm a button's content
@@ -288,7 +472,11 @@ algorithm actually reaches. **In new code, an icon beside a label is
 as the console's sortable Teams headers did ("Members unfold_more"). It is a
 fact about the codebase since 45.0, and the same suite holds it (its third
 family, `beside`): 51 buttons read an icon beside their label on the release
-before, none does now, and the next one fails the build. The suite knows an
+before, none does now, and the next one fails the build. **A button its
+`aria-label` names hides its icon too** (the fourth family, `labelled`): its
+name is right either way, a button's content being presentational, but one
+rule holds everywhere; the Dashboard's dialogs' close buttons, the Health Checks
+tab's paging and the icon picker were the seven that did not. The suite knows an
 icon span by its class, written out or one of the look's icon recipes, which
 are all named `…ICON…` (`TAB_ICON`, `CHIP_ICON_CLASS`, `BANNER_ICON_CLASS`).
 The rule lives in `__tests__/helpers/iconClass.ts` (`drawsIconFont`), which
@@ -300,7 +488,11 @@ state gets that state another way
 only content is an icon and a count is named in words, the count it shows
 first** (WCAG 2.5.3): a card's comments button is "2 comments", a proposal's
 votes "1 vote for" and "Vote neutral" (the icon read as a name said
-"comment 2", "thumb_up 1" and, for a neutral vote, "remove"). **A choice that stays chosen says so as a state, not only as a
+"comment 2", "thumb_up 1" and, for a neutral vote, "remove"). The Welcome
+step's answers were an emoji alone, read by its Unicode name ("cloud with
+lightning and rain"). Each now shows its words and is named by them, with its
+place on the scale after them ("Stormy, 1 of 5"; *Opening question*,
+`mood.md`). **A choice that stays chosen says so as a state, not only as a
 colour**: a button that selects one option among several carries
 `aria-pressed` (the Welcome phase's moods, Discuss's *Move On*, the ROTI
 scores of both session types, the health check's survey scores, the invite

@@ -1,8 +1,9 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { ColorPicker } from '../components/ColorPicker';
 import { IconPicker } from '../components/IconPicker';
+import ModalDialog from '../components/common/ModalDialog';
 
 /**
  * The template editors' two pickers say which colour and which icon a column
@@ -47,6 +48,47 @@ describe('the colour picker', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Teal' }));
     expect(onChange).toHaveBeenCalledWith('#0d9488');
     expect(pressed(swatches()).map((swatch) => swatch.getAttribute('aria-label'))).toEqual(['Teal']);
+  });
+});
+
+// Both template editors draw the pickers inside a dialog (the new
+// retrospective's custom template, Settings' "Create Retro Template"), which
+// listens for Escape on the document: the first Escape is the open picker's.
+const PickerInDialog: React.FC<{ kind: 'colour' | 'icon'; onDialogClose: () => void }> = ({ kind, onDialogClose }) => {
+  const [open, setOpen] = useState(true);
+  return (
+    <ModalDialog label="Template" onClose={onDialogClose}>
+      <button type="button">Pick</button>
+      {open && (kind === 'colour'
+        ? <ColorPicker onChange={vi.fn()} onClose={() => setOpen(false)} />
+        : <IconPicker onChange={vi.fn()} onClose={() => setOpen(false)} />)}
+    </ModalDialog>
+  );
+};
+
+describe('Escape with a picker open in a dialog', () => {
+  it.each(['colour', 'icon'] as const)('closes the %s picker and leaves the dialog open, which the next Escape closes', (kind) => {
+    const onDialogClose = vi.fn();
+    render(<PickerInDialog kind={kind} onDialogClose={onDialogClose} />);
+    const close = `Close the ${kind} picker`;
+    expect(screen.getByRole('button', { name: close })).toBeInTheDocument();
+
+    // From the dialog's own button too, where a click on the picker's leaves the focus.
+    screen.getByRole('button', { name: 'Pick' }).focus();
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(screen.queryByRole('button', { name: close })).toBeNull();
+    expect(screen.getByRole('dialog', { name: 'Template' })).toBeInTheDocument();
+    expect(onDialogClose).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(onDialogClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes no key from a picker that cannot close', () => {
+    const onDialogClose = vi.fn();
+    render(<ModalDialog label="Template" onClose={onDialogClose}><ColorPicker onChange={vi.fn()} /></ModalDialog>);
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(onDialogClose).toHaveBeenCalledTimes(1);
   });
 });
 

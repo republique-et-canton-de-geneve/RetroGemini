@@ -2,6 +2,7 @@ import { test, expect, request as apiRequest, type APIRequestContext, type Brows
 import { dismissAnnouncementsIfPresent } from './helpers/announcements';
 import { audit } from './helpers/axe';
 import { startAiTwin, type AiTwin } from './helpers/aiTwin';
+import { createRetroFromDialog } from './helpers/newRetro';
 
 /**
  * The AI check of each action (49.0), end to end, on two screens: an action
@@ -140,7 +141,7 @@ test.describe('The AI check of each action', () => {
     await dismissAnnouncementsIfPresent(facilitator);
 
     await facilitator.getByRole('button', { name: 'New Retrospective' }).click();
-    await facilitator.locator('text=Start, Stop, Continue').first().click();
+    await createRetroFromDialog(facilitator, 'start_stop_continue');
     await expect(facilitator.getByRole('heading', { name: 'Icebreaker' })).toBeVisible({ timeout: 15_000 });
     await joinThroughInvite(participant, await inviteLink(facilitator), 'Alice Participant', participant.getByRole('heading', { name: 'Icebreaker' }));
     await expectArrival(facilitator, 'Alice Participant');

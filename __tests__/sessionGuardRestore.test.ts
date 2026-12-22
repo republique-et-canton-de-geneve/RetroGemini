@@ -106,6 +106,46 @@ describe('restoreProtectedFields', () => {
     expect(PROTECTED_SETTINGS_FIELDS).toContain('aiActionReview');
   });
 
+  // The Welcome step's opening question (docs/agents/mood.md): the facilitator
+  // chooses it. A participant who could write it would change the question
+  // everyone is answering, and the answers the screens count.
+  it('protects the opening question, and puts it back when a participant writes it', () => {
+    expect(PROTECTED_SETTINGS_FIELDS).toContain('moodQuestion');
+    const auth = authoritative();
+    (auth.settings as Blob).moodQuestion = 'energy';
+    const incoming = structuredClone(auth);
+    (incoming.settings as Blob).moodQuestion = 'safety';
+    incoming.moodAnswers = { par1: { energy: 4 } };
+
+    const result = restoreProtectedFields(incoming, auth);
+
+    expect('blob' in result).toBe(true);
+    if (!('blob' in result)) return;
+    expect((result.blob.settings as Blob).moodQuestion).toBe('energy');
+    // The participant's own answer rides along untouched.
+    expect(result.blob.moodAnswers).toEqual({ par1: { energy: 4 } });
+  });
+
+  // Whether kudos can be given in the session (docs/agents/session-tools.md):
+  // the facilitator's call, in retros and health checks. A participant who
+  // could write it would turn kudos back on after the facilitator turned them
+  // off, or off for everyone.
+  it('protects the switch that turns kudos off for a session, and restores it', () => {
+    expect(PROTECTED_SETTINGS_FIELDS).toContain('kudosDisabled');
+    const auth = authoritative();
+    (auth.settings as Blob).kudosDisabled = true;
+    const incoming = structuredClone(auth);
+    delete (incoming.settings as Blob).kudosDisabled;
+    incoming.kudos = [{ id: 'k1', kind: 'thanks', fromId: 'par1', toId: 'fac1', createdAt: 1 }];
+    const result = restoreProtectedFields(incoming, auth);
+    expect('blob' in result).toBe(true);
+    if (!('blob' in result)) return;
+    expect((result.blob.settings as Blob).kudosDisabled).toBe(true);
+    expect(result.restored).toEqual(['settings.kudosDisabled']);
+    // The kudos a participant gives, and the polls, stay everyone's to write.
+    expect(result.blob.kudos).toEqual(incoming.kudos);
+  });
+
   // Which numbers of a retro's name go up decides the next retro's proposed
   // name (46.0): the facilitator chooses it when starting the retro.
   // 51.0 (utils/sessionFacilitator.js): who facilitates the session is the
@@ -161,6 +201,42 @@ describe('restoreProtectedFields', () => {
 
   it('protects the numbers a retro name moves up', () => {
     expect(PROTECTED_SESSION_FIELDS).toContain('nameIncrements');
+  });
+
+  // The facilitator draws who answers the icebreaker (utils/speakerDraw.ts): a
+  // participant who could write it would put another name on every screen, or
+  // skip their own turn.
+  it('protects who was drawn to answer the icebreaker', () => {
+    expect(PROTECTED_SESSION_FIELDS).toContain('speakerDraw');
+    const auth = { ...authoritative(), speakerDraw: { currentId: 'fac1', drawnIds: ['fac1'], round: 1 } };
+    const incoming = { ...structuredClone(auth), speakerDraw: { currentId: 'par1', drawnIds: ['fac1', 'par1'], round: 1 } };
+    const result = restoreProtectedFields(incoming, auth);
+    expect('blob' in result && result.blob.speakerDraw).toEqual(auth.speakerDraw);
+  });
+
+  // The board options (utils/voteOptions.ts, utils/discussScope.ts): whether
+  // "I'm finished" waits for every vote, and which topics Discuss takes up,
+  // are the facilitator's call. A participant who could write them would
+  // finish with votes in hand, or choose what the room discusses. The vote
+  // round says that everyone's votes were reset: a participant who could move
+  // it would make every screen drop its own unconfirmed votes.
+  it('protects the board options and the round of a vote reset', () => {
+    expect(PROTECTED_SETTINGS_FIELDS).toEqual(expect.arrayContaining(['mustCastAllVotes', 'discussScope', 'discussTopCount']));
+    expect(PROTECTED_SESSION_FIELDS).toContain('voteRound');
+    const auth: Blob = {
+      ...authoritative(),
+      voteRound: 2,
+      settings: { ...(authoritative().settings as Blob), mustCastAllVotes: true, discussScope: 'top', discussTopCount: 3 },
+    };
+    const incoming = structuredClone(auth);
+    incoming.voteRound = 3;
+    incoming.settings = { ...(auth.settings as Blob), mustCastAllVotes: false, discussScope: 'all' };
+    delete (incoming.settings as Blob).discussTopCount;
+
+    const result = restoreProtectedFields(incoming, auth);
+
+    expect(result.restored).toEqual(['voteRound', 'settings.mustCastAllVotes', 'settings.discussScope', 'settings.discussTopCount']);
+    expect(result.blob).toMatchObject({ voteRound: 2, settings: { mustCastAllVotes: true, discussScope: 'top', discussTopCount: 3 } });
   });
 
   it('restores every facilitator-only setting and keeps the timer runtime fields', () => {

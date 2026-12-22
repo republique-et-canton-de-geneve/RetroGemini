@@ -1,5 +1,6 @@
 import { test, expect, Page, Browser, BrowserContext } from '@playwright/test';
 import { dismissAnnouncementsIfPresent } from './helpers/announcements';
+import { createRetroFromDialog } from './helpers/newRetro';
 
 /**
  * Two field reports of the same failure (team ISS, 2026-10-12): every card a
@@ -37,7 +38,7 @@ const createTeam = async (page: Page, teamName: string) => {
 
 const startRetro = async (page: Page) => {
   await page.getByRole('button', { name: 'New Retrospective' }).click();
-  await page.locator('text=Start, Stop, Continue').first().click();
+  await createRetroFromDialog(page, 'start_stop_continue');
   await expect(page.getByRole('heading', { name: 'Icebreaker' })).toBeVisible({ timeout: 10_000 });
 };
 

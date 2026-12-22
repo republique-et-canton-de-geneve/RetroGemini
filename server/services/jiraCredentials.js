@@ -151,7 +151,9 @@ export const createJiraCredentials = ({ dataStore, tokenService, now = () => new
         return { ...row, jira: { ...stored, refusedAt: now().toISOString() } };
       });
     } catch (err) {
-      console.warn(`[Server] Jira: could not record that the token of team ${JSON.stringify(teamId)} was refused`, err);
+      // The id as an argument, never in the format: console.warn reads `%s`
+      // and its kin in its first argument, and a team id comes from a request.
+      console.warn('[Server] Jira: could not record that the token of team %s was refused', JSON.stringify(teamId), err);
       return false;
     }
   };

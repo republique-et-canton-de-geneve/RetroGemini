@@ -1,6 +1,7 @@
 import { test, expect, devices, Browser, BrowserContext, Page, Locator } from '@playwright/test';
 import { dismissAnnouncementsIfPresent } from './helpers/announcements';
 import { waitForFiniteAnimations } from './helpers/axe';
+import { createRetroFromDialog } from './helpers/newRetro';
 
 /**
  * A card's edit, delete and comment controls on a screen with nothing to
@@ -193,7 +194,7 @@ test('a card shows its controls on a phone, and its edit control lies over none 
     await page.getByRole('button', { name: 'New Retrospective' }).click();
     const dialog = page.getByRole('dialog');
     await dialog.getByRole('button', { name: 'Open board', exact: true }).click();
-    await dialog.getByTestId('retro-template-lean_coffee').click();
+    await createRetroFromDialog(page, 'lean_coffee');
     await expect(page.getByRole('heading', { level: 2, name: 'Open board' })).toBeVisible({ timeout: 15_000 });
     // Named authors, as a board starts: the author signs at the card's foot,
     // and the edit control has the corner of the words to itself.
@@ -247,7 +248,7 @@ test('a tap that groups two cards on a phone clicks nothing else, and leaves the
     await page.getByRole('button', { name: 'New Retrospective' }).click();
     const dialog = page.getByRole('dialog');
     await dialog.getByRole('button', { name: 'Open board', exact: true }).click();
-    await dialog.getByTestId('retro-template-lean_coffee').click();
+    await createRetroFromDialog(page, 'lean_coffee');
     await expect(page.getByRole('heading', { level: 2, name: 'Open board' })).toBeVisible({ timeout: 15_000 });
 
     const texts = ['Flaky deploys', 'Slow rollbacks', 'Late release notes'];
@@ -291,7 +292,7 @@ test('a tap that groups two cards on a phone clicks nothing else, and leaves the
     await card(page, 'Flaky deploys').getByRole('button', { name: 'Edit ticket' }).tap();
     const editor = card(page, 'Flaky deploys').locator('textarea');
     await expect(editor).toBeFocused();
-    await editor.press('End');
+    await editor.press('Control+End');
     await page.keyboard.type(' in staging');
     // Holding its partner leaves the editor and writes what it held, alone
     // and at once: a hold writes nothing of its own, and held for a later
@@ -328,7 +329,7 @@ test('a tap that groups two cards on a phone clicks nothing else, and leaves the
     await card(page, 'Slow rollbacks').getByRole('button', { name: 'Edit ticket' }).tap();
     const inGroup = card(page, 'Slow rollbacks').locator('textarea');
     await expect(inGroup).toBeFocused();
-    await inGroup.press('End');
+    await inGroup.press('Control+End');
     await page.keyboard.type(' again');
     sent.length = 0;
     const box = (await group.boundingBox())!;
@@ -375,7 +376,7 @@ for (const device of ['computer', 'phone'] as const) {
       await page.getByRole('button', { name: 'New Retrospective' }).click();
       const dialog = page.getByRole('dialog');
       await dialog.getByRole('button', { name: 'Open board', exact: true }).click();
-      await dialog.getByTestId('retro-template-lean_coffee').click();
+      await createRetroFromDialog(page, 'lean_coffee');
       await expect(page.getByRole('heading', { level: 2, name: 'Open board' })).toBeVisible({ timeout: 15_000 });
       await openTheVote(page);
 
@@ -391,7 +392,10 @@ for (const device of ['computer', 'phone'] as const) {
         await press(card(page, text).getByRole('button', { name: 'Edit ticket' }));
         const editor = card(page, text).locator('textarea');
         await expect(editor).toBeFocused();
-        await editor.press('End');
+        // The end of the text, not of the line it wraps on: beside the side
+        // panel a card is narrow enough for its words to wrap, and End alone
+        // typed into the middle of them.
+        await editor.press('Control+End');
         await page.keyboard.type(typed);
       };
 
@@ -454,7 +458,7 @@ test('a drag from a card\u2019s editor moves the card dragged in one write, and 
     await page.getByRole('button', { name: 'New Retrospective' }).click();
     const dialog = page.getByRole('dialog');
     await dialog.getByRole('button', { name: 'Open board', exact: true }).click();
-    await dialog.getByTestId('retro-template-lean_coffee').click();
+    await createRetroFromDialog(page, 'lean_coffee');
     await expect(page.getByRole('heading', { level: 2, name: 'Open board' })).toBeVisible({ timeout: 15_000 });
     // The facilitator's screen sends its state once, half a second after the
     // session opens: once it is answered, every write counted is this test's
@@ -471,7 +475,8 @@ test('a drag from a card\u2019s editor moves the card dragged in one write, and 
     const edit = async (text: string, typed: string) => {
       await card(page, text).getByRole('button', { name: 'Edit ticket' }).click();
       await expect(editors).toBeFocused();
-      await editors.press('End');
+      // The end of the text, not of the line it wraps on (see above).
+      await editors.press('Control+End');
       await page.keyboard.type(typed);
     };
     // Dragged with the mouse, from a point of the element, to an empty part
@@ -499,10 +504,15 @@ test('a drag from a card\u2019s editor moves the card dragged in one write, and 
     expect(sent.length - before).toBe(1);
     expect(sent.at(-1)).toContain('Too many meetings on Mondays');
 
-    // The card edited, by its own edge, outside its field.
+    // The card edited, by its own edge, outside its field: the middle of its
+    // bottom padding, blank whatever the radius of its corners. A press 4px
+    // from the corner lay 14.1px from the centre of its 14px curve, in the
+    // card or out of it by a fraction of a pixel as the column's width went,
+    // and the column took it once the side panel's rail narrowed the board
+    // (docs/agents/session-tools.md).
     await edit('Too many meetings on Mondays', ' again');
     const edited = (await card(page, 'Too many meetings on Mondays').boundingBox())!;
-    await dragToOtherColumn({ x: edited.x + edited.width - 4, y: edited.y + edited.height - 4 });
+    await dragToOtherColumn({ x: edited.x + edited.width / 2, y: edited.y + edited.height - 4 });
     await expect(columns(page).nth(1).getByText('Too many meetings on Mondays again', { exact: true })).toBeVisible();
     await expect(editors).toHaveCount(0, { timeout: 1_000 });
   } finally {
@@ -530,7 +540,7 @@ test('a press in a group’s title selects its words, and drags no group', async
     await page.getByRole('button', { name: 'New Retrospective' }).click();
     const dialog = page.getByRole('dialog');
     await dialog.getByRole('button', { name: 'Open board', exact: true }).click();
-    await dialog.getByTestId('retro-template-lean_coffee').click();
+    await createRetroFromDialog(page, 'lean_coffee');
     await expect(page.getByRole('heading', { level: 2, name: 'Open board' })).toBeVisible({ timeout: 15_000 });
     // The facilitator's screen sends its state once, half a second after the
     // session opens: once it is answered, every write counted is this test's
@@ -651,7 +661,7 @@ test('a double click whose first click closes an editor presses nothing the layo
     await page.getByRole('button', { name: 'New Retrospective' }).click();
     const dialog = page.getByRole('dialog');
     await dialog.getByRole('button', { name: 'Open board', exact: true }).click();
-    await dialog.getByTestId('retro-template-lean_coffee').click();
+    await createRetroFromDialog(page, 'lean_coffee');
     await expect(page.getByRole('heading', { level: 2, name: 'Open board' })).toBeVisible({ timeout: 15_000 });
     // The vote under the pointer is what the second press must not press.
     await openTheVote(page);
@@ -745,7 +755,7 @@ for (const { taps, gap } of [{ taps: 2, gap: 120 }, { taps: 3, gap: 300 }]) test
     await page.getByRole('button', { name: 'New Retrospective' }).click();
     const dialog = page.getByRole('dialog');
     await dialog.getByRole('button', { name: 'Open board', exact: true }).click();
-    await dialog.getByTestId('retro-template-lean_coffee').click();
+    await createRetroFromDialog(page, 'lean_coffee');
     await expect(page.getByRole('heading', { level: 2, name: 'Open board' })).toBeVisible({ timeout: 15_000 });
     await waitForSessionToSettle(page);
 
@@ -808,7 +818,7 @@ const startOpenBoard = async (page: Page, teamName: string, { withVote = false }
   await page.getByRole('button', { name: 'New Retrospective' }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('button', { name: 'Open board', exact: true }).click();
-  await dialog.getByTestId('retro-template-lean_coffee').click();
+  await createRetroFromDialog(page, 'lean_coffee');
   await expect(page.getByRole('heading', { level: 2, name: 'Open board' })).toBeVisible({ timeout: 15_000 });
   if (withVote) await openTheVote(page);
   await waitForSessionToSettle(page);
@@ -1364,7 +1374,7 @@ test('on a computer the same controls wait for the pointer', async ({ page }) =>
   await page.getByRole('button', { name: 'New Retrospective' }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('button', { name: 'Open board', exact: true }).click();
-  await dialog.getByTestId('retro-template-lean_coffee').click();
+  await createRetroFromDialog(page, 'lean_coffee');
   await expect(page.getByRole('heading', { level: 2, name: 'Open board' })).toBeVisible({ timeout: 15_000 });
 
   const field = columns(page).nth(0).getByPlaceholder('Add an idea...');
@@ -1527,7 +1537,7 @@ for (const device of ['phone', 'computer'] as const) {
       await expect(page.getByText(`${teamName} Dashboard`)).toBeVisible({ timeout: 15_000 });
       await dismissAnnouncementsIfPresent(page);
       await page.getByRole('button', { name: 'New Retrospective' }).click();
-      await page.getByRole('dialog').getByTestId('retro-template-start_stop_continue').click();
+      await createRetroFromDialog(page, 'start_stop_continue');
       // The Icebreaker's Start Session, then two Next Phase, to the Brainstorm.
       // A phase change that loses its race is healed away whole: each leaves
       // once the write before it is answered, Start Session included, which

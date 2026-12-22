@@ -49,15 +49,18 @@ change to it lands in both.**
   waiting list as "Participant 3" comes online would say who Participant 3 is.
   Invitees are written with `recordInvitees` and survive a lost
   write race through `restoreLostInvitees`, called by **both** merges. The
-  collapsed state is local to each browser in both — the health check used to
-  sync it, so the facilitator collapsing the panel collapsed it for everyone.
-  Both screens hold it with `useParticipantsPanelCollapse`, which opens the
-  panel expanded for everyone (54.0, a field request): it used to open
-  expanded for the facilitator only, so a participant had to find the rail's
-  button to see who is here, who is done and who is typing
+  participants are one section of the **side panel** (*Session tools*): from
+  lg a rail at its right edge, always drawn, offers the participants and each
+  session tool, and a drawer to its left shows one. The section shown is
+  local to each browser in both — the health check used to sync the panel's
+  collapse, so the facilitator collapsing it collapsed it for everyone. Both
+  screens hold it in their session tools (`useSessionTools`), which open the
+  drawer on the participants for everyone (54.0, a field request): the panel
+  used to open expanded for the facilitator only, so a participant had to
+  find the rail's button to see who is here, who is done and who is typing
   (`sessionFacilitatorScreens.test.tsx` → *the participants panel*). From
-  `lg`, an expanded panel means no count in the header, for a participant as
-  for the facilitator: the panel says it. The count steps aside by the
+  `lg`, the participants shown means no count in the header, for a
+  participant as for the facilitator: the panel says it. The count steps aside by the
   panel's own breakpoint (`lg:hidden` while the panel is expanded), never by
   the window's width in pixels: `lg` is in rem, 1280px at a 20px default
   font, and from 1024 to 1279px the old `window.innerWidth < 1024` hid both
@@ -74,11 +77,13 @@ change to it lands in both.**
   never below 0, and, with one vote per item, never more than the items that
   do not hold their vote yet (`votableItems`, what the Vote phase draws with a
   vote control: `getColumnEntries` over the columns, which a test compares);
-  nothing while votes are unlimited. The bar's "N votes remaining", the
-  automatic finish and the row all read that one number (`Session.tsx` counts
-  with `votesCastByVoter` too), so a person who voted on every item is
-  finished on their own instead of being shown "1 vote left" no item will
-  take; it is never a card's total. Once they finish, the row goes back to its
+  with several votes per item, 0 when the board holds nothing to vote on
+  (review of PR #608: "Must cast all votes" then held "I'm Finished" back for
+  votes no item could take); nothing while votes are unlimited. The bar's
+  "N votes remaining", the automatic finish and the row all read that one
+  number (`Session.tsx` counts with `votesCastByVoter` too), so a person who
+  voted on every item is finished on their own instead of being shown "1 vote
+  left" no item will take; it is never a card's total. Once they finish, the row goes back to its
   role and the check. The check, the only sign that a person is done, is a
   disc of emerald-700 (strong) or emerald-600 (soft) holding a white tick: 3:1
   on white and on the reader's `bg-indigo-100` row (1.4.11), where -500 and
@@ -156,15 +161,18 @@ change to it lands in both.**
   `__tests__/sessionParticipantActivity.test.tsx` pins each of them, and the
   focus report of both fields.
 
-  The collapsed rail shows the count. Neither line is a live region: other
-  people's typing and votes change too often to be announced. The panel, and
-  with it the typing line, the rail and the Vote phase's votes left, is drawn
-  from `lg` (64rem, 1024 CSS px at the default font) up (`hidden lg:flex`, as before 43.0); below it the
-  header chip shows a count only (who is done in a guided phase, who is
-  connected on an open board). At every width that count is a status, never a
-  control: from `lg`, while the panel is collapsed, the panel's rail expands
-  it with its own button, which the keyboard reaches and which keeps the focus
-  as it toggles (`__tests__/sessionHeaderLook.test.tsx` → *the participants'
+  The rail shows the count while the participants are not shown. Neither
+  line is a live region: other people's typing and votes change too often to
+  be announced. The side panel, and with it the typing line, the rail and the
+  Vote phase's votes left, is drawn from `lg` (64rem, 1024 CSS px at the
+  default font) up (`hidden lg:flex`, as before 43.0); below it the header
+  chip shows a count only (who is done in a guided phase, who is connected on
+  an open board). At every width that count is a status, never a control:
+  from `lg`, while the participants are not shown, the rail's Participants
+  button (or "Expand panel", while the drawer is closed) shows them, and the
+  focus goes from "Collapse panel" to "Expand panel" and back as the drawer
+  closes and opens (`__tests__/sessionSidePanel.test.tsx`,
+  `__tests__/sessionHeaderLook.test.tsx` → *the participants'
   count*, `__tests__/healthCheckLook.test.tsx` → *the participants' count in
   the header*). Below 2xl its caption ("finished", "voted", "connected",
   "participants") steps out of sight, never out of the accessibility tree
@@ -251,6 +259,48 @@ change to it lands in both.**
   then undone. Without this, a member's stale tab, or the shared facilitator
   seat, made every client write on every roster event (*Avatars*, "Your own
   name").
+- **When a screen fails** — `components/common/ErrorBoundary.tsx`. Nothing
+  caught a render error, and React unmounts the whole tree on one: a single
+  malformed record or a single bug left a blank page, with nothing said and
+  no button to press. Both session screens now render inside one boundary
+  each in `App.tsx`, keyed by the session's id, so opening another session
+  starts afresh; the Dashboard renders inside one, below the header, which
+  stays usable (leave the team, announcements); and the Dashboard's tab
+  content sits in a second one keyed by the tab, below the tab bar, so the
+  other tabs stay one click away and start afresh. The fallback is one card
+  for all of them (`role="alert"`, the shared `CARD`, `PRIMARY_BUTTON` and
+  `SECONDARY_BUTTON` recipes): "Something went wrong", that this part of the
+  page could not be shown, and a "Reload the page" button, in the reader's
+  language (`shared.errorBoundary.*`). Reloading is the way back: the app
+  restores the open view and session from its saved state, and what the
+  server holds is kept. A session screen's fallback also offers **"Leave the
+  session"** (`onLeave`, the same exit as the screen's own, `leaveSession`
+  in `App.tsx`: the Dashboard for the facilitator, the login screen for a
+  participant): it has no header around it, and a reload reopens the
+  session, so an error that happens on every render looped between the
+  fallback and a reload. The Dashboard's boundaries offer no second button:
+  the header is their way out. The error goes to the console with React's
+  component stack (`[ErrorBoundary]`). The boundary lets the error through,
+  unless its `surfaceErrors` prop says otherwise, in the unit tests
+  (`import.meta.env.MODE` is `test`) and in a browser that automation drives
+  (`navigator.webdriver`, which Playwright's Chromium sets:
+  `components/common/surfaceRenderErrors.ts`), so no test, unit or
+  end-to-end, passes on a fallback by mistake: under Playwright a caught
+  error left the header and the tab bar standing, and a step that only
+  looked at them passed. Give it `surfaceErrors={false}` to test the
+  fallback itself (`errorBoundary.test.tsx`, which also reads `App.tsx` and
+  `Dashboard.tsx` with the TypeScript parser to keep every screen inside one,
+  the tab bar outside, and a way out on each session screen's;
+  `errorBoundaryAutomation.test.tsx`; `e2e/insights.spec.ts` checks that the
+  e2e browser says automation drives it). Residuals: a boundary catches what
+  its children render, not an event handler, a timer or a promise, nor
+  `App.tsx`'s own shell and header; a session screen behind the fallback has
+  unmounted, so the person has left its room until they reload or leave; and
+  a browser that automation drives sees a blank page on a render error, as
+  every browser did before the boundaries. The readers of the stored records
+  are meant to be total all the same (*Insights*, `storedDate.ts`,
+  `storedEntries.ts`): the boundary is the last resort, not a licence to
+  throw.
 - **One reaction to a password change** — `components/session/useSessionRevoked.ts`
   (decision D3b). When the team's password is changed under a session, both
   screens pause editing and say so in the connection banner and the header chip
@@ -375,6 +425,31 @@ change to it lands in both.**
     `dashboardSessionFacilitator.test.tsx` (the creation dialogs) and
     `e2e/session-facilitator.spec.ts` (two browsers: the hand-over, the member
     named moving the phase, the take-back; axe on both new states).
+- **One set of session tools** — `components/session/tools/` (see *Session
+  tools*), with the team agreements (`components/session/agreements/`, *Team
+  agreements*), quick polls (`components/session/polls/`) and kudos
+  (`components/session/kudos/`). Each screen holds them once
+  (`useSessionTools`, read through `SessionToolsContext`): from lg the side
+  panel's rail opens each in the drawer; below lg the header's button
+  (`SessionToolsButton`, through `SessionHeader`'s `toolsButton` slot in the
+  retro) opens the tabbed dialog, for everyone, a facilitator's count giving
+  way below 360px and their avatar below 440px, and from md to lg it steps
+  aside while the sync chip's label says something other than "Live". A
+  retrospective's card and each Discuss topic open the dialog on their own
+  words (`CardToolsButton`), and draw the polls asked there, answered on
+  them (`CardPolls`). What changed that the viewer has not seen is
+  news on the rail and on the header's button, and one polite live region
+  says what arrived for them. The straw vote is the action proposals' own
+  control (`components/session/ProposalVoteButtons.tsx`, which
+  `ProposalActionRow` draws too). `AgreementsReminder` (a retrospective's
+  Open Actions step) and `AgreementsAcceptedHere` (a retrospective's Review
+  step, a health check's review) list them. The dialog takes a list of tools
+  and becomes tabs when it holds more than one. A poll's "n of m participants
+  answered" and its results leave out who the facilitator marked as having
+  left. A kudos goes to any member of the team, in the session or not, and
+  to a guest still in it; in an anonymous session to the team's members
+  only, in one plain list, never to the live roster, as invitees are counted
+  and never named.
 - **One timer** — `utils/sessionTimer.ts` (the rules, pure and
   coverage-gated), `components/session/useSessionTimer.ts` (the countdown, the
   expiry write, the alarm, the editor) and `components/session/SessionTimer.tsx`
@@ -470,6 +545,75 @@ change to it lands in both.**
   facilitator (`mayRewordAction`), a screen rule, as their edit of a proposal
   is. The facilitator's 48.0 "Review with AI" button lived in the
   retrospective alone: a health check's actions were never reviewed.
+- **One proposal row** — `components/session/ProposalActionRow.tsx`, its
+  "who voted" list in `ProposalVoterList.tsx`. Both Discuss screens and both
+  ROTI follow-ups draw it, and each passes `anonymous`
+  (`isAnonymousSession(session)`), a required prop so no screen forgets it.
+  - **The vote count is a button that opens the list of who voted**: a click,
+    a tap, Enter or Space opens it and keeps it open (`aria-expanded`,
+    `aria-controls`), Escape closes it and gives the focus back to the count
+    when it was inside, a press outside closes it. Hovering still previews it,
+    with a short grace so the pointer can reach it. It opened on hover alone:
+    a keyboard or a phone never saw it.
+  - **The list is fixed to the window, its count is not**: drawn
+    `position: fixed` so the phase header never clips it, it also closes when
+    anything but the list itself scrolls (a capture listener on `document`),
+    when the window changes size, and when the focus moves past it, and it is
+    placed again after every render, so a live update that moves the row (a
+    proposal made above it) keeps it beside its count. Its own scroll is
+    `overscroll-contain`, so scrolling a long list never runs on into the page
+    and closes it. Opened by a press, it once stayed where the count had been
+    while the page scrolled, over other rows, and could hide the control a
+    keyboard user tabbed on to.
+  - **In an anonymous session the count is all there is**: no button, no list
+    and no pseudonyms, since the names of who voted beside the tally say who
+    voted what as soon as one person is left to vote. The health check named
+    everyone, pseudonyms included, until this was found.
+  - **The facilitator edits a proposal's words through a button**
+    ("{text}, edit the proposal", the words first so the visible label is in
+    the name). It keeps the double-gesture key of the field it opens, and the
+    focus comes back to it when the edit ends, unless the edit ended because
+    the focus went elsewhere. It was a span with a click handler. A row given
+    no `onStartEdit` draws plain words: the ROTI follow-up's passed a no-op,
+    which promised an edit it never made.
+  - `__tests__/proposalVoterList.test.tsx` pins the list, how it closes or
+    follows its count when the page moves, the anonymous count and the edit
+    button; `__tests__/discussFocusButton.test.tsx` pins the anonymous count
+    in both screens; `e2e/retro-full-flow.spec.ts` opens the list, tabs past
+    it and edits a proposal with the keyboard (axe:
+    `retro-discuss-voter-list`).
+- **One Discuss focus control** — `components/session/DiscussFocusButton.tsx`.
+  The facilitator opens a topic (a retrospective) or a dimension (a health
+  check) for everyone by its title, a real button saying whether it is open
+  (`aria-expanded`). Its press area is stretched over the whole header
+  (`after:absolute after:inset-0` on a `relative` header), so a click anywhere
+  on the header still opens it; the other controls of the header ("Move On",
+  the dimension's details) sit above it (`relative z-10`) and keep their own
+  press. A participant sees the title as words: the focus is the
+  facilitator's (`sessionGuard.js` enforces it). Both headers were clickable
+  `div`s that no keyboard could reach. Two residuals: the facilitator cannot
+  drag-select a header's text, and the `title` tooltips under the press area
+  do not show on hover for them. `__tests__/discussFocusButton.test.tsx` and
+  both full-flow e2e specs (axe: `healthcheck-discuss-facilitator`).
+- **Anonymous comments name no one** — the health check's comments under a
+  dimension come in the order of their text in an anonymous session
+  (`components/session/anonymousCommentOrder.ts`, as the export already sorts
+  them in `utils/sessionSummary.js`): in the order of the participant list,
+  the third comment was the third participant's. A comment is read as the
+  export reads it, text only (`getDimensionStats` in `HealthCheckSession.tsx`):
+  a rating is its rater's own write and nothing on the way checks its shape,
+  so a number or `true` there broke the sort and with it everyone's Discuss
+  step; it is left out, in a named session too
+  (`__tests__/discussFocusButton.test.tsx`). The retrospective's card
+  comments sign "Anonymous", or "You" for the reader's own, on a neutral disc
+  (`TicketCommentsModal.tsx`; see *Avatars*).
+- **One way to share the results** — `components/sessionExport/SessionExportPanel.tsx`
+  (*Export and share*, `export-share.md`). "Share the results" on the Review
+  and Close steps of both types: the same downloads, print view and e-mail,
+  the summary built by `utils/sessionSummary.js` for either kind. Each screen
+  passes its kind, its session, its team and whether the viewer facilitates;
+  the Close screens pass `tone="dark"`. Its own folder rather than
+  `components/session/`: the dashboard's dialog uses the same controls.
 
 What is deliberately **not** shared yet: the session headers themselves (the
 retro's carries the tips and counts different things, and both are pinned by the
@@ -490,7 +634,9 @@ reconnection and a pod restart with nothing to sync
 (`discussTopicNumber.test.tsx`; two browsers number alike in
 `e2e/retro-discuss-my-votes.spec.ts`). The same function orders the list and
 picks the topic Discuss opens on, so topic 1 is always the one in focus when
-the phase starts (`sessionOpenBoard.test.tsx` pins it on the way back from an
+the phase starts (among the topics the facilitator keeps, *What gets
+discussed* below: topic 1 whenever it has a vote, none when every topic is set
+aside) (`sessionOpenBoard.test.tsx` pins it on the way back from an
 open board that grouped the topic under discussion: *expands the most voted
 topic instead when the board grouped the one under discussion*). The badge is a
 rounded square in the brand colour, read "Topic N" (the digit itself is
@@ -499,3 +645,160 @@ of a proposal inside the open topic. The health check's Discuss is
 deliberately unnumbered: its rows are its template's dimensions, each named by
 a word or two and drawn on the radar above, so there is no long title to name
 by a number. Number them only if a team asks, and then through the same badge.
+
+## A retrospective's board options
+
+Three options of the retrospective's board, written once: the rules in
+`utils/voteOptions.ts`, `utils/discussScope.ts` and `utils/topicSearch.ts`
+(coverage-gated), the controls in `components/session/boardOptions/` and
+`components/session/BoardSearch.tsx`, their strings in the `boardOptions`
+namespace. A health check has no cards, no votes and no board, so none of
+them applies there: its Discuss lists every dimension of its template.
+
+### Vote options
+
+- **"Must cast all votes"** (`settings.mustCastAllVotes`, optional, absent
+  meaning off). A checkbox of the facilitator's Vote bar, beside the other vote
+  settings, so it is set as they are: as the Vote step opens, before anyone
+  votes, and at any moment during it. While it is on and the votes are
+  limited, a participant's "I'm Finished" waits until every one of their votes
+  is placed (`votesToPlaceBeforeFinishing`, from the number
+  `votesLeftToPlace` already gives the bar). It stays in the tab order with
+  `aria-disabled`, a press of it (pointer or keyboard) does nothing, and the
+  reason is said in words beside it ("Place your 3 remaining votes to
+  finish", "Place your last vote to finish"), tied to it by
+  `aria-describedby`. Its muted fill is the one of a vote spent for good,
+  and the axe audit of the bar measures it in this state. With unlimited votes there is no "all", so the option does
+  nothing, and the checkbox stays as left for when the votes are limited
+  again. The last vote placed finishes its voter on its own, as a spent budget
+  always did: the option's whole effect is that nobody finishes early. A
+  board with nothing to vote on asks for nothing: `votesLeftToPlace` gives 0
+  there, with one vote per item or several, so everyone is finished on their
+  own. A participant already finished with votes left when it is turned on is
+  un-finished by their own client, as when the number is raised (the
+  auto-finish effect of `Session.tsx`). Not enforced by the server: the vote
+  rules (the budget, one vote per item) are the client's
+  (`utils/voteBudget.ts`) and the server never judged a finished mark; the
+  setting itself is facilitator-only (`sessionGuard.js`). The open board has
+  no "I'm Finished", so the option is not in its settings dialog.
+- **"Reset votes"** (`resetAllVotes`, `ResetVotesControl`). A command of the
+  facilitator's Vote bar and of the open board's settings dialog (its votes
+  fieldset), behind a `ModalDialog` confirmation that says how many votes it
+  takes back; the focus starts on "Keep the votes", and Escape keeps them.
+  Confirmed, one `updateSession` write takes back every vote on every card and
+  group, clears `finishedUsers` and `autoFinishedUsers`, and moves
+  `session.voteRound` on by one. The guided confirmation adds that nobody is
+  marked finished any more; a board has no such mark to name. Only the
+  facilitator is offered it, a screen rule: the server attributes no vote, so
+  it cannot refuse a blob with fewer votes (*Real-time Events*). No security
+  event: it is a session write over the socket, as every vote is, not a
+  privileged HTTP route.
+- **`voteRound`** (optional, absent meaning 0, read through `voteRoundOf`,
+  facilitator-only in `sessionGuard.js`) is how every client tells a reset
+  from a lost race: the facilitator's client re-applies its own reset until
+  the server holds its round, keeping over it the votes and finished mark the
+  facilitator placed since (*Real-time Events*); every other client, seeing the round move,
+  takes the server's votes and drops its unconfirmed finished mark
+  (*Real-time Events*, the ninth instance of the own-change ledger). A state
+  older than the one on screen from before a reset the screen has seen (a
+  broadcast another pod sent before it, arriving late) is ignored whole
+  (`behindSeenVoteReset`): it neither puts the old votes and round back nor
+  settles or drops a claim, so a vote cast since is still re-sent.
+
+### What gets discussed
+
+`settings.discussScope` (`'all'`, `'voted'` or `'top'`, absent meaning all,
+the behaviour before the option) and `settings.discussTopCount` (the N of
+`'top'`, kept only with it), read and written through `utils/discussScope.ts`:
+`readDiscussScope` reads an unknown or broken value as all, `writeDiscussScope`
+drops a count left from an earlier choice. Both are facilitator-only
+(`sessionGuard.js`). A select of the facilitator's Discuss bar, "Topics to
+discuss": All, With votes, The N most voted (N among 1, 2, 3, 4, 5, 10, 15,
+20; a stored N outside the list is offered too, so the select shows it).
+
+- **The selection** (`selectDiscussedTopics`, `discussSelection` in
+  `discussTopics.ts`): with votes keeps every topic with a vote; the N most
+  voted keeps exactly N of those, by votes, equal votes broken by the Discuss
+  order, so every client keeps the same N; fewer topics with votes than N
+  keeps them all. The order of the list does not change.
+- **Set aside, in words, nothing hidden.** A topic left out stays on the list,
+  after the discussed ones, under a heading ("2 topics set aside"), with a
+  "Set aside" chip (a word and an icon, never a fading). It keeps its number
+  (`TopicNumber`), so "topic 4" still names one card, and the facilitator can
+  still open it: the choice orders the conversation, it forbids none. With no
+  vote anywhere, with votes or the N most voted sets every topic aside, and a
+  notice says why.
+- **Entering Discuss** (`setPhase`) focuses the first topic kept (topic 1
+  whenever it has a vote), or none when every topic is set aside; a focus
+  already held on the way back from the open board is kept, as before.
+- **The open board has no Discuss step**, so the option is not in its
+  settings dialog; a board turned back into a guided retro honours it when the
+  facilitator reaches Discuss.
+
+### Searching a board
+
+`BoardSearch` is the open board's search field and its status (*The open
+board* → *The sort and the search*), moved out of `BoardViewControls` and
+drawn by every board bar: the open board's, the guided Brainstorm, Group and
+Vote bars, with the same strings ("Search the cards", "1 result"), and the
+Discuss bar for its topics ("Search the topics"). It belongs to the person
+looking, and nothing of it is written to the session. Escape clears it (and
+does not reach the board, where it would put a held card down); its status is
+always in the page, polite, and visually hidden while there is no search.
+
+- **The guided bars filter as the open board does** (`filterBoardEntries`),
+  through what the reader may read: in Brainstorm the cards their reader can
+  read (`canReadCard`), in Group and Vote every card, as those phases show
+  every card. The entries kept in view (a held card, a card being edited or
+  written, a group whose title was focused) are the board's rules. A card is
+  held to group it or, in Brainstorm, to move it to another column
+  (`movingItem`): either way it stays in view with its own control, the way
+  to put it down, while the columns offer it a place. The order stays the
+  phase's own: the sort is the open board's alone.
+- **Each phase starts with no search** (a layout effect on the phase, before
+  paint): carried from Vote into Discuss, or from a board into a guided
+  phase, it would hide cards there that nobody asked to hide.
+- **A card written during a search stays in view**, uncounted, until the
+  search changes (`keepWrittenCardInSearch`, through `searchKeptTicketIds`).
+  It used to leave its writer's screen as it was added, one of the open
+  board's stated residuals, which this closes on every board.
+- **The Discuss step's own search** (`topicMatchesSearch`): a topic is found
+  by its title or, for a group, by the text of any of its cards; the topic in
+  focus stays in view, uncounted; the set-aside heading shows only when a
+  topic set aside is found. Local to `DiscussPhase`, gone with the phase.
+
+Stated residuals:
+
+- **During a rolling update, an older client ignores the three settings**: its
+  participants can finish with votes left, and its Discuss lists every topic,
+  with no heading, and opens on topic 1. It keeps the fields as they are (a
+  client writes back the whole session it holds), so nothing is erased. An
+  older pod does not protect them: until every pod runs this release, a
+  participant's blob that changes them is not put back.
+- **An older client does not know `voteRound`**: a vote or a finished mark of
+  its own still unconfirmed when the facilitator resets is re-sent once, as a
+  lost write, and comes back after the reset, until its claim expires.
+- **The reset's confirmation counts the votes the facilitator's screen
+  holds**: a vote placed while the dialog is open is counted as it arrives,
+  and one still in flight when "Reset the votes" is pressed is taken back by
+  the reset's own re-application (it lands before the round, or is refused
+  after it).
+
+The guards: `__tests__/voteOptions.test.ts`, `discussScope.test.ts`,
+`topicSearch.test.ts` (the rules), `voteResetMerge.test.ts` (the ledger:
+the claim, the re-application, the confirmation, never below the server's
+round, the expiry and the role handed on, the facilitator's own vote and mark
+placed after their unconfirmed reset kept over it, a teammate dropping their
+own vote and mark, an ordinary race still re-sent, an older state from before
+a seen reset ignored whole, the settings claimed),
+`sessionGuardRestore.test.ts` (*protects the board options and the round of a
+vote reset*), `sessionBoardOptions.test.tsx` (the checkbox, the waiting
+button and its words, the reset's dialog and its one write, the open board's
+reset, the guided search in each phase, the card held to move kept in view,
+its clearing at a phase change, the focus on entering Discuss),
+`discussBoardOptions.test.tsx` (the select, the heading and the chips, the
+numbers kept, the topic search, French),
+`sessionOpenBoard.test.tsx` (the search cleared at a phase change) and
+`e2e/board-options.spec.ts` (two browsers: the setting and the reset reaching
+the participant, the topics set aside, both searches, and the axe audit of
+the three new states).

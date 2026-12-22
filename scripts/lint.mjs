@@ -19,9 +19,9 @@ import { evaluateLintBudget } from './lintBudget.mjs';
  * The number of warnings this repository currently tolerates. Lower it whenever
  * the count drops — never raise it without saying why in the pull request.
  *
- * Current composition (2026-11-24): **71 pre-existing** — 11 no-explicit-any,
+ * Current composition (2026-12-20): **67 pre-existing** — 11 no-explicit-any,
  * 10 no-unused-vars, 14 no-non-null-assertion, 14 react-hooks/exhaustive-deps,
- * 14 no-console, 7 no-alert, 1 unattributed — plus **11 accessibility**
+ * 14 no-console, 3 no-alert, 1 unattributed — plus **11 accessibility**
  * findings surfaced by `eslint-plugin-jsx-a11y` (audit H42): 5
  * click-events-have-key-events, 5 no-static-element-interactions, 1
  * media-has-caption.
@@ -79,7 +79,15 @@ import { evaluateLintBudget } from './lintBudget.mjs';
 // Dashboard's TeamFeedbackType, the feedback board's FeedbackComment) and
 // four score helpers nothing called (the Dashboard's getScoreColor and
 // getScoreTextColor, the health check's getScoreColor and hasCompletedSurvey).
-const BUDGET = 82;
+// 82 -> 78: the console's four `confirm()` calls (clearing the logs, restoring
+// and deleting a stored backup, deleting a feedback) are dialogs of the page
+// (components/admin/ConsoleConfirmation.tsx); the Jira card's fifth, judged and
+// kept with a disable, went with them, and so did its disable.
+// 78 -> 72: the Discuss headers of both session types and a proposal's words
+// were clickable `<div>`s and `<span>`s (click-events-have-key-events and
+// no-static-element-interactions each); they are buttons now
+// (components/session/DiscussFocusButton.tsx, ProposalActionRow.tsx).
+const BUDGET = 72;
 
 const eslint = new ESLint();
 const results = await eslint.lintFiles(['.']);

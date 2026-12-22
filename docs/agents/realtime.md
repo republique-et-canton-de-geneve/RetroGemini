@@ -9,7 +9,7 @@
 | `join-denied` | Server→Client | The join was refused (`unauthenticated` — no/invalid/expired token; `forbidden` — valid token for another team). Retrying cannot help, so `syncService` surfaces it and the session components pause editing instead of leaving the UI looking live while nothing syncs. **Decision D3b:** `{ sessionId, reason, cause?, joinId? }`, with `cause` `session_revoked` (a password change revoked the token) or `team_not_found`; the server also sends it, `reason: 'unauthenticated'` and the join's `joinId`, to a joined socket it **cuts** — out of its room (the others get `member-left`), still connected, so nothing reconnects and every later write is refused `not-joined`. `syncService` ignores a denial naming an earlier `joinId`, resolves `session_revoked` like a `401 session_revoked` (re-join when its token changed since, else revoked: no join, writes held, the shared `useSessionRevoked` banner) and passes every other denial to its subscribers. An older server sends neither field and is read as before |
 | `team-sessions-revoked` | Server→Server | Decision D3b. `{ teamId }`, sent with `io.serverSideEmit` by the pod that changed a team's password (when a cross-pod adapter is active) before it cuts its own sockets — the rotation has committed and every pod reads the epoch again, so the others never wait on this pod's sweep. Only a hint: every pod re-reads the team's epoch and cuts the sockets whose token it revokes, so a forged, late or duplicated event cuts nothing current. A 40.x/41.0 pod has no listener. A pod that misses it still cuts within a minute: each pod re-checks its joined sockets every 60 s (`REVOCATION_SWEEP_MS`, a constant), which also covers the joins accepted unverified during an outage, and on `sessions-invalidated`. **No join can stall a sweep.** A sweep waits only for the joins in flight to *decide* (`joinAuthInFlight`, settled once the socket's claims are set, or when the join is refused or throws), never for their roster read or last-connection write, and at most 5 s for all of them together (`JOIN_AUTH_WAIT_MS`); an undecided socket is left to the next sweep. The periodic sweep schedules its next tick before each run, so one run stuck on a query that never answers cannot stop the ones after it |
 | `leave-session` | Client→Server | Leave current session |
-| `update-session` | Bidirectional | Sync session state. The server runs an optimistic compare-and-swap on the session `_rev`: a write built on a stale revision is **rejected** (not persisted, not broadcast) so an out-of-date client blob cannot clobber newer state; the rejected sender is sent the authoritative state instead. `syncService` stamps outgoing writes with the revision of the state they were built on (an artificially raised stamp would let stale content overwrite newer state), and on `session-ack` it synthesizes the acked blob back to the app so the local revision stays current. When a healing snapshot lacks the user's own recent data, the session components' merge (`components/session/mergeRemoteSession.ts`) re-applies it (own votes, happiness/ROTI, proposal votes, ratings, unconfirmed ticket/proposal creations, and the add-only collections the healed state lost: open/history action snapshot entries and `invitedUsers` — those are only ever *added* to during a session, so a missing entry always means a lost write race, not a removal; without the `invitedUsers` merge a losing invite write silently erased the "waiting to join" list) and schedules a jittered re-send, so a lost optimistic-concurrency race costs a round-trip instead of losing the user's action. **Re-applying own data is gated on the own-change ledger, and that gate is load-bearing** — see *The own-change ledger* below. The server also enforces **role-based authorization** (`server/services/sessionGuard.js`): a write from a non-facilitator (role resolved server-side from the team roster and, since 51.0, from the member the session names as its facilitator: `sessionRoleOf` in `utils/sessionFacilitator.js`, decided on every write from the stored state, never cached — the socket caches only the team role) that changes facilitator-only fields — `phase`, `status`, `name`, `date`, `columns`, `icebreakerQuestion`, `discussionFocusId`, `reviewSummary`, template structure (including `templateLanguage`), `nameIncrements` (which numbers of the name go up in the next retro's proposed name, `utils/sessionName.ts`), `facilitatorId` (who facilitates this session, 51.0, *Session-shared*: the member it names may change every facilitator-only field, the team's facilitator only this one while it names someone else — to take the role back or hand it on — and a value that is not a member id is put back for every writer, the facilitator included, before the guard: `keepValidFacilitatorId`; one already stored reads as absent to the guard, so the next write drops it and nothing writes it back), and the reveal/vote/timer-allocation settings, plus *adding* an id to `leftUsers` (removing one stays open: every client clears a reconnecting participant's mark) — is **never applied, and never costs the rest of the write**: the server puts those fields back to their stored values (`restoreProtectedFields`), saves the rest through the same compare-and-swap, and sends the saved state to the sender *before* its `session-ack` (so the ack synthesizes nothing the server did not store). Only a write whose sole changes were facilitator-only is healed without a save. Every write, the facilitator's included, also has the date of each participant's name vouched for (48.0, `server/services/participantNameGuard.js`): a participant's `nameAt` stays only when the stored session already holds that entry with that name and date (the own-name route's patch), or the team record's row for that member does (one summary read, only for such an entry, and none of it on a read failure); any other date is dropped and the name kept, before the save and so in degraded mode too, and the sender is sent the saved state before its ack, as for a restored field (see *Avatars*, "Your own name"). Refusing the whole blob is what destroyed a participant's cards in incident ISS (2026-10-12): one drifting field — a title renamed on the Dashboard — took every card down with it, the client re-sent it about three times a second, and each unconfirmed card left the author's screen when its 60 s pending entry expired. The guard runs after a stale pre-check, so a racing write is reported as stale rather than unauthorized; that heal is built from the **freshest** state: the database row when another pod wrote past this pod's cache, the cache when degraded mode left the database behind it, compared *after* the read so a write accepted meanwhile is not lost; the cache only ever moves forward. Restoring is reserved for a sender the roster **confirms** as a participant: when the team record cannot be read to establish the role, the write is refused whole as before (reason `protected-fields`, a heal, nothing saved), so a facilitator's gesture is never split into a saved half and a dropped half. Timer runtime fields (`timerRunning`, `timerSeconds`, `timerStartedAt`, `timerAcknowledged`) and `participantsPanelCollapsed` stay writable by every client because all clients legitimately sync timer expiry, alarm acknowledgement and the panel toggle — in retrospectives and health checks alike, which share one timer (see *One timer* above). `teamId` is immutable for everyone. If persistence fails, the same compare-and-swap runs against the in-memory cache (degraded mode) so live collaboration continues through a database outage without ever letting a stale blob be broadcast. **Known residual, kept on purpose:** `loadSessionState` returns `null` on a database error, so a pod whose cache does not hold the session (a pod started during the rollout, an LRU eviction) has no baseline during an outage, and the write is then accepted unguarded, facilitator-only fields included. The same holds when the pod's only baseline is a cached copy **older than the write itself** (the database read failed): restoring from it would put stale facilitator values into a newer write and broadcast them to the room, reverting a phase change everyone had already seen, so the write is accepted as sent and the unchecked fields are logged. Refusing every write on that pod for the whole outage was judged worse (maintainer decision, 2026-10-12: continuity over the guard in that window). Before any of this, a cheap top-level shape check (`validateSessionUpdateShape` in `socketHandlers.js`) drops blobs that are not plain objects, claim a different session id, or carry a non-finite `_rev` (which would otherwise poison the revision counter through `Number()` coercion). An optional per-socket token-bucket throttle (`SOCKET_UPDATE_RATE`/`SOCKET_UPDATE_BURST`, disabled by default) caps how many writes one client can drive through the DB + broadcast path; a throttled write is healed from cache, never dropped. **No write goes out before the join on the same connection**: `syncService` holds a write queued before (or without) a `join-session` and sends it right behind the join. A fresh page load used to flush its first write on a socket that had joined nothing, which the server dropped with no heal (`update-session received but socket has no sessionId`). Refusal warnings are coalesced per socket and reason (`server/services/logCoalescer.js`): 409 identical lines flushed the 1000-entry log ring during incident ISS and erased its beginning |
+| `update-session` | Bidirectional | Sync session state. The server runs an optimistic compare-and-swap on the session `_rev`: a write built on a stale revision is **rejected** (not persisted, not broadcast) so an out-of-date client blob cannot clobber newer state; the rejected sender is sent the authoritative state instead. `syncService` stamps outgoing writes with the revision of the state they were built on (an artificially raised stamp would let stale content overwrite newer state), and on `session-ack` it synthesizes the acked blob back to the app so the local revision stays current. When a healing snapshot lacks the user's own recent data, the session components' merge (`components/session/mergeRemoteSession.ts`) re-applies it (own votes, happiness/ROTI, proposal votes, ratings, unconfirmed ticket/proposal creations, and the add-only collections the healed state lost: open/history action snapshot entries and `invitedUsers` — those are only ever *added* to during a session, so a missing entry always means a lost write race, not a removal; without the `invitedUsers` merge a losing invite write silently erased the "waiting to join" list) and schedules a jittered re-send, so a lost optimistic-concurrency race costs a round-trip instead of losing the user's action. **Re-applying own data is gated on the own-change ledger, and that gate is load-bearing** — see *The own-change ledger* below. The server also enforces **role-based authorization** (`server/services/sessionGuard.js`): a write from a non-facilitator (role resolved server-side from the team roster and, since 51.0, from the member the session names as its facilitator: `sessionRoleOf` in `utils/sessionFacilitator.js`, decided on every write from the stored state, never cached — the socket caches only the team role) that changes facilitator-only fields — `phase`, `status`, `name`, `date`, `columns`, `icebreakerQuestion`, `speakerDraw` (who answers the icebreaker next, *Content library*), `discussionFocusId`, `reviewSummary`, template structure (including `templateLanguage`), `nameIncrements` (which numbers of the name go up in the next retro's proposed name, `utils/sessionName.ts`), `facilitatorId` (who facilitates this session, 51.0, *Session-shared*: the member it names may change every facilitator-only field, the team's facilitator only this one while it names someone else — to take the role back or hand it on — and a value that is not a member id is put back for every writer, the facilitator included, before the guard: `keepValidFacilitatorId`; one already stored reads as absent to the guard, so the next write drops it and nothing writes it back), and the reveal/vote/timer-allocation settings, plus *adding* an id to `leftUsers` (removing one stays open: every client clears a reconnecting participant's mark) — is **never applied, and never costs the rest of the write**: the server puts those fields back to their stored values (`restoreProtectedFields`), saves the rest through the same compare-and-swap, and sends the saved state to the sender *before* its `session-ack` (so the ack synthesizes nothing the server did not store). Only a write whose sole changes were facilitator-only is healed without a save. Every write, the facilitator's included, also has the date of each participant's name vouched for (48.0, `server/services/participantNameGuard.js`): a participant's `nameAt` stays only when the stored session already holds that entry with that name and date (the own-name route's patch), or the team record's row for that member does (one summary read, only for such an entry, and none of it on a read failure); any other date is dropped and the name kept, before the save and so in degraded mode too, and the sender is sent the saved state before its ack, as for a restored field (see *Avatars*, "Your own name"). Refusing the whole blob is what destroyed a participant's cards in incident ISS (2026-10-12): one drifting field — a title renamed on the Dashboard — took every card down with it, the client re-sent it about three times a second, and each unconfirmed card left the author's screen when its 60 s pending entry expired. The guard runs after a stale pre-check, so a racing write is reported as stale rather than unauthorized; that heal is built from the **freshest** state: the database row when another pod wrote past this pod's cache, the cache when degraded mode left the database behind it, compared *after* the read so a write accepted meanwhile is not lost; the cache only ever moves forward. Restoring is reserved for a sender the roster **confirms** as a participant: when the team record cannot be read to establish the role, the write is refused whole as before (reason `protected-fields`, a heal, nothing saved), so a facilitator's gesture is never split into a saved half and a dropped half. Timer runtime fields (`timerRunning`, `timerSeconds`, `timerStartedAt`, `timerAcknowledged`) and `participantsPanelCollapsed` stay writable by every client because all clients legitimately sync timer expiry, alarm acknowledgement and the panel toggle — in retrospectives and health checks alike, which share one timer (see *One timer* above). `teamId` is immutable for everyone. If persistence fails, the same compare-and-swap runs against the in-memory cache (degraded mode) so live collaboration continues through a database outage without ever letting a stale blob be broadcast. **Known residual, kept on purpose:** `loadSessionState` returns `null` on a database error, so a pod whose cache does not hold the session (a pod started during the rollout, an LRU eviction) has no baseline during an outage, and the write is then accepted unguarded, facilitator-only fields included. The same holds when the pod's only baseline is a cached copy **older than the write itself** (the database read failed): restoring from it would put stale facilitator values into a newer write and broadcast them to the room, reverting a phase change everyone had already seen, so the write is accepted as sent and the unchecked fields are logged. Refusing every write on that pod for the whole outage was judged worse (maintainer decision, 2026-10-12: continuity over the guard in that window). Before any of this, a cheap top-level shape check (`validateSessionUpdateShape` in `socketHandlers.js`) drops blobs that are not plain objects, claim a different session id, or carry a non-finite `_rev` (which would otherwise poison the revision counter through `Number()` coercion). An optional per-socket token-bucket throttle (`SOCKET_UPDATE_RATE`/`SOCKET_UPDATE_BURST`, disabled by default) caps how many writes one client can drive through the DB + broadcast path; a throttled write is healed from cache, never dropped. **No write goes out before the join on the same connection**: `syncService` holds a write queued before (or without) a `join-session` and sends it right behind the join. A fresh page load used to flush its first write on a socket that had joined nothing, which the server dropped with no heal (`update-session received but socket has no sessionId`). Refusal warnings are coalesced per socket and reason (`server/services/logCoalescer.js`): 409 identical lines flushed the 1000-entry log ring during incident ISS and erased its beginning |
 | `session-ack` | Server→Client | Acknowledges an accepted `update-session` with its new authoritative `_rev`, so the sender (which does not receive its own broadcast echo) learns the revision advanced. **An ack must be answered with the blob it actually accepted.** The server stores `rev+1` only when the stamp equals the stored revision, so an ack at `R` answers the oldest write the client sent stamped `R-1`; `syncService` keeps a queue of unanswered writes to find it. Holding only the *last* outgoing blob is wrong whenever two writes are in flight — the ack for the first then synthesized the second, telling the app the server held content it had never accepted. The second write is rejected as stale moments later and healed to the first value, and because the app was told its write had landed, the own-change claim protecting it was dropped and the user's newer edit vanished with nothing reporting a problem. The queue is cleared on disconnect: a write whose ack died with the socket can never be matched, and the re-join snapshot carries whatever did land |
 | `session-update-refused` | Server→Client | Sent to the writer right before every heal, and when a write arrives on a socket that has joined nothing: `{ sessionId, reason, fields?, rev? }`, `reason` one of `stale`, `protected-fields`, `immutable`, `malformed`, `not-joined`, `throttled`. Clients from before it ignore it. `syncService` reports sync health (`onSyncHealth`) from **re-sends, not refusals**: a write the merge re-sends because the user's own data is missing from the server is flagged (`updateSession(s, { resend: true })`), and health turns **`stalled` once 5 or more re-sends, the first at least 10 s ago, have gone unacknowledged while connected**, `ok` again on the next ack, on leave, on a session switch or on disconnect. Refusals alone never stall: every client writes the timer expiry and the participant upsert at the same instant, all but one lose that race harmlessly, and a refusal count turned a passive participant's screen red in review. From the fifth re-send it backs re-sends off (`getResendDelayMs`, 400 ms doubling to 5 s); on `not-joined` it re-joins (at most once per 2 s). Health is updated before the `onUpdateRefused` subscribers run. Nothing in the ISS loop told anyone that nothing was being saved; `stalled` is what drives the banner (see *One "not saved" banner*) |
 | `member-joined` | Server→Client | User joined notification |
@@ -61,7 +61,7 @@ Four rules when you touch it:
   either loops again or silently drops every healed own write. TypeScript is
   the guard.
 - **Claims are per session and mostly id-scoped, but not all of them.**
-  `happiness`, `roti` and `finished` are bare keys, so both components clear
+  `happiness`, `moodAnswer`, `roti` and `finished` are bare keys, so both components clear
   the ledger when `sessionId` changes; without that a claim from the previous
   retro re-asserts stale data into the next one.
 - **A claim is confirmed by the server agreeing, so the ack must not lie.**
@@ -107,6 +107,33 @@ also wins (clearing your own rating), which is exactly the ping-pong shape.
 The gate is load-bearing rather than decorative: removing it makes eight
 convergence tests fail with `clients never converged` after twenty server
 writes, the same infinite exchange the Move On bug produced.
+
+**Team agreements add three slices of the same shape** (see *Team agreements*):
+`agreementVote:<proposalId>` (a straw vote, a removal winning too),
+`agreementProposal:<id>` (an own proposal the server has not shown yet) and
+`agreementDecision:<id>` (the facilitator's accept or reject). They are claimed
+and re-applied by `components/session/agreements/agreementLedger.ts`, which
+`registerOwnRetroChanges`, `registerOwnHealthCheckChanges` and both merges
+call, and never touch anyone else's entry (`__tests__/agreementLedger.test.ts`).
+The decision slices are facilitator-only, so both merges drop them when the
+viewer stops facilitating (`dropAgreementDecisionClaims`), as the retro merge
+drops `FACILITATOR_ONLY_KEYS`: the health check's merge learns the role through
+its context's `facilitates`.
+The session's copy of the team's agreements (`teamAgreements`) is not a slice:
+the server writes it through `liveSessionPatch` after every agreement write.
+
+**Kudos and quick polls add five more** (see *Session tools*): `kudos:<id>`
+(an own kudos), `poll:<id>` (an own new poll), `pollAnswer:<id>` (an own
+answer, a removal winning too), `pollControl:<id>` (a reveal, hide, close or
+deletion by the poll's author or the facilitator) and `kudosSwitch` (the
+facilitator's switch, dropped with the role by `dropFacilitatorToolClaims`).
+`components/session/tools/sessionToolsLedger.ts` claims and re-applies them
+from the same calls as the agreements' slices, and never touches anyone
+else's entry. A close is final: a broadcast that closed a poll keeps it closed,
+and an answer is no longer re-applied to it (`__tests__/sessionToolsLedger.test.ts`).
+An answer given on a card, and results shown there (`CardPolls`), are the
+same writes through the same choke point, kept by the same slices
+(`__tests__/cardPollsBoard.test.tsx`).
 
 **`closedActionsSnapshot` is the one snapshot that is *not* add-only**, and it is
 the fourth instance of the gated shape rather than a sibling of the open/history
@@ -168,7 +195,10 @@ character per batch until this slice existed. Three rules:
 
 **The facilitator's settings are the seventh instance, claimed by role like
 the summary** (`setting:<name>`: anonymity, hidden cards, the colour, voting
-off, the hidden count, unlimited votes, the number, one vote per item). Two
+off, the hidden count, unlimited votes, the number, one vote per item, the
+board options' "Must cast all votes" and choice of the topics discussed,
+read through their defaults so an unset choice and "all" are one value, and
+the Welcome step's question). Two
 clicks in the open board's settings dialog or the Vote bar within one round
 trip are two writes from one revision: the server kept the first and healed
 the second away, so the second setting reverted — and three presses of the
@@ -188,8 +218,90 @@ board then started (today, voting off and its counts hidden). A number
 typed and left for the phase change's button is not one of them:
 `updateSession` claims it as a write of its own before the phase change runs.
 
+**The icebreaker's draw is the eighth instance, claimed by role like the
+summary** (`speakerDraw`, *Content library*). "Draw a name" pressed twice
+within one round trip is two writes from one revision: the server keeps the
+first and heals the second away, and with incoming winning the second name
+vanished from the facilitator's screen after everyone had seen it. Only the
+facilitator's client claims it (the server puts the field back when anyone
+else writes it); the slice is the draw read through `readSpeakerDraw`, so a
+malformed stored value and its tidied form are one value; and, like the
+summary, a state older than the one on screen never takes the draw back.
+`__tests__/speakerDrawMerge.test.ts` holds the three rules.
+
+**The facilitator's reset of everyone's votes is the ninth instance, claimed
+by role, and the first that changes everyone's data** (`voteRound`,
+`components/session/boardOptions/voteResetLedger.ts`, *Session-shared* →
+*Vote options*). The reset is one write from one revision: a teammate's vote
+landing first had it refused, and the heal put every vote back, since the
+facilitator's client claims none of the teammates' votes. So the reset moves
+a counter, `session.voteRound` (facilitator-only in `sessionGuard.js`), and
+that is what is claimed:
+
+- **Only the facilitator's client claims it**, when its own write moved the
+  round (`registerOwnVoteReset`), and it ends with the role
+  (`FACILITATOR_ONLY_KEYS`).
+- **While the claim lives, the reset is re-applied whole** onto the incoming
+  state (`mergeOwnVoteReset`: every vote, every finished mark, the round put
+  back to the facilitator's), and re-sent. A state at the claimed round or
+  past it settles the claim: the round is never taken back below the
+  server's.
+- **What the facilitator placed after their own reset is kept over it**
+  (`ownVoteResetPending`, read without settling the claim): while the server
+  is at a lower round, every vote and finished mark of theirs on screen came
+  after the reset, which took theirs back too. Their merge neither drops
+  those claims nor re-sends them one by one; the re-applied reset puts them
+  back and the re-sent state carries them, so a server that then holds the
+  round settles them, and one that holds the round without them (another of
+  the facilitator's screens reset first) has them re-sent as lost writes.
+  Before this, the reset re-applied over them took them back, and the
+  re-sent state settled their claims as none: the vote was gone without a
+  word. When the server's vote model tightened meanwhile, they follow its
+  cleanup, as everyone's votes do.
+- **Every other client reads a moved round as votes taken back on purpose**
+  (`voteRoundMoved`): its merge takes the server's votes, as when the vote
+  model tightens, and drops its own finished claim, as a phase change does.
+  Without it, a teammate's unconfirmed vote or finished mark looked like a
+  lost write of theirs and came back, re-sent, after the reset. Both ways: a
+  newer state at a lower round is the facilitator's own reset that never
+  landed, its claim expired or ended with the role, and the server's votes
+  replace the ones it took back on that screen.
+- **A state older than the one on screen, from before a reset the screen has
+  seen, is ignored whole** (`behindSeenVoteReset`, `_rev` compared only when
+  both states carry one, as the summary's rule): `mergeRemoteRetroSession`
+  returns the state on screen and re-sends nothing. With two pods, a broadcast
+  sent before the reset can arrive through the adapter after it. Read as a
+  reset, it dropped every claim and put the old votes and round back on
+  screen, and the next state moved the round on again, so a vote cast since
+  and refused meanwhile was never re-sent. Merged as it came, it would settle
+  the claim of a vote cast again on a card voted on before the reset. Ignored,
+  it settles no claim, the facilitator's reset included. It holds nothing the
+  screen lacks: the state on screen is built on a newer server state, which
+  already includes it.
+
+`__tests__/voteResetMerge.test.ts` holds the rules, including an ordinary lost
+vote still re-sent between two resets, a vote cast after a reset still
+re-sent when a state from before it arrives late, and the facilitator's own
+vote and finished mark placed after their unconfirmed reset kept over it. A client from before the
+round does not read it, so its unconfirmed claims may be re-sent once after a
+reset (*Session-shared*, the stated residuals).
+
+**The opening question adds one slice and one setting** (*Opening question*,
+`mood.md`). `moodAnswer` is the viewer's whole `moodAnswers[userId]` entry:
+their answers to the questions other than the sprint one, which stays on
+`happiness`. It is compared whatever the order of its keys, then claimed,
+re-applied and confirmed as `happiness` is
+(`components/session/mood/moodLedger.ts`, `__tests__/moodLedger.test.ts`).
+`setting:moodQuestion` is one of the claimed settings above, read as the screen
+reads it (unset is the sprint question), and dropped with the role. Two
+facilitator clicks in the question dialog within one round trip end on the
+second question, and the answers of two browsers of one participant converge
+(`__tests__/twoBrowserSessionConvergence.test.ts` → *the opening question from
+two browsers*).
+
 **The facilitator-only slices end with the role (51.0).** The settings, the
-review summary, the column order and the closed-action round are re-asserted
+review summary, the icebreaker's draw, the column order, the closed-action round and
+the vote round of a reset are re-asserted
 only while this user still facilitates the session: `mergeRemoteRetroSession`
 drops those claims when the incoming state no longer makes them its
 facilitator — the role handed on, or taken back by the team's facilitator
@@ -345,9 +457,10 @@ Stated residuals, each an owner's decision of the 49.0 review:
   it saves keeps whatever check it carries, so a crafted 48.0 client could
   plant a check for the length of the rollout, and a 49.0 pod then keeps it as
   the stored one until the text changes; an action added through a 48.0 pod is
-  claimed by the next write that lands on a 49.0 pod. A 48.0 tab keeps its
-  "Review with AI" button, which still answers (`/api/ai/review-actions`, kept
-  one release).
+  claimed by the next write that lands on a 49.0 pod. A 48.0 tab kept its
+  "Review with AI" button, which still answered while the route was kept; the
+  route is removed since (`/api/ai/review-actions`, *API*), and a tab that old
+  gets a `404` for it.
 - **A baseline the pod cannot read** (D7). The guard reads the same baseline
   the write is compared with. With none (the store does not answer and this
   pod holds no copy), every check in the write is dropped and the actions are

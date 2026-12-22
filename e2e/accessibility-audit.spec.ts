@@ -5,6 +5,7 @@ import { PARTICIPANT_PALETTE } from '../utils/participantColors';
 // in the helper, shared with `e2e/jira.spec.ts`; the history of the numbers is
 // written there.
 import { audit } from './helpers/axe';
+import { chooseRetroFormat, createRetroFromDialog } from './helpers/newRetro';
 
 /**
  * Audit H42 — the accessibility baseline.
@@ -148,8 +149,16 @@ test.describe('Accessibility baseline (audit H42)', () => {
       expect(restored.outline, 'a pointer-opened dialog must not leave a ring').toBe('none');
 
       await retroOpener.click();
-      await expect(page.getByRole('heading', { name: 'Start New Retrospective' })).toBeVisible();
-      await page.locator('text=Start, Stop, Continue').first().click();
+      const newRetro = page.getByRole('dialog', { name: 'Start New Retrospective' });
+      await expect(newRetro).toBeVisible();
+      // The dialog as it opens, the first quick format chosen, then with the
+      // custom template's editor open under its card, each scoped: the formats
+      // are radio cards, and Create is described by the line that names the
+      // format chosen (docs/agents/content-library.md).
+      await audit(page, testInfo, 'dashboard-new-retro', { scope: newRetro });
+      await chooseRetroFormat(page, 'custom');
+      await audit(page, testInfo, 'dashboard-new-retro-custom', { scope: newRetro });
+      await createRetroFromDialog(page, 'start_stop_continue');
       await expect(page.getByRole('heading', { name: 'Icebreaker' })).toBeVisible({ timeout: 15_000 });
 
       // A second person joins through the invite link, as the lime member: the
@@ -246,6 +255,34 @@ test.describe('Accessibility baseline (audit H42)', () => {
       await expect(participant.getByRole('heading', { name: 'Group Ideas' })).toBeVisible({ timeout: 15_000 });
       await expect(participant.getByText('Lime idea')).toBeVisible();
       await audit(participant, testInfo, 'retro-group-participant');
+
+      // The side panel's rail with each session tool in its drawer
+      // (docs/agents/session-tools.md): the rail's pressed button and its
+      // mark, the drawer's header, and each tool laid out by the drawer's
+      // width rather than the dialog's.
+      const sidePanel = participant.getByTestId('session-side-panel');
+      for (const section of ['agreements', 'polls', 'kudos'] as const) {
+        await sidePanel.locator(`[data-rail-item="${section}"]`).click();
+        await expect(participant.getByTestId('session-tool-drawer')).toHaveAttribute('data-tool', section);
+        // The pointer would still be on the rail, and axe would measure its hover colours.
+        await participant.mouse.move(0, 0);
+        await audit(participant, testInfo, `retro-side-panel-${section}`, { scope: sidePanel });
+      }
+      await sidePanel.locator('[data-rail-item="participants"]').click();
+      await expect(participant.getByTestId('participants-panel')).toBeVisible();
+
+      // A card's tools, from the facilitator's card: its author is in
+      // the room, so the dialog offers a poll, kudos and an agreement, the
+      // card's words quoted above the tabs and in the new poll's question.
+      const facilitatorCard = participant.locator('[data-ticket-id]', { hasText: 'Deploys are scary' });
+      await facilitatorCard.hover();
+      await facilitatorCard.getByRole('button', { name: 'Card tools' }).click();
+      const cardTools = participant.getByRole('dialog', { name: 'Card tools' });
+      await expect(cardTools.getByRole('tab')).toHaveText([/Poll$/, /Kudos$/, /Agreement$/]);
+      await expect(cardTools.getByLabel('Question')).toHaveValue('Deploys are scary');
+      await audit(participant, testInfo, 'retro-card-tools', { scope: cardTools });
+      await participant.keyboard.press('Escape');
+      await expect(cardTools).toHaveCount(0);
 
       // The facilitator marks the participant as departed: their avatar turns
       // neutral grey instead of fading to 50%, which put the initials below the

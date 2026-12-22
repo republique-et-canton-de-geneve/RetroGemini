@@ -1,4 +1,5 @@
-import { RetroSession } from '../../types';
+import { HealthCheckSession, RetroSession } from '../../types';
+import { effectiveSessionStatus } from '../../utils/sessionStatus';
 
 /**
  * The team's ROTI for one retrospective, for the dashboard card.
@@ -41,3 +42,12 @@ export const retroRotiSummary = (
 
 /** ROTI is scored out of five, unlike the action impact's three. */
 export const ROTI_MAX = 5;
+
+/**
+ * Whether a session's ROTI may be shown: its facilitator revealed it, or the
+ * session is over. Until then the room has not seen it, so neither the Retros
+ * tab's card nor the Insights tab shows it (docs/agents/insights.md).
+ */
+export const rotiShown = (
+  session: Pick<RetroSession | HealthCheckSession, 'status' | 'phase'> & { settings?: { revealRoti?: boolean } | null }
+): boolean => effectiveSessionStatus(session) === 'CLOSED' || session.settings?.revealRoti === true;

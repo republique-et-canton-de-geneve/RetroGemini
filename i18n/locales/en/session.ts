@@ -241,6 +241,8 @@ const session = {
   'session.comments.justNow': 'just now',
   'session.comments.minutesAgo': '{count}m ago',
   'session.comments.hoursAgo': '{count}h ago',
+  'session.comments.anonymousAuthor': 'Anonymous',
+  'session.comments.youAuthor': 'You',
 };
 
 export default session;

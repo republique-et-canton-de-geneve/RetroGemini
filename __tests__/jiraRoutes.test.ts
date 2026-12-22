@@ -978,6 +978,20 @@ describe('POST /jira/issue-types', () => {
     expect((await stored()).refusedAt).toBe(at);
   });
 
+  it('logs the team of a refusal it could not record as data, never in the format', async () => {
+    // console.warn reads `%s` and its kin in its first argument only, and a
+    // team id comes from a request: there it would take the error's place.
+    const failing = { ...dataStore, updateTeamSecret: async () => { throw new Error('store down'); } };
+    const credentials = createJiraCredentials({ dataStore: failing, tokenService: signer, now: () => new Date() });
+    const teamId = 'team-%s-%o';
+
+    expect(await credentials.markRefused(teamId, {})).toBe(false);
+    const [format, ...rest] = vi.mocked(console.warn).mock.calls.at(-1)!;
+    expect(format).not.toContain(teamId);
+    expect(rest[0]).toBe(JSON.stringify(teamId));
+    expect(rest[1]).toBeInstanceOf(Error);
+  });
+
   it('keeps a 403 apart from a refused token, and maps a rate limit and an outage', async () => {
     await saveDataCenterToken();
     server.setBehaviour({ failStatus: 403, endpoints: ['issueTypes'] });

@@ -30,7 +30,21 @@ export type RetroTemplateId =
   | 'hot_air_balloon'
   | 'speed_car'
   | 'lean_coffee'
-  | 'three_little_pigs';
+  | 'three_little_pigs'
+  // Added by the content library (docs/agents/content-library.md).
+  | 'plus_delta'
+  | 'wrap'
+  | 'flap'
+  | 'hopes_fears'
+  | 'pre_mortem'
+  | 'remember_future'
+  | 'after_action_review'
+  | 'swot'
+  | 'energy'
+  | 'mountain'
+  | 'what_so_what'
+  | 'circles_soup'
+  | 'iceberg';
 
 type ColumnStyle = Omit<Column, 'title'>;
 
@@ -64,7 +78,11 @@ const TONES: Record<Tone, Omit<ColumnStyle, 'id' | 'icon'>> = {
 
 const style = (id: string, tone: Tone, icon: string): ColumnStyle => ({ id, icon, ...TONES[tone] });
 
-/** In the order the "Start New Retrospective" dialog lists them. */
+/**
+ * In catalogue order. The "Start New Retrospective" dialog lists them by kind
+ * (components/library/retroTemplateGroups.ts), in this order within each kind;
+ * a new template goes at the end, so the older ones never move.
+ */
 export const RETRO_TEMPLATES: readonly RetroTemplateDefinition[] = [
   {
     id: 'start_stop_continue',
@@ -168,6 +186,110 @@ export const RETRO_TEMPLATES: readonly RetroTemplateDefinition[] = [
     words: {
       en: { name: 'Three Little Pigs', description: 'Straw, stick, brick houses, wolf.', columns: { straw: 'Straw House (Fragile)', stick: 'Stick House (Unstable)', brick: 'Brick House (Solid)', wolf: 'Wolf (Threats)' } },
       fr: { name: 'Les trois petits cochons', description: 'Maisons de paille, de bois, de briques, et le loup.', columns: { straw: 'Maison de paille (fragile)', stick: 'Maison de bois (instable)', brick: 'Maison de briques (solide)', wolf: 'Loup (menaces)' } },
+    },
+  },
+  {
+    id: 'plus_delta',
+    columns: [style('plus', 'emerald', 'add_circle'), style('delta', 'amber', 'tune')],
+    words: {
+      en: { name: 'Plus / Delta', description: 'What worked, and what to change next time.', columns: { plus: 'Plus (What Worked)', delta: 'Delta (What to Change)' } },
+      fr: { name: 'Plus / Delta', description: "Ce qui a marché, et ce qu'il faut changer la prochaine fois.", columns: { plus: 'Plus (ce qui a marché)', delta: "Delta (ce qu'il faut changer)" } },
+    },
+  },
+  {
+    id: 'wrap',
+    columns: [style('wishes', 'purple', 'auto_awesome'), style('risks', 'rose', 'warning'), style('appreciations', 'emerald', 'favorite'), style('puzzles', 'sky', 'help')],
+    words: {
+      en: { name: 'WRAP', description: 'Wishes, risks, appreciations, puzzles.', columns: { wishes: 'Wishes', risks: 'Risks', appreciations: 'Appreciations', puzzles: 'Puzzles' } },
+      fr: { name: 'WRAP', description: 'Souhaits, risques, remerciements, interrogations.', columns: { wishes: 'Souhaits', risks: 'Risques', appreciations: 'Remerciements', puzzles: 'Interrogations' } },
+    },
+  },
+  {
+    id: 'flap',
+    columns: [style('future', 'sky', 'explore'), style('lessons', 'purple', 'school'), style('accomplishments', 'emerald', 'emoji_events'), style('problems', 'rose', 'report_problem')],
+    words: {
+      en: { name: 'FLAP', description: 'Future, lessons, accomplishments, problems.', columns: { future: 'Future Considerations', lessons: 'Lessons Learned', accomplishments: 'Accomplishments', problems: 'Problems' } },
+      fr: { name: 'FLAP', description: 'Avenir, enseignements, réussites, problèmes.', columns: { future: 'Pistes pour la suite', lessons: 'Enseignements', accomplishments: 'Réussites', problems: 'Problèmes' } },
+    },
+  },
+  {
+    id: 'hopes_fears',
+    columns: [style('hopes', 'emerald', 'wb_sunny'), style('fears', 'slate', 'thunderstorm')],
+    words: {
+      en: { name: 'Hopes and Fears', description: 'What we look forward to, and what worries us.', columns: { hopes: 'Hopes', fears: 'Fears' } },
+      fr: { name: 'Espoirs et craintes', description: 'Ce que nous attendons avec envie, et ce qui nous inquiète.', columns: { hopes: 'Espoirs', fears: 'Craintes' } },
+    },
+  },
+  {
+    id: 'pre_mortem',
+    columns: [style('causes', 'rose', 'dangerous'), style('signs', 'amber', 'visibility'), style('prevention', 'emerald', 'verified_user')],
+    words: {
+      en: { name: 'Pre-mortem', description: 'Imagine the project failed, then prevent it.', columns: { causes: 'Why It Failed', signs: 'Early Warning Signs', prevention: 'How We Prevent It' } },
+      fr: { name: 'Pré-mortem', description: "Imaginer l'échec du projet, puis l'éviter.", columns: { causes: 'Pourquoi le projet a échoué', signs: "Signaux d'alerte", prevention: "Comment l'éviter" } },
+    },
+  },
+  {
+    id: 'remember_future',
+    columns: [style('success', 'emerald', 'celebration'), style('steps', 'sky', 'map'), style('helped', 'purple', 'handshake')],
+    words: {
+      en: { name: 'Remember the Future', description: 'Picture success, then trace the way there.', columns: { success: 'What Success Looks Like', steps: 'Steps That Got Us There', helped: 'What Helped Along the Way' } },
+      fr: { name: 'Se souvenir du futur', description: 'Imaginer la réussite, puis retracer le chemin.', columns: { success: 'À quoi ressemble la réussite', steps: 'Les étapes qui nous y ont menés', helped: 'Ce qui nous a aidés en chemin' } },
+    },
+  },
+  {
+    id: 'after_action_review',
+    columns: [style('expected', 'sky', 'flag'), style('happened', 'slate', 'history'), style('why', 'amber', 'psychology'), style('next', 'emerald', 'arrow_forward')],
+    words: {
+      en: { name: 'After Action Review', description: 'Expected, happened, why, and what next.', columns: { expected: 'What We Expected', happened: 'What Actually Happened', why: 'Why It Differed', next: 'What We Do Next Time' } },
+      fr: { name: 'Revue après action', description: 'Prévu, réalisé, pourquoi, et la suite.', columns: { expected: 'Ce que nous avions prévu', happened: "Ce qui s'est réellement passé", why: "Pourquoi l'écart", next: 'Ce que nous ferons la prochaine fois' } },
+    },
+  },
+  {
+    id: 'swot',
+    columns: [style('strengths', 'emerald', 'military_tech'), style('weaknesses', 'amber', 'trending_down'), style('opportunities', 'sky', 'rocket_launch'), style('threats', 'rose', 'warning')],
+    words: {
+      en: { name: 'SWOT', description: 'Strengths, weaknesses, opportunities, threats.', columns: { strengths: 'Strengths', weaknesses: 'Weaknesses', opportunities: 'Opportunities', threats: 'Threats' } },
+      fr: { name: 'SWOT', description: 'Forces, faiblesses, opportunités, menaces.', columns: { strengths: 'Forces', weaknesses: 'Faiblesses', opportunities: 'Opportunités', threats: 'Menaces' } },
+    },
+  },
+  {
+    id: 'energy',
+    columns: [style('energizers', 'emerald', 'battery_charging_full'), style('drainers', 'rose', 'hourglass_empty'), style('recharge', 'sky', 'bolt')],
+    words: {
+      en: { name: 'Energy Levels', description: 'What fuels us, what drains us, how to recharge.', columns: { energizers: 'Gives Us Energy', drainers: 'Drains Our Energy', recharge: 'How We Recharge' } },
+      fr: { name: "Niveaux d'énergie", description: 'Ce qui nous porte, ce qui nous épuise, comment recharger.', columns: { energizers: "Nous donne de l'énergie", drainers: 'Nous épuise', recharge: 'Comment nous ressourcer' } },
+    },
+  },
+  {
+    id: 'mountain',
+    columns: [style('summit', 'emerald', 'flag'), style('gear', 'sky', 'handyman'), style('pack', 'amber', 'fitness_center'), style('avalanche', 'rose', 'ac_unit')],
+    words: {
+      en: { name: 'Mountain Climb', description: 'Summit, gear, heavy pack, avalanche.', columns: { summit: 'Summit (Our Goal)', gear: 'Gear (Helps Us Climb)', pack: 'Heavy Pack (Slows Us)', avalanche: 'Avalanche (Risks)' } },
+      fr: { name: 'Ascension', description: 'Sommet, équipement, sac lourd, avalanche.', columns: { summit: 'Sommet (notre objectif)', gear: 'Équipement (nous aide à grimper)', pack: 'Sac lourd (nous freine)', avalanche: 'Avalanche (risques)' } },
+    },
+  },
+  {
+    id: 'what_so_what',
+    columns: [style('what', 'slate', 'visibility'), style('so_what', 'purple', 'psychology'), style('now_what', 'emerald', 'arrow_forward')],
+    words: {
+      en: { name: 'What? So What? Now What?', description: 'The facts, what they mean, what we do next.', columns: { what: 'What?', so_what: 'So What?', now_what: 'Now What?' } },
+      fr: { name: 'Quoi\u202f? Et alors\u202f? Et maintenant\u202f?', description: "Les faits, ce qu'ils signifient, ce que nous faisons ensuite.", columns: { what: 'Quoi\u202f?', so_what: 'Et alors\u202f?', now_what: 'Et maintenant\u202f?' } },
+    },
+  },
+  {
+    id: 'circles_soup',
+    columns: [style('control', 'emerald', 'my_location'), style('influence', 'sky', 'campaign'), style('soup', 'slate', 'adjust')],
+    words: {
+      en: { name: 'Circles and Soup', description: 'What we control, what we influence, what we accept.', columns: { control: 'We Control', influence: 'We Influence', soup: 'The Soup (We Accept)' } },
+      fr: { name: 'Cercles et soupe', description: 'Ce que nous maîtrisons, influençons ou acceptons.', columns: { control: 'Nous maîtrisons', influence: 'Nous influençons', soup: 'La soupe (nous acceptons)' } },
+    },
+  },
+  {
+    id: 'iceberg',
+    columns: [style('events', 'sky', 'visibility'), style('patterns', 'amber', 'sync'), style('structures', 'purple', 'extension'), style('beliefs', 'slate', 'psychology')],
+    words: {
+      en: { name: 'Iceberg', description: 'Events, patterns, structures, beliefs.', columns: { events: 'Events (What Happened)', patterns: 'Patterns (What Repeats)', structures: 'Structures (What Drives It)', beliefs: 'Beliefs (What We Assume)' } },
+      fr: { name: 'Iceberg', description: 'Événements, tendances, structures, croyances.', columns: { events: 'Événements (ce qui arrive)', patterns: 'Tendances (ce qui se répète)', structures: 'Structures (ce qui les cause)', beliefs: 'Croyances (ce que nous supposons)' } },
     },
   },
 ];

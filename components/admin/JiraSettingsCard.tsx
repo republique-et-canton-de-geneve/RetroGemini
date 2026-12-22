@@ -7,6 +7,7 @@ import { translateErrorMessage } from '../../i18n/errorMessages';
 import type { MessageKey, Translator } from '../../i18n/translate';
 import { CARD, FIELD, FIELD_LABEL, PRIMARY_BUTTON, SECONDARY_BUTTON, SETTING_ICON } from '../dashboard/dashboardLook';
 import { ADMIN_CARD_TITLE, ADMIN_SETTING_TITLE, ADMIN_SUBTITLE_ICON, adminSwitchKnob, adminSwitchTrack } from './adminLook';
+import ConsoleConfirmDialog from './ConsoleConfirmDialog';
 
 // The test is an anonymous `serverInfo` against the address in the field, so
 // these codes say something about that address. Their shared sentences
@@ -181,6 +182,8 @@ const JiraSettingsCard: React.FC<Props> = ({ sessionToken }) => {
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
   const [message, setMessage] = useState<CardMessage | null>(null);
+  // Save asked to change the saved address: the confirmation is open.
+  const [confirmingAddress, setConfirmingAddress] = useState(false);
   const [loadState, setLoadState] = useState<LoadState>('loading');
   const [loadError, setLoadError] = useState<Notice>(null);
   // Bumped by "Try again", which reads the settings once more.
@@ -278,7 +281,8 @@ const JiraSettingsCard: React.FC<Props> = ({ sessionToken }) => {
   const parsed = parseJiraBaseUrl(trimmed);
   const addressChanges = savedBaseUrl !== null && (parsed ?? trimmed) !== savedBaseUrl;
 
-  const save = async () => {
+  // `addressConfirmed` is set only by the confirmation's own button.
+  const save = async (addressConfirmed = false) => {
     if (saving || loadState !== 'loaded') return;
     setMessage(null);
     if ((trimmed && !parsed) || (enabled && !parsed)) {
@@ -286,10 +290,12 @@ const JiraSettingsCard: React.FC<Props> = ({ sessionToken }) => {
       return;
     }
     setFieldError(null);
-    // The native confirmation, as the console's other irreversible actions
-    // (a restore, a deletion) use: every team's token stops working.
-    // eslint-disable-next-line no-alert -- judged: a change that voids every team's Jira token must be confirmed, and the console confirms its irreversible actions this way
-    if (addressChanges && !window.confirm(t('admin.jira.addressChangeConfirm'))) return;
+    // Every team's token stops working: asked first, as the console's other
+    // irreversible actions are (ConsoleConfirmDialog), and saved by its button.
+    if (addressChanges && !addressConfirmed) {
+      setConfirmingAddress(true);
+      return;
+    }
 
     setSaving(true);
     try {
@@ -495,6 +501,19 @@ const JiraSettingsCard: React.FC<Props> = ({ sessionToken }) => {
             </div>
           )}
         </div>
+        {confirmingAddress && (
+          <ConsoleConfirmDialog
+            title={t('admin.jira.addressDialog.title')}
+            confirmLabel={t('admin.jira.addressDialog.confirm')}
+            onCancel={() => setConfirmingAddress(false)}
+            onConfirm={() => {
+              setConfirmingAddress(false);
+              void save(true);
+            }}
+          >
+            <p>{t('admin.jira.addressDialog.body')}</p>
+          </ConsoleConfirmDialog>
+        )}
         {/* Kept while a new read runs, so the keyboard stays on it. */}
         {(loadFailed || (loadState === 'loading' && loadAttempt > 0)) && (
           <div className="flex justify-end">

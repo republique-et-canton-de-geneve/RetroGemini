@@ -271,7 +271,8 @@ describe('the facilitator of one health check', () => {
 // 54.0: the panel opened collapsed for everyone but the facilitator, so a
 // participant had to find the rail's button to see who is here, who is done
 // and who is typing. It opens expanded for everyone, on both screens, and
-// each browser still collapses it for itself (useParticipantsPanelCollapse).
+// each browser still collapses it for itself: the side panel's section is
+// local to the screen's session tools (useSessionTools).
 describe('the participants panel', () => {
   beforeEach(() => {
     vi.clearAllMocks();

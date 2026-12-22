@@ -2,7 +2,7 @@ import { appFetch } from '../services/publicPath';
 
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import { flushSync } from 'react-dom';
-import { Team, User, RetroSession, Ticket, ActionItem, ActionImpactVote, Group, ParticipantActivity, JiraLink, MemberAvatarChoice } from '../types';
+import { Team, User, RetroSession, Ticket, ActionItem, ActionImpactVote, Group, ParticipantActivity, MemberAvatarChoice } from '../types';
 import { dataService } from '../services/dataService';
 import { noteRevokedResponse } from '../services/sessionRevocation';
 import { syncService } from '../services/syncService';
@@ -50,6 +50,10 @@ import { capVotes, keepOneVotePerItem, mayAddVote, voteBudget, votesCastByVoter,
 import ShowAuthorsDialog from './session/ShowAuthorsDialog';
 import BoardSettingsDialog from './session/BoardSettingsDialog';
 import BoardViewControls from './session/BoardViewControls';
+import BoardSearch from './session/BoardSearch';
+import ResetVotesControl from './session/boardOptions/ResetVotesControl';
+import { MUST_CAST_ALL_HINT_ID, MustCastAllVotesHint, MustCastAllVotesToggle } from './session/boardOptions/MustCastAllVotes';
+import { countAllVotes, resetAllVotes, votesToPlaceBeforeFinishing } from '../utils/voteOptions';
 import BoardVoteControl from './session/BoardVoteControl';
 import GuidedVoteControl from './session/GuidedVoteControl';
 import VoteBudget from './session/VoteBudget';
@@ -97,19 +101,27 @@ import SessionHeader from './session/SessionHeader';
 import RetroTipsPanel from './session/RetroTipsPanel';
 import OpenActionsPhase from './session/OpenActionsPhase';
 import ReviewPhase from './session/ReviewPhase';
+import SessionToolsButton from './session/tools/SessionToolsButton';
+import CardToolsButton from './session/tools/CardToolsButton';
+import CardPolls from './session/polls/CardPolls';
+import { inCardPolls } from './session/polls/cardPollsArea';
+import { cardStillShown } from './session/tools/cardTools';
+import { SessionToolsContext } from './session/tools/sessionToolsContext';
+import { useSessionTools } from './session/tools/useSessionTools';
 import ClosePhase from './session/ClosePhase';
 import type { RotiFollowUpJira } from './session/RotiFollowUpActions';
 import IcebreakerPhase from './session/IcebreakerPhase';
 import WelcomePhase from './session/WelcomePhase';
 import DiscussPhase from './session/DiscussPhase';
-import { discussTopics } from './session/discussTopics';
+import { discussSelection, discussTopics } from './session/discussTopics';
 import TicketCommentsModal from './session/TicketCommentsModal';
 import { hasOpenModalDialog } from './common/modalDialogStack';
 import AiGroupSuggestionsModal, { AiSuggestedGroup } from './session/AiGroupSuggestionsModal';
 import { ROTI_FOLLOW_UP_LINK_ID } from './session/retroConstants';
 import { getRetroPhaseDefaultTimerSeconds } from './session/retroTips';
 import { DEFAULT_TIMER_SECONDS, phaseTimerSeconds, resetTimer } from '../utils/sessionTimer';
-import { getRandomIcebreaker } from '../i18n/content/icebreakers';
+import { getRandomIcebreaker, type IcebreakerCategory } from '../i18n/content/icebreakers';
+import { clearSpeakerDraw, drawableIds, drawNextSpeaker } from '../utils/speakerDraw';
 import { isBuiltInColumnTitle } from '../i18n/content/retroTemplates';
 import BoardColumnNavigator from './session/BoardColumnNavigator';
 import ColumnMoveButtons from './common/ColumnMoveButtons';
@@ -139,40 +151,27 @@ import { useHoldOwnStateWhileStalled } from './session/useHoldOwnStateWhileStall
 import SyncStalledBanner from './session/SyncStalledBanner';
 import SessionFacilitation from './session/SessionFacilitation';
 import { isSessionFacilitator, mayChooseSessionFacilitator, sessionFacilitatorIdOf } from '../utils/sessionFacilitator.js';
-import { jiraLinkFields, mergeJiraLink, sameJiraLink, withJiraLinkFrom } from './jira/jiraLinkMerge';
+import { jiraLinkFields, mergeJiraLink, sameJiraLink } from './jira/jiraLinkMerge';
+import { applyTeamActionState, stampSessionActionChanges, teamActionState, type TeamActionState } from './session/teamActionState';
 import { avatarColorClasses } from '../utils/participantColors';
 import Avatar from './common/Avatar';
 import AvatarPicker from './common/AvatarPicker';
 import AvatarDiscoveryHint from './common/AvatarDiscoveryHint';
 import { useAvatarDiscoveryHint } from './common/useAvatarDiscoveryHint';
 import { useOwnAvatar } from './session/useOwnAvatar';
-import { useParticipantsPanelCollapse } from './session/useParticipantsPanelCollapse';
 import { fitFieldToContent, useFieldFitsContent } from './session/useFieldFitsContent';
 import { useSessionJoinName } from './session/useSessionJoinName';
 import { useAiEnabled } from './session/useAiEnabled';
 import { applyRewording, newSessionAction, restoreOriginalText } from './session/actionRewording';
 import { ActionCheckContext, type ActionCheckEnvironment } from './session/actionCheckContext';
 import { reconciledNameAndDate } from '../utils/memberName.js';
+import { moodForAi } from '../utils/moodQuestions.js';
 import { isAnonymousSession, sessionAvatarOf, stampOwnAvatarEntry, viewerInitials } from './session/sessionAvatars';
 
 const generateLocalId = () => randomId();
 
 // What the team record says about an action, which a session's copy defers to
-// when the two are reconciled. The Jira link is the exception: the server
-// patches the live session row with it, a participant's cache never learns it,
-// and the browser that clicked learns it before the row is patched, so neither
-// copy may erase a link the other knows (finding A-5, jira/jiraLinkMerge.ts).
-type TeamActionState = { done: boolean; assigneeId: string | null; text: string; jira?: JiraLink };
-
-const teamActionState = (action: ActionItem): TeamActionState => ({
-  done: action.done,
-  assigneeId: action.assigneeId,
-  text: action.text,
-  jira: action.jira
-});
-
-const applyTeamActionState = (action: ActionItem, state: TeamActionState): ActionItem =>
-  withJiraLinkFrom({ ...action, done: state.done, assigneeId: state.assigneeId, text: state.text }, state.jira);
+// unless its own is newer (session/teamActionState.ts).
 
 interface Props {
   team: Team;
@@ -781,6 +780,21 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
     setSearchKeptGroupIds(kept => (kept.size === 0 ? kept : new Set()));
     setSearchKeptTicketIds(kept => (kept.size === 0 ? kept : new Set()));
   };
+  // The search is on every board bar, the guided ones included (BoardSearch),
+  // and each phase starts with none: the facilitator moves the room on to the
+  // whole board, and a search carried over would hide cards there with no one
+  // having asked. Before paint, so the next phase is never drawn filtered.
+  useLayoutEffect(() => {
+    setBoardSearch('');
+    setSearchKeptGroupIds(kept => (kept.size === 0 ? kept : new Set()));
+    setSearchKeptTicketIds(kept => (kept.size === 0 ? kept : new Set()));
+  }, [session?.phase]);
+  // A card its reader writes during a search stays in view until the search
+  // changes, as one opened for editing does: not matching, it left its
+  // writer's screen as it was added.
+  const keepWrittenCardInSearch = (ticketId: string) => {
+    if (normalizeForSearch(boardSearch) !== '') setSearchKeptTicketIds(kept => new Set([...kept, ticketId]));
+  };
   // The settings belong to the board: a board turned into a guided retro from
   // another facilitator tab closes them here too, with the confirmation opened
   // over them — confirmed in the guided retro, it would name the authors there.
@@ -926,9 +940,6 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
     press.dispatching = null;
     press.leave = null;
   }, []);
-  // Local to this browser, and expanded for everyone at first, as in a health
-  // check (useParticipantsPanelCollapse).
-  const { collapsed: localParticipantsPanelCollapsed, toggle: toggleParticipantsPanel } = useParticipantsPanelCollapse();
   const [isRetroTipsOpen, setIsRetroTipsOpen] = useState(false);
 
   // Sync maxVotesInput with session changes
@@ -1656,8 +1667,9 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
     // them: sent in a write of its own right behind, it left from the same
     // revision as this one, and the server refused one of the two.
     stampOwnAvatarEntry(newSession, team, currentUser.id);
+    stampSessionActionChanges(baseSession, newSession);
     claimOwnChanges(updaterBase, newSession);
-    dataService.updateSession(team.id, newSession);
+    dataService.updateSession(team.id, newSession, { actorId: currentUser.id });
     dataService.persistParticipants(team.id, newSession.participants);
     setSession(newSession);
     // Sync to other clients via WebSocket
@@ -1816,6 +1828,9 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
   // number. Unlimited votes, no number and the open board (whose phase is not
   // VOTE) keep the budget, as before.
   const votesLeft = (session?.phase === 'VOTE' ? votesLeftToPlace(session, currentUser.id, myVotesCast) : null) ?? budgetLeft;
+  // The votes the reader must still place before "I'm Finished" can be
+  // pressed, while the facilitator asks for every vote (utils/voteOptions.ts).
+  const votesToPlaceFirst = session ? votesToPlaceBeforeFinishing(session.settings, votesLeft) : 0;
   // What the vote buttons offer: a number left in the votes field for the
   // click now leaving it counts already, as it will in that click's write
   // (updateSession folds it in, and mayAddVote judges the vote on the result).
@@ -1854,14 +1869,15 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
           return () => clearTimeout(timer);
       }
 
-      // Auto UN-FINISH if votes become available (e.g. user removed a vote, or maxVotes increased)
-      if (votesLeft > 0 && wasAutoFinished) {
+      // Auto UN-FINISH if votes become available (e.g. user removed a vote, or
+      // maxVotes increased), and a mark "Must cast all votes" no longer allows.
+      if (votesLeft > 0 && (wasAutoFinished || (wasFinished && votesToPlaceFirst > 0))) {
            updateSession(s => {
                s.finishedUsers = s.finishedUsers.filter(id => id !== currentUser.id);
                s.autoFinishedUsers = (s.autoFinishedUsers || []).filter(id => id !== currentUser.id);
            });
       }
-  }, [votesLeft, session?.phase, currentUser.id, session?.finishedUsers, session?.autoFinishedUsers]);
+  }, [votesLeft, votesToPlaceFirst, session?.phase, currentUser.id, session?.finishedUsers, session?.autoFinishedUsers]);
 
 
   // Initialize review actions when entering OPEN_ACTIONS phase
@@ -2078,7 +2094,8 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
           tickets: session.tickets,
           groups: session.groups,
           actions: session.actions,
-          happiness: session.happiness,
+          // The opening question asked, never leftover sprint answers (docs/agents/mood.md).
+          ...moodForAi(session),
           roti: session.roti
         }
       })
@@ -2099,6 +2116,27 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
       })
       .catch(() => {});
   }, [session?.phase, aiEnabled, isFacilitator]);
+
+  // The session tools, held once for the whole screen (docs/agents/session-tools.md):
+  // the side panel's rail and drawer, the header's button below lg, the
+  // cards' tools buttons, the dialog and the one live region that says what
+  // arrived. The side panel's section is local to this browser, and opens on
+  // the participants for everyone, as in a health check.
+  const sessionTools = useSessionTools({
+    session,
+    sessionKind: 'retrospective',
+    teamAgreements: team.agreements,
+    members: team.members,
+    formerMembers: team.archivedMembers,
+    currentUserId: currentUser.id,
+    people: getParticipants(),
+    isFacilitator,
+    isLive: isLive && !deniedReason,
+    ready: serverStateApplied,
+    cardShown: (card) => !session || cardStillShown(session, card, currentUser.id),
+    updateSession
+  });
+  const localParticipantsPanelCollapsed = sessionTools.controller.section !== 'participants';
 
   if (!session) return <div>{tr('session.notFound')}</div>;
   const participants = getParticipants();
@@ -2145,15 +2183,27 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
       // earlier phase — which is where "View Summary" plus a click back through
       // the phases left it, putting a finished retro back in progress.
       leaving.status = effectiveSessionStatus(leaving);
-      dataService.updateSession(team.id, leaving);
+      dataService.updateSession(team.id, leaving, { actorId: currentUser.id });
       onExit();
   };
 
-  const handleRandomIcebreaker = () => {
+  const handleRandomIcebreaker = (category: IcebreakerCategory | null = null) => {
       // The question is session content: it is drawn in the retro's template
-      // language, not in the facilitator's interface language.
-      const random = getRandomIcebreaker(contentLanguage);
+      // language, not in the facilitator's interface language. Never the one
+      // on the screen again, from the facilitator's category if they chose one.
+      const random = getRandomIcebreaker(contentLanguage, Math.random, { category, except: session.icebreakerQuestion });
       updateSession(s => s.icebreakerQuestion = random);
+  };
+
+  // Who answers the icebreaker next (docs/agents/content-library.md): drawn by
+  // the facilitator among those connected and not marked as having left.
+  const speakerDrawIds = drawableIds(participants, session.leftUsers, connectedUsers);
+  const icebreakerSpeakerDraw = {
+      participants,
+      eligibleIds: speakerDrawIds,
+      currentUserId: currentUser.id,
+      onDraw: () => updateSession(s => { s.speakerDraw = drawNextSpeaker(s.speakerDraw, speakerDrawIds) ?? undefined; }),
+      onStartOver: () => updateSession(s => { s.speakerDraw = clearSpeakerDraw(s.speakerDraw); }),
   };
 
   // Facilitator marks a participant as having left the retro (or as returned).
@@ -2230,11 +2280,13 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
       // the Discuss phase. Not on the way back from an open board while the
       // topic the discussion was on is still one: turning the retro back must
       // not move it. The board may have grouped or deleted it, and a focus on
-      // nothing expands nothing.
+      // nothing expands nothing. Under the facilitator's choice of topics, the
+      // first one it takes up — topic 1 whenever it takes one — or none when
+      // it sets every topic aside (utils/discussScope.ts).
       const topics = discussTopics(s);
       const keepsFocus = fromBoard && topics.some(topic => topic.id === s.discussionFocusId);
       if (p === 'DISCUSS' && !keepsFocus && topics.length > 0) {
-        s.discussionFocusId = topics[0].id;
+        s.discussionFocusId = discussSelection(s).discussed[0]?.id ?? null;
       }
   });
 
@@ -2531,6 +2583,16 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
   // (dragStarts).
   const dragsOwnElement = (e: React.DragEvent) =>
       e.nativeEvent.target === e.currentTarget && (e.currentTarget as HTMLElement).draggable;
+  // A press in a poll drawn on a card (CardPolls) answers it, or shows its
+  // results: dragged on, it moves neither the card nor its group, as a tap
+  // there picks neither up (inCardPolls). Refused at its start, the browser
+  // drags nothing.
+  const refusesPollDrag = (e: React.DragEvent) => {
+      const press = pressRef.current;
+      if (!press.active || !inCardPolls(press.target) || !(e.currentTarget as HTMLElement).contains(press.target)) return false;
+      e.preventDefault();
+      return true;
+  };
   // Only a drag the board started — a card's, a group's — drops what it
   // carries. Any other drag carries nothing the board holds: words from a
   // field, the page's own text, a file or text from another window. Taken
@@ -3212,7 +3274,7 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
                 // The words of its field are not the card, nor its words
                 // selected: their drag starts at the words, and went up to
                 // here (dragsOwnElement).
-                if (dragsFieldText() || !dragsOwnElement(e)) return;
+                if (dragsFieldText() || !dragsOwnElement(e) || refusesPollDrag(e)) return;
                 if (isMovableCard) {
                     handleBrainstormDragStart(e, { kind: 'ticket', id: t.id });
                     return;
@@ -3266,8 +3328,9 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
             onTouchEnd={(e) => {
                 if (!tapEnabled) return;
                 const gesture = groupingGestureRef.current;
-                // A tap on a control inside the card belongs to that control.
-                const onOwnControl = !!(e.target as HTMLElement).closest('button, textarea, input');
+                // A tap on a control inside the card belongs to that control,
+                // and a tap in one of its polls to the poll (CardPolls).
+                const onOwnControl = !!(e.target as HTMLElement).closest('button, textarea, input') || inCardPolls(e.target);
                 // Claim *before* ending: this card may sit inside a group
                 // container whose own onTouchEnd receives the very same event a
                 // moment later, and exactly one of them may act on it.
@@ -3402,7 +3465,7 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
                             onClick={(e) => {
                                 e.stopPropagation();
                                 setEditingTicketId(t.id);
-                                if (isBoard) setSearchKeptTicketIds(kept => (kept.has(t.id) ? kept : new Set([...kept, t.id])));
+                                setSearchKeptTicketIds(kept => (kept.has(t.id) ? kept : new Set([...kept, t.id])));
                             }}
                             // The hue's ink on a tinted card, as the comment
                             // button: an icon a phone always shows must be seen
@@ -3427,12 +3490,19 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
                 </div>
             )}
 
+            {/* The polls asked from this card (docs/agents/session-tools.md,
+                *Tools from a card*), answered here, under its words: wherever
+                its foot row is drawn, never on a card its viewer cannot read
+                nor on the one being edited. */}
+            {visible && !isEditing && <CardPolls place={{ ticketId: t.id }} words={t.text} className="mt-2" />}
+
             {/* One foot row: the reactions, the control that adds one, the
-                comments, and at its end the author's signature (with the Vote
-                phase's pill after it). The corner Delete covers the last 24px
-                of the card's content (right-2 and w-7, on its p-3), so the
-                row stops 28px short, the row's own 4px gap before the Delete:
-                no reaction, no Comments and no signature lies under it. The
+                comments, the card's tools, and at its end the author's
+                signature (with the Vote phase's pill after it). The corner
+                Delete covers the last 24px of the card's content (right-2 and
+                w-7, on its p-3), so the row stops 28px short, the row's own
+                4px gap before the Delete: no reaction, no Comments, no tools
+                and no signature lies under it. The
                 Delete asks nothing, and a tap meant for Comments deleted the
                 card. */}
             {visible && !isEditing && (
@@ -3543,6 +3613,10 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
                             )}
                         </button>
                     </div>
+                    {/* The card's tools (docs/agents/session-tools.md, *Tools
+                        from a card*): a poll, kudos or an agreement started
+                        from its words. Shown as its first comment's control is. */}
+                    <CardToolsButton card={{ text: t.text, authorId: t.authorId, ticketId: t.id }} ink={cardTonesOf?.ink} />
                     {/* The row ends with the author's signature, then the
                         Vote phase's pill: one group pushed to the end, so a
                         column's pills stay lined up on its right edge whatever
@@ -3849,39 +3923,48 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
   const renderColumns = (mode: BoardMode) => {
       const isFinished = session.finishedUsers?.includes(currentUser.id);
       const isBoard = mode === 'BOARD';
+      // "Must cast all votes" holds "I'm Finished" back (utils/voteOptions.ts).
+      const finishWaits = mode === 'VOTE' && !isFinished && votesToPlaceFirst > 0;
 
-      // The entries of each column as this person looks at it: on a board,
-      // searched and sorted (utils/boardView.ts); a guided phase keeps the
-      // order the cards were written in. What a search finds is counted for
-      // the bar's status, which says it to a screen reader too. The card or
+      // The entries of each column as this person looks at it: searched on
+      // every board (utils/boardView.ts, BoardSearch), and sorted on the open
+      // board; a guided phase keeps the order the cards were written in. What
+      // a search finds is counted for the bar's status, which says it to a
+      // screen reader too. The card or
       // group held right now stays in view whatever the search finds: its own
       // control is the way to put it down, and a hold on something off screen
       // would go on offering targets for it. So does a card whose editor was
-      // opened during the search, and its group, until the search changes
+      // opened during the search, or that its reader wrote during it, and its
+      // group, until the search changes
       // (searchKeptTicketIds): a teammate's edit took it out of the search,
       // its field with the focus. So does a group whose title was
       // focused during the search, until the search changes, while its reader
-      // can read it (searchKeptGroupIds).
+      // can read it (searchKeptGroupIds). The Group and Vote phases show
+      // every card, so every card is read there.
+      const readsEveryCard = mode === 'GROUP' || mode === 'VOTE';
+      const readableCard = (ticket: RetroSession['tickets'][number]) => readsEveryCard || canReadCard(session, ticket, currentUser.id);
+      // Held to group (draggedTicket) or, in Brainstorm, to move (movingItem).
       const keptCard = (ticket: RetroSession['tickets'][number]) => ticket.id === draggedTicket?.id
+          || (movingItem?.kind === 'ticket' && movingItem.id === ticket.id)
           || ticket.id === editingTicketId
-          || (searchKeptTicketIds.has(ticket.id) && canReadCard(session, ticket, currentUser.id));
+          || (searchKeptTicketIds.has(ticket.id) && readableCard(ticket));
       const isHeldEntry = (entry: ColumnEntry) => entry.kind === 'ticket'
           ? keptCard(entry.ticket)
           : (movingItem?.kind === 'group' && movingItem.id === entry.group.id)
-              || (searchKeptGroupIds.has(entry.group.id) && canReadGroup(session, entry.group.id, currentUser.id))
+              || (searchKeptGroupIds.has(entry.group.id) && (readsEveryCard || canReadGroup(session, entry.group.id, currentUser.id)))
               || session.tickets.some(t => t.groupId === entry.group.id && keptCard(t));
       let boardSearchFound = 0;
       const entriesByColumn = new Map(session.columns.map(col => {
           const entries = getColumnEntries(session, col.id);
-          if (!isBoard) return [col.id, entries] as const;
-          const found = filterBoardEntries(entries, session, boardSearch, t => canReadCard(session, t, currentUser.id));
+          const found = filterBoardEntries(entries, session, boardSearch, readableCard);
           boardSearchFound += found.length;
           const shown = found.length === entries.length
               ? found
               : entries.filter(entry => found.includes(entry) || isHeldEntry(entry));
+          if (!isBoard) return [col.id, shown] as const;
           return [col.id, sortBoardEntries(shown, session, effectiveBoardSort(boardSort, session.settings))] as const;
       }));
-      const boardSearchResults = isBoard && normalizeForSearch(boardSearch) !== '' ? boardSearchFound : null;
+      const boardSearchResults = normalizeForSearch(boardSearch) !== '' ? boardSearchFound : null;
 
       // The controls a guided phase bar and the open board's bar share.
       const renderSuggestGroupsButton = () => (
@@ -3936,6 +4019,12 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
                     <span className="whitespace-nowrap">{tr('session.board.unlimitedVotes')}</span>
                 </label>
                 {renderMaxVotesStepper(tr('session.board.maxVotes'), tr('session.board.maxVotesInput'))}
+                <MustCastAllVotesToggle
+                    checked={!!session.settings.mustCastAllVotes}
+                    disabled={!isLive}
+                    onChange={(checked) => updateSession(s => { s.settings.mustCastAllVotes = checked; })}
+                />
+                <ResetVotesControl votes={countAllVotes(session)} clearsFinished disabled={!isLive} onReset={() => updateSession(resetAllVotes)} />
            </div>
       );
 
@@ -4027,6 +4116,10 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
                            {renderVotesRemaining()}
                        </div>
                    )}
+                   {/* The board's search, the viewer's own (BoardSearch). */}
+                   <div className="flex flex-wrap items-center gap-2">
+                       <BoardSearch search={boardSearch} onSearch={searchBoard} resultCount={boardSearchResults} />
+                   </div>
 
                    {mode === 'BRAINSTORM' && isFacilitator && (
                        <>
@@ -4048,9 +4141,15 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
                    hid it at 1024 and 1280px (e2e/i18n.spec.ts measures it). */}
                <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
                    {(mode === 'BRAINSTORM' || mode === 'VOTE') && (
-                       <div className="flex items-center">
+                       <div className="flex flex-wrap items-center justify-end gap-2">
+                            {/* Why it waits, in words (utils/voteOptions.ts): its description. */}
+                            {finishWaits && <MustCastAllVotesHint count={votesToPlaceFirst} />}
                             <button
+                                // Kept in the tab order, and said to be off, with its reason.
+                                aria-disabled={finishWaits || undefined}
+                                aria-describedby={finishWaits ? MUST_CAST_ALL_HINT_ID : undefined}
                                 onClick={(e) => {
+                                    if (finishWaits) return;
                                     const button = e.currentTarget;
                                     const written = updateSession(s => {
                                         if(!s.finishedUsers) s.finishedUsers = [];
@@ -4077,7 +4176,9 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
                                         ? (mode === 'VOTE' && votesLeft === 0
                                             ? 'bg-slate-100 border-slate-200 text-slate-600 cursor-not-allowed'
                                             : 'bg-emerald-50 border-emerald-300 text-emerald-800 hover:bg-emerald-100')
-                                        : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300 hover:bg-slate-50'
+                                        : finishWaits
+                                            ? 'bg-slate-100 border-slate-200 text-slate-600 cursor-not-allowed'
+                                            : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300 hover:bg-slate-50'
                                 }`}
                             >
                                 {isFinished && <span className="material-symbols-outlined text-lg! leading-none" aria-hidden="true">check</span>}
@@ -4159,7 +4260,7 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
                                             {...(isBoard && groupTakeBackOnly ? { 'data-vote-focus-host': '', tabIndex: -1 } : {})}
                                             draggable={isDraggableGroup}
                                             onDragStart={(e) => {
-                                                if (!isDraggableGroup || dragsFieldText() || !dragsOwnElement(e)) return;
+                                                if (!isDraggableGroup || dragsFieldText() || !dragsOwnElement(e) || refusesPollDrag(e)) return;
                                                 handleBrainstormDragStart(e, { kind: 'group', id: g.id });
                                             }}
                                             // The whole row of the column's grid: a group grows
@@ -4214,7 +4315,7 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
                                             onTouchEnd={(e) => {
                                                 if (!groupTapEnabled) return;
                                                 const gesture = groupingGestureRef.current;
-                                                const onOwnControl = !!(e.target as HTMLElement).closest('button, textarea, input');
+                                                const onOwnControl = !!(e.target as HTMLElement).closest('button, textarea, input') || inCardPolls(e.target);
                                                 // A board drops a held card into the group, and
                                                 // otherwise picks the group up, as Brainstorm does.
                                                 if (mode === 'BRAINSTORM' || (isBoard && !selectThenDropActive)) {
@@ -4261,7 +4362,7 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
                                                             // must not take it from whatever is being typed.
                                                             onFocus={() => {
                                                                 setFocusGroupId(null);
-                                                                if (isBoard) setSearchKeptGroupIds(kept => (kept.has(g.id) ? kept : new Set([...kept, g.id])));
+                                                                setSearchKeptGroupIds(kept => (kept.has(g.id) ? kept : new Set([...kept, g.id])));
                                                             }}
                                                             onBlur={() => {
                                                                 setFocusGroupId(null);
@@ -4649,6 +4750,7 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
                                                     if(val) {
                                                         const ticketId = generateLocalId();
                                                         registerPendingCreation(pendingCreationsRef.current, ticketId, 'ticket');
+                                                        keepWrittenCardInSearch(ticketId);
                                                         updateSession(s => s.tickets.push({
                                                             id: ticketId, colId: col.id, text: val, authorId: currentUser.id, groupId: null, votes: []
                                                         }));
@@ -4672,6 +4774,7 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
                                                     if(val) {
                                                         const ticketId = generateLocalId();
                                                         registerPendingCreation(pendingCreationsRef.current, ticketId, 'ticket');
+                                                        keepWrittenCardInSearch(ticketId);
                                                         updateSession(s => s.tickets.push({
                                                             id: ticketId, colId: col.id, text: val, authorId: currentUser.id, groupId: null, votes: []
                                                         }));
@@ -4790,6 +4893,7 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
 
   return (
     <ActionCheckContext.Provider value={actionCheckEnvironment}>
+    <SessionToolsContext.Provider value={sessionTools.controller}>
     <div className="flex flex-col h-full bg-slate-50">
         <SessionHeader
           session={session}
@@ -4813,6 +4917,7 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
           viewerAvatarMarked={avatarHint.shown}
           viewerAvatarRef={avatarHint.openerRef}
           viewerOffersName={!!onRename}
+          toolsButton={<SessionToolsButton isLive={isLive && !deniedReason} />}
         />
         <SessionConnectionBanner
           isLive={isLive}
@@ -4833,7 +4938,7 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
         <AvatarDiscoveryHint
           user={currentUser}
           hint={avatarHint}
-          visibilityClass={isFacilitator ? 'hidden min-[360px]:flex' : 'flex'}
+          visibilityClass={isFacilitator ? 'hidden min-[440px]:flex' : 'flex'}
         />
         {isRetroTipsOpen && (
           <RetroTipsPanel
@@ -4872,6 +4977,7 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
             onOneVotePerItem={handleToggleOneVote}
             maxVotesControl={renderMaxVotesStepper(tr('session.openBoard.votesPerPerson'), tr('session.openBoard.votesPerPerson'), 'dialog')}
             colorByControl={renderColorBySelect('dialog')}
+            resetVotesControl={<ResetVotesControl votes={countAllVotes(session)} clearsFinished={false} disabled={!isLive} onReset={() => updateSession(resetAllVotes)} />}
           />
         )}
         {confirmingShowAuthors && isFacilitator && isOpenBoard(session) && (
@@ -4907,6 +5013,7 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
                   // Where a facilitator who chose the wrong type lands first.
                   onSwitchToOpenBoard={maySwitchBoardType ? switchToOpenBoard : undefined}
                   isLive={isLive}
+                  speakerDraw={icebreakerSpeakerDraw}
                 />
               )}
               {session.phase === 'WELCOME' && (
@@ -5038,9 +5145,7 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
             currentUser={currentUser}
             isFacilitator={isFacilitator}
             ratingEnabled={isActionImpactRatingEnabled(dataService.getTeam(team.id) || team)}
-            isCollapsed={localParticipantsPanelCollapsed}
             activityUsers={activityUsers}
-            onToggleCollapse={toggleParticipantsPanel}
             onInvite={() => setShowInvite(true)}
             facilitatorId={sessionFacilitatorIdOf(session)}
             onChooseFacilitator={mayChooseFacilitator ? () => setChoosingFacilitator(true) : undefined}
@@ -5087,7 +5192,9 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
             disabled={!isLive || !!deniedReason}
             onRename={onRename}
         />
+        {sessionTools.overlay}
     </div>
+    </SessionToolsContext.Provider>
     </ActionCheckContext.Provider>
   );
 };

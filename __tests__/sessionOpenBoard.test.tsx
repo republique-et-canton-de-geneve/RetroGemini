@@ -730,21 +730,27 @@ describe('Open board — every hold and every drop', () => {
       expect(document.querySelector('.group-container')).toBeNull();
     });
 
-    it('keeps no group focused in the Group phase in a board search left on through it', async () => {
+    // Each phase starts with no search (the guided bars search too,
+    // BoardSearch): the board's goes with it, and a group focused in the
+    // Group phase is kept by no later search on the board.
+    it('keeps no group focused in the Group phase in a later board search', async () => {
       const user = userEvent.setup();
+      const searchbox = () => screen.getByRole('searchbox', { name: 'Search the cards' }) as HTMLInputElement;
       renderBoard(groupedBoard({ _rev: 5 }), alice);
       await screen.findByDisplayValue('Delivery');
-      await user.type(screen.getByRole('searchbox', { name: 'Search the cards' }), 'meetings');
+      await user.type(searchbox(), 'meetings');
       expect(titleField()).toBeNull();
 
       // The facilitator turns the board into a guided retro, where Alice
-      // clicks into the title, and back into a board: the search is still on.
+      // clicks into the title, and back into a board.
       act(() => sessionUpdateListener?.(groupedBoard({ _rev: 6, phase: 'GROUP' })));
+      await waitFor(() => expect(searchbox().value).toBe(''));
       await user.click(await screen.findByDisplayValue('Delivery'));
       await user.tab();
       act(() => sessionUpdateListener?.(groupedBoard({ _rev: 7 })));
+      await waitFor(() => expect(searchbox().value).toBe(''));
 
-      await waitFor(() => expect((screen.getByRole('searchbox', { name: 'Search the cards' }) as HTMLInputElement).value).toBe('meetings'));
+      await user.type(searchbox(), 'meetings');
       expect(screen.getByText('1 result')).toBeTruthy();
       expect(titleField()).toBeNull();
     });
@@ -953,21 +959,26 @@ describe('Open board — every hold and every drop', () => {
         expect(document.activeElement).not.toBe(document.body);
       });
 
-      it('keeps no card edited in a guided phase in a board search left on through it', async () => {
+      // As the group above: each phase starts with no search, and a card
+      // edited in a guided phase is kept by no later search on the board.
+      it('keeps no card edited in a guided phase in a later board search', async () => {
         const user = userEvent.setup();
+        const searchbox = () => screen.getByRole('searchbox', { name: 'Search the cards' }) as HTMLInputElement;
         renderBoard(createBoard({ _rev: 5 }), alice);
         await screen.findByText('Flaky deploys');
-        await user.type(screen.getByRole('searchbox', { name: 'Search the cards' }), 'meetings');
+        await user.type(searchbox(), 'meetings');
         expect(screen.queryByText('Flaky deploys')).toBeNull();
 
         // The board turned into a guided Brainstorm, where Alice opens and
-        // leaves the editor of a card the search does not find, and back.
+        // leaves the editor of a card, and back.
         act(() => sessionUpdateListener?.(createBoard({ _rev: 6, phase: 'BRAINSTORM' })));
+        await waitFor(() => expect(searchbox().value).toBe(''));
         await user.click(within(await waitFor(() => cardElement('Flaky deploys'))).getByRole('button', { name: 'Edit ticket' }));
         await user.keyboard('{Enter}');
         act(() => sessionUpdateListener?.(createBoard({ _rev: 7 })));
+        await waitFor(() => expect(searchbox().value).toBe(''));
 
-        await waitFor(() => expect((screen.getByRole('searchbox', { name: 'Search the cards' }) as HTMLInputElement).value).toBe('meetings'));
+        await user.type(searchbox(), 'meetings');
         expect(screen.getByText('1 result')).toBeTruthy();
         expect(screen.queryByText('Flaky deploys')).toBeNull();
       });
@@ -4213,6 +4224,34 @@ describe('Open board — sort, search, votes and the facilitator’s settings', 
     act(() => sessionUpdateListener?.(createBoard({ settings: settingsOf({ revealBrainstorm: false }), _rev: 9 } as Partial<RetroSession>)));
 
     await waitFor(() => expect(screen.queryByRole('dialog', { name: /Comments on the ticket/ })).toBeNull());
+  });
+
+  // The dialog copied the card's words as it opened: left open, it went on
+  // quoting a hidden card whole and offered to make a poll or an agreement of
+  // them, for the whole room to read (docs/agents/session-tools.md).
+  it('closes a card’s tools once the card is hidden from its reader, or deleted', async () => {
+    const user = userEvent.setup();
+    renderBoard(createBoard(), alice);
+    await screen.findByText('Slow rollbacks');
+    const openTools = async (text: string) => {
+      await user.click(within(cardElement(text)).getByRole('button', { name: 'Card tools' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Card tools' });
+      expect(within(dialog).getByTestId('card-tools-quote')).toHaveTextContent(text);
+      return dialog;
+    };
+
+    await openTools('Slow rollbacks');
+    act(() => sessionUpdateListener?.(createBoard({ settings: settingsOf({ revealBrainstorm: false }), _rev: 9 } as Partial<RetroSession>)));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Card tools' })).toBeNull());
+    expect(document.body.innerHTML).not.toContain('Slow rollbacks');
+
+    // Her own card she still reads: its tools stay open. Deleted, they close.
+    const ownCard = await openTools('Too many meetings');
+    act(() => sessionUpdateListener?.(createBoard({ settings: settingsOf({ revealBrainstorm: false }), _rev: 10 } as Partial<RetroSession>)));
+    expect(screen.getByRole('dialog', { name: 'Card tools' })).toBe(ownCard);
+    const withoutIt = createBoard().tickets.filter((ticket) => ticket.id !== 't-c');
+    act(() => sessionUpdateListener?.(createBoard({ tickets: withoutIt, _rev: 11 } as Partial<RetroSession>)));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Card tools' })).toBeNull());
   });
 
   it('closes the facilitator’s editor on a card hidden from them', async () => {

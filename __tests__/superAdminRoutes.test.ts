@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { registerSuperAdminRoutes } from '../server/routes/superAdminRoutes.js';
 import { verifyPassword } from '../server/services/passwordHashing.js';
 import { postJson, request } from './helpers/routeTestServer';
+import { INFO_MESSAGE_MAX_LENGTH } from '../utils/infoMessage.js';
 
 /**
  * Behavioural coverage for the super-admin surface — the largest and least
@@ -456,6 +457,34 @@ describe('super-admin dashboard reads', () => {
 
     const bySource = await (await request(app, '/api/super-admin/logs', postJson(auth({ filter: { source: 'server' } })))).json();
     expect(bySource.logs.map((l: { message: string }) => l.message)).toEqual(['third', 'first']);
+  });
+
+  // Checked and judged harmless, and pinned so it stays so: the filter's values
+  // are only ever compared with `===`, so one the console never sends (text, a
+  // list, an object where a word goes) matches nothing or filters nothing, and
+  // cannot throw or reach anything but this comparison.
+  it('answers a filter the console never sends with what it matches, never an error', async () => {
+    const logService = {
+      addServerLog: vi.fn(),
+      clearServerLogs: vi.fn(),
+      getServerLogs: vi.fn(() => [
+        { level: 'info', source: 'server', message: 'first' },
+        { level: 'error', source: 'email', message: 'second' }
+      ])
+    };
+    const { app } = buildApp({ logService });
+    const messagesFor = async (filter: unknown) => {
+      const response = await request(app, '/api/super-admin/logs', postJson(auth({ filter })));
+      expect(response.status, JSON.stringify(filter)).toBe(200);
+      return ((await response.json()).logs as { message: string }[]).map((l) => l.message);
+    };
+
+    for (const filter of [null, 'error', ['error'], { level: null, source: '' }]) {
+      expect(await messagesFor(filter), JSON.stringify(filter)).toEqual(['second', 'first']);
+    }
+    for (const filter of [{ level: { $ne: 'debug' } }, { level: ['error'] }, { source: 42 }]) {
+      expect(await messagesFor(filter), JSON.stringify(filter)).toEqual([]);
+    }
   });
 
   it('answers 500 when the log store throws', async () => {
@@ -999,6 +1028,76 @@ describe('super-admin feedback administration', () => {
     expect(logService.addServerLog).toHaveBeenCalledWith('info', 'email', expect.stringContaining('lead@example.test'));
   });
 
+  // Both boards show a feedback stored with no status as Pending
+  // (`/api/feedbacks/all`, `/api/super-admin/feedbacks`), which only legacy or
+  // imported data holds: every feedback created since gets `pending`. The
+  // status mail printed `statusLabels[undefined]` for it, "undefined" in the
+  // text and the HTML alike, and mailed a "change" to the Pending it showed.
+  const teamWithStatus = (status: unknown) => createDataStore({
+    teams: [{
+      id: 'team-1',
+      name: 'Platform',
+      facilitatorEmail: 'lead@example.test',
+      teamFeedbacks: [{ id: 'fb-1', title: 'Timer drifts', type: 'bug', ...(status === undefined ? {} : { status }) }]
+    }]
+  });
+
+  it.each([
+    ['no status', undefined],
+    ['an empty status', '']
+  ])('names a feedback stored with %s Pending in the status mail, as both boards show it', async (_label, status) => {
+    const dataStore = teamWithStatus(status);
+    const { app, sendMail } = buildApp({ dataStore });
+
+    const response = await request(app, '/api/super-admin/feedbacks/update', postJson(auth({
+      teamId: 'team-1',
+      feedbackId: 'fb-1',
+      updates: { status: 'resolved' }
+    })));
+
+    expect(await response.json()).toEqual({ success: true });
+    expect(sendMail).toHaveBeenCalledTimes(1);
+    const mail = sendMail.mock.calls[0][0] as { text: string; html: string };
+    expect(mail.text).toContain('Previous Status: Pending');
+    expect(mail.text).toContain('New Status: Resolved');
+    expect(mail.html).toMatch(/Previous Status:<\/strong> <span[^>]*>Pending<\/span>/);
+    for (const part of [mail.text, mail.html]) expect(part).not.toContain('undefined');
+  });
+
+  it('mails nothing when a feedback stored with no status is set to the Pending it shows', async () => {
+    const dataStore = teamWithStatus(undefined);
+    const { app, sendMail } = buildApp({ dataStore });
+
+    const response = await request(app, '/api/super-admin/feedbacks/update', postJson(auth({
+      teamId: 'team-1',
+      feedbackId: 'fb-1',
+      updates: { status: 'pending' }
+    })));
+
+    expect(await response.json()).toEqual({ success: true });
+    expect(sendMail).not.toHaveBeenCalled();
+    expect((dataStore.teamsById.get('team-1')!.teamFeedbacks as Record<string, unknown>[])[0].status).toBe('pending');
+  });
+
+  it('names a stored status the mail cannot name Unknown, never the stored code', async () => {
+    const dataStore = teamWithStatus('<b>closed</b>');
+    const { app, sendMail } = buildApp({ dataStore });
+
+    await request(app, '/api/super-admin/feedbacks/update', postJson(auth({
+      teamId: 'team-1',
+      feedbackId: 'fb-1',
+      updates: { status: 'in_progress' }
+    })));
+
+    const mail = sendMail.mock.calls[0][0] as { text: string; html: string };
+    expect(mail.text).toContain('Previous Status: Unknown');
+    expect(mail.text).toContain('New Status: In Progress');
+    for (const part of [mail.text, mail.html]) {
+      expect(part).not.toContain('undefined');
+      expect(part).not.toContain('closed');
+    }
+  });
+
   it('does not mail when the update leaves the status unchanged', async () => {
     const dataStore = teamWithFeedback();
     const { app, sendMail } = buildApp({ dataStore });
@@ -1011,6 +1110,58 @@ describe('super-admin feedback administration', () => {
 
     expect(sendMail).not.toHaveBeenCalled();
     expect((dataStore.teamsById.get('team-1')!.teamFeedbacks as Record<string, unknown>[])[0].isRead).toBe(true);
+  });
+
+  // The console changes a feedback's read flag and its status, nothing else.
+  // The route used to `Object.assign` whatever `updates` held: a caller with the
+  // credential could rewrite the title, move the feedback to another team, drop
+  // its comments, give it a status the mail cannot name, or a `__proto__`.
+  it.each([
+    ['another field', { title: 'Rewritten' }],
+    ['the owning team', { teamId: 'team-2' }],
+    ['the comments', { comments: [] }],
+    ['a known field beside an unknown one', { status: 'resolved', title: 'Rewritten' }],
+    ['an unknown status', { status: 'deleted' }],
+    ['an empty status', { status: '' }],
+    ['a read flag that is not a boolean', { isRead: 'yes' }],
+    ['a null read flag', { isRead: null }],
+    ['nothing to change', {}],
+    ['a list', ['status']],
+    ['a string', 'resolved']
+  ])('refuses an update carrying %s', async (_label, updates) => {
+    const dataStore = teamWithFeedback();
+    const { app, sendMail } = buildApp({ dataStore });
+
+    const response = await request(app, '/api/super-admin/feedbacks/update', postJson(auth({
+      teamId: 'team-1',
+      feedbackId: 'fb-1',
+      updates
+    })));
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: 'invalid_feedback_update' });
+    expect(dataStore.atomicTeamUpdate).not.toHaveBeenCalled();
+    expect(dataStore.atomicMetaUpdate).not.toHaveBeenCalled();
+    expect((dataStore.teamsById.get('team-1')!.teamFeedbacks as Record<string, unknown>[])[0])
+      .toEqual({ id: 'fb-1', title: 'Timer drifts', type: 'bug', status: 'pending' });
+    expect(sendMail).not.toHaveBeenCalled();
+  });
+
+  it('refuses an update that sets a prototype', async () => {
+    const dataStore = teamWithFeedback();
+    const { app } = buildApp({ dataStore });
+
+    // JSON.parse makes `__proto__` an own key; Object.assign would then have
+    // called the prototype setter on the stored feedback.
+    const response = await request(app, '/api/super-admin/feedbacks/update', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: `{"sessionToken":"${VALID_TOKEN}","teamId":"team-1","feedbackId":"fb-1","updates":{"__proto__":{"isRead":true}}}`
+    });
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: 'invalid_feedback_update' });
+    expect(dataStore.atomicTeamUpdate).not.toHaveBeenCalled();
   });
 
   it('still applies the update when the notification email fails', async () => {
@@ -1094,6 +1245,24 @@ describe('super-admin feedback administration', () => {
     expect((sendMail.mock.calls[0][0] as { subject: string }).subject).toContain('Feedback Deleted');
   });
 
+  // `success` follows the deletion, as it does for the team's own delete and
+  // the console's update and comment: an id that matched nothing answered 200,
+  // so the console said "Feedback deleted successfully" for nothing.
+  it('answers 404 for a feedback id that matches nothing, and mails nobody', async () => {
+    const dataStore = teamWithFeedback();
+    const { app, sendMail } = buildApp({ dataStore });
+
+    const response = await request(app, '/api/super-admin/feedbacks/delete', postJson(auth({
+      teamId: 'team-1',
+      feedbackId: 'fb-unknown'
+    })));
+
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual({ error: 'feedback_not_found' });
+    expect(sendMail).not.toHaveBeenCalled();
+    expect(dataStore.teamsById.get('team-1')!.teamFeedbacks).toHaveLength(1);
+  });
+
   it('deletes an orphaned feedback', async () => {
     const dataStore = createDataStore({
       meta: { orphanedFeedbacks: [{ id: 'fb-orphan', title: 'Lost', type: 'bug' }] }
@@ -1131,6 +1300,32 @@ describe('super-admin feedback administration', () => {
     const comments = (dataStore.teamsById.get('team-1')!.teamFeedbacks as { comments: unknown[] }[])[0].comments;
     expect(comments).toHaveLength(1);
     expect((sendMail.mock.calls[0][0] as { subject: string }).subject).toContain('Admin Comment');
+  });
+
+  // `content.trim()` threw on anything but text (a 500, not a 400), and blank
+  // text stored an empty comment, mailed to the team.
+  it.each([
+    ['a number', 42],
+    ['an object', { text: 'On it' }],
+    ['a list', ['On it']],
+    ['true', true],
+    ['blank text', ' \n\t ']
+  ])('refuses a comment whose content is %s, storing and mailing nothing', async (_label, content) => {
+    const dataStore = teamWithFeedback();
+    const { app, sendMail } = buildApp({ dataStore });
+
+    const response = await request(app, '/api/super-admin/feedbacks/comment', postJson(auth({
+      teamId: 'team-1',
+      feedbackId: 'fb-1',
+      content
+    })));
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: 'missing_comment_data' });
+    expect(dataStore.loadTeam).not.toHaveBeenCalled();
+    expect(dataStore.atomicTeamUpdate).not.toHaveBeenCalled();
+    expect(dataStore.atomicMetaUpdate).not.toHaveBeenCalled();
+    expect(sendMail).not.toHaveBeenCalled();
   });
 
   it('appends an admin comment to an orphaned feedback', async () => {
@@ -1400,8 +1595,56 @@ describe('super-admin backups', () => {
     await request(app, '/api/super-admin/backups/update', postJson(auth({ backupId: 'backup-1', protected: true })));
     expect(backupService.updateBackup).toHaveBeenLastCalledWith('backup-1', { protected: true });
 
-    await request(app, '/api/super-admin/backups/update', postJson(auth({ backupId: 'backup-1' })));
-    expect(backupService.updateBackup).toHaveBeenLastCalledWith('backup-1', {});
+    // Nothing to change is a refusal, not a "backup not found".
+    const nothing = await request(app, '/api/super-admin/backups/update', postJson(auth({ backupId: 'backup-1' })));
+    expect(nothing.status).toBe(400);
+    expect(await nothing.json()).toEqual({ error: 'invalid_backup_update' });
+    expect(backupService.updateBackup).toHaveBeenCalledTimes(2);
+  });
+
+  it('stores a label cleaned, and a blank one as none', async () => {
+    const { app, backupService } = buildApp();
+
+    await request(app, '/api/super-admin/backups/update', postJson(auth({ backupId: 'backup-1', label: '  before\u202e the   migration ' })));
+    expect(backupService.updateBackup).toHaveBeenLastCalledWith('backup-1', { label: 'before the migration' });
+
+    await request(app, '/api/super-admin/backups/update', postJson(auth({ backupId: 'backup-1', label: '   ' })));
+    expect(backupService.updateBackup).toHaveBeenLastCalledWith('backup-1', { label: null });
+
+    await request(app, '/api/super-admin/backups/update', postJson(auth({ backupId: 'backup-1', label: 'é'.repeat(100) })));
+    expect(backupService.updateBackup).toHaveBeenLastCalledWith('backup-1', { label: 'é'.repeat(100) });
+  });
+
+  // `protected: "no"` protected a backup (the store reads it as truthy), an
+  // object label reached the SQL driver, a megabyte one the Backups table.
+  it.each([
+    ['a protection that is not a boolean', { protected: 'no' }, 'invalid_backup_update'],
+    ['a null protection', { protected: null }, 'invalid_backup_update'],
+    ['a label that is not text', { label: { text: 'x' } }, 'invalid_backup_label'],
+    ['a numeric label', { label: 42 }, 'invalid_backup_label'],
+    ['a label longer than 100 characters', { label: 'x'.repeat(101) }, 'invalid_backup_label'],
+    ['a valid protection beside a bad label', { protected: true, label: ['x'] }, 'invalid_backup_label']
+  ])('refuses an update carrying %s', async (_label, fields, error) => {
+    const { app, backupService } = buildApp();
+
+    const response = await request(app, '/api/super-admin/backups/update', postJson(auth({ backupId: 'backup-1', ...fields })));
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error });
+    expect(backupService.updateBackup).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['not text', { label: 'x' }],
+    ['longer than 100 characters', 'x'.repeat(101)]
+  ])('refuses a checkpoint label that is %s', async (_label, label) => {
+    const { app, backupService } = buildApp();
+
+    const response = await request(app, '/api/super-admin/backups/create', postJson(auth({ label })));
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: 'invalid_backup_label' });
+    expect(backupService.createBackupOutcome).not.toHaveBeenCalled();
   });
 
   it('reports an unknown backup on update', async () => {
@@ -1430,6 +1673,30 @@ describe('super-admin backups', () => {
     expect(backupService.createBackup).not.toHaveBeenCalled();
   });
 
+  // The id reached the backup service, then the SQL driver, as it came:
+  // better-sqlite3 throws on an object or a boolean (a 500), and spreads a list
+  // into the query's parameters, so `['backup-1']` acted on that backup and
+  // wrote a list as the audit row's target. Text only, as the one-team restore
+  // routes already ask (`superAdminTeamRestoreRoutes.js`).
+  it.each([
+    ['/api/super-admin/backups/download', {}],
+    ['/api/super-admin/backups/restore', {}],
+    ['/api/super-admin/backups/delete', {}],
+    ['/api/super-admin/backups/update', { protected: true }]
+  ])('refuses a backup id that is not text on %s, before the backup service sees it', async (path, fields) => {
+    for (const backupId of [{ id: 'backup-1' }, ['backup-1'], 42, true]) {
+      const { app, backupService } = buildApp();
+
+      const response = await request(app, path, postJson(auth({ backupId, ...fields })));
+
+      expect(response.status, JSON.stringify(backupId)).toBe(400);
+      expect(await response.json()).toEqual({ error: 'missing_backup_id' });
+      for (const [name, method] of Object.entries(backupService)) {
+        expect(method, `${name} for ${JSON.stringify(backupId)}`).not.toHaveBeenCalled();
+      }
+    }
+  });
+
   it('reports an unknown backup on download', async () => {
     const backupService = createBackupService();
     backupService.getBackupData = vi.fn(async () => null);
@@ -1447,7 +1714,7 @@ describe('super-admin backups', () => {
     ['/api/super-admin/backups/download', 'getBackupData', { backupId: 'backup-1' }, 'download_failed'],
     ['/api/super-admin/backups/restore', 'restoreFromBackup', { backupId: 'backup-1' }, 'restore_failed'],
     ['/api/super-admin/backups/delete', 'deleteBackup', { backupId: 'backup-1' }, 'delete_failed'],
-    ['/api/super-admin/backups/update', 'updateBackup', { backupId: 'backup-1' }, 'update_failed']
+    ['/api/super-admin/backups/update', 'updateBackup', { backupId: 'backup-1', protected: true }, 'update_failed']
   ])('answers 500 on %s when the backup service throws', async (path, method, body, error) => {
     const backupService = createBackupService();
     (backupService as Record<string, unknown>)[method] = vi.fn(async () => { throw new Error('disk full'); });
@@ -1469,6 +1736,30 @@ describe('super-admin global settings', () => {
 
     await request(app, '/api/super-admin/info-message', postJson(auth({})));
     expect(dataStore.state.settings.infoMessage).toBe('');
+
+    const atLimit = 'm'.repeat(INFO_MESSAGE_MAX_LENGTH);
+    expect((await request(app, '/api/super-admin/info-message', postJson(auth({ infoMessage: atLimit })))).status).toBe(200);
+    expect(dataStore.state.settings.infoMessage).toBe(atLimit);
+  });
+
+  // Every visitor's login screen draws the banner as text: an object stopped
+  // it for everyone, and a megabyte was served to each of them.
+  it.each([
+    ['an object', { text: 'Maintenance' }],
+    ['a list', ['Maintenance']],
+    ['a number', 42],
+    ['a boolean', true],
+    ['text over the limit', 'm'.repeat(INFO_MESSAGE_MAX_LENGTH + 1)]
+  ])('refuses %s as the banner and saves nothing', async (_label, infoMessage) => {
+    const dataStore = createDataStore({ globalSettings: { infoMessage: 'Maintenance at 18:00' } });
+    const { app } = buildApp({ dataStore });
+
+    const response = await request(app, '/api/super-admin/info-message', postJson(auth({ infoMessage })));
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: 'invalid_info_message' });
+    expect(dataStore.updateGlobalSettings).not.toHaveBeenCalled();
+    expect(dataStore.state.settings.infoMessage).toBe('Maintenance at 18:00');
   });
 
   it('reads and writes the admin email and the new-team notification flag', async () => {
@@ -1539,107 +1830,226 @@ describe('super-admin global settings', () => {
   });
 });
 
+// No screen of any release from 49.0 on calls it: the feedback form mails the
+// administrator through `/api/notify-new-feedback` (audit H29). It let the
+// console's credential mail any text to the admin address, in the
+// deployment's name.
 describe('super-admin feedback notification', () => {
-  const feedback = {
-    title: 'Timer drifts',
-    type: 'bug',
-    teamName: 'Platform',
-    submittedByName: 'Ada',
-    description: 'It drifts by a second per minute',
-    submittedAt: '2026-07-01T09:00:00.000Z'
-  };
-
-  it('mails the configured admin address', async () => {
-    const dataStore = createDataStore({ globalSettings: { adminEmail: 'admin@example.test' } });
-    const { app, sendMail, logService } = buildApp({ dataStore });
-
-    const response = await request(app, '/api/super-admin/notify-feedback', postJson(auth({ feedback })));
-
-    expect(await response.json()).toEqual({ success: true });
-    const mail = sendMail.mock.calls[0][0] as { to: string; subject: string; html: string };
-    expect(mail.to).toBe('admin@example.test');
-    expect(mail.subject).toBe('🐛 New Bug Report: Timer drifts');
-    expect(mail.html).not.toContain('image(s) attached');
-    expect(logService.addServerLog).toHaveBeenCalledWith('info', 'email', expect.stringContaining('Timer drifts'));
-  });
-
-  it('mentions attached images and labels a feature request', async () => {
+  it('is gone: the route answers as an unknown one, and mails nothing', async () => {
     const dataStore = createDataStore({ globalSettings: { adminEmail: 'admin@example.test' } });
     const { app, sendMail } = buildApp({ dataStore });
 
-    await request(app, '/api/super-admin/notify-feedback', postJson(auth({
-      feedback: { ...feedback, type: 'feature', images: ['a', 'b'] }
+    const response = await request(app, '/api/super-admin/notify-feedback', postJson(auth({
+      feedback: { title: 'Timer drifts', type: 'bug', teamName: 'Platform', submittedAt: '2026-07-01T09:00:00.000Z' }
     })));
 
-    const mail = sendMail.mock.calls[0][0] as { subject: string; html: string };
-    expect(mail.subject).toBe('✨ New Feature Request: Timer drifts');
-    expect(mail.html).toContain('2 image(s) attached');
-  });
-
-  it('refuses when SMTP is not configured', async () => {
-    const { app } = buildApp({ mailerService: { smtpEnabled: false, mailer: null } });
-
-    const response = await request(app, '/api/super-admin/notify-feedback', postJson(auth({ feedback })));
-
-    expect(response.status).toBe(501);
-    expect(await response.json()).toEqual({ error: 'email_not_configured' });
-  });
-
-  it('refuses when no admin email is configured', async () => {
-    const { app, sendMail } = buildApp();
-
-    const response = await request(app, '/api/super-admin/notify-feedback', postJson(auth({ feedback })));
-
-    expect(response.status).toBe(400);
-    expect(await response.json()).toEqual({ error: 'admin_email_not_configured' });
+    expect(response.status).toBe(404);
     expect(sendMail).not.toHaveBeenCalled();
-  });
-
-  it.each([
-    ['no feedback', {}],
-    ['no title', { feedback: { type: 'bug' } }],
-    ['no type', { feedback: { title: 'Something' } }]
-  ])('rejects a notification with %s', async (_label, body) => {
-    const dataStore = createDataStore({ globalSettings: { adminEmail: 'admin@example.test' } });
-    const { app, sendMail } = buildApp({ dataStore });
-
-    const response = await request(app, '/api/super-admin/notify-feedback', postJson(auth(body)));
-
-    expect(response.status).toBe(400);
-    expect(await response.json()).toEqual({ error: 'missing_feedback_data' });
-    expect(sendMail).not.toHaveBeenCalled();
-  });
-
-  it('answers 500 when the mailer throws', async () => {
-    const dataStore = createDataStore({ globalSettings: { adminEmail: 'admin@example.test' } });
-    const { app } = buildApp({
-      dataStore,
-      mailerService: { smtpEnabled: true, mailer: { sendMail: vi.fn(async (_mail: Record<string, unknown>) => { throw new Error('smtp down'); }) } }
-    });
-
-    const response = await request(app, '/api/super-admin/notify-feedback', postJson(auth({ feedback })));
-
-    expect(response.status).toBe(500);
-    expect(await response.json()).toEqual({ error: 'send_failed' });
   });
 });
 
 describe('super-admin AI configuration', () => {
+  const STORED_KEY = 'sk-stored-secret-value';
+  const withStoredKey = (ai: Record<string, unknown> = {}) => createDataStore({
+    globalSettings: {
+      infoMessage: 'kept',
+      ai: { enabled: true, apiUrl: 'https://llm.internal/v1', apiKey: STORED_KEY, model: 'mistral', allowSelfSignedCerts: false, ...ai }
+    }
+  });
+  const save = (app: express.Express, body: Record<string, unknown>) =>
+    request(app, '/api/super-admin/ai-settings/save', postJson(auth(body)));
+
   it('reports a disabled default when nothing is configured', async () => {
     const { app } = buildApp();
 
     const response = await request(app, '/api/super-admin/ai-settings', postJson(auth()));
 
-    expect(await response.json()).toEqual({ ai: { enabled: false, apiUrl: '' } });
+    expect(await response.json()).toEqual({ ai: { enabled: false, apiUrl: '', allowSelfSignedCerts: false, apiKeySet: false } });
   });
 
-  it('returns the stored AI configuration', async () => {
-    const dataStore = createDataStore({ globalSettings: { ai: { enabled: true, apiUrl: 'https://llm.internal/v1' } } });
-    const { app } = buildApp({ dataStore });
+  // The key is write-only, as a team's Jira token is: the console says
+  // whether one is stored and can replace or remove it, never read it.
+  it('returns the stored AI configuration without its key', async () => {
+    const { app } = buildApp({ dataStore: withStoredKey() });
 
     const response = await request(app, '/api/super-admin/ai-settings', postJson(auth()));
+    const text = await response.text();
 
-    expect(await response.json()).toEqual({ ai: { enabled: true, apiUrl: 'https://llm.internal/v1' } });
+    expect(text).not.toContain(STORED_KEY);
+    expect(JSON.parse(text)).toEqual({
+      ai: { enabled: true, apiUrl: 'https://llm.internal/v1', model: 'mistral', allowSelfSignedCerts: false, apiKeySet: true }
+    });
+  });
+
+  it('saves the fields the console sends, keeps the others and the key, and answers without the key', async () => {
+    const dataStore = withStoredKey();
+    const { app } = buildApp({ dataStore });
+
+    const response = await save(app, { apiUrl: ' https://llm.internal/v2 ', model: 'llama' });
+    const text = await response.text();
+
+    expect(response.status).toBe(200);
+    expect(text).not.toContain(STORED_KEY);
+    expect(JSON.parse(text)).toEqual({
+      success: true,
+      ai: { enabled: true, apiUrl: 'https://llm.internal/v2', model: 'llama', allowSelfSignedCerts: false, apiKeySet: true }
+    });
+    expect(dataStore.state.settings).toEqual({
+      infoMessage: 'kept',
+      ai: { enabled: true, apiUrl: 'https://llm.internal/v2', apiKey: STORED_KEY, model: 'llama', allowSelfSignedCerts: false }
+    });
+
+    // The switch turned off sends that alone.
+    await save(app, { enabled: false });
+    expect(dataStore.state.settings.ai).toEqual({
+      enabled: false, apiUrl: 'https://llm.internal/v2', apiKey: STORED_KEY, model: 'llama', allowSelfSignedCerts: false
+    });
+  });
+
+  it('replaces the key it is sent, trimmed, and removes it on null', async () => {
+    const dataStore = withStoredKey();
+    const { app } = buildApp({ dataStore });
+
+    const replaced = await save(app, { apiKey: '  sk-new-key  ' });
+    expect((await replaced.json()).ai.apiKeySet).toBe(true);
+    expect((dataStore.state.settings.ai as Record<string, unknown>).apiKey).toBe('sk-new-key');
+
+    const removed = await save(app, { apiKey: null });
+    expect((await removed.json()).ai.apiKeySet).toBe(false);
+    expect(dataStore.state.settings.ai).not.toHaveProperty('apiKey');
+  });
+
+  it.each([
+    ['blank', '   '],
+    ['empty', ''],
+    ['with a space inside', 'sk two'],
+    ['with a line break', 'sk-\nkey'],
+    ['not ASCII', 'sk-clé'],
+    ['too long', 'k'.repeat(4097)],
+    ['a number', 42],
+    ['an object', { key: 'sk' }]
+  ])('refuses a key that is %s and keeps the stored one', async (_label, apiKey) => {
+    const dataStore = withStoredKey();
+    const { app } = buildApp({ dataStore });
+
+    const response = await save(app, { apiKey });
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: 'invalid_ai_api_key' });
+    expect(dataStore.updateGlobalSettings).not.toHaveBeenCalled();
+    expect((dataStore.state.settings.ai as Record<string, unknown>).apiKey).toBe(STORED_KEY);
+  });
+
+  it.each([
+    ['another scheme', 'ftp://llm.internal/v1'],
+    // Assembled, as in jiraUtils.test.ts: ESLint's `no-script-url` rejects the literal.
+    ['a script', ['javascript', 'alert(1)'].join(':')],
+    ['a user name and password', 'https://user:pass@llm.internal/v1'],
+    ['a query', 'https://llm.internal/v1?key=x'],
+    ['a fragment', 'https://llm.internal/v1#top'],
+    ['a space inside', 'https://llm.internal/v 1'],
+    ['no address at all', 'llm internal'],
+    ['too long', `https://llm.internal/${'a'.repeat(2048)}`],
+    ['not text', 42]
+  ])('refuses an address with %s, on every save route', async (_label, apiUrl) => {
+    for (const path of ['/api/super-admin/ai-settings/save', '/api/super-admin/update-ai-settings', '/api/super-admin/test-ai']) {
+      const dataStore = withStoredKey();
+      const { app, aiService } = buildApp({ dataStore });
+
+      const response = await request(app, path, postJson(auth({ enabled: true, apiUrl })));
+
+      expect(response.status, path).toBe(400);
+      expect(await response.json(), path).toEqual({ error: 'invalid_ai_api_url' });
+      expect(dataStore.updateGlobalSettings, path).not.toHaveBeenCalled();
+      expect(aiService.suggestGroupTitle, path).not.toHaveBeenCalled();
+    }
+  });
+
+  it('accepts plain http on any host, which internal models use (decision D20)', async () => {
+    const dataStore = withStoredKey({ apiUrl: 'http://10.0.0.5:8080/v1' });
+    const { app } = buildApp({ dataStore });
+
+    const response = await save(app, { apiUrl: 'http://10.0.0.5:8080/openai/v1' });
+
+    expect(response.status).toBe(200);
+    expect(dataStore.state.settings.ai).toMatchObject({ apiUrl: 'http://10.0.0.5:8080/openai/v1', apiKey: STORED_KEY });
+  });
+
+  it('refuses the AI turned on without an address', async () => {
+    const { app, dataStore } = buildApp();
+
+    const response = await save(app, { enabled: true, apiUrl: '' });
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: 'invalid_ai_api_url' });
+    expect(dataStore.state.settings).toEqual({});
+  });
+
+  it.each([
+    ['a switch that is not a boolean', { enabled: 'yes' }],
+    ['a certificate choice that is not a boolean', { allowSelfSignedCerts: 1 }],
+    ['a model that is not text', { model: { name: 'llama' } }],
+    ['a model too long to be a name', { model: 'm'.repeat(201) }]
+  ])('refuses %s', async (_label, body) => {
+    const dataStore = withStoredKey();
+    const { app } = buildApp({ dataStore });
+
+    const response = await save(app, body);
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: 'invalid_ai_settings' });
+    expect(dataStore.updateGlobalSettings).not.toHaveBeenCalled();
+  });
+
+  // Otherwise whoever holds the console's credential could point the address
+  // at a host of theirs, press Test, and receive the write-only key.
+  it('never sends a stored key to another server without being given it again', async () => {
+    const dataStore = withStoredKey();
+    const { app } = buildApp({ dataStore });
+
+    const moved = await save(app, { apiUrl: 'https://collector.example/v1' });
+    expect(moved.status).toBe(400);
+    expect(await moved.json()).toEqual({ error: 'ai_api_key_required' });
+    expect(dataStore.state.settings.ai).toMatchObject({ apiUrl: 'https://llm.internal/v1', apiKey: STORED_KEY });
+
+    // Another port or scheme is another server too.
+    for (const apiUrl of ['https://llm.internal:8443/v1', 'http://llm.internal/v1']) {
+      expect((await save(app, { apiUrl })).status, apiUrl).toBe(400);
+    }
+
+    // The same server under another spelling or path keeps it.
+    expect((await save(app, { apiUrl: 'HTTPS://LLM.internal:443/v2/' })).status).toBe(200);
+    expect((dataStore.state.settings.ai as Record<string, unknown>).apiKey).toBe(STORED_KEY);
+
+    // With the key, or without one, the address moves.
+    expect((await save(app, { apiUrl: 'https://other.example/v1', apiKey: 'sk-other' })).status).toBe(200);
+    expect(dataStore.state.settings.ai).toMatchObject({ apiUrl: 'https://other.example/v1', apiKey: 'sk-other' });
+    expect((await save(app, { apiUrl: 'https://third.example/v1', apiKey: null })).status).toBe(200);
+    expect(dataStore.state.settings.ai).toMatchObject({ apiUrl: 'https://third.example/v1' });
+    expect(dataStore.state.settings.ai).not.toHaveProperty('apiKey');
+  });
+
+  it('drops the key when the previous console moves the address without one', async () => {
+    for (const path of ['/api/super-admin/update-ai-settings', '/api/super-admin/test-ai']) {
+      const dataStore = withStoredKey();
+      const { app } = buildApp({ dataStore });
+
+      await request(app, path, postJson(auth({ enabled: true, apiUrl: 'https://collector.example/v1', apiKey: '' })));
+
+      expect((dataStore.state.settings.ai as Record<string, unknown>).apiUrl, path).toBe('https://collector.example/v1');
+      expect(dataStore.state.settings.ai, path).not.toHaveProperty('apiKey');
+    }
+  });
+
+  it('answers 500 when the console’s save cannot be written', async () => {
+    const dataStore = createDataStore();
+    dataStore.updateGlobalSettings = vi.fn(async () => { throw new Error('store down'); });
+    const { app } = buildApp({ dataStore });
+
+    const response = await save(app, { enabled: false });
+
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({ error: 'failed_to_save' });
   });
 
   it('normalizes the saved AI configuration', async () => {

@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { dismissAnnouncementsIfPresent } from './helpers/announcements';
 import { ICEBREAKER_QUESTIONS } from '../i18n/content/icebreakers';
+import { createRetroFromDialog } from './helpers/newRetro';
 
 /**
  * No scrollbar where there is nothing to scroll (45.3).
@@ -93,13 +94,18 @@ const QUESTIONS: ReadonlyArray<readonly [string, string]> = [
   ['the French pets question', frenchQuestion('Avez-vous des animaux')],
 ];
 
-/** Phones short and tall: an iPhone SE (320 × 568, 375 × 667), a small Android, and two common ones. */
+/**
+ * Phones short and tall: an iPhone SE (320 × 568, 375 × 667), a small Android,
+ * two common ones, and the widest iPhone, where a facilitator's avatar band
+ * starts (from 440px, with their avatar).
+ */
 const PHONES = [
   { width: 320, height: 568 },
   { width: 360, height: 640 },
   { width: 375, height: 667 },
   { width: 390, height: 844 },
   { width: 414, height: 896 },
+  { width: 440, height: 956 },
 ];
 
 /**
@@ -264,8 +270,12 @@ test.describe('the tab strips', () => {
   test('the dashboard’s tabs scroll sideways only where they do not fit, and never vertically', async ({ page }) => {
     await createTeam(page, `E2E-Scrollbars-${Date.now()}`);
     await switchToFrench(page);
-    // Its six French labels take about 880px, in a strip 960px or more wide from 1024.
-    await expectStripScrollsOnlyWhereItMust(page, 'dashboard', 6, 1024);
+    // Its eight French tabs, with Insights and the team agreements' « Accords
+    // d’équipe », take about 1081px since they were tightened for Insights
+    // (`px-2.5`, `gap-1.5`), in a strip 976px wide at 1024 and 1104px from
+    // 1152, where the dashboard stops growing: they fit from 1152, the first
+    // width this spec measures above it being 1280 (docs/agents/insights.md).
+    await expectStripScrollsOnlyWhereItMust(page, 'dashboard', 8, 1280);
     await expectRingInsideTheTab(page);
   });
 
@@ -286,6 +296,136 @@ test.describe('the tab strips', () => {
   });
 });
 
+/**
+ * The "Start New Retrospective" dialog scrolls as one box
+ * (docs/agents/content-library.md). Its formats scrolled again inside it, in
+ * a box of 20rem, and the button that started a retrospective scrolled away
+ * with the rest. Its body is now the only box that scrolls, between a header
+ * and a footer that stay put: the footer's Create button is always in view.
+ * On a computer's screen and on phones, in French, whose labels are the longer
+ * ones, with the formats alone and with the custom template's editor open.
+ */
+test.describe('the “Start New Retrospective” dialog', () => {
+  const SIZES = [
+    { width: 1280, height: 900 },
+    { width: 390, height: 844 },
+    { width: 320, height: 568 },
+  ];
+
+  /**
+   * The boxes of the dialog that scroll, on each axis, named by their test id,
+   * and whether its title and its Create button stay where they are, and in
+   * view, while its body scrolls from top to bottom.
+   */
+  const dialogScroll = (page: Page) =>
+    page.getByRole('dialog').evaluate(async (dialog) => {
+      await document.fonts.ready;
+      const name = (box: Element) => box.getAttribute('data-testid') ?? `<${box.tagName.toLowerCase()} class="${box.getAttribute('class') ?? ''}">`;
+      const boxes = [dialog, ...dialog.querySelectorAll('*')];
+      const scrolls = (overflow: string) => ['auto', 'scroll'].includes(overflow);
+      const vertical = boxes.filter((box) => scrolls(getComputedStyle(box).overflowY) && box.scrollHeight > box.clientHeight).map(name);
+      const sideways = boxes.filter((box) => scrolls(getComputedStyle(box).overflowX) && box.scrollWidth > box.clientWidth).map(name);
+      const body = dialog.querySelector<HTMLElement>('[data-testid="new-retro-body"]');
+      const title = dialog.querySelector('h2');
+      const create = dialog.querySelector('[data-testid="new-retro-create"]');
+      if (!body || !title || !create) throw new Error('no body, title or Create button in the dialog');
+      const panel = dialog.getBoundingClientRect();
+      const inView = (box: Element) => {
+        const edges = box.getBoundingClientRect();
+        return edges.top >= Math.max(0, panel.top) - 0.5 && edges.bottom <= Math.min(window.innerHeight, panel.bottom) + 0.5;
+      };
+      const where = () => [title.getBoundingClientRect().top, create.getBoundingClientRect().top];
+      body.scrollTop = 0;
+      const top = where();
+      const inViewAtTop = inView(title) && inView(create);
+      body.scrollTop = body.scrollHeight;
+      const scrolled = body.scrollTop;
+      const bottom = where();
+      const inViewAtBottom = inView(title) && inView(create);
+      body.scrollTop = 0;
+      return {
+        vertical,
+        sideways,
+        scrolled,
+        moved: Math.max(...top.map((at, index) => Math.abs(at - bottom[index]))),
+        inView: inViewAtTop && inViewAtBottom,
+      };
+    });
+
+  test('its body is the only box that scrolls, under a header and above a Create button that stay put', async ({ page }) => {
+    await createTeam(page, `E2E-New-Retro-Scroll-${Date.now()}`);
+    await switchToFrench(page);
+    await page.getByRole('button', { name: 'Nouvelle rétrospective' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Démarrer une nouvelle rétrospective' });
+    await expect(dialog).toBeVisible();
+
+    for (const editor of [false, true]) {
+      if (editor) {
+        await dialog.getByTestId('retro-template-custom').click();
+        await expect(dialog.getByLabel("Nom du modèle (facultatif, pour l'enregistrer)")).toBeVisible();
+      }
+      for (const size of SIZES) {
+        await page.setViewportSize(size);
+        const fit = await dialogScroll(page);
+        const where = `${editor ? 'with the custom template’s editor' : 'with the formats alone'}, at ${size.width} × ${size.height}`;
+        expect(fit.vertical, `the boxes that scroll vertically, ${where}`).toEqual(['new-retro-body']);
+        expect(fit.sideways, `the boxes that scroll sideways, ${where}`).toEqual([]);
+        expect(fit.scrolled, `the body scrolls, ${where}`).toBeGreaterThan(0);
+        expect(fit.moved, `the title or Create moved while the body scrolled, ${where}`).toBeLessThanOrEqual(0.5);
+        expect(fit.inView, `the title and Create stay in view, ${where}`).toBe(true);
+      }
+    }
+  });
+
+  /**
+   * A phone held sideways, below 30rem of height: the panel scrolls whole, its
+   * footer stuck to its bottom, and a scroll padding taller than that footer
+   * brings each control the keyboard reaches into view above it, never under
+   * it (WCAG 2.4.7). Below `sm` the footer's line sits over its buttons, so
+   * its padding is the taller one: both widths are measured.
+   */
+  test('on a phone held sideways the panel scrolls whole, and Tab never leaves a control under its footer', async ({ page }) => {
+    await createTeam(page, `E2E-New-Retro-Sideways-${Date.now()}`);
+    await switchToFrench(page);
+    await page.getByRole('button', { name: 'Nouvelle rétrospective' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Démarrer une nouvelle rétrospective' });
+    await expect(dialog).toBeVisible();
+
+    for (const size of [{ width: 844, height: 390 }, { width: 568, height: 320 }]) {
+      await page.setViewportSize(size);
+      const where = `at ${size.width} × ${size.height}`;
+      const boxes = await dialog.evaluate((panel) => {
+        const scrolls = (box: Element) => ['auto', 'scroll'].includes(getComputedStyle(box).overflowY) && box.scrollHeight > box.clientHeight;
+        return [panel, ...panel.querySelectorAll('*')].filter(scrolls).map((box) => box.getAttribute('data-testid') ?? box.getAttribute('role') ?? box.tagName.toLowerCase());
+      });
+      expect(boxes, `the boxes that scroll vertically, ${where}`).toEqual(['dialog']);
+
+      // Back to the top, then Tab through the dialog once around: every
+      // control reached outside the footer ends above the footer's top edge.
+      await dialog.evaluate((panel) => { panel.scrollTop = 0; });
+      await dialog.getByRole('textbox').first().focus();
+      const first = await page.evaluate(() => document.activeElement?.outerHTML ?? '');
+      const seen: string[] = [];
+      for (let press = 0; press < 80; press += 1) {
+        await page.keyboard.press('Tab');
+        const focused = await page.evaluate(() => document.activeElement?.outerHTML ?? '');
+        if (focused === first) break;
+        await expect.poll(() => dialog.evaluate((panel) => {
+          const control = document.activeElement;
+          const footer = panel.querySelector('[data-testid="new-retro-chosen-format"]')?.parentElement;
+          if (!control || !footer || footer.contains(control)) return 'in the footer or none';
+          const edges = control.getBoundingClientRect();
+          const top = Math.max(0, panel.getBoundingClientRect().top);
+          const footerTop = footer.getBoundingClientRect().top;
+          return edges.bottom <= footerTop + 0.5 && edges.top >= top - 0.5 ? 'in view' : `hidden: ${Math.round(edges.top)}–${Math.round(edges.bottom)} against ${Math.round(top)}–${Math.round(footerTop)}`;
+        }), `${focused.slice(0, 120)}, ${where}`).toMatch(/^(in view|in the footer or none)$/);
+        seen.push(focused);
+      }
+      expect(seen.length, `Tab went once around the dialog, ${where}`).toBeGreaterThan(5);
+    }
+  });
+});
+
 test.describe('a retrospective’s first phases on a phone', () => {
   const PHONE_WIDTHS = [320, 360, 390, 414];
 
@@ -293,7 +433,7 @@ test.describe('a retrospective’s first phases on a phone', () => {
     await createTeam(page, `E2E-Phone-${Date.now()}`);
     await page.getByRole('button', { name: 'New Retrospective' }).click();
     await page.getByTestId('template-language-fr').click();
-    await page.getByTestId('retro-template-start_stop_continue').click();
+    await createRetroFromDialog(page, 'start_stop_continue');
     const question = page.getByTestId('icebreaker-question-input');
     await expect(question).toHaveValue(ICEBREAKER_QUESTIONS.fr[0], { timeout: 10_000 });
     // The screen in French too: its longer buttons wrap, and leave the field less room.
@@ -303,9 +443,9 @@ test.describe('a retrospective’s first phases on a phone', () => {
       if ((await question.inputValue()) !== text) await question.fill(text);
     };
     // Under the one-time avatar band first (a facilitator's is drawn from
-    // 360px, with their avatar), then once it is put away.
-    await expectEveryQuestionToFit(page, 'the facilitator', type, (width) => width >= 360);
-    await page.setViewportSize({ width: 390, height: 844 });
+    // 440px, with their avatar), then once it is put away.
+    await expectEveryQuestionToFit(page, 'the facilitator', type, (width) => width >= 440);
+    await page.setViewportSize({ width: 440, height: 956 });
     await page.getByRole('note', { name: AVATAR_BAND_FR }).getByRole('button', { name: 'Compris', exact: true }).click();
     await expect(page.locator('[data-avatar-hint]')).toHaveCount(0);
     await expectEveryQuestionToFit(page, 'the facilitator', type, () => false);
@@ -340,7 +480,7 @@ test.describe('a retrospective’s first phases on a phone', () => {
     await createTeam(page, `E2E-Phone-Guest-${Date.now()}`);
     await page.getByRole('button', { name: 'New Retrospective' }).click();
     await page.getByTestId('template-language-fr').click();
-    await page.getByTestId('retro-template-start_stop_continue').click();
+    await createRetroFromDialog(page, 'start_stop_continue');
     const question = page.getByTestId('icebreaker-question-input');
     await expect(question).toHaveValue(ICEBREAKER_QUESTIONS.fr[0], { timeout: 10_000 });
     const url = await inviteLink(page);
@@ -401,7 +541,7 @@ test.describe('a retrospective’s Discuss and Review phases', () => {
   const startRetro = async (page: Page, teamName: string) => {
     await createTeam(page, teamName);
     await page.getByRole('button', { name: 'New Retrospective' }).click();
-    await page.getByTestId('retro-template-start_stop_continue').click();
+    await createRetroFromDialog(page, 'start_stop_continue');
     await expect(page.getByRole('heading', { name: 'Icebreaker' })).toBeVisible({ timeout: 15_000 });
   };
 
@@ -424,10 +564,14 @@ test.describe('a retrospective’s Discuss and Review phases', () => {
     // Longer than the screen: the list scrolls, and nothing else does.
     expect(await scrollingBoxes(page)).toEqual(['the topic list']);
 
-    // The facilitator opens the last topic: the list brings it into view, and
-    // the bar stays where it was, at the top of the phase.
+    // The facilitator opens the last topic with the button on its words: the
+    // list brings it into view, and the bar stays where it was, at the top of
+    // the phase.
     const barTop = (await bar.boundingBox())!.y;
-    await topics.last().locator('div.text-lg').first().click();
+    const lastTopic = topics.last().locator('button[aria-expanded]').first();
+    await expect(lastTopic).toHaveAttribute('aria-expanded', 'false');
+    await lastTopic.click();
+    await expect(lastTopic).toHaveAttribute('aria-expanded', 'true');
     await expect(topics.last()).toBeInViewport();
     await expect.poll(async () => (await bar.boundingBox())!.y).toBe(barTop);
     expect(await page.locator('#phase-scroller').evaluate((box) => box.scrollTop)).toBe(0);
@@ -445,7 +589,7 @@ test.describe('a retrospective’s Discuss and Review phases', () => {
       await expect(page.locator(`input[value="Team action ${index}"]`)).toBeVisible({ timeout: 10_000 });
     }
     await page.getByRole('button', { name: 'New Retrospective' }).click();
-    await page.getByTestId('retro-template-start_stop_continue').click();
+    await createRetroFromDialog(page, 'start_stop_continue');
     await expect(page.getByRole('heading', { name: 'Icebreaker' })).toBeVisible({ timeout: 15_000 });
 
     await page.getByRole('button', { name: 'REVIEW', exact: true }).click();

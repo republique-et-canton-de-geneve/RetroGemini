@@ -47,6 +47,8 @@ interface Props {
   isFacilitator: boolean;
   assignableMembers: User[];
   showVoteTypes: boolean;
+  /** An anonymous session (`isAnonymousSession`): the vote's progress names no one. */
+  anonymous: boolean;
   proposalText: string;
   onProposalTextChange: (value: string) => void;
   onVoteProposal: (actionId: string, vote: 'up' | 'down' | 'neutral') => void;
@@ -71,6 +73,7 @@ const RotiFollowUpActions: React.FC<Props> = ({
   isFacilitator,
   assignableMembers,
   showVoteTypes,
+  anonymous,
   proposalText,
   onProposalTextChange,
   onVoteProposal,
@@ -108,16 +111,18 @@ const RotiFollowUpActions: React.FC<Props> = ({
               leftUserIds={leftUserIds}
               currentUserId={currentUserId}
               isFacilitator={isFacilitator}
+              // Nothing edits a follow-up's text: no onStartEdit, so it is
+              // plain text, not a press that does nothing.
               isEditing={false}
               editText=""
               onEditTextChange={() => {}}
-              onStartEdit={() => {}}
               onSaveEdit={() => {}}
               onCancelEdit={() => {}}
               onVote={(vote) => onVoteProposal(proposal.id, vote)}
               onAccept={() => onAcceptProposal(proposal.id, null)}
               onDelete={() => onDeleteProposal(proposal.id)}
               showVoteTypes={showVoteTypes}
+              anonymous={anonymous}
               surface="dark"
             />
           ))}

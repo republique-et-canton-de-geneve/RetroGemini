@@ -118,8 +118,14 @@ export interface ActionItem {
   linkedTicketId?: string;
   proposalVotes: Record<string, 'up' | 'down' | 'neutral'>; // UserID -> Vote
   createdAt?: string; // ISO date; optional for backward compatibility with legacy actions
+  // Display only: what a screen adds to the copy of an action it shows. The
+  // team record stores neither (utils/actionState.js → withoutDisplayFields).
   originRetro?: string;
   contextText?: string;
+  // ISO date of the last change of `done`, `assigneeId` or `text`: of two
+  // copies, the newer state wins (utils/actionState.js). Absent on a change
+  // made before it was stamped.
+  stateChangedAt?: string;
   // ISO date stamped when `done` goes false -> true, cleared on re-open. Written
   // only by the granular action paths (a session blob carries no reliable
   // closing moment). Absent on every action closed before this feature shipped,
@@ -492,6 +498,21 @@ export interface RetroSettings extends SessionTimerSettings {
   // Whether each action added goes to the AI on its own (49.0): absent or true
   // is on, false is off. Facilitator-only (sessionGuard.js).
   aiActionReview?: boolean;
+  // "I'm finished" waits until every vote is placed, while votes are limited
+  // (utils/voteOptions.ts). Absent is off. Facilitator-only (sessionGuard.js).
+  mustCastAllVotes?: boolean;
+  // Which topics the Discuss step takes up (utils/discussScope.ts): every one
+  // (absent, as before), the ones with votes, or the `discussTopCount` most
+  // voted. The others stay listed, said to be set aside. Facilitator-only
+  // (sessionGuard.js); data until `readDiscussScope` checks it.
+  discussScope?: 'all' | 'voted' | 'top';
+  discussTopCount?: number;
+  // The Welcome step's opening question (utils/moodQuestions.js): absent, or a
+  // value this release does not know, is the sprint question, which writes
+  // `happiness`. Facilitator-only (sessionGuard.js).
+  moodQuestion?: string;
+  // Kudos turned off for this session (absent is on). Facilitator-only (sessionGuard.js).
+  kudosDisabled?: boolean;
 }
 
 // A teammate the facilitator invited by email while the session was open.
@@ -522,7 +543,21 @@ export interface RevisionStamped {
   _updatedAt?: string;
 }
 
-export interface RetroSession extends RevisionStamped {
+/**
+ * Who the facilitator drew to answer the icebreaker (utils/speakerDraw.ts).
+ * Ids of the session's participants; the screens show names, or none in an
+ * anonymous retro (docs/agents/content-library.md).
+ */
+export interface SpeakerDraw {
+  /** Who answers now; null once the facilitator starts over. */
+  currentId: string | null;
+  /** Everyone drawn in this round, in order, the current one included. */
+  drawnIds: string[];
+  /** Counts from 1; a new round, or starting over, moves it on. */
+  round: number;
+}
+
+export interface RetroSession extends RevisionStamped, SessionAgreementFields, SessionToolFields {
   id: string;
   teamId: string;
   name: string;
@@ -552,6 +587,11 @@ export interface RetroSession extends RevisionStamped {
   discussionFocusId?: string | null;
   discussionNextTopicVotes?: Record<string, string[]>; // topic ID -> array of user IDs who voted next
   icebreakerQuestion: string;
+  // Who answers the icebreaker next, drawn by the facilitator
+  // (utils/speakerDraw.ts, docs/agents/content-library.md). Optional and
+  // additive: a retro from before it has none. Facilitator-only
+  // (server/services/sessionGuard.js).
+  speakerDraw?: SpeakerDraw;
   columns: Column[];
   // Language the facilitator chose for the template when starting the retro —
   // independent of anyone's interface language. Column titles and the default
@@ -578,9 +618,17 @@ export interface RetroSession extends RevisionStamped {
   actionImpactVotes?: Record<string, Record<string, ActionImpactVote>>;
   reviewSummary?: string;
   happiness: Record<string, number>;
+  // userId -> question id -> 1 to 5: the answers to the opening questions other
+  // than the sprint one, which still writes `happiness` (utils/moodQuestions.js).
+  moodAnswers?: Record<string, Record<string, number>>;
   roti: Record<string, number>;
   finishedUsers: string[]; // List of user IDs who clicked "I'm finished"
   autoFinishedUsers?: string[]; // Tracks which users were auto-finished due to using all votes
+  // How many times the facilitator reset everyone's votes (utils/voteOptions.ts):
+  // absent is none. A new round tells every screen that the votes were taken
+  // back on purpose (boardOptions/voteResetLedger.ts). Facilitator-only
+  // (sessionGuard.js); data until `voteRoundOf` checks it.
+  voteRound?: number;
 }
 
 export interface FeedbackComment {
@@ -625,6 +673,8 @@ export interface Team {
   // Health checks
   healthChecks?: HealthCheckSession[];
   customHealthCheckTemplates?: HealthCheckTemplate[];
+  // Working agreements, written by their own routes only (docs/agents/agreements.md).
+  agreements?: TeamAgreement[];
   lastConnectionDate?: string;
   // No `teamFeedbacks`: the record stores them, but the server leaves them out
   // of every team answer and the Feedback Hub reads `/api/feedbacks/all`. The
@@ -701,9 +751,10 @@ export interface HealthCheckTemplate {
   isDefault?: boolean;
 }
 
+// One participant's entry for one dimension: `ratings[userId][dimensionId]`.
+// A comment can come without a rating, and a rating (1-5) without a comment.
 export interface HealthCheckRating {
-  odimensionId: string;
-  rating: number; // 1-5
+  rating?: number;
   comment?: string;
 }
 
@@ -719,9 +770,11 @@ export interface HealthCheckSettings extends Partial<SessionTimerSettings> {
   showParticipantVotes?: boolean; // Show individual vote types in proposal vote tooltip
   // As in a retro (RetroSettings): absent or true is on. Facilitator-only.
   aiActionReview?: boolean;
+  // As in a retro: kudos turned off for this session. Facilitator-only.
+  kudosDisabled?: boolean;
 }
 
-export interface HealthCheckSession extends RevisionStamped {
+export interface HealthCheckSession extends RevisionStamped, SessionAgreementFields, SessionToolFields {
   id: string;
   teamId: string;
   name: string;
@@ -742,7 +795,7 @@ export interface HealthCheckSession extends RevisionStamped {
   facilitatorId?: string | null;
   settings: HealthCheckSettings;
   // Ratings: userId -> dimensionId -> { rating, comment }
-  ratings: Record<string, Record<string, { rating?: number; comment?: string }>>;
+  ratings: Record<string, Record<string, HealthCheckRating>>;
   // Actions created during this session
   actions: ActionItem[];
   // Discussion focus
@@ -855,4 +908,111 @@ export interface BackupEntry {
   sizeBytes: number;
   teamCount: number;
   protected: boolean;
+}
+
+// --- Team agreements (docs/agents/agreements.md; rules in utils/agreements.js).
+
+/** The session an agreement came from, as it was named then. */
+export interface TeamAgreementSource {
+  kind: 'retrospective' | 'healthcheck';
+  /** Absent once the team no longer holds the session (a merge). */
+  id?: string;
+  name: string;
+  /** The proposal it was accepted from, when it was one. */
+  proposalId?: string;
+}
+
+/** One working agreement of a team. The team record's list is the truth. */
+export interface TeamAgreement {
+  id: string;
+  text: string;
+  createdAt: number;
+  updatedAt?: number;
+  /** Set when the team retired it; it is listed apart and no longer shown in sessions. */
+  archivedAt?: number;
+  source?: TeamAgreementSource;
+  /** The id of the add that made it, which a re-send of that add carries too (the route makes an add once per id). */
+  requestId?: string;
+}
+
+export type AgreementVote = 'up' | 'neutral' | 'down';
+
+/** An agreement someone proposed in a session, with everyone's straw vote. */
+export interface AgreementProposal {
+  id: string;
+  text: string;
+  authorId: string;
+  createdAt: number;
+  votes?: Record<string, AgreementVote>;
+}
+
+export type AgreementDecision = { status: 'accepted'; agreementId: string } | { status: 'rejected' };
+
+/** What a retrospective and a health check both hold about agreements. All optional: older clients and pods know none of them. */
+export interface SessionAgreementFields {
+  /** Anyone adds their own proposal and their own vote. */
+  agreementProposals?: AgreementProposal[];
+  /** Facilitator-only (sessionGuard.js): the decision on each proposal, by proposal id. */
+  agreementDecisions?: Record<string, AgreementDecision>;
+  /** Facilitator-only: the session's copy of the team's agreements, kept by the server. */
+  teamAgreements?: TeamAgreement[];
+}
+
+// --- Kudos and quick polls (docs/agents/session-tools.md; rules in utils/kudos.js, utils/polls.js).
+
+export type KudosKind = 'thanks' | 'greatJob' | 'proud' | 'congrats' | 'impressive' | 'happy';
+
+/** One participant's thanks to another, given in a session. */
+export interface SessionKudos {
+  id: string;
+  kind: KudosKind;
+  fromId: string;
+  toId: string;
+  /** Optional, one short line (KUDOS_MESSAGE_MAX_LENGTH). */
+  message?: string;
+  createdAt: number;
+}
+
+export type PollPreset = 'yesNo' | 'agreeDisagree' | 'agreement' | 'likelihood' | 'satisfaction' | 'tshirt' | 'zeroToFive' | 'custom';
+
+/** One answer a poll offers. A preset's label is content, written in the session's language. */
+export interface PollOption {
+  id: string;
+  label: string;
+}
+
+/** A quick poll anyone asks in a session; its author or the facilitator reveals, hides, closes or deletes it. */
+export interface SessionPoll {
+  id: string;
+  authorId: string;
+  question: string;
+  preset: PollPreset;
+  options: PollOption[];
+  createdAt: number;
+  /** The results are shown to everyone. */
+  revealed?: boolean;
+  /** No more answers; final. */
+  closed?: boolean;
+  /** Person id → option id. Each person writes their own; never shown by person. */
+  answers?: Record<string, string>;
+  /**
+   * The card it was asked from (*Tools from a card*), on which it is drawn and
+   * answered too. A poll writes at most one of `ticketId` and `groupId`;
+   * `pollPlace` (utils/polls.js) reads a malformed one, or both, as no place,
+   * and the poll then shows in the side panel only. An older client ignores it.
+   */
+  ticketId?: string;
+  /** The Discuss topic's group it was asked from, on whose topic it is drawn and answered. */
+  groupId?: string;
+}
+
+/** Where a poll was asked from, and is drawn: a card, or a Discuss topic's group. */
+export type PollPlace = { ticketId: string } | { groupId: string };
+
+/** What a retrospective and a health check both hold about kudos and polls. All optional: older clients and pods know none of them. */
+export interface SessionToolFields {
+  /** Anyone adds their own kudos. */
+  kudos?: SessionKudos[];
+  /** Anyone adds a poll and their own answer; the author or the facilitator controls it. */
+  polls?: SessionPoll[];
 }

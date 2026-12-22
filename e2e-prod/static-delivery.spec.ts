@@ -1,6 +1,7 @@
 import { test, expect, type Request } from '@playwright/test';
 import { dismissAnnouncementsIfPresent } from '../e2e/helpers/announcements';
 import { watchForViolations } from './helpers';
+import { createRetroFromDialog } from '../e2e/helpers/newRetro';
 
 /**
  * What the built app costs on the wire (synthesis items 8 and 9).
@@ -93,7 +94,7 @@ test('an invite link logs in once, however often App re-renders', async ({ page,
   await dismissAnnouncementsIfPresent(page);
 
   await page.getByRole('button', { name: 'New Retrospective' }).click();
-  await page.locator('text=Start, Stop, Continue').first().click();
+  await createRetroFromDialog(page, 'start_stop_continue');
   await expect(page.getByRole('heading', { name: 'Icebreaker' })).toBeVisible({ timeout: 15_000 });
   await page.locator('button[title="Invite / Join"]').click();
   await expect(page.getByText('Invite teammates')).toBeVisible();

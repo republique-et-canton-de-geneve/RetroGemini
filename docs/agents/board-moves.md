@@ -79,7 +79,13 @@ Four rules:
   cannot be moved (a card in it hidden from its reader). A group that can be
   moved drags itself from its cards' words; under a selection made some other
   way first (Select All), both browsers start a drag of the selection at the
-  words instead, which the board refuses.
+  words instead, which the board refuses. **A poll drawn on a card is no
+  handle of the card, nor of its group** (*Session tools*, *Tools from a
+  card*): a press the mouse began in it and dragged on moves nothing
+  (`refusesPollDrag` cancels the drag at its start), and a tap that ends in
+  it is left to it, as a tap on a button is (`inCardPolls`, read by the
+  card's and the group container's `onTouchEnd`), so answering never picks
+  the card up (`__tests__/cardPollsBoard.test.tsx`).
 - **The "from ..." chip follows who moved the card.** A card moved by hand is
   re-homed and loses the chip (same rule as dropping one on a column in the
   Group phase); a card displaced *by its group* keeps naming the column it was
@@ -98,7 +104,9 @@ at the bottom of the board; nobody saw the fifth. Two layers, in this order:
 
 - **Fit first, and fill.** From `md` up the columns share the board's whole
   width (`md:grow md:basis-0`, at least 16rem each, no upper bound), so five
-  fit beside the participants panel on a wide screen and three or two leave no
+  fit beside the side panel on a wide screen (the participants' drawer and its
+  rail, or a session tool's wider drawer: `e2e/retro-wide-board.spec.ts`
+  measures both at 1920px) and three or two leave no
   empty band on the right (39.0: a 24rem cap left a third of a 1920px screen
   empty with three columns). Inside a column the cards are a grid of as many
   18rem-or-wider cards per row as fit (`repeat(auto-fill, minmax(min(100%,
@@ -128,9 +136,10 @@ card in one row end together, and a group spans its column) — a unit test
 cannot hold it.
 
 **Columns are reordered with buttons, in three places, by one rule** (38.0).
-The two template editors on the Dashboard (*Create Custom Template* in the new
-retro dialog, *Create Retro Template* in Settings) and the facilitator's *Edit
-Layout* in Brainstorm all render `components/common/ColumnMoveButtons.tsx` and
+The two template editors on the Dashboard (*Custom template*, the format card
+under *Build your own* in the new retro dialog,
+`components/dashboard/NewRetroCustomTemplate.tsx`; *Create Retro Template* in
+Settings) and the facilitator's *Edit Layout* in Brainstorm all render `components/common/ColumnMoveButtons.tsx` and
 move through `utils/columnOrder.ts` → `moveColumn`. Buttons rather than a drag:
 the pointer and the keyboard use the same control, and a column drag inside
 Brainstorm would compete with the card move, whose drop target is the column.

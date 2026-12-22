@@ -38,7 +38,15 @@ rules:
   its `MOTION_HOOKS` table (`data-ticket-id`, `data-group-id`,
   `data-column-count`, `data-reaction`, `data-vote-count`, and the card text's
   `.whitespace-pre-wrap`). The participants panel does the same for people
-  (`components/session/usePanelMotion.ts`, with `arrivedPeople`).
+  (`components/session/usePanelMotion.ts`, with `arrivedPeople`), and the
+  session tools for their news: when a tool's news grows, its button on the
+  side panel's rail and the header's session tools button ring (`fx-ring`, a
+  shadow on their pseudo-element, the buttons never move), read from two
+  states of the tool's news and never for a tool on screen, for the server's
+  first state after a (re)connection nor for the quiet seconds after it
+  (`components/session/tools/useArrivals.ts`, `useSessionTools.tsx`;
+  *Session tools*). The side panel's drawer does not slide: it appears and
+  goes, so the board beside it never moves under a pointer for a decoration.
 - **A class is put on for one animation and taken off**
   (`components/common/motion/effects.ts` → `playEffect`: at the element's own
   `animationend`, with a timeout as a net; the lengths the net waits for,

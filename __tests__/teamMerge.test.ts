@@ -177,9 +177,15 @@ const secondaryTeam = () => ({
       closedActionsSnapshot: [action('act-b0', { impactRatings: { 'b-jean': 2 }, impactDeferredBy: 'rb0' })],
       actionImpactVotes: { 'act-shared': { 'b-jean': 1 }, 'act-b0': { 'b-luc': 'abstain' } },
       happiness: { 'b-jean': 4, 'a-paul': 2 },
+      // The answers to the opening questions other than the sprint one
+      // (docs/agents/mood.md), per person then per question.
+      moodAnswers: { 'b-jean': { energy: 3 }, 'b-luc': { energy: 5, safety: 2 } },
       roti: { 'b-luc': 5 },
       finishedUsers: ['b-jean', 'admin-bbb222'],
-      autoFinishedUsers: ['b-luc']
+      autoFinishedUsers: ['b-luc'],
+      // Who answers the icebreaker (docs/agents/content-library.md): the
+      // person drawn and everyone who has had a turn.
+      speakerDraw: { currentId: 'b-jean', drawnIds: ['admin-bbb222', 'a-paul', 'b-jean'], round: 2 }
     }),
     retro('rb0', 'teamB', { _updatedAt: '2026-05-01T10:00:00.000Z' })
   ],
@@ -675,9 +681,11 @@ describe('planTeamMerge — one person, one member', () => {
     expect(rb1.openActionsSnapshot[0].assigneeId).toBe('admin-aaa111');
     expect(rb1.closedActionsSnapshot[0].impactRatings).toEqual({ 'a-jean': 2 });
     expect(rb1.happiness).toEqual({ 'a-jean': 4, [sophieId]: 2 });
+    expect(rb1.moodAnswers).toEqual({ 'a-jean': { energy: 3 }, 'b-luc': { energy: 5, safety: 2 } });
     expect(rb1.finishedUsers).toEqual(['a-jean', 'admin-aaa111']);
     expect(rb1.autoFinishedUsers).toEqual(['b-luc']);
     expect(rb1.facilitatorId).toBe('a-jean');
+    expect(rb1.speakerDraw).toEqual({ currentId: 'a-jean', drawnIds: ['admin-aaa111', sophieId, 'a-jean'], round: 2 });
 
     const hb1 = team.healthChecks.find((h: { name: string }) => h.name === 'Health hb1');
     expect(hb1.participants[0].id).toBe('a-marie');
@@ -695,6 +703,37 @@ describe('planTeamMerge — one person, one member', () => {
     for (const stale of ['b-jean', 'b-marie', 'admin-bbb222']) {
       expect(strings).not.toContain(stale);
     }
+  });
+
+  // Kudos and quick polls (docs/agents/session-tools.md): a kudos follows its
+  // sender and its recipient, a poll its author and each answer its
+  // participant, in both session types. What is not a kudos is carried as it is.
+  it('moves the kudos and the polls of a session with their people', () => {
+    const secondary = secondaryTeam() as Record<string, any>;
+    const options = [{ id: 'yes', label: 'Yes' }, { id: 'no', label: 'No' }];
+    secondary.retrospectives[0].kudos = [
+      { id: 'k1', kind: 'thanks', fromId: 'b-jean', toId: 'a-paul', message: 'For the demo', createdAt: 1 },
+      'not a kudos'
+    ];
+    secondary.retrospectives[0].polls = [
+      { id: 'p1', authorId: 'b-marie', question: 'Ship?', preset: 'yesNo', createdAt: 2, options, answers: { 'b-jean': 'yes', 'a-paul': 'no', 'b-luc': 'yes' } }
+    ];
+    secondary.healthChecks[0].kudos = [{ id: 'k2', kind: 'proud', fromId: 'admin-bbb222', toId: 'b-marie', createdAt: 3 }];
+    secondary.healthChecks[0].polls = [{ id: 'p2', authorId: 'a-paul', question: 'Again?', preset: 'yesNo', createdAt: 4, options, closed: true }];
+
+    const { team } = merge({ secondary });
+    const sophieId = byName(team, 'Sophie')!.id;
+    const rb1 = team.retrospectives.find((r: { name: string }) => r.name === 'Retro rb1');
+    expect(rb1.kudos).toEqual([
+      { id: 'k1', kind: 'thanks', fromId: 'a-jean', toId: sophieId, message: 'For the demo', createdAt: 1 },
+      'not a kudos'
+    ]);
+    expect(rb1.polls).toEqual([
+      { id: 'p1', authorId: 'a-marie', question: 'Ship?', preset: 'yesNo', createdAt: 2, options, answers: { 'a-jean': 'yes', [sophieId]: 'no', 'b-luc': 'yes' } }
+    ]);
+    const hb1 = team.healthChecks.find((h: { name: string }) => h.name === 'Health hb1');
+    expect(hb1.kudos).toEqual([{ id: 'k2', kind: 'proud', fromId: 'admin-aaa111', toId: 'a-marie', createdAt: 3 }]);
+    expect(hb1.polls).toEqual([{ id: 'p2', authorId: sophieId, question: 'Again?', preset: 'yesNo', createdAt: 4, options, closed: true }]);
   });
 
   // Who runs a session grants rights in it (51.0). A role left to someone the
@@ -722,6 +761,34 @@ describe('planTeamMerge — one person, one member', () => {
     // The members the merge kept still hold theirs.
     expect(session('Retro rb1').facilitatorId).toBe('a-jean');
     expect(session('Health hb1').facilitatorId).toBe(byName(team, 'Sophie')!.id);
+  });
+
+  // The icebreaker's draw names people (docs/agents/content-library.md). An id
+  // the session's own team no longer lists, which in the merged team is the
+  // other team's member, names nobody: that member was never in the session,
+  // so it is neither their turn nor a turn they have had.
+  it('never names the other team’s member in an icebreaker draw, for an id the session’s team no longer lists', () => {
+    const primary = primaryTeam() as Record<string, any>;
+    // 'b-luc' is no member of the main team, and is the second team's Luc.
+    primary.retrospectives[0].speakerDraw = { currentId: 'b-luc', drawnIds: ['a-jean', 'b-luc', 'a-gone'], round: 3 };
+    primary.retrospectives[1].speakerDraw = { currentId: 'a-jean', drawnIds: ['b-luc', 'a-jean'], round: 1 };
+
+    const { team } = merge({ primary });
+    const retroNamed = (name: string) => team.retrospectives.find((entry: { name: string }) => entry.name === name);
+    // Nobody's on either side ('a-gone'): it names no member of the merged team either.
+    expect(retroNamed('Retro ra2').speakerDraw).toEqual({ currentId: null, drawnIds: ['a-jean', 'a-gone'], round: 3 });
+    expect(retroNamed('Retro ra1').speakerDraw).toEqual({ currentId: 'a-jean', drawnIds: ['a-jean'], round: 1 });
+  });
+
+  it('carries a draw that is not one as it is, for the screens to read as none', () => {
+    const secondary = secondaryTeam() as Record<string, any>;
+    secondary.retrospectives[0].speakerDraw = 'not a draw';
+    secondary.retrospectives[1].speakerDraw = { currentId: 'b-jean', drawnIds: 'b-jean', round: 1 };
+
+    const { team } = merge({ secondary });
+    const retroNamed = (name: string) => team.retrospectives.find((entry: { name: string }) => entry.name === name);
+    expect(retroNamed('Retro rb1').speakerDraw).toBe('not a draw');
+    expect(retroNamed('Retro rb0').speakerDraw).toEqual({ currentId: 'a-jean', drawnIds: 'b-jean', round: 1 });
   });
 
   it('never unifies two people of the same team, and reports a name it could not resolve', () => {
@@ -1057,6 +1124,15 @@ describe('fingerprintTeamContent', () => {
     expect(fingerprintTeamContent(browsed)).toBe(fingerprintTeamContent(team));
   });
 
+  // Who answers the icebreaker is facilitation, as the topic in focus is: a
+  // name drawn in a source after the merge loses nothing when it is deleted.
+  it('reads a name drawn for the icebreaker as facilitation, not as work', () => {
+    const team = primaryTeam();
+    const drawn = primaryTeam();
+    Object.assign(drawn.retrospectives[0], { speakerDraw: { currentId: 'a-jean', drawnIds: ['a-paul', 'a-jean'], round: 2 } });
+    expect(fingerprintTeamContent(drawn)).toBe(fingerprintTeamContent(team));
+  });
+
   it('reads turning a retro into an open board and back as a phase change, not as work', () => {
     const open = primaryTeam();
     Object.assign(open.retrospectives[0], { status: 'IN_PROGRESS', phase: 'GROUP' });
@@ -1269,5 +1345,75 @@ describe('zipperNewestFirst', () => {
       [{ id: 'a1' }, { id: 'a2', _updatedAt: '2026-01-01' }],
       [{ id: 'b1', _updatedAt: '2026-12-01' }]
     ).map((e: { id: string }) => e.id)).toEqual(['a1', 'b1', 'a2']);
+  });
+});
+
+// Team agreements (docs/agents/agreements.md): a merged team holds the
+// agreements of both teams, each still naming the session it came from — by
+// that session's new id — and a session's proposals follow their people.
+describe('planTeamMerge — team agreements', () => {
+  const agreement = (id: string, extra: Record<string, unknown> = {}) => ({ id, text: `Agreement ${id}`, createdAt: 1, ...extra });
+
+  it('keeps both teams\' agreements, the main team\'s first, with their sources re-keyed', () => {
+    const primary = primaryTeam() as Record<string, any>;
+    primary.agreements = [
+      agreement('agr_a1', { source: { kind: 'retrospective', id: 'ra1', name: 'Retro A1', proposalId: 'p1' } }),
+      agreement('agr_a2', { archivedAt: 5 })
+    ];
+    const secondary = secondaryTeam() as Record<string, any>;
+    secondary.agreements = [
+      agreement('agr_b1', { source: { kind: 'healthcheck', id: 'hb1', name: 'Check B1' } }),
+      // The same id as one of the main team's: kept, under a new id.
+      agreement('agr_a2', { text: 'Another team, another rule' }),
+      // A session the team no longer holds: the agreement stays, naming no session.
+      agreement('agr_b3', { source: { kind: 'retrospective', id: 'gone', name: 'Old retro' } })
+    ];
+
+    const { team, report } = merge({ primary, secondary });
+
+    const newRetroId = team.retrospectives.find((r: Record<string, any>) => r.name === primary.retrospectives.find((x: Record<string, any>) => x.id === 'ra1').name && r.id !== 'ra1')?.id;
+    expect(team.agreements).toHaveLength(5);
+    expect(team.agreements[0]).toEqual(agreement('agr_a1', { source: { kind: 'retrospective', id: newRetroId, name: 'Retro A1', proposalId: 'p1' } }));
+    expect(team.agreements[1]).toEqual(agreement('agr_a2', { archivedAt: 5 }));
+    const checkId = team.healthChecks.find((h: Record<string, any>) => !['ha1', 'hb1'].includes(h.id) && h.name === secondary.healthChecks[0].name)?.id;
+    expect(team.agreements[2].source).toEqual({ kind: 'healthcheck', id: checkId, name: 'Check B1' });
+    expect(team.agreements[3].text).toBe('Another team, another rule');
+    expect(team.agreements[3].id).not.toBe('agr_a2');
+    expect(team.agreements[4].source).toEqual({ kind: 'retrospective', name: 'Old retro' });
+    expect(new Set(team.agreements.map((a: Record<string, any>) => a.id)).size).toBe(5);
+    expect(report.merged.agreements).toBe(5);
+    expect(report.unknownKeys.carried).not.toContain('agreements');
+    expect(report.unknownKeys.conflicting).not.toContain('agreements');
+  });
+
+  it('stores no list when neither team has one, and refuses a list that is not one', () => {
+    expect(merge().team.agreements).toBeUndefined();
+    const secondary = secondaryTeam() as Record<string, any>;
+    secondary.agreements = { broken: true };
+    expect(() => merge({ secondary })).toThrow(/needs repair/);
+  });
+
+  it('moves a session\'s proposals and votes with their people, and drops its stale copy of the team list', () => {
+    const secondary = secondaryTeam() as Record<string, any>;
+    secondary.retrospectives[0].agreementProposals = [
+      { id: 'p1', text: 'Cameras on', authorId: 'b-jean', createdAt: 1, votes: { 'b-jean': 'up', 'b-luc': 'down' } }
+    ];
+    secondary.retrospectives[0].teamAgreements = [agreement('agr_b1')];
+    const { team } = merge({ secondary });
+    const moved = team.retrospectives.find((r: Record<string, any>) => Array.isArray(r.agreementProposals));
+    expect(moved.agreementProposals[0].authorId).toBe('a-jean');
+    expect(moved.agreementProposals[0].votes).toEqual({ 'a-jean': 'up', 'b-luc': 'down' });
+    expect(moved.teamAgreements).toBeUndefined();
+  });
+});
+
+describe('contentDigest — team agreements', () => {
+  it('leaves the digest of a team without agreements as it was signed, and names a change to them', () => {
+    const team = primaryTeam() as Record<string, any>;
+    const before = contentDigest(team);
+    expect(contentDigest({ ...team, agreements: [] }).fingerprint).toBe(before.fingerprint);
+    const withOne = { ...team, agreements: [{ id: 'agr_1', text: 'Start on time', createdAt: 1 }] };
+    expect(contentDigest(withOne).fingerprint).not.toBe(before.fingerprint);
+    expect(describeContentChanges(withOne, before.parts)).toEqual([{ kind: 'agreements', added: true }]);
   });
 });

@@ -3,7 +3,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { Ticket, TicketComment, User } from '../../types';
 import ModalDialog from '../common/ModalDialog';
 import { useTranslation } from '../../i18n/I18nContext';
-import { avatarColorClasses } from '../../utils/participantColors';
+import { avatarColorClasses, NEUTRAL_AVATAR_CLASSES } from '../../utils/participantColors';
 import Avatar from '../common/Avatar';
 
 interface Props {
@@ -140,16 +140,29 @@ const TicketCommentsModal: React.FC<Props> = ({
             const isMine = comment.authorId === currentUser.id;
             const canModify = isMine || isFacilitator;
             const isEditing = editingCommentId === comment.id;
+            // In an anonymous session a comment names no one, as the card
+            // does not: "Anonymous" on the neutral disc, the viewer's own
+            // "You" (a health check signs its comments the same way). A name,
+            // initials or a tone said who wrote it, and a comment on one's
+            // own card said whose the card was.
+            const signature = isAnonymous
+              ? t(isMine ? 'session.comments.youAuthor' : 'session.comments.anonymousAuthor')
+              : commentAuthor?.name || comment.authorName;
 
             return (
               <div key={comment.id} className="flex items-start gap-3 group" data-testid="ticket-comment">
                 <span className="flex shrink-0">
-                  <Avatar colorClasses={avatarColorClasses(commentAuthor?.color)} initials={(commentAuthor?.name || comment.authorName).substring(0, 2).toUpperCase()} size={28} avatarId={commentAuthor ? avatarIdOf(commentAuthor.id) : null} />
+                  <Avatar
+                    colorClasses={isAnonymous ? NEUTRAL_AVATAR_CLASSES : avatarColorClasses(commentAuthor?.color)}
+                    initials={isAnonymous ? '' : (commentAuthor?.name || comment.authorName).substring(0, 2).toUpperCase()}
+                    size={28}
+                    avatarId={!isAnonymous && commentAuthor ? avatarIdOf(commentAuthor.id) : null}
+                  />
                 </span>
                 <div className="flex-1 min-w-0">
                   <div className="flex items-baseline gap-2">
-                    <span className="text-sm font-semibold text-slate-900">
-                      {commentAuthor?.name || comment.authorName}
+                    <span className="text-sm font-semibold text-slate-900" data-testid="comment-author">
+                      {signature}
                     </span>
                     <span className="text-xs text-slate-500 tabular-nums">{formatTime(comment.createdAt)}</span>
                   </div>

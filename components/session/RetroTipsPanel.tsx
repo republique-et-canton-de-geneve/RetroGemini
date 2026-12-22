@@ -49,6 +49,10 @@ const RetroTipsPanel: React.FC<Props> = ({
         >
           <div className="text-xs font-semibold uppercase tracking-wide text-slate-600">{t('phases.tips.purpose')}</div>
           <p className="mt-2 text-sm leading-5 text-slate-700">{currentTip.purpose}</p>
+          {/* A suggestion, the phase's default (retroTips.ts): the facilitator
+              may have set another duration for it in this session. */}
+          <div className="mt-3 text-xs font-semibold uppercase tracking-wide text-slate-600">{t('phases.tips.suggestedTimebox')}</div>
+          <p className="mt-1 text-sm leading-5 text-slate-700">{currentTip.suggestedTimebox}</p>
         </div>
       </div>
     </section>

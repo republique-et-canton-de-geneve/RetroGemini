@@ -6,6 +6,7 @@ import { syncService } from '../services/syncService';
 import { randomId } from '../utils/randomId';
 import InviteModal from './InviteModal';
 import ProposalActionRow from './session/ProposalActionRow';
+import { stampSessionActionChanges } from './session/teamActionState';
 import ProposalCheck from './session/ProposalCheck';
 import ProposalNumber from './session/ProposalNumber';
 import { numberTopicProposals } from './session/proposalNumbering';
@@ -49,8 +50,9 @@ import AvatarPicker from './common/AvatarPicker';
 import ViewerAvatarButton from './session/ViewerAvatarButton';
 import { useOwnAvatar } from './session/useOwnAvatar';
 import { useSessionJoinName } from './session/useSessionJoinName';
-import { useParticipantsPanelCollapse } from './session/useParticipantsPanelCollapse';
 import { isAnonymousSession, sessionAvatarOf, stampOwnAvatarEntry, viewerInitials } from './session/sessionAvatars';
+import DiscussFocusButton from './session/DiscussFocusButton';
+import { orderCommentsForSession } from './session/anonymousCommentOrder';
 import AvatarDiscoveryHint from './common/AvatarDiscoveryHint';
 import { useAvatarDiscoveryHint } from './common/useAvatarDiscoveryHint';
 import ActionCheckSwitch from './session/ActionCheckSwitch';
@@ -58,6 +60,11 @@ import { useAiEnabled } from './session/useAiEnabled';
 import { applyRewording, newSessionAction, restoreOriginalText } from './session/actionRewording';
 import { ActionCheckContext, type ActionCheckEnvironment } from './session/actionCheckContext';
 import SessionFacilitation from './session/SessionFacilitation';
+import SessionExportPanel from './sessionExport/SessionExportPanel';
+import SessionToolsButton from './session/tools/SessionToolsButton';
+import { SessionToolsContext } from './session/tools/sessionToolsContext';
+import { useSessionTools } from './session/tools/useSessionTools';
+import { AgreementsAcceptedHere } from './session/agreements/SessionAgreementLists';
 import { isSessionFacilitator, mayChooseSessionFacilitator, sessionFacilitatorIdOf } from '../utils/sessionFacilitator.js';
 
 interface Props {
@@ -181,12 +188,18 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
   // as in a retrospective: put down whenever the session stops being live
   // (setIsLive below), so the roster a reconnection brings back is no news.
   const [rosterReceived, setRosterReceived] = useState(false);
+  // The server's first state since the session was last live is drawn, as in
+  // a retrospective (Session.tsx): a kudos received before it is no news.
+  const [serverStateApplied, setServerStateApplied] = useState(false);
   // Optimistic by default: pause editing only after a confirmed disconnect (see
   // Session.tsx) so the initial connecting window and tests still allow edits.
   const [isLive, setLiveState] = useState<boolean>(true);
   const setIsLive = useCallback((live: boolean) => {
     setLiveState(live);
-    if (!live) setRosterReceived(false);
+    if (!live) {
+      setRosterReceived(false);
+      setServerStateApplied(false);
+    }
   }, []);
   const isLiveRef = useRef<boolean>(true);
   // Set when the server refuses the join (audit H12). Unlike a disconnection
@@ -242,9 +255,6 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
   // automatic check of actions shows only then (49.0), as in a retro.
   const aiEnabled = useAiEnabled();
   const [showInvite, setShowInvite] = useState(false);
-  // Local to this browser, and expanded for everyone at first, as in a retro
-  // (useParticipantsPanelCollapse).
-  const { collapsed: participantsPanelCollapsed, toggle: toggleParticipantsPanel } = useParticipantsPanelCollapse();
   const [activeDiscussDimension, setActiveDiscussDimension] = useState<string | null>(null);
   // Dimensions whose Bad/Good descriptions are revealed during the Discuss phase.
   // Local-only and independent of the facilitator's discussion focus, so any
@@ -348,10 +358,11 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
       // The viewer's own entry carries their avatar from the write that adds
       // them (see the same call in Session.tsx).
       stampOwnAvatarEntry(newSession, team, currentUser.id);
+      stampSessionActionChanges(baseSession, newSession);
       // Declare the own-data slices this write changed before it goes out —
       // see the same call in Session.tsx.
       registerOwnHealthCheckChanges(ownChangesRef.current, baseSession, newSession, currentUser.id);
-      dataService.updateHealthCheckSession(team.id, newSession);
+      dataService.updateHealthCheckSession(team.id, newSession, { actorId: currentUser.id });
       dataService.persistParticipants(team.id, newSession.participants);
       syncService.updateSession(newSession);
 
@@ -465,7 +476,7 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
         const { merged, divergent } = mergeRemoteHealthCheckSession(
           normalizedSession,
           prevSession,
-          { currentUserId: currentUser.id, ownChanges: ownChangesRef.current },
+          { currentUserId: currentUser.id, ownChanges: ownChangesRef.current, facilitates: state => isSessionFacilitator(state, currentUser) },
           pendingCreationsRef.current
         );
         if (divergent) {
@@ -482,6 +493,7 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
 
       // Local cache only — the originator already persisted (see Session.tsx).
       dataService.applyRemoteHealthCheckSession(team.id, normalizedSession);
+      setServerStateApplied(true);
     });
 
     const unsubJoin = syncService.onMemberJoined(({ userId, userName }) => {
@@ -597,6 +609,26 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
     }
   }, [activeDiscussDimension]);
 
+  // The session tools, held once for the whole screen, as in a retrospective
+  // (docs/agents/session-tools.md): the side panel's rail and drawer, the
+  // header's button below lg, the dialog and the one live region that says
+  // what arrived. The side panel's section is local to this browser, and
+  // opens on the participants for everyone, as in a retro.
+  const sessionTools = useSessionTools({
+    session,
+    sessionKind: 'healthcheck',
+    teamAgreements: team.agreements,
+    members: team.members,
+    formerMembers: team.archivedMembers,
+    currentUserId: currentUser.id,
+    people: participants,
+    isFacilitator,
+    isLive: isLive && !deniedReason,
+    ready: serverStateApplied,
+    updateSession
+  });
+  const participantsPanelCollapsed = sessionTools.controller.section !== 'participants';
+
   if (!session) {
     return (
       <div className="h-screen flex items-center justify-center text-slate-500">
@@ -625,7 +657,9 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
         if (r.rating != null) {
           ratings.push(r.rating);
         }
-        if (r.comment) {
+        // Text only, as the export reads it (utils/sessionSummary.js): a rating
+        // is its rater's own write, and a number would break the anonymous sort.
+        if (typeof r.comment === 'string' && r.comment) {
           comments.push({ userId, comment: r.comment });
         }
       }
@@ -637,7 +671,7 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
 
     const distribution = [1, 2, 3, 4, 5].map(v => ratings.filter(r => r === v).length);
 
-    return { average, ratings, comments, distribution, count: ratings.length };
+    return { average, ratings, comments: orderCommentsForSession(comments, isAnonymousSession(session)), distribution, count: ratings.length };
   };
 
   const getScoreBgColor = (score: number) => {
@@ -949,19 +983,26 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
         onUpdate={(mutate) => updateSession((draft) => mutate(draft.settings))}
       />
       {/* The right-hand cluster uses the retro header's breakpoints, which make
-          room for the timer down to 320px (e2e/i18n.spec.ts measures both). */}
-      <div className="flex shrink-0 justify-end items-center gap-1 sm:gap-2">
+          room for the timer down to 320px and for a two-digit count from md
+          to lg (e2e/i18n.spec.ts measures both). */}
+      <div className="flex shrink-0 justify-end items-center gap-1 sm:gap-2 md:max-lg:gap-1.5">
         {/* Real-time sync indicator. As in the retro header, the reassuring
             "live" chip steps aside on the narrowest phones; a lost connection,
             a refused join or a stalled sync always shows (the chip decides). */}
         <SessionSyncChip isLive={isLive} joinDeniedReason={deniedReason} />
+        {/* The session tools' button, below lg only, as in the retro header:
+            from lg the side panel's rail opens each tool
+            (docs/agents/session-tools.md). */}
+        <SessionToolsButton isLive={isLive && !deniedReason} />
 
-        {/* Participant progress, shown when the panel is collapsed or on
-            smaller screens. A count, never a control, as in the retro header:
-            below lg the panel is not drawn, and from lg its rail has its own
-            button. Expanded, the panel shows from lg (in rem), and the count
-            steps aside by that same breakpoint, as in the retro header. */}
-        <div className={`${participantsPanelCollapsed ? 'flex' : 'flex lg:hidden'} items-center gap-0.5 sm:gap-1 h-8 rounded-full border border-slate-200 bg-white px-1.5 sm:px-2.5`}>
+        {/* Participant progress, shown while the side panel's drawer shows
+            something else (or nothing), and on smaller screens. A count,
+            never a control, as in the retro header: below lg the side panel
+            is not drawn, and from lg the rail's Participants button shows
+            them. While they are shown, from lg (in rem), the count steps
+            aside by that same breakpoint, as in the retro header. Below
+            360px a facilitator's gives way to the session tools button, as there. */}
+        <div className={`${isFacilitator ? 'hidden min-[360px]:flex' : 'flex'}${participantsPanelCollapsed ? '' : ' lg:hidden'} items-center gap-0.5 sm:gap-1 h-8 rounded-full border border-slate-200 bg-white px-1.5 sm:px-2.5`}>
           <span className="material-symbols-outlined text-lg! leading-none text-slate-600" aria-hidden="true">groups</span>
           <span className="text-xs font-semibold tabular-nums text-slate-700">
             {session.phase === 'SURVEY'
@@ -1005,13 +1046,13 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
         </div>
         {/* The viewer's own avatar opens the avatar picker, by the retro
             header's rule (AGENTS.md, *Avatars*): at every width for a participant,
-            from 360px for a facilitator, whose header also carries the
-            invite button and play. */}
+            from 440px for a facilitator, whose header also carries the
+            invite button, play and the session tools button. */}
         <ViewerAvatarButton
           user={currentUser}
           avatarId={ownAvatar.avatarIdOf(currentUser.id)}
           onClick={ownAvatar.openPicker}
-          visibilityClass={isFacilitator ? 'hidden min-[360px]:flex' : 'flex'}
+          visibilityClass={isFacilitator ? 'hidden min-[440px]:flex' : 'flex'}
           marked={avatarHint.shown}
           ref={avatarHint.openerRef}
           offersName={!!onRename}
@@ -1310,33 +1351,37 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
                       isActive ? 'border-indigo-600 ring-4 ring-indigo-600/15' : `border-slate-200 ${isFacilitator ? 'hover:shadow-md' : ''}`
                     }`}
                   >
-                    <div
-                      className={`p-4 flex items-start gap-3 sm:gap-4 ${isFacilitator ? 'cursor-pointer' : ''}`}
-                      onClick={() => {
-                        if (!isFacilitator) return;
-                        updateSession(s => {
-                          s.discussionFocusId = s.discussionFocusId === dimension.id ? null : dimension.id;
-                        });
-                      }}
-                    >
+                    {/* The facilitator brings a dimension into focus with the
+                        button on its name, stretched over this header
+                        (DiscussFocusButton); the details button sits above it. */}
+                    <div className="relative p-4 flex items-start gap-3 sm:gap-4">
                       <div className={`w-14 h-14 sm:w-16 sm:h-16 rounded-xl ${getScoreBgColor(stats.average)} flex items-center justify-center shrink-0`}>
                         <span className={`text-2xl font-bold tabular-nums ${getScoreTextColor(stats.average)}`}>
                           {formatScore(stats.average, locale)}
                         </span>
                       </div>
                       <div className="grow min-w-0">
-                        <h3 className="text-lg font-semibold tracking-tight text-slate-900 mb-0.5 wrap-break-word">{dimension.name}</h3>
+                        <h3 className="text-lg font-semibold tracking-tight text-slate-900 mb-0.5 wrap-break-word">
+                          {isFacilitator ? (
+                            <DiscussFocusButton
+                              isOpen={isActive}
+                              onToggle={() => updateSession(s => {
+                                s.discussionFocusId = s.discussionFocusId === dimension.id ? null : dimension.id;
+                              })}
+                              className="max-w-full"
+                            >
+                              {dimension.name}
+                            </DiscussFocusButton>
+                          ) : dimension.name}
+                        </h3>
                         <p className="text-slate-500 text-sm">
                           {tp('healthCheck.discuss.ratingCount', stats.count)}
                           {stats.comments.length > 0 && ` • ${tp('healthCheck.discuss.commentCount', stats.comments.length)}`}
                         </p>
                       </div>
                       <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setOpenDescriptions(prev => ({ ...prev, [dimension.id]: !prev[dimension.id] }));
-                        }}
-                        className={`grid place-items-center shrink-0 w-9 h-9 -my-1 rounded-lg transition ${openDescriptions[dimension.id] ? 'bg-indigo-100 text-indigo-700' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'}`}
+                        onClick={() => setOpenDescriptions(prev => ({ ...prev, [dimension.id]: !prev[dimension.id] }))}
+                        className={`relative z-10 grid place-items-center shrink-0 w-9 h-9 -my-1 rounded-lg transition ${openDescriptions[dimension.id] ? 'bg-indigo-100 text-indigo-700' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'}`}
                         title={openDescriptions[dimension.id] ? t('healthCheck.discuss.hideDetails') : t('healthCheck.discuss.showDetails')}
                         aria-label={t('healthCheck.discuss.toggleDetails')}
                         aria-pressed={!!openDescriptions[dimension.id]}
@@ -1445,6 +1490,7 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
                                     onAccept={() => handleAcceptProposal(p.id)}
                                     onDelete={() => handleDeleteProposal(p.id)}
                                     showVoteTypes={showVoteTypes}
+                                    anonymous={isAnonymousSession(session)}
                                     number={proposalNumbers.get(p.id)}
                                   />
                                 ))}
@@ -1695,6 +1741,10 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
                 })
               )}
             </div>
+            <AgreementsAcceptedHere session={session} teamAgreements={team.agreements} />
+            <div className="mt-6 empty:hidden">
+              <SessionExportPanel kind="healthCheck" session={session} team={team} currentUser={currentUser} isFacilitator={isFacilitator} />
+            </div>
           </div>
         </div>
       </div>
@@ -1787,6 +1837,7 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
               isFacilitator={isFacilitator}
               assignableMembers={assignableMembers}
               showVoteTypes={session.settings.showParticipantVotes ?? false}
+              anonymous={isAnonymousSession(session)}
               proposalText={closeProposalText}
               onProposalTextChange={setCloseProposalText}
               onVoteProposal={handleVoteProposal}
@@ -1811,6 +1862,8 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
             />
           )}
         </div>
+
+        <SessionExportPanel kind="healthCheck" session={session} team={team} currentUser={currentUser} isFacilitator={isFacilitator} tone="dark" />
 
         {/* Named after where the exit leads (the team role, as App routes it),
             as in the retrospective's Close screen. */}
@@ -1870,6 +1923,7 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
 
   return (
     <ActionCheckContext.Provider value={actionCheckEnvironment}>
+    <SessionToolsContext.Provider value={sessionTools.controller}>
     <div className="flex flex-col h-full bg-slate-50">
       {renderHeader()}
       <SessionConnectionBanner
@@ -1891,7 +1945,7 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
       <AvatarDiscoveryHint
         user={currentUser}
         hint={avatarHint}
-        visibilityClass={isFacilitator ? 'hidden min-[360px]:flex' : 'flex'}
+        visibilityClass={isFacilitator ? 'hidden min-[440px]:flex' : 'flex'}
       />
       {showInvite && (
         <InviteModal
@@ -1923,10 +1977,8 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
           connectedUsers={connectedUsers}
           currentUser={currentUser}
           isFacilitator={isFacilitator}
-          isCollapsed={participantsPanelCollapsed}
           memberStatus={participantStatus}
           footer={participantsFooter}
-          onToggleCollapse={toggleParticipantsPanel}
           onInvite={() => setShowInvite(true)}
           facilitatorId={sessionFacilitatorIdOf(session)}
           onChooseFacilitator={mayChooseFacilitator ? () => setChoosingFacilitator(true) : undefined}
@@ -1948,7 +2000,9 @@ const HealthCheckSession: React.FC<Props> = ({ team, currentUser, sessionId, onE
         disabled={!isLive || !!deniedReason}
         onRename={onRename}
       />
+      {sessionTools.overlay}
     </div>
+    </SessionToolsContext.Provider>
     </ActionCheckContext.Provider>
   );
 };

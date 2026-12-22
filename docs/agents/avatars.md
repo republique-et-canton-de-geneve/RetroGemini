@@ -207,9 +207,10 @@ Rules:
   `e2e/avatars.spec.ts` the name seen from another browser and its absence
   in an anonymous session.
 - **The opener is where the viewer's avatar is**: both session headers (every
-  width for a participant, from 360px for a facilitator, whose header also
-  carries invite and play) and the dashboard's top bar (every width), measured
-  by the header-fit spec. The picker writes one choice at a time, keeps the
+  width for a participant, from 440px for a facilitator, whose header also
+  carries invite, play and the team agreements' button, which shows at every
+  width; 360px until the agreements came) and the dashboard's top bar (every
+  width), measured by the header-fit spec. The picker writes one choice at a time, keeps the
   latest pick made during a write (dropped only when it is the choice that
   write just stored, a double click; written whatever it is after a refusal),
   shows a choice only once it is stored, and keeps its error on screen when
@@ -267,7 +268,7 @@ Rules:
     band would promise a picture nobody sees); the credential is not revoked
     or the join refused (the picker could not save); and the member id is not
     on its seen list. It takes the opener's visibility class, so there is no
-    band without an opener (a facilitator's, in a session, from 360px).
+    band without an opener (a facilitator's, in a session, from 440px).
   - **Once gone, gone for the mount**: a choice arriving, the session turning
     anonymous, a blocked credential, the picker opening or "Got it" take it
     away, and nothing brings it back while the screen lasts. Its going moves
@@ -329,8 +330,18 @@ Residuals, stated on purpose:
   (`memberAvatar`, `isAvatarTime`, `toAvatarId`), the next pick through the
   route rebuilds it from its valid entries, and the most such a write does is
   what the route lets any credential do: set a member's picture.
-- **In an anonymous session the comments dialog still names each comment's
-  author**, as it did before avatars; only the pictures are hidden there.
+- **In an anonymous session a card's comments name no one** (2026-12-20; it
+  named each comment's author before, a leak the card itself did not make,
+  and a comment on one's own card named the card's author too). Each comment
+  is signed "Anonymous" ("Anonyme") on the neutral disc
+  (`NEUTRAL_AVATAR_CLASSES`, no initials, no picture), the viewer's own "You"
+  ("Vous"), as a health check signs its comments
+  (`components/session/TicketCommentsModal.tsx`,
+  `__tests__/ticketCommentsAnonymity.test.tsx`, `e2e/avatars.spec.ts`). The
+  anonymity is the screen's, as everywhere: the comment still carries its
+  `authorId` and `authorName` in the session's data. The composer keeps the
+  viewer's own initials: only the viewer sees them. Residual: a tab on the
+  previous release keeps naming the authors until it reloads.
 - **A pick made in a session is one write of that session**: the route's
   stamp moves its revision, as a vote does, so a participant's write that
   crosses it loses its race and is healed like any other. A first clear made

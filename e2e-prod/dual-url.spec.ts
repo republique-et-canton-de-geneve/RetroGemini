@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { dismissAnnouncementsIfPresent } from '../e2e/helpers/announcements';
 import { watchForViolations } from './helpers';
+import { createRetroFromDialog } from '../e2e/helpers/newRetro';
 
 const native = 'http://127.0.0.1:34100';
 const proxied = 'http://127.0.0.1:34101/retrogemini';
@@ -65,7 +66,7 @@ test('a native facilitator and proxy participant share a live retrospective', as
     await expect(facilitator.getByText(`${team} Dashboard`)).toBeVisible();
     await dismissAnnouncementsIfPresent(facilitator);
     await facilitator.getByRole('button', { name: 'New Retrospective' }).click();
-    await facilitator.getByText('Start, Stop, Continue', { exact: true }).first().click();
+    await createRetroFromDialog(facilitator, 'start_stop_continue');
     await expect(facilitator.getByRole('heading', { name: 'Icebreaker' })).toBeVisible();
     await facilitator.locator('button[title="Invite / Join"]').click();
     await facilitator.getByRole('button', { name: 'CODE & LINK' }).click();
@@ -79,7 +80,9 @@ test('a native facilitator and proxy participant share a live retrospective', as
     await participant.getByRole('button', { name: 'Join Retrospective' }).click();
     await expect(participant.getByRole('heading', { name: 'Icebreaker' })).toBeVisible();
     await expect(participant).toHaveURL(/\/retrogemini\/session\//);
-    await expect(facilitator.getByText('Proxy Participant', { exact: true }).first()).toBeVisible();
+    // The name shown, not the first in the page: the icebreaker's speaker draw
+    // keeps hidden copies of every name to size its box (SpeakerDrawPanel.tsx).
+    await expect(facilitator.getByText('Proxy Participant', { exact: true }).filter({ visible: true }).first()).toBeVisible();
     const question = `Both public URLs ${Date.now()}`;
     await facilitator.getByPlaceholder('Type or generate a question...').fill(question);
     await expect(participant.getByText(question, { exact: true })).toBeVisible();

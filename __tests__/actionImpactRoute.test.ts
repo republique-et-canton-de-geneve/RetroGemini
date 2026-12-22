@@ -360,6 +360,29 @@ describe('/api/team/:teamId/action additive write', () => {
   const storedAction = (teamId: string) =>
     (dataStore._teams.get(teamId) as never as { globalActions: Record<string, unknown>[] }).globalActions[0];
 
+  // The Dashboard's Actions tab and a session's open-actions list write back
+  // the copy they show, which carries what they show beside the action: the
+  // record never stores it (docs/agents/data-persistence.md → *Copies of an
+  // action*), and a copy stored by an earlier release is dropped by the next
+  // write.
+  it('stores no display field of the copy a screen writes back', async () => {
+    const { teamId, sessionToken } = await setup();
+    const display = { originRetro: 'Sprint 3', originDate: '10.01.2026', contextText: 'Card: flaky tests' };
+    (dataStore._teams.get(teamId) as never as { globalActions: Record<string, unknown>[] }).globalActions[0].contextText = 'Stored by an older release';
+
+    await post(`/api/team/${teamId}/action`, {
+      sessionToken,
+      action: {
+        id: 'a1', text: 'Ship it', assigneeId: 'u2', done: true,
+        type: 'new', proposalVotes: {}, closedAt: '2026-05-01T00:00:00.000Z', ...display
+      }
+    });
+
+    const saved = storedAction(teamId);
+    expect(saved).toMatchObject({ id: 'a1', assigneeId: 'u2', impactRatings: { alice: 3 } });
+    for (const field of Object.keys(display)) expect(saved, field).not.toHaveProperty(field);
+  });
+
   // A facilitator renaming an action from a client that loaded the board before
   // anyone voted would otherwise wipe the round.
   it('keeps existing votes when a client writes the whole action without them', async () => {

@@ -27,6 +27,9 @@ const admin = {
   'admin.info.save': 'Save Message',
   'admin.info.saveFailed': 'Failed to save info message',
   'admin.info.saved': 'Info message updated successfully',
+  // The stored banner could not be read: Save waits for it (InfoMessageCard).
+  'admin.info.loadFailed': 'The info message could not be read. Nothing was changed; try again.',
+  'admin.info.retry': 'Try again',
 
   // Feedback notifications
   'admin.notifications.title': 'Feedback Notifications',
@@ -46,6 +49,9 @@ const admin = {
   'admin.notifications.newTeamEnabled': 'New team notifications enabled',
   'admin.notifications.newTeamDisabled': 'New team notifications disabled',
   'admin.notifications.newTeamFailed': 'Failed to update notification setting',
+  // The stored settings could not be read: the card waits for them (AdminNotificationsCard).
+  'admin.notifications.loadFailed': 'The notification settings could not be read. Nothing was changed; try again.',
+  'admin.notifications.retry': 'Try again',
 
   // AI assistant
   'admin.ai.title': 'AI Assistant',
@@ -70,6 +76,27 @@ const admin = {
   'admin.ai.saveFailed': 'Failed to save AI settings',
   'admin.ai.saved': 'AI settings updated successfully',
   'admin.ai.testSucceeded': 'Connection successful. Response: "{response}"',
+  // The stored settings could not be read: Save and Test stay unavailable, as
+  // on the Jira card.
+  'admin.ai.loadFailed': 'The AI settings could not be read. Nothing was changed; try again.',
+  'admin.ai.retry': 'Try again',
+  // The key is write-only: a saved key is said in words, never shown.
+  'admin.ai.keySaved': 'A key is saved. It is never shown again.',
+  'admin.ai.replaceKey': 'Replace the key',
+  'admin.ai.removeKey': 'Remove the key',
+  'admin.ai.keepKey': 'Keep the saved key',
+  'admin.ai.keyReplaceHint': 'The new key replaces the saved one when you save the settings.',
+  'admin.ai.keyRemoveHint': 'The saved key is removed when you save the settings.',
+  'admin.ai.keyMovedWarning':
+    'The address now points to another server, and the saved key is never sent to another server: enter that server’s key, or remove the saved one.',
+  'admin.ai.urlInvalid':
+    'Enter the base URL of the API, starting with http:// or https://, with no spaces, no user name or password, and no query string or fragment.',
+  'admin.ai.keyInvalid': 'A key holds visible characters only, with no spaces.',
+  'admin.ai.keyEmpty': 'Enter the new key, or keep the saved one.',
+  'admin.ai.keyRequired': 'The saved key belongs to another server. Enter the key for this address, or remove the saved key.',
+  // A pod of the previous release answered during a rolling update.
+  'admin.ai.serverUpdating':
+    'The server is being updated and cannot save the AI settings yet. Nothing was changed; try again in a moment.',
 
   // Jira: the deployment's one Jira. Teams enter their own token in their
   // settings (`jira.settings.*`). The address is "Jira base URL", never
@@ -98,7 +125,10 @@ const admin = {
   'admin.jira.retry': 'Try again',
   'admin.jira.addressChangeWarning':
     'Changing the address makes every team enter its Jira token again: a token is only ever sent to the address it was checked against.',
-  'admin.jira.addressChangeConfirm': 'Change the Jira address? Every team will have to enter its Jira token again.',
+  // The confirmation Save asks for when the address changes (JiraSettingsCard).
+  'admin.jira.addressDialog.title': 'Change the Jira address?',
+  'admin.jira.addressDialog.body': 'Every team will have to enter its Jira token again.',
+  'admin.jira.addressDialog.confirm': 'Change the address',
   'admin.jira.testSucceeded': 'Jira answered: version {version}, {deployment}.',
   'admin.jira.deployment.Cloud': 'Jira Cloud',
   'admin.jira.deployment.Server': 'Jira Data Center or Server',
@@ -142,6 +172,13 @@ const admin = {
   'admin.data.selectArchive': 'Please select a backup archive to upload.',
   'admin.data.restoreFailed': 'Failed to restore backup.',
   'admin.data.restored': 'Backup restored successfully. Refresh the page to load updated data.',
+  // The confirmation the whole-store restore asks for before it uploads.
+  'admin.data.confirmTitle': 'Replace all data with this file?',
+  'admin.data.confirmBody':
+    'Every team, its sessions and its settings, and every session in progress, are replaced by the content of {file}.',
+  'admin.data.confirmSnapshot':
+    'A protected snapshot of the current data is taken first: it stays in the Backups tab until you delete it.',
+  'admin.data.confirm': 'Replace all data',
 
   // Tab bar
   'admin.tabs.teams': 'Teams ({count})',

@@ -1,5 +1,6 @@
 import { test, expect, Page } from '@playwright/test';
 import { dismissAnnouncementsIfPresent } from './helpers/announcements';
+import { createRetroFromDialog } from './helpers/newRetro';
 
 /**
  * A field report, with a screen recording: a Starfish retro (five columns) on
@@ -30,7 +31,7 @@ const createTeamAndStarfish = async (page: Page) => {
   await dismissAnnouncementsIfPresent(page);
 
   await page.getByRole('button', { name: 'New Retrospective' }).click();
-  await page.locator('text=Starfish').first().click();
+  await createRetroFromDialog(page, 'starfish');
   await expect(page.getByRole('heading', { name: 'Icebreaker' })).toBeVisible({ timeout: 10_000 });
   await page.getByRole('button', { name: 'BRAINSTORM', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Brainstorm' })).toBeVisible({ timeout: 10_000 });
@@ -67,6 +68,15 @@ test.describe('A board with five columns', () => {
     await expect(page.getByRole('button', { name: 'Invite Team' })).toBeVisible();
     expect(await columnsOutsideBoard(page)).toEqual([0, 0, 0, 0, 0]);
     await expect(page.getByTestId('board-column-navigator')).toHaveCount(0);
+    // A session tool's drawer is wider than the participants' (20rem against
+    // 16rem, docs/agents/session-tools.md): the five columns fit beside it too.
+    const rail = page.getByTestId('session-rail');
+    await rail.locator('[data-rail-item="kudos"]').click();
+    await expect(page.getByTestId('session-tool-drawer')).toBeVisible();
+    await expect.poll(() => columnsOutsideBoard(page)).toEqual([0, 0, 0, 0, 0]);
+    await expect(page.getByTestId('board-column-navigator')).toHaveCount(0);
+    await rail.locator('[data-rail-item="participants"]').click();
+    await expect(page.getByRole('button', { name: 'Invite Team' })).toBeVisible();
 
     // A laptop: five columns no longer fit beside the participants panel.
     await page.setViewportSize({ width: 1280, height: 900 });
@@ -137,7 +147,7 @@ test.describe('A board with three columns', () => {
     await expect(page.getByText(`${teamName} Dashboard`)).toBeVisible({ timeout: 10_000 });
     await dismissAnnouncementsIfPresent(page);
     await page.getByRole('button', { name: 'New Retrospective' }).click();
-    await page.locator('text=Start, Stop, Continue').first().click();
+    await createRetroFromDialog(page, 'start_stop_continue');
     await expect(page.getByRole('heading', { name: 'Icebreaker' })).toBeVisible({ timeout: 10_000 });
     await page.getByRole('button', { name: 'BRAINSTORM', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Brainstorm' })).toBeVisible({ timeout: 10_000 });

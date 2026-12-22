@@ -24,6 +24,8 @@ const admin: Record<keyof typeof en, string> = {
   'admin.info.save': 'Enregistrer le message',
   'admin.info.saveFailed': 'L’enregistrement du message d’information a échoué',
   'admin.info.saved': 'Message d’information mis à jour',
+  'admin.info.loadFailed': 'Le message d’information n’a pas pu être lu. Rien n’a été modifié\u202f; réessayez.',
+  'admin.info.retry': 'Réessayer',
 
   // Feedback notifications
   'admin.notifications.title': 'Notifications de retours',
@@ -43,6 +45,9 @@ const admin: Record<keyof typeof en, string> = {
   'admin.notifications.newTeamEnabled': 'Notifications de nouvelle équipe activées',
   'admin.notifications.newTeamDisabled': 'Notifications de nouvelle équipe désactivées',
   'admin.notifications.newTeamFailed': 'La mise à jour du paramètre de notification a échoué',
+  'admin.notifications.loadFailed':
+    'Les paramètres de notification n’ont pas pu être lus. Rien n’a été modifié\u202f; réessayez.',
+  'admin.notifications.retry': 'Réessayer',
 
   // AI assistant
   'admin.ai.title': 'Assistant IA',
@@ -68,6 +73,24 @@ const admin: Record<keyof typeof en, string> = {
   'admin.ai.saveFailed': 'L’enregistrement des paramètres d’IA a échoué',
   'admin.ai.saved': 'Paramètres d’IA mis à jour',
   'admin.ai.testSucceeded': 'Connexion réussie. Réponse\u00a0: «\u00a0{response}\u00a0»',
+  'admin.ai.loadFailed': 'Les paramètres d’IA n’ont pas pu être lus. Rien n’a été modifié\u202f; réessayez.',
+  'admin.ai.retry': 'Réessayer',
+  'admin.ai.keySaved': 'Une clé est enregistrée. Elle n’est plus jamais affichée.',
+  'admin.ai.replaceKey': 'Remplacer la clé',
+  'admin.ai.removeKey': 'Supprimer la clé',
+  'admin.ai.keepKey': 'Conserver la clé enregistrée',
+  'admin.ai.keyReplaceHint': 'La nouvelle clé remplace celle qui est enregistrée lorsque vous enregistrez les paramètres.',
+  'admin.ai.keyRemoveHint': 'La clé enregistrée est supprimée lorsque vous enregistrez les paramètres.',
+  'admin.ai.keyMovedWarning':
+    'L’adresse désigne maintenant un autre serveur, et la clé enregistrée n’est jamais envoyée à un autre serveur\u00a0: saisissez la clé de ce serveur, ou supprimez celle qui est enregistrée.',
+  'admin.ai.urlInvalid':
+    'Saisissez l’URL de base de l’API, qui commence par http:// ou https://, sans espace, sans nom d’utilisateur ni mot de passe, et sans chaîne de requête ni fragment.',
+  'admin.ai.keyInvalid': 'Une clé ne contient que des caractères visibles, sans espace.',
+  'admin.ai.keyEmpty': 'Saisissez la nouvelle clé, ou conservez celle qui est enregistrée.',
+  'admin.ai.keyRequired':
+    'La clé enregistrée appartient à un autre serveur. Saisissez la clé de cette adresse, ou supprimez la clé enregistrée.',
+  'admin.ai.serverUpdating':
+    'Le serveur est en cours de mise à jour et ne peut pas encore enregistrer les paramètres d’IA. Rien n’a été modifié\u202f; réessayez dans un instant.',
 
   'admin.jira.title': 'Jira',
   'admin.jira.description':
@@ -90,8 +113,9 @@ const admin: Record<keyof typeof en, string> = {
   'admin.jira.retry': 'Réessayer',
   'admin.jira.addressChangeWarning':
     'Changer l’adresse oblige chaque équipe à saisir à nouveau son jeton Jira\u00a0: un jeton n’est jamais envoyé qu’à l’adresse avec laquelle il a été vérifié.',
-  'admin.jira.addressChangeConfirm':
-    'Changer l’adresse de Jira\u202f? Chaque équipe devra saisir à nouveau son jeton Jira.',
+  'admin.jira.addressDialog.title': 'Changer l’adresse de Jira\u202f?',
+  'admin.jira.addressDialog.body': 'Chaque équipe devra saisir à nouveau son jeton Jira.',
+  'admin.jira.addressDialog.confirm': 'Changer l’adresse',
   'admin.jira.testSucceeded': 'Jira a répondu\u00a0: version {version}, {deployment}.',
   'admin.jira.deployment.Cloud': 'Jira Cloud',
   'admin.jira.deployment.Server': 'Jira Data Center ou Server',
@@ -133,6 +157,12 @@ const admin: Record<keyof typeof en, string> = {
   'admin.data.selectArchive': 'Veuillez sélectionner une archive de sauvegarde à importer.',
   'admin.data.restoreFailed': 'La restauration de la sauvegarde a échoué.',
   'admin.data.restored': 'Sauvegarde restaurée. Actualisez la page pour charger les données mises à jour.',
+  'admin.data.confirmTitle': 'Remplacer toutes les données par ce fichier\u202f?',
+  'admin.data.confirmBody':
+    'Chaque équipe, ses sessions et ses paramètres, ainsi que chaque session en cours, sont remplacés par le contenu de {file}.',
+  'admin.data.confirmSnapshot':
+    'Un instantané protégé des données actuelles est pris d’abord\u00a0: il reste dans l’onglet Sauvegardes jusqu’à ce que vous le supprimiez.',
+  'admin.data.confirm': 'Remplacer toutes les données',
 
   // Tab bar
   'admin.tabs.teams': 'Équipes ({count})',

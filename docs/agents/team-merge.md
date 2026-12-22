@@ -61,7 +61,10 @@ Rules that look like details and are not:
   team no longer lists, and that in the merged team is the other team's
   member, is cleared (`null`, the team's facilitator runs the session) rather
   than handed to that member, as the per-member maps drop such an entry
-  (`__tests__/teamMerge.test.ts`).
+  (`__tests__/teamMerge.test.ts`). So does who was drawn to answer the
+  icebreaker (`speakerDraw`, *The content library*): the person drawn and
+  everyone who has had a turn, where an id that in the merged team is only the
+  other team's member names nobody: that member was never in the session.
 - **The admin confirms the plan shown, not a later one.** The preview returns
   `fingerprints` of both teams as planned (roster included). The merge requires
   them (`400 missing_fingerprints`) and refuses with
@@ -84,7 +87,9 @@ Rules that look like details and are not:
   record-only digest (`recordFingerprint`), per-part digests and counts, the
   source's ancestors, and the digest of the merged team as created
   (`mergedFingerprint`, `mergedParts`). The digest ignores what browsing writes
-  (presence, the phase bar, the timer), so a participant opening a closed retro
+  (presence, the phase bar, the timer) and what facilitating writes without
+  work (the topic in focus, who was drawn to answer the icebreaker:
+  `NAVIGATION_KEYS`), so a participant opening a closed retro
   is not a change — but **reaching Close is**: a stored `CLOSED` is final, and a
   session closed in a source after the merge would otherwise stay IN PROGRESS
   for good in the merged team. The HMAC (`signMergeProvenance`, keyed by
@@ -96,6 +101,24 @@ Rules that look like details and are not:
   never decides anything. Without a stable `SESSION_TOKEN_SECRET` the signatures
   die with the process: every source deletion then asks for an acknowledgement
   (`merge_unverified`) and the feedbacks are orphaned, which is safe.
+- **Team agreements: both lists, every session re-keyed.** The merged team
+  holds the agreements of both teams, the main team's first
+  (`mergedAgreements`): an agreement that names a session of its team names it
+  by the merged team's new id for it, one whose session is gone keeps its kind
+  and name without an id, and an id the main team already uses is minted
+  again. A session's proposals follow their authors and voters through the
+  member map; its copy of the team's list (`teamAgreements`) is dropped. A
+  list that is not one refuses the merge (`COLLECTION_FIELDS`). The digest has
+  an `agreements` part only when the team holds some, so every provenance
+  signed before them still matches (see *Team agreements*).
+- **The opening question's answers follow their member.** `moodAnswers`
+  (*Opening question*) is re-keyed through the member map, as `happiness` is
+  (`rewriteRetro`), so a member the merge renamed keeps their answers
+  (`__tests__/teamMerge.test.ts`).
+- **Kudos and polls follow their people.** A session's kudos are re-keyed by
+  sender and recipient, a poll by its author and each answer by its
+  participant, through the member map (`rewriteSessionCommon`); an entry that
+  is not one is carried as it is (see *Session tools*).
 - **Jira: links travel, the token does not.** An action's `jira` is
   record-owned like `done` (`RECORD_OWNED_ACTION_FIELDS`), the merged team takes
   the primary's `jiraTarget` by the unknown-key rule, and `jiraClaims` and
@@ -178,7 +201,10 @@ routes (the console reports a failure) and its `/update` still accepts
 members. A member could then *remove* the signed provenance through such a pod,
 after which a source deletion orphans its feedbacks and checks nothing against
 that merge: **do not merge while a rollout from a release before 36.0 is in
-progress**, and expect the same exposure after a rollback. Both operations are
+progress**, and expect the same exposure after a rollback. A merge served by a
+pod from before the icebreaker's draw carries `speakerDraw` with the source's
+ids, and a digest of one release read by the other asks one acknowledgement
+more for a retro that holds a draw (*The content library*). Both operations are
 recorded: `team.merge` (sources, counts, which password opens the merged team —
 as `passwordSource`, because the log redactor blanks keys named like a secret —
 and where its recovery address came from, `recoveryEmailSource`, never the

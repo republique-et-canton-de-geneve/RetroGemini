@@ -1,8 +1,9 @@
-import rateLimit from 'express-rate-limit';
+import { rateLimit } from 'express-rate-limit';
 import { compactInviteLink } from '../../utils/inviteLink.js';
 import { createPublicOriginResolver } from '../services/publicOrigin.js';
 import { buildInviteEmail } from '../services/emailTemplates.js';
 import { INVALID_EMAIL_ERROR, parseEmailInput } from '../../utils/emailAddress.js';
+import { servedInfoMessage } from '../../utils/infoMessage.js';
 
 const registerPublicRoutes = ({
   app,
@@ -110,7 +111,9 @@ const registerPublicRoutes = ({
   app.get('/api/info-message', publicReadLimiter, async (_req, res) => {
     try {
       const settings = await dataStore.loadGlobalSettings();
-      res.json({ infoMessage: settings.infoMessage || '' });
+      // Text only, bounded: the row may hold a banner no check of this release
+      // saw, and an object stopped every visitor's login screen.
+      res.json({ infoMessage: servedInfoMessage(settings.infoMessage) });
     } catch (err) {
       console.error('[Server] Failed to load info message', err);
       res.status(500).json({ error: 'failed_to_load' });

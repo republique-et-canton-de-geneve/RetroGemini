@@ -25,6 +25,13 @@ const MERGE_PROVENANCE_TYPE = 'merge-provenance';
 // nothing, and links nothing as a facilitator.
 const SESSION_VIA = new Set(['team-password', 'invite', 'sso']);
 
+// The role of the single sign-on link that opened a session, the additive
+// `role` claim, signed on an `sso` token only: a participant's link opens no
+// facilitator seat (the agreement routes read it). An `sso` token without it
+// (minted before this release, or by an older pod during the rollout) keeps
+// the meaning it had: the facilitator seat, until it expires.
+const SSO_LINK_ROLES = new Set(['facilitator', 'participant']);
+
 // The values the secret templates ship as SESSION_TOKEN_SECRET
 // (k8s/secrets-templates, the k8s README, .env.example). They are published,
 // so a key derived from one is no key at all: anyone holding a database dump
@@ -157,19 +164,24 @@ const createTokenService = ({ secureCompare, superAdminPassword, tokenSecret = u
   // `via` says how the session was opened ('team-password', 'invite', 'sso'),
   // an additive claim like the epoch: a pod that does not know it ignores it.
   // An unknown value is a caller bug and is left out rather than signed.
-  const createSessionToken = (teamId, visitorId, { sessionEpoch = DEFAULT_SESSION_EPOCH, via = null } = {}) => {
+  //
+  // `role` is the single sign-on link's role ('facilitator', 'participant'),
+  // signed only beside `via: 'sso'`, an additive claim like the others.
+  const createSessionToken = (teamId, visitorId, { sessionEpoch = DEFAULT_SESSION_EPOCH, via = null, role = null } = {}) => {
     return createSignedToken(TEAM_TOKEN_TYPE, {
       teamId,
       visitorId: visitorId ?? null,
       sessionEpoch,
-      ...(SESSION_VIA.has(via) ? { via } : {})
+      ...(SESSION_VIA.has(via) ? { via } : {}),
+      ...(via === 'sso' && SSO_LINK_ROLES.has(role) ? { role } : {})
     });
   };
 
   // `sessionEpoch` is the claim when it is a non-empty string, else null: a
   // token minted before this release, or by an older pod during the rollout,
   // which the epoch rule judges by its issue time (`createdAt`) instead. `via`
-  // is null for those tokens too.
+  // is null for those tokens too, and `role` for every token but an `sso` one
+  // minted by this release.
   const validateSessionToken = (token) => {
     const payload = validateSignedToken(token, TEAM_TOKEN_TYPE);
     if (!payload || typeof payload.teamId !== 'string' || !payload.teamId) {
@@ -181,7 +193,8 @@ const createTokenService = ({ secureCompare, superAdminPassword, tokenSecret = u
       visitorId: typeof payload.visitorId === 'string' ? payload.visitorId : null,
       createdAt: payload.iat,
       sessionEpoch: typeof payload.sessionEpoch === 'string' && payload.sessionEpoch !== '' ? payload.sessionEpoch : null,
-      via: SESSION_VIA.has(payload.via) ? payload.via : null
+      via: SESSION_VIA.has(payload.via) ? payload.via : null,
+      role: payload.via === 'sso' && SSO_LINK_ROLES.has(payload.role) ? payload.role : null
     };
   };
 

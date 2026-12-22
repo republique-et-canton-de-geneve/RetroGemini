@@ -128,9 +128,10 @@ Server-side backups and downloaded backup archives contain each team's stored cr
 
 ### AI / LLM Configuration
 
-AI is disabled by default and configured only from the super-admin panel. Three properties of that configuration matter to an operator, and all three are deliberate:
+AI is disabled by default and configured only from the super-admin panel. Four properties of that configuration matter to an operator, and all four are deliberate:
 
-- **The API key is stored unencrypted** in the `global-settings` record of the application database, and `/api/super-admin/ai-settings` returns it in clear text to the authenticated super-admin client. It is *not* included in backup archives (those carry team data only). Access to the database or to the super-admin credential is therefore access to a live third-party API credential.
+- **The API key is write-only, and stored unencrypted.** `/api/super-admin/ai-settings` answers whether a key is stored (`apiKeySet`), never the key: the console says "A key is saved" and can replace or remove it, like a team's Jira token. A key never follows the address to another server (another scheme, host or port), though the routes differ in how: the console's save (`/api/super-admin/ai-settings/save`) refuses such a move with `400 ai_api_key_required` unless it carries a key again or removes the stored one, while the previous console's saves, still served during a rolling update (`update-ai-settings`, and `test-ai` when it is sent a form), store the new address and **drop** the stored key, which then has to be entered again. Either way the super-admin credential alone no longer reads the key back, nor sends it to a host of the caller's choice with *Test*. The key is still stored in clear in the `global-settings` record of the application database (sealing it at rest is not done), and it is *not* included in backup archives (those carry team data only): access to the database is access to a live third-party API credential. During a rolling update, pods of the previous release still return the key to the console until they are replaced (*AI settings* in `docs/agents/api.md`).
+- **The address is checked** (`utils/aiSettings.js`): http or https, no user name or password, no query or fragment, no whitespace, 2048 characters at most. Any host is allowed, plain http included (decision D20: internal models).
 - **`allowSelfSignedCerts` disables TLS certificate verification** on the outbound call to the LLM (`rejectUnauthorized: false`). It exists for internal endpoints whose enterprise CA the container does not trust; prefer mounting that CA (see *Corporate proxy and custom CA* in the README) and leave the switch off.
 - **Enabling AI exports retrospective and health check content** — ticket text, group titles, participant-authored notes, health check rating comments and the actions the team proposes, which routinely name colleagues — to whatever `apiUrl` is configured. Part of it leaves without anyone asking (49.0): every action of a retrospective or a health check is sent as soon as it is added or reworded, with the session's name, its topic and what the team wrote on it (the cards and their comments; for a health check, the dimension, its descriptions and the team's rating comments), the other topics' titles and the topic's other proposals, never an author's name. That analysis is on by default in every session, and only the facilitator's switch, session by session, or turning AI off stops it. Record that endpoint in the deployment's data-processing documentation before enabling the feature, and prefer an endpoint inside the same trust boundary as the application.
 
@@ -442,8 +443,16 @@ super-admin reset, and a reset-token confirmation), backup creation, download, r
 including the uploaded-archive restore and the whole-store download — a backup file imported into the
 Backups list (`backup.import`, with the file's SHA-256 and the new backup's id, which later
 `backup.restore` / `team.restore` rows carry), the restore of a single team
-from a backup (`team.restore`), AI
-reconfiguration, the console's Jira connection (`jira-settings.update`: the
+from a backup (`team.restore`), a backup's label or protection changed
+(`backup.update`: unprotecting hands it to the retention purge), every AI
+reconfiguration (`ai-settings.update`, the console's Test included, since it
+saves the form it is sent first; the detail says what became of the key,
+`keyChange`, never the key), the info banner every visitor reads
+(`info-message.update`, with its first 200 characters), the console's
+notification address (`admin-email.change`, whether it was cleared, never the
+address) and its new-team mail turned on or off
+(`new-team-notification.change`), an administrator's comment on a team's
+feedback (`feedback.comment`) and the deletion of one (`feedback.delete`), the console's Jira connection (`jira-settings.update`: the
 address every team's token is sent to, and whether certificates are checked), a
 team's Jira token being saved, replaced or removed (`team.jira-token-change`,
 with `cleared` and the credential that authenticated, `via`; never the token or

@@ -11,6 +11,8 @@ import { moveOnVoters } from './moveOnVoters';
 import { isOpenBoard } from '../../utils/openBoard';
 import { typingKindForPhase } from '../../utils/typingNow';
 import { votableItems, votesCastByVoter, votesLeftToPlace } from '../../utils/voteBudget';
+import { moodAnswersOf, moodQuestionOf } from '../../utils/moodQuestions.js';
+import { MOOD_CATALOG } from './mood/moodCatalog';
 
 /**
  * The retrospective's participants panel: the shared SessionParticipantsPanel,
@@ -26,12 +28,14 @@ interface Props {
   connectedUsers: Set<string>;
   currentUser: User;
   isFacilitator: boolean;
-  isCollapsed: boolean;
+  /** Without the session tools only (SessionParticipantsPanel): with them, the section shown is theirs. */
+  isCollapsed?: boolean;
   /** True while the team has the closed-action impact rating switched on. */
   ratingEnabled?: boolean;
   /** userId -> live "is typing" signal, shown next to the participant's name */
   activityUsers: Record<string, ParticipantActivity>;
-  onToggleCollapse: () => void;
+  /** Without the session tools only (SessionParticipantsPanel). */
+  onToggleCollapse?: () => void;
   onInvite: () => void;
   /** The member the retro names as its facilitator, or null (SessionParticipantsPanel). */
   facilitatorId?: string | null;
@@ -163,6 +167,9 @@ const ParticipantsPanel: React.FC<Props> = ({
     return left === null ? null : { kind: 'votesLeft', label: tp('phases.participants.votesLeft', left) };
   };
 
+  // The answers to the Welcome step's question in force (docs/agents/mood.md).
+  const openingAnswers = session.phase === 'WELCOME' ? moodAnswersOf(session) : null;
+
   const memberStatus = (member: User): ParticipantRowStatus | null => {
     // The facilitator seat does not vote, so it shows neither the check nor
     // the progress: an empty "0/2" beside it would read as someone the round
@@ -178,8 +185,8 @@ const ParticipantsPanel: React.FC<Props> = ({
             title: t('phases.participants.ratedSome', { rated: rating.rated, total: rating.total })
           };
     }
-    const hasStageVote = session.phase === 'WELCOME'
-      ? Boolean(session.happiness?.[member.id])
+    const hasStageVote = openingAnswers
+      ? Boolean(openingAnswers[member.id])
       : session.phase === 'CLOSE'
         ? Boolean(session.roti?.[member.id])
         : false;
@@ -194,9 +201,9 @@ const ParticipantsPanel: React.FC<Props> = ({
 
   const footer = ratingRoundLive
     ? t('phases.participants.footerRated', { done: ratersDone, total: raters.length })
-    : session.phase === 'WELCOME'
-      ? t('phases.participants.footerHappiness', {
-          done: countVotersAmongActive(session.happiness),
+    : openingAnswers
+      ? t(MOOD_CATALOG[moodQuestionOf(session)].footer, {
+          done: countVotersAmongActive(openingAnswers),
           total: activeParticipants.length
         })
       : session.phase === 'CLOSE'

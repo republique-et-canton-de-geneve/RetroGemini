@@ -108,15 +108,37 @@ export const BASELINE: Record<string, number> = {
   // (whole screen), and the Vote phase's participants panel, scoped.
   'retro-brainstorm-typing': 0,
   'retro-vote-participants': 0,
+  // The "Start New Retrospective" dialog (docs/agents/content-library.md), each
+  // scoped: as it opens, the first quick format chosen, and with the custom
+  // template's editor open under its card. Its formats are radio cards, and
+  // Create is described by the line that names the format chosen. Joined at zero.
+  'dashboard-new-retro': 0,
+  'dashboard-new-retro-custom': 0,
   // e2e/admin-console-accessibility.spec.ts: the console, whole page, per tab.
   'admin-console-teams': 0,
   'admin-console-team-edit': 0,
   'admin-console-settings-open': 0,
+  'admin-console-restore-confirm': 0,
+  // The AI card with a key saved, scoped: the address moved to another server
+  // (the warning, Save's refusal), the key to be removed, both fields refused.
+  'admin-console-ai-key-moved': 0,
+  'admin-console-ai-key-remove': 0,
+  'admin-console-ai-field-errors': 0,
   'admin-console-feedbacks': 0,
   'admin-console-comment-dialog': 0,
   'admin-console-live': 0,
   'admin-console-logs': 0,
   'admin-console-backups': 0,
+  // The console's info message and notification cards when their stored
+  // values could not be read (whole page), and its five confirmations, each
+  // scoped: changing the Jira address, deleting a feedback, clearing the logs,
+  // restoring and deleting a stored backup (they were the browser's confirm()).
+  'admin-console-settings-read-failed': 0,
+  'admin-console-jira-address-confirm': 0,
+  'admin-console-feedback-delete-confirm': 0,
+  'admin-console-clear-logs-confirm': 0,
+  'admin-console-backup-restore-confirm': 0,
+  'admin-console-backup-delete-confirm': 0,
   // e2e/admin-team-merge.spec.ts: the merge and delete dialogs, scoped.
   'admin-team-merge-dialog': 0,
   'admin-team-delete-dialog': 0,
@@ -147,6 +169,93 @@ export const BASELINE: Record<string, number> = {
   // e2e/retro-card-editor.spec.ts (54.0): a Brainstorm card open for editing,
   // scoped, its field as tall as its text.
   'retro-card-editor': 0,
+  // e2e/export-share.spec.ts: "Share the results" on a retrospective's Review
+  // step (light) and Close step (dark, with the e-mail), the e-mail dialog and
+  // the dashboard's "Download or share" dialog, each scoped. Joined at zero.
+  'export-panel-review': 0,
+  'export-panel-close': 0,
+  'export-email-dialog': 0,
+  'export-dashboard-dialog': 0,
+  // e2e/content-library.spec.ts (docs/agents/content-library.md): the "Start
+  // New Retrospective" dialog with a search typed, scoped; the facilitator's
+  // and a participant's Icebreaker with a name drawn, whole; and the "Start
+  // Health Check" dialog describing a built-in model, scoped. Joined at zero.
+  'library-new-retro-search': 0,
+  'library-icebreaker-draw': 0,
+  'library-icebreaker-draw-participant': 0,
+  'library-new-healthcheck': 0,
+  // e2e/insights.spec.ts: the dashboard's Insights tab, whole page, for a team
+  // with no session yet and for one with a history, every chart's table open.
+  // Joined at zero.
+  'dashboard-insights-empty': 0,
+  'dashboard-insights': 0,
+  // e2e/agreements.spec.ts: the Dashboard's team agreements, whole, in force
+  // and archived; the dialog that deletes one; the session's team agreements
+  // in the side panel's drawer as a participant (a proposal with its straw
+  // vote; audited in the tools dialog as `session-agreements-dialog` until
+  // 2026-12-21) and as its facilitator (an accepted and a
+  // rejected proposal); and the Open Actions step's reminder of the
+  // agreements, each scoped.
+  'dashboard-agreements': 0,
+  'agreements-delete-dialog': 0,
+  'session-agreements-participant': 0,
+  'session-agreements-facilitator': 0,
+  'retro-open-actions-agreements': 0,
+  // The session-hardening lane, each joined at zero: a retrospective's Discuss
+  // proposal with its "who voted" list open from the keyboard, scoped
+  // (e2e/retro-full-flow.spec.ts); the health check facilitator's Discuss
+  // dimensions, one open, scoped to their list (e2e/healthcheck-full-flow.spec.ts);
+  // and a card's comments in an anonymous retrospective, scoped
+  // (e2e/avatars.spec.ts).
+  'retro-discuss-voter-list': 0,
+  'healthcheck-discuss-facilitator': 0,
+  'retro-comments-anonymous': 0,
+  // e2e/board-options.spec.ts (docs/agents/session-shared.md, *Vote options*
+  // and *What gets discussed*): a participant's Vote bar while "Must cast all
+  // votes" holds "I'm Finished" back, with a search of the cards typed, scoped;
+  // the facilitator's dialog that resets everyone's votes, scoped; and a
+  // participant's Discuss step with topics set aside and a search of the
+  // topics typed, whole. Joined at zero.
+  'retro-vote-must-cast-all': 0,
+  'retro-vote-reset-dialog': 0,
+  'retro-discuss-set-aside': 0,
+  // e2e/mood.spec.ts (docs/agents/mood.md): the Welcome step's opening
+  // question. The facilitator's step asking a question other than the sprint
+  // one, whole, with its "Change question" link; the dialog that changes it,
+  // scoped, warning that one person has answered; and a participant's
+  // revealed results on a French phone, whole. Joined at zero.
+  'mood-welcome-question': 0,
+  'mood-question-dialog': 0,
+  'mood-results-participant': 0,
+  // e2e/kudos-polls.spec.ts: the session tools' polls and kudos
+  // (docs/agents/session-tools.md), each scoped: the form that asks a poll,
+  // with a preset and with options of one's own; an open poll with its
+  // results hidden, then shown; the dialog that deletes one; the kudos
+  // with a kudos given; the kudos turned off, as a participant reads them; and
+  // the Dashboard's Members tab with the kudos a member received, whole.
+  // Joined at zero. Since 2026-12-21 each tool is audited in the side
+  // panel's drawer, where it opens from lg.
+  'session-polls-form': 0,
+  'session-polls-custom-form': 0,
+  'session-polls-open': 0,
+  'session-polls-results': 0,
+  'session-polls-delete-dialog': 0,
+  'session-kudos': 0,
+  'session-kudos-off': 0,
+  'dashboard-members-kudos': 0,
+  // 2026-12-21 (docs/agents/session-tools.md), each scoped and joined at zero: the
+  // facilitator's rail with a tool's news on its button, a badge and words
+  // (e2e/kudos-polls.spec.ts); the participant's side panel on the Group
+  // screen with each tool in its drawer, and a card's tools dialog opened
+  // from a card whose author may receive kudos (e2e/accessibility-audit.spec.ts).
+  'session-rail-news': 0,
+  'retro-side-panel-agreements': 0,
+  'retro-side-panel-polls': 0,
+  'retro-side-panel-kudos': 0,
+  'retro-card-tools': 0,
+  // A poll asked from a card, drawn and answered on it (e2e/kudos-polls.spec.ts):
+  // a participant's card in Group, its results shown, scoped. Joined at zero.
+  'retro-card-poll': 0,
 };
 
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];

@@ -15,16 +15,21 @@ import TeamFeedback from './TeamFeedback';
 import { submitTeamFeedback, type FeedbackSubmitResult } from '../services/feedbackSubmission';
 import DashboardActionsTab from './dashboard/DashboardActionsTab';
 import DashboardTabs, { DashboardTab } from './dashboard/DashboardTabs';
-import { getSuggestedName, isDateLike } from './dashboard/dashboardUtils';
-import NameNumbersPicker from './dashboard/NameNumbersPicker';
-import { countsUpFor, nameParts, nextSessionName } from '../utils/sessionName';
+import InsightsTab from './dashboard/insights/InsightsTab';
+import DashboardAgreementsTab from './dashboard/agreements/DashboardAgreementsTab';
+import { getSuggestedName } from './dashboard/dashboardUtils';
 import { localizeDecimal } from '../i18n/formatNumber';
 import { sortActionsByClosure, sortActionsByRecency } from './dashboard/actionSorting';
 import { retroImpactSummaries } from './dashboard/actionImpact';
-import { ROTI_MAX, retroRotiSummary } from './dashboard/retroRoti';
+import { entriesOf, recordOf } from './dashboard/storedEntries';
+import { ROTI_MAX, retroRotiSummary, rotiShown } from './dashboard/retroRoti';
 import StarRating from './common/StarRating';
 import { isActionImpactRatingEnabled } from './session/closedActionsForRating';
 import SessionFacilitatorField from './dashboard/SessionFacilitatorField';
+import NewRetroDialog from './dashboard/NewRetroDialog';
+import MemberKudosCount from './dashboard/MemberKudosCount';
+import { useKudosReceived } from './dashboard/useKudosReceived';
+import SessionExportButton from './sessionExport/SessionExportButton';
 import { groupHealthChecksByTemplate } from './dashboard/healthCheckUtils';
 import ReleaseAnalysisModal from './dashboard/ReleaseAnalysisModal';
 import RecoveryEmailSetting from './dashboard/RecoveryEmailSetting';
@@ -36,20 +41,21 @@ import { moveColumn } from '../utils/columnOrder';
 import { useTranslation } from '../i18n/I18nContext';
 import { Notice, noticeText } from '../i18n/notice';
 import { translateErrorMessage } from '../i18n/errorMessages';
-import { Language, LANGUAGE_NATIVE_NAMES, SUPPORTED_LANGUAGES } from '../i18n/languages';
-import {
-  RETRO_TEMPLATES,
-  getCustomTemplateStarterColumns,
-  getDefaultRetroName,
-  getRetroTemplateColumns,
-  getRetroTemplateWords,
-  initialTemplateLanguage
-} from '../i18n/content/retroTemplates';
+import HealthCheckModelSelect from './library/HealthCheckModelSelect';
 import { effectiveSessionStatus } from '../utils/sessionStatus';
 import { isOpenBoard } from '../utils/openBoard';
 import { avatarColorClasses } from '../utils/participantColors';
+import { infoMessageOfAnswer } from '../utils/infoMessage.js';
 import Avatar from './common/Avatar';
 import { memberAvatarId } from '../utils/avatars.js';
+import { defaultHealthCheckModelId } from '../utils/healthCheckModelLanguages.js';
+import ErrorBoundary from './common/ErrorBoundary';
+import {
+  HEALTH_CHECK_DIMENSION_DESCRIPTION_MAX_LENGTH,
+  HEALTH_CHECK_DIMENSION_NAME_MAX_LENGTH,
+  HEALTH_CHECK_TEMPLATE_MAX_DIMENSIONS,
+  HEALTH_CHECK_TEMPLATE_NAME_MAX_LENGTH
+} from '../utils/healthCheckTemplate.js';
 import { HEALTH_RATING_BADGE } from '../utils/healthRatingColors';
 import { columnIconName } from './iconPickerIcons';
 import {
@@ -76,11 +82,8 @@ import {
   PRIMARY_BUTTON,
   SECONDARY_BUTTON,
   SECTION_LABEL,
-  SEGMENTED,
   SETTING_ICON,
   SETTING_TITLE,
-  SEGMENT_OFF,
-  SEGMENT_ON,
   SUCCESS_TEXT,
   SWITCH_KNOB,
   SWITCH_OFF,
@@ -96,7 +99,7 @@ interface Props {
   onOpenHealthCheck: (id: string) => void;
   onRefresh: () => void;
   onDeleteTeam?: () => void;
-  initialTab?: 'ACTIONS' | 'RETROS' | 'HEALTH_CHECKS' | 'MEMBERS' | 'SETTINGS' | 'FEEDBACK';
+  initialTab?: DashboardTab;
 }
 
 const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHealthCheck, onRefresh, onDeleteTeam, initialTab = 'ACTIONS' }) => {
@@ -176,6 +179,7 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
     () => (isActionImpactRatingEnabled(team) ? retroImpactSummaries(team) : null),
     [team]
   );
+  const kudosReceived = useKudosReceived(team);
 
   useEffect(() => {
     if (tab !== 'HEALTH_CHECKS') return;
@@ -201,7 +205,7 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
         const response = await appFetch('/api/info-message');
         if (response.ok) {
           const data = await response.json();
-          setInfoMessage(data.infoMessage || '');
+          setInfoMessage(infoMessageOfAnswer(data));
         }
       } catch (err) {
         console.error('Failed to load info message', err);
@@ -221,28 +225,10 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
   const [newActionText, setNewActionText] = useState('');
   const [newActionAssignee, setNewActionAssignee] = useState<string>('');
 
-  // Custom Template State in Modal
-  const [isCreatingCustom, setIsCreatingCustom] = useState(false);
-  // Language of the retro's *content* (column titles, icebreaker), chosen
-  // independently of the interface language in the "Start New Retrospective"
-  // dialog. Reset each time the dialog opens; see initialTemplateLanguage.
-  const [templateLanguage, setTemplateLanguage] = useState<Language>(() =>
-    initialTemplateLanguage(team.retrospectives[0], language)
-  );
-  const [customCols, setCustomCols] = useState<Column[]>(() => getCustomTemplateStarterColumns(templateLanguage));
-  const [templateName, setTemplateName] = useState('');
-  const [retroName, setRetroName] = useState('');
-  // Which numbers of the last retro's name go up in the proposed one
-  // (utils/sessionName.ts). Reset each time the dialog opens.
-  const [nameCountsUp, setNameCountsUp] = useState<boolean[]>([]);
-  const [isAnonymous, setIsAnonymous] = useState(false);
-  // Who facilitates the new retro or health check: a member's id, or '' for
-  // the team's facilitator (51.0). One state for both dialogs, which never
-  // show together; each resets it as it opens.
+  // Who facilitates the new health check: a member's id, or '' for the
+  // team's facilitator (51.0). Reset each time its dialog opens. The new
+  // retrospective's dialog holds its own (NewRetroDialog.tsx).
   const [newSessionFacilitatorId, setNewSessionFacilitatorId] = useState('');
-  // A guided retrospective, or an open board (utils/openBoard.ts): every card
-  // activity on one screen, kept open. Reset each time the dialog opens.
-  const [boardType, setBoardType] = useState<'guided' | 'open'>('guided');
   const [showRetroTemplateBuilder, setShowRetroTemplateBuilder] = useState(false);
   const [retroTemplateName, setRetroTemplateName] = useState('');
   const [retroTemplateCols, setRetroTemplateCols] = useState<Column[]>(() => [
@@ -258,23 +244,25 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
   // Combine global actions, retro actions, and health check actions. Each
   // action carries the date of its origin session (originDate) so legacy
   // actions without a precise `createdAt` can still be ordered by recency.
+  // The record's lists are read as the server answered them (entriesOf): this
+  // runs on every render, whatever the tab.
   const allActions = ([
-      ...team.globalActions.map(a => ({...a, originRetro: 'Dashboard', contextText: '', originDate: undefined})),
-      ...team.retrospectives.flatMap(r => r.actions
+      ...entriesOf(team.globalActions).map(a => ({...a, originRetro: 'Dashboard', contextText: '', originDate: undefined})),
+      ...entriesOf(team.retrospectives).flatMap(r => entriesOf(r.actions)
         .filter(a => a.type !== 'proposal')
         .map(a => {
           let contextText = '';
           if (a.linkedTicketId) {
-              const ticket = r.tickets.find(x => x.id === a.linkedTicketId);
+              const ticket = entriesOf(r.tickets).find(x => x.id === a.linkedTicketId);
               if(ticket) contextText = ticket.text;
               else {
-                  const g = r.groups.find(x => x.id === a.linkedTicketId);
+                  const g = entriesOf(r.groups).find(x => x.id === a.linkedTicketId);
                   if(g) contextText = t('dashboard.actions.groupContext', { title: g.title });
               }
           }
           return {...a, originRetro: r.name, contextText, originDate: r.date };
       })),
-      ...(team.healthChecks || []).flatMap(hc => hc.actions
+      ...entriesOf(team.healthChecks).flatMap(hc => entriesOf(hc.actions)
         .filter(a => a.type !== 'proposal')
         .map(a => ({...a, originRetro: hc.name, contextText: '', originDate: hc.date })))
   ]);
@@ -294,59 +282,6 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
           ? sortActionsByClosure(matching)
           : sortActionsByRecency(matching);
   })();
-
-  // A last name with two numbers or more ("AFC R&S 3/7 2703-Sprint 189") is
-  // shown with a toggle per number, and the proposed name follows them; any
-  // other keeps the rule it always had, its last number up by one.
-  const lastRetroName = team.retrospectives[0]?.name ?? '';
-  const offersNameNumbers = !isDateLike(lastRetroName)
-    && nameParts(lastRetroName).filter(part => part.number).length >= 2;
-  const suggestRetroName = (contentLanguage: Language, countsUp: boolean[] = nameCountsUp) =>
-    offersNameNumbers
-      ? nextSessionName(lastRetroName, countsUp)
-      : getSuggestedName(lastRetroName || undefined, getDefaultRetroName(contentLanguage));
-
-  // The toggles rewrite the name only while it is still the proposed one: a
-  // name the facilitator typed is theirs, as the language switch leaves it.
-  const handleNameCountsUpChange = (next: boolean[]) => {
-    if (retroName === nextSessionName(lastRetroName, nameCountsUp)) {
-      setRetroName(nextSessionName(lastRetroName, next));
-    }
-    setNameCountsUp(next);
-  };
-
-  const handleOpenNewRetroModal = () => {
-    const nextLanguage = initialTemplateLanguage(team.retrospectives[0], language);
-    handleTemplateLanguageChange(nextLanguage);
-    const countsUp = countsUpFor(lastRetroName, team.retrospectives[0]?.nameIncrements);
-    setNameCountsUp(countsUp);
-    setRetroName(suggestRetroName(nextLanguage, countsUp));
-    setIsAnonymous(false);
-    setNewSessionFacilitatorId('');
-    setBoardType('guided');
-    setShowNewRetroModal(true);
-  };
-
-  // Both types name their authors unless the facilitator says otherwise, so a
-  // change of type leaves the anonymity toggle below it as they set it.
-  const handleBoardTypeChange = (next: 'guided' | 'open') => {
-    if (next === boardType) return;
-    setBoardType(next);
-  };
-
-  // Switching the template language re-words whatever the facilitator has not
-  // touched yet — the proposed session name and the custom template's starter
-  // columns — and leaves anything they typed alone.
-  const handleTemplateLanguageChange = (nextLanguage: Language) => {
-    if (nextLanguage === templateLanguage) return;
-    if (retroName === suggestRetroName(templateLanguage)) {
-      setRetroName(suggestRetroName(nextLanguage));
-    }
-    if (JSON.stringify(customCols) === JSON.stringify(getCustomTemplateStarterColumns(templateLanguage))) {
-      setCustomCols(getCustomTemplateStarterColumns(nextLanguage));
-    }
-    setTemplateLanguage(nextLanguage);
-  };
 
   const handleCreateAction = (e: React.FormEvent) => {
       e.preventDefault();
@@ -433,32 +368,6 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
     }
   };
 
-  const handleStartRetro = (cols: Column[]) => {
-    // Deep copy cols
-    const safeCols = JSON.parse(JSON.stringify(cols));
-    const finalName = retroName.trim() || getDefaultRetroName(templateLanguage);
-    // The numbers chosen are kept for the next retro, while its name still
-    // has one number per choice.
-    const keepsNameNumbers = offersNameNumbers
-      && nameParts(finalName).filter(part => part.number).length === nameCountsUp.length;
-    const session = dataService.createSession(team.id, finalName, safeCols, {
-      isAnonymous,
-      templateLanguage,
-      ...(boardType === 'open' ? { openBoard: true } : {}),
-      ...(keepsNameNumbers ? { nameIncrements: nameCountsUp } : {}),
-      ...(newSessionFacilitatorId ? { facilitatorId: newSessionFacilitatorId } : {})
-    });
-    
-    // Save template if name provided during creation of CUSTOM
-    if(isCreatingCustom && templateName) {
-        dataService.saveTemplate(team.id, { name: templateName, cols: safeCols });
-    }
-
-    setShowNewRetroModal(false);
-    onRefresh();
-    onOpenSession(session.id);
-  };
-
   const isAdmin = currentUser.role === 'facilitator';
 
   const handleDeleteTeam = async () => {
@@ -500,7 +409,7 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
     // different default would quietly start a new table. A team with none is
     // offered the built-in check in the language of the screen.
     const lastTemplate = healthCheckTemplates.find(tpl => tpl.id === healthChecks[0]?.templateId);
-    const languageDefault = healthCheckTemplates.find(tpl => tpl.id === `team_health_${language}`);
+    const languageDefault = healthCheckTemplates.find(tpl => tpl.id === defaultHealthCheckModelId(language));
     setSelectedTemplateId(
       preselectedTemplateId || lastTemplate?.id || languageDefault?.id || healthCheckTemplates[0]?.id || ''
     );
@@ -634,7 +543,10 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
     }
   };
 
+  // The save route keeps the first fifty (utils/healthCheckTemplate.js): the editor stops there.
+  const atDimensionLimit = newTemplateDimensions.length >= HEALTH_CHECK_TEMPLATE_MAX_DIMENSIONS;
   const addDimension = () => {
+    if (atDimensionLimit) return;
     setNewTemplateDimensions([...newTemplateDimensions, {
       id: randomId(),
       name: '',
@@ -670,12 +582,15 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
     onRefresh();
   };
 
+  // Each participant's ratings of a health check, read as the record holds them.
+  const ratingsOf = (hc: HealthCheckSession) => entriesOf(Object.values(recordOf(hc.ratings)));
+
   // Calculate health check statistics for trend visualization
   const getHealthCheckStats = (hc: HealthCheckSession) => {
     const stats: Record<string, number> = {};
-    hc.dimensions.forEach(d => {
+    entriesOf(hc.dimensions).forEach(d => {
       const ratings: number[] = [];
-      Object.values(hc.ratings).forEach(userRatings => {
+      ratingsOf(hc).forEach(userRatings => {
         if (userRatings[d.id]?.rating) {
           ratings.push(userRatings[d.id].rating);
         }
@@ -688,7 +603,7 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
   // Get score distribution for a dimension
   const getScoreDistribution = (hc: HealthCheckSession, dimensionId: string): Record<number, number> => {
     const distribution: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
-    Object.values(hc.ratings).forEach(userRatings => {
+    ratingsOf(hc).forEach(userRatings => {
       const rating = userRatings[dimensionId]?.rating;
       if (rating && rating >= 1 && rating <= 5) {
         distribution[rating]++;
@@ -798,286 +713,18 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
         </ModalDialog>
       )}
 
-      {/* New Retro Modal */}
+      {/* New Retro Modal: mounted as it opens, so each opening starts afresh. */}
       {showNewRetroModal && (
-          <ModalDialog
-            labelledBy="dashboard-new-retro-title"
-            onClose={() => setShowNewRetroModal(false)}
-            // Holds unsaved input: only a deliberate Escape or Cancel closes it.
-            closeOnBackdropClick={false}
-            overlayClassName={DIALOG_OVERLAY}
-            panelClassName={`${DIALOG_PANEL} p-6 sm:p-8 max-w-2xl max-h-[90vh] overflow-y-auto`}
-          >
-              <>
-                  <div className="flex justify-between items-center mb-6">
-                      <h2 id="dashboard-new-retro-title" className={DIALOG_TITLE}>{t('dashboard.newRetro.title')}</h2>
-                      <button onClick={() => setShowNewRetroModal(false)} className={`${ICON_BUTTON} -mr-2`} aria-label={t('dashboard.newRetro.close')}><span className="material-symbols-outlined" aria-hidden="true">close</span></button>
-                  </div>
-
-                  <div className="mb-6">
-                      <label htmlFor="new-retro-name" className={`${FIELD_LABEL} mb-1.5`}>{t('dashboard.form.sessionName')}</label>
-                      <input
-                        id="new-retro-name"
-                        type="text"
-                        value={retroName}
-                        onChange={(e) => setRetroName(e.target.value)}
-                        className={`${FIELD} font-medium`}
-                      />
-                      {offersNameNumbers && (
-                        <NameNumbersPicker baseName={lastRetroName} countsUp={nameCountsUp} onChange={handleNameCountsUpChange} />
-                      )}
-                  </div>
-
-                  {/* Above the template choice, so a custom template keeps it too. */}
-                  <div className="mb-6 empty:hidden">
-                      <SessionFacilitatorField
-                        id="new-retro-facilitator"
-                        members={team.members}
-                        value={newSessionFacilitatorId}
-                        onChange={setNewSessionFacilitatorId}
-                        viewerId={currentUser.id}
-                      />
-                  </div>
-
-                  {!isCreatingCustom ? (
-                      <div className="space-y-6">
-                        {/* The three settings of the new session: one panel, hairlines
-                            between them, rather than a box per setting. */}
-                        <div className="rounded-xl border border-slate-200 divide-y divide-slate-200">
-                        <div className="p-4">
-                          <div className="flex flex-wrap items-center justify-between gap-3">
-                            <div id="board-type-label" className="text-sm font-semibold text-slate-900">{t('dashboard.newRetro.boardTypeLabel')}</div>
-                            <div
-                              role="group"
-                              aria-labelledby="board-type-label"
-                              aria-describedby="board-type-hint"
-                              className={SEGMENTED}
-                            >
-                              {(['guided', 'open'] as const).map(option => (
-                                <button
-                                  key={option}
-                                  type="button"
-                                  aria-pressed={boardType === option}
-                                  onClick={() => handleBoardTypeChange(option)}
-                                  className={boardType === option ? SEGMENT_ON : SEGMENT_OFF}
-                                  data-testid={`board-type-${option}`}
-                                >
-                                  {option === 'open' ? t('dashboard.newRetro.boardTypeOpen') : t('dashboard.newRetro.boardTypeGuided')}
-                                </button>
-                              ))}
-                            </div>
-                          </div>
-                          <p id="board-type-hint" className="text-xs text-slate-600 mt-1.5">
-                            {boardType === 'open' ? t('dashboard.newRetro.boardTypeOpenHint') : t('dashboard.newRetro.boardTypeGuidedHint')}
-                          </p>
-                        </div>
-
-                        <div className="flex items-center justify-between gap-3 p-4">
-                          <div>
-                            <div className="text-sm font-semibold text-slate-900">{t('dashboard.form.anonymousMode')}</div>
-                            <p className="text-xs text-slate-600 mt-0.5">{t('dashboard.newRetro.anonymousHint')}</p>
-                          </div>
-                          <button
-                            type="button"
-                            role="switch"
-                            aria-checked={isAnonymous}
-                            onClick={() => setIsAnonymous(!isAnonymous)}
-                            className={`${SWITCH_TRACK} ${isAnonymous ? SWITCH_ON : SWITCH_OFF}`}
-                            aria-label={t('dashboard.form.toggleAnonymous')}
-                          >
-                            <span className={`${SWITCH_KNOB} ${isAnonymous ? 'translate-x-5' : ''}`}></span>
-                          </button>
-                        </div>
-
-                        <div className="p-4">
-                          <div className="flex items-center justify-between gap-3">
-                            <div id="template-language-label" className="text-sm font-semibold text-slate-900">{t('templates.language.label')}</div>
-                            <div
-                              role="group"
-                              aria-labelledby="template-language-label"
-                              aria-describedby="template-language-hint"
-                              className={SEGMENTED}
-                            >
-                              {SUPPORTED_LANGUAGES.map(option => (
-                                <button
-                                  key={option}
-                                  type="button"
-                                  lang={option}
-                                  aria-pressed={templateLanguage === option}
-                                  onClick={() => handleTemplateLanguageChange(option)}
-                                  className={templateLanguage === option ? SEGMENT_ON : SEGMENT_OFF}
-                                  data-testid={`template-language-${option}`}
-                                >
-                                  {LANGUAGE_NATIVE_NAMES[option]}
-                                </button>
-                              ))}
-                            </div>
-                          </div>
-                          <p id="template-language-hint" className="text-xs text-slate-600 mt-1.5">{t('templates.language.hint')}</p>
-                        </div>
-                        </div>
-
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-80 overflow-y-auto p-0.5 pr-2" lang={templateLanguage}>
-                            {RETRO_TEMPLATES.map(template => {
-                                const words = getRetroTemplateWords(template.id, templateLanguage);
-                                return (
-                                    <button
-                                        key={template.id}
-                                        onClick={() => handleStartRetro(getRetroTemplateColumns(template.id, templateLanguage))}
-                                        className="p-4 bg-white border border-slate-200 rounded-xl shadow-xs hover:border-indigo-600 hover:bg-indigo-50 hover:shadow-md transition text-left group"
-                                        data-testid={`retro-template-${template.id}`}
-                                    >
-                                        <div className="font-semibold text-slate-900 mb-1 group-hover:text-indigo-700">{words.name}</div>
-                                        <p className="text-xs text-slate-600">{words.description}</p>
-                                    </button>
-                                );
-                            })}
-                        </div>
-
-                        {team.customTemplates.length > 0 && (
-                            <div>
-                                <h3 className={`${SECTION_LABEL} mb-3`}>{t('dashboard.newRetro.savedTemplates')}</h3>
-                                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                                    {team.customTemplates.map((savedTemplate, idx) => (
-                                        <button key={idx} onClick={() => handleStartRetro(savedTemplate.cols)} className="p-3 bg-white border border-slate-200 rounded-xl shadow-xs hover:border-indigo-600 hover:bg-indigo-50 hover:text-indigo-700 text-sm font-semibold text-slate-900 text-left transition">
-                                            {savedTemplate.name}
-                                        </button>
-                                    ))}
-                                </div>
-                            </div>
-                        )}
-
-                        <div className="border-t border-slate-200 pt-4 flex justify-center">
-                            <button onClick={() => setIsCreatingCustom(true)} className={`${LINK_BUTTON} py-2 px-2`}>
-                                <span className="material-symbols-outlined text-xl" aria-hidden="true">edit</span> {t('dashboard.newRetro.createCustom')}
-                            </button>
-                        </div>
-                      </div>
-                  ) : (
-                      <div className="space-y-4">
-                          <div>
-                              <label htmlFor="custom-template-name" className={`${FIELD_LABEL} mb-1.5`}>{t('dashboard.newRetro.customTemplateName')}</label>
-                              <input
-                                id="custom-template-name"
-                                value={templateName}
-                                onChange={(e) => setTemplateName(e.target.value)}
-                                className={FIELD}
-                                placeholder={t('dashboard.retroTemplate.namePlaceholder')}
-                              />
-                          </div>
-                          <div role="group" aria-labelledby="custom-template-columns-label">
-                              <span id="custom-template-columns-label" className={`${FIELD_LABEL} mb-2`}>{t('dashboard.columns.label')}</span>
-                              {customCols.map((c, idx) => (
-                                  <div key={c.id} className="relative flex gap-2 mb-3 items-center">
-                                      <ColumnMoveButtons
-                                        index={idx}
-                                        count={customCols.length}
-                                        orientation="vertical"
-                                        previousLabel={t('dashboard.columns.moveUp', { number: idx + 1 })}
-                                        nextLabel={t('dashboard.columns.moveDown', { number: idx + 1 })}
-                                        onMove={(direction) => setCustomCols((current) => moveColumn(current, c.id, direction))}
-                                      />
-                                      {/* Icon Picker Button. Both pickers are anchored to the
-                                          row (relative), so each fits its width on a phone. */}
-                                      <div>
-                                        <button
-                                          type="button"
-                                          onClick={() => {
-                                            setIconPickerOpen(iconPickerOpen === c.id ? null : c.id);
-                                            setColorPickerOpen(null);
-                                          }}
-                                          className={COLUMN_ICON_BUTTON}
-                                          title={t('dashboard.columns.pickIcon')}
-                                          aria-label={t('dashboard.columns.pickIconFor', { number: idx + 1 })}
-                                        >
-                                          <span
-                                            className="material-symbols-outlined text-xl"
-                                            aria-hidden="true"
-                                            style={{ color: readableTextColor(c.customColor || '#64748B') }}
-                                          >
-                                            {columnIconName(c.icon)}
-                                          </span>
-                                        </button>
-                                        {iconPickerOpen === c.id && (
-                                          <IconPicker
-                                            initialIcon={c.icon}
-                                            onChange={(icon) => {
-                                              const newCols = [...customCols];
-                                              newCols[idx] = { ...newCols[idx], icon };
-                                              setCustomCols(newCols);
-                                            }}
-                                            onClose={() => setIconPickerOpen(null)}
-                                          />
-                                        )}
-                                      </div>
-
-                                      {/* Color Picker Button */}
-                                      <div>
-                                        <button
-                                          type="button"
-                                          onClick={() => {
-                                            setColorPickerOpen(colorPickerOpen === c.id ? null : c.id);
-                                            setIconPickerOpen(null);
-                                          }}
-                                          className={COLUMN_COLOR_BUTTON}
-                                          style={{ backgroundColor: c.customColor || '#6366F1' }}
-                                          title={t('dashboard.columns.pickColor')}
-                                          aria-label={t('dashboard.columns.pickColorFor', { number: idx + 1 })}
-                                        />
-                                        {colorPickerOpen === c.id && (
-                                          <ColorPicker
-                                            initialColor={c.customColor || '#6366F1'}
-                                            onChange={(color) => {
-                                              const newCols = [...customCols];
-                                              newCols[idx] = { ...newCols[idx], customColor: color };
-                                              setCustomCols(newCols);
-                                            }}
-                                            onClose={() => setColorPickerOpen(null)}
-                                          />
-                                        )}
-                                      </div>
-
-                                      <input
-                                        value={c.title}
-                                        onChange={(e) => {
-                                            const newCols = [...customCols];
-                                            newCols[idx] = { ...newCols[idx], title: e.target.value };
-                                            setCustomCols(newCols);
-                                        }}
-                                        className={`${FIELD_BOX} grow min-w-0 text-sm`}
-                                        placeholder={t('dashboard.columns.numbered', { number: idx + 1 })}
-                                      />
-                                      {customCols.length > 2 && (
-                                        <button
-                                          onClick={() => {
-                                            setCustomCols(customCols.filter((_, i) => i !== idx));
-                                            if (colorPickerOpen === c.id) setColorPickerOpen(null);
-                                            if (iconPickerOpen === c.id) setIconPickerOpen(null);
-                                          }}
-                                          className={DANGER_ICON_BUTTON}
-                                          aria-label={t('dashboard.columns.remove', { number: idx + 1 })}
-                                        >
-                                          <span className="material-symbols-outlined" aria-hidden="true">delete</span>
-                                        </button>
-                                      )}
-                                  </div>
-                              ))}
-                              <button
-                                onClick={() => setCustomCols([...customCols, {id: randomId(), title: '', color: 'bg-slate-50', border: 'border-slate-300', icon: 'star', text: 'text-slate-700', ring: 'focus:ring-slate-200', customColor: '#64748B'}])}
-                                className={LINK_BUTTON}
-                              >
-                                <span className="material-symbols-outlined text-lg" aria-hidden="true">add</span>
-                                {t('dashboard.columns.add')}
-                              </button>
-                          </div>
-                          <div className="flex justify-between gap-3 pt-4 border-t border-slate-200 mt-4">
-                              <button onClick={() => setIsCreatingCustom(false)} className={`${GHOST_BUTTON} px-4 py-2`}>{t('common.back')}</button>
-                              <button onClick={() => handleStartRetro(customCols)} className={`${PRIMARY_BUTTON} px-6 py-2`}>{t('dashboard.newRetro.start')}</button>
-                          </div>
-                      </div>
-                  )}
-              </>
-          </ModalDialog>
+        <NewRetroDialog
+          team={team}
+          currentUser={currentUser}
+          onClose={() => setShowNewRetroModal(false)}
+          onCreated={(sessionId) => {
+            setShowNewRetroModal(false);
+            onRefresh();
+            onOpenSession(sessionId);
+          }}
+        />
       )}
 
       {/* New Health Check Modal */}
@@ -1094,7 +741,7 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
             <div className="flex justify-between items-center mb-6">
               <h2 id="dashboard-new-healthcheck-title" className={DIALOG_TITLE}>{t('dashboard.newHealthCheck.title')}</h2>
               <button onClick={() => setShowNewHealthCheckModal(false)} className={`${ICON_BUTTON} -mr-2`} aria-label={t('dashboard.newHealthCheck.close')}>
-                <span className="material-symbols-outlined">close</span>
+                <span className="material-symbols-outlined" aria-hidden="true">close</span>
               </button>
             </div>
 
@@ -1110,21 +757,8 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
                 />
               </div>
 
-              <div>
-                <label htmlFor="healthcheck-template" className={`${FIELD_LABEL} mb-1.5`}>{t('dashboard.newHealthCheck.template')}</label>
-                <select
-                  id="healthcheck-template"
-                  value={selectedTemplateId}
-                  onChange={(e) => setSelectedTemplateId(e.target.value)}
-                  className={FIELD}
-                >
-                  {healthCheckTemplates.map(tpl => (
-                    <option key={tpl.id} value={tpl.id}>
-                      {tp('dashboard.newHealthCheck.templateOption', tpl.dimensions.length, { name: tpl.name })}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              {/* Grouped by language, with the chosen model described (docs/agents/content-library.md). */}
+              <HealthCheckModelSelect templates={healthCheckTemplates} value={selectedTemplateId} onChange={setSelectedTemplateId} />
 
               <SessionFacilitatorField
                 id="new-healthcheck-facilitator"
@@ -1215,7 +849,7 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
                 {editingTemplate ? t('dashboard.hcTemplate.editTitle') : t('dashboard.hcTemplate.createTitle')}
               </h2>
               <button onClick={() => setShowTemplateEditor(false)} className={`${ICON_BUTTON} -mr-2`} aria-label={t('dashboard.hcTemplate.close')}>
-                <span className="material-symbols-outlined">close</span>
+                <span className="material-symbols-outlined" aria-hidden="true">close</span>
               </button>
             </div>
 
@@ -1227,6 +861,7 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
                   type="text"
                   value={newTemplateName}
                   onChange={(e) => setNewTemplateName(e.target.value)}
+                  maxLength={HEALTH_CHECK_TEMPLATE_NAME_MAX_LENGTH}
                   placeholder={t('dashboard.hcTemplate.namePlaceholder')}
                   className={FIELD}
                 />
@@ -1250,18 +885,21 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
                         placeholder={t('dashboard.hcTemplate.dimensionName')}
                         value={dim.name}
                         onChange={(e) => updateDimension(idx, 'name', e.target.value)}
+                        maxLength={HEALTH_CHECK_DIMENSION_NAME_MAX_LENGTH}
                         className={`${FIELD} mb-2 font-medium`}
                       />
                       <textarea
                         placeholder={t('dashboard.hcTemplate.goodPlaceholder')}
                         value={dim.goodDescription}
                         onChange={(e) => updateDimension(idx, 'goodDescription', e.target.value)}
+                        maxLength={HEALTH_CHECK_DIMENSION_DESCRIPTION_MAX_LENGTH}
                         className={`${FIELD} mb-2 text-sm resize-none h-16`}
                       />
                       <textarea
                         placeholder={t('dashboard.hcTemplate.badPlaceholder')}
                         value={dim.badDescription}
                         onChange={(e) => updateDimension(idx, 'badDescription', e.target.value)}
+                        maxLength={HEALTH_CHECK_DIMENSION_DESCRIPTION_MAX_LENGTH}
                         className={`${FIELD} text-sm resize-none h-16`}
                       />
                     </div>
@@ -1269,11 +907,18 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
                 </div>
                 <button
                   onClick={addDimension}
-                  className={`${LINK_BUTTON} mt-3`}
+                  disabled={atDimensionLimit}
+                  aria-describedby={atDimensionLimit ? 'healthcheck-template-dimension-limit' : undefined}
+                  className={`${LINK_BUTTON} mt-3 disabled:text-slate-600 disabled:no-underline disabled:cursor-not-allowed`}
                 >
                   <span className="material-symbols-outlined text-lg" aria-hidden="true">add</span>
                   {t('dashboard.hcTemplate.addDimension')}
                 </button>
+                {atDimensionLimit && (
+                  <p id="healthcheck-template-dimension-limit" className="text-sm text-slate-600 mt-1">
+                    {t('dashboard.hcTemplate.dimensionLimit', { max: HEALTH_CHECK_TEMPLATE_MAX_DIMENSIONS })}
+                  </p>
+                )}
               </div>
 
               <div className="flex justify-end gap-3 pt-4 border-t border-slate-200">
@@ -1309,7 +954,7 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
             <div className="flex justify-between items-center mb-6">
               <h2 id="dashboard-retro-template-title" className={DIALOG_TITLE}>{t('dashboard.retroTemplate.title')}</h2>
               <button onClick={() => setShowRetroTemplateBuilder(false)} className={`${ICON_BUTTON} -mr-2`} aria-label={t('dashboard.retroTemplate.close')}>
-                <span className="material-symbols-outlined">close</span>
+                <span className="material-symbols-outlined" aria-hidden="true">close</span>
               </button>
             </div>
 
@@ -1340,7 +985,8 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
                         onMove={(direction) => setRetroTemplateCols((current) => moveColumn(current, c.id, direction))}
                       />
                       {/* Icon Picker Button. Both pickers are anchored to the row
-                          (relative), as in Create Custom Template. */}
+                          (relative), as in the new retrospective's custom
+                          template editor (NewRetroCustomTemplate). */}
                       <div>
                         <button
                           type="button"
@@ -1476,7 +1122,7 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
           </div>
           {isAdmin && (
             <div className="flex gap-2 shrink-0">
-                <button onClick={handleOpenNewRetroModal} className={`${PRIMARY_BUTTON} px-4 py-2 text-sm`}>
+                <button onClick={() => setShowNewRetroModal(true)} className={`${PRIMARY_BUTTON} px-4 py-2 text-sm`}>
                     <span className="material-symbols-outlined text-xl" aria-hidden="true">add</span> {t('dashboard.header.newRetro')}
                 </button>
                 <button
@@ -1493,6 +1139,10 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
 
       <DashboardTabs activeTab={tab} onChange={setTab} />
 
+      {/* A tab that fails to render shows a translated fallback; the tabs
+          stay, and another tab starts afresh (*When a screen fails*). */}
+      <ErrorBoundary key={tab}>
+      {tab === 'AGREEMENTS' && <DashboardAgreementsTab team={team} canEdit={isAdmin} />}
       {tab === 'ACTIONS' && (
         <DashboardActionsTab
           team={team}
@@ -1596,9 +1246,10 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
                                     damning verdict when the truth is that nobody
                                     has answered yet. The rating round is one retro
                                     behind by design, so a fresh retro is blank for
-                                    a sprint. */}
+                                    a sprint. The ROTI waits for its reveal, or the
+                                    end of the session, as the Insights tab does. */}
                                 {(() => {
-                                    const roti = retroRotiSummary(retro);
+                                    const roti = rotiShown(retro) ? retroRotiSummary(retro) : null;
                                     const rotiAverage = roti ? localizeDecimal(String(roti.average), locale) : '';
                                     const summary = retroImpactByRetro?.get(retro.id) ?? null;
                                     if (!roti && !summary) return null;
@@ -1675,6 +1326,7 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
                         <div className="flex items-center gap-1 ml-auto shrink-0">
                             {isAdmin && editingRetroId !== retro.id && (
                               <>
+                                <SessionExportButton kind="retrospective" session={retro} team={team} currentUser={currentUser} />
                                 <button
                                   onClick={() => {
                                       setEditingRetroId(retro.id);
@@ -1751,6 +1403,7 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
                     {/* The role words are lowercase in both dictionaries; the list used to show them in capitals. */}
                     <span className="text-xs text-slate-600 first-letter:uppercase">{t(`dashboard.members.role.${member.role}`)}</span>
                     {member.email && <span className="text-xs text-slate-600 truncate">{member.email}</span>}
+                    <MemberKudosCount count={kudosReceived.get(member.id) ?? 0} />
                   </>
                 )}
               </div>
@@ -1852,7 +1505,7 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
                   const seen = new Set<string>();
                   const list: { id: string; name: string; goodDescription?: string; badDescription?: string }[] = [];
                   group.checks.forEach(hc => {
-                    hc.dimensions.forEach(d => {
+                    entriesOf(hc.dimensions).forEach(d => {
                       if (!seen.has(d.id)) {
                         seen.add(d.id);
                         list.push({ id: d.id, name: d.name, goodDescription: d.goodDescription, badDescription: d.badDescription });
@@ -1888,7 +1541,7 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
                           aria-disabled={!hasNewer}
                           aria-label={t('dashboard.healthChecks.showNewer')}
                         >
-                          <span className="material-symbols-outlined text-lg">chevron_left</span>
+                          <span className="material-symbols-outlined text-lg" aria-hidden="true">chevron_left</span>
                         </button>
                         <button
                           onClick={() => hasOlder && setHealthCheckOffsets(prev => ({ ...prev, [group.templateId]: offset + 1 }))}
@@ -1898,7 +1551,7 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
                           aria-disabled={!hasOlder}
                           aria-label={t('dashboard.healthChecks.showOlder')}
                         >
-                          <span className="material-symbols-outlined text-lg">chevron_right</span>
+                          <span className="material-symbols-outlined text-lg" aria-hidden="true">chevron_right</span>
                         </button>
                       </div>
                     </div>
@@ -1910,7 +1563,7 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
                               {t('dashboard.healthChecks.dimension')}
                             </th>
                             {visibleChecks.map((hc) => {
-                              const participantCount = Object.keys(hc.ratings).length;
+                              const participantCount = Object.keys(recordOf(hc.ratings)).length;
                               return (
                                 <th key={hc.id} className="px-3 py-2 text-left w-24">
                                   <button
@@ -2052,7 +1705,7 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
               {/* Health Check List */}
               <div className="space-y-3">
                 {healthChecks.map(hc => {
-                  const participantCount = Object.keys(hc.ratings).length;
+                  const participantCount = Object.keys(recordOf(hc.ratings)).length;
                   // A health check that reached Close is finished even when its
                   // stored status never caught up (see utils/sessionStatus.ts).
                   const hcStatus = effectiveSessionStatus(hc);
@@ -2118,6 +1771,7 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
                       <div className="flex items-center gap-1 ml-auto shrink-0">
                         {isAdmin && editingHealthCheckId !== hc.id && (
                           <>
+                            <SessionExportButton kind="healthCheck" session={hc} team={team} currentUser={currentUser} />
                             <button
                               onClick={() => {
                                 setEditingHealthCheckId(hc.id);
@@ -2154,6 +1808,8 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
           )}
         </div>
       )}
+
+      {tab === 'INSIGHTS' && <InsightsTab team={team} />}
 
       {/* Settings Tab */}
       {tab === 'SETTINGS' && (
@@ -2478,6 +2134,7 @@ const Dashboard: React.FC<Props> = ({ team, currentUser, onOpenSession, onOpenHe
           onRefresh={onRefresh}
         />
       )}
+      </ErrorBoundary>
 
       {showReleaseAnalysisModal && (
         <ReleaseAnalysisModal

@@ -280,6 +280,12 @@ changes a team's password rotates its epoch, so it retires its links as well.
 **`POST /api/auth/oidc/enter { teamId }`** mints a team session token
 (`via: 'sso'`) under the team's current epoch, read before the record as the
 password login does, and answers `{ team, sessionToken, role, memberId }`.
+The token carries the link's role too, the additive `role` claim
+(`facilitator`, `participant`), signed beside `via: 'sso'` only: a
+participant's link opens no facilitator seat. The agreement routes read it
+(*Team agreements*); an `sso` token without it, minted by the release before
+or by an older pod during the rollout, keeps the meaning it had, the
+facilitator seat, until it expires (seven days).
 The client opens it as a password login (the facilitator: the Dashboard, the
 facilitator row) or as an invitation (a member: what that member joins).
 `409 sso_link_revoked` / `409 sso_member_removed` say why it did not open.
@@ -386,8 +392,11 @@ distincte pour se déconnecter du compte").
 
 - The flow cookie is sealed with a key every pod derives from the same secret,
   so the callback may land on another pod, or on a pod started since.
-- The `via` claim is additive: a pod of the previous release accepts the new
-  tokens and ignores it.
+- The `via` and `role` claims are additive: a pod of the previous release
+  accepts the new tokens and ignores them. **Stated residual — the rollout
+  that brings `role`:** an `sso` token minted before it (or by an older pod
+  during it) names no role and still opens the facilitator seat of the
+  agreement routes until it expires, seven days at most.
 - `autoLogin` in `/session` is additive: a pod of the previous release does not
   send it, which the client reads as off, so that load does not go to the
   provider by itself.
@@ -458,10 +467,10 @@ distincte pour se déconnecter du compte").
 
 | Test | Holds |
 |---|---|
-| `__tests__/oidcSignOn.test.ts` | End to end on the server, against `__tests__/helpers/fakeOidcProvider.mjs`: off changes nothing; PKCE, state and nonce; linking by password and by invitation; the epoch, the roster and deletion; every failure ends on the application; the cookies (`__Host-`, duplicates, JSON only, the proxy mount); provider logout; `autoLogin` said only when single sign-on is on; the edges the review found (a team summary PostgreSQL refuses, a provider error that is not a code, the link cap, the rate limit's redirect, an issuer the configuration does not name, a sign-out after another site's posts and the address's own writes used up the budget) |
+| `__tests__/oidcSignOn.test.ts` | End to end on the server, against `__tests__/helpers/fakeOidcProvider.mjs`: off changes nothing; PKCE, state and nonce; linking by password and by invitation; the link's role in the token `/enter` mints (a participant's refused the team's agreements, a facilitator's accepted); the epoch, the roster and deletion; every failure ends on the application; the cookies (`__Host-`, duplicates, JSON only, the proxy mount); provider logout; `autoLogin` said only when single sign-on is on; the edges the review found (a team summary PostgreSQL refuses, a provider error that is not a code, the link cap, the rate limit's redirect, an issuer the configuration does not name, a sign-out after another site's posts and the address's own writes used up the budget) |
 | `__tests__/oidcConfig.test.ts` | Off unless asked for; off with a reason for every unusable value; the plain-HTTP warning; `OIDC_AUTO_LOGIN` only when `true` |
 | `__tests__/ssoLinks.test.ts` | The link rules: the identity id, no downgrade, the cap, the status |
-| `__tests__/ssoIdentityStore.test.ts` | The row on a real store: locked writes, deletion, never in a team scan, an archive or a restore; the identity token and the `via` claim |
+| `__tests__/ssoIdentityStore.test.ts` | The row on a real store: locked writes, deletion, never in a team scan, an archive or a restore; the identity token, the `via` claim and the `role` claim (signed beside `sso` only) |
 | `__tests__/securityEventAudit.test.ts` | `team.sso-link` / `team.sso-unlink` recorded, and `registerOidcRoutes` given the recorder in `server.js` |
 | `__tests__/ssoService.test.ts`, `__tests__/ssoPanel.test.tsx`, `__tests__/appSso.test.tsx` | The browser: defensive reads, the panel (contrast measured), automatic linking and its retries, entering, leaving the team (the sign-in stays) and signing out of the account (whatever the tab believes, and only once the queued writes are sent), a sign-out that failed (tried once more, said, nothing linked and no link promised while it stands), the teams this browser opened (forgotten by both sign-outs, a refused one included, kept by Logout), the invitation remembered across a sign-in; linked teams opening from the team list and the favourites, and the password form when a link no longer opens; the automatic sign-in and every brake (off, a restored team, an error return, the opt-out, an invitation, `?sso=off`, a reset link and the team list a reset ends on, storage that throws), and Back bringing the page back from the browser's cache (the link again, no second trip) |
 | `e2e-prod/sso.spec.ts` (`npm run test:e2e:sso`) | The built application under its CSP with a real browser and the fake provider's sign-in form: create a team signed in, leave it and open it again from the team list and the favourites, sign out of the account, sign in again elsewhere and open it; join by invitation and reopen as that member; a password change retires the link; a refused sign-out is said, forgets the teams this browser opened, and links nothing from that tab; the automatic sign-in on the suite's second server (`OIDC_AUTO_LOGIN=true`): a cancelled trip is said and not repeated, a person the provider remembers comes straight back signed in, a sign-out stops it in that browser; at 150% zoom (1280x553), the team list's first team whole in view under the signed-in panel, and the page's own scroll reaching the last (54.0, *The look*); axe at zero on the panel |

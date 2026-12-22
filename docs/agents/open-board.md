@@ -69,8 +69,10 @@ Eleven rules:
   revision, and a teammate's write from the revision before lost its race; a tap or a keyboard target is offered on a card only
   where the held card can go — offered and refused, the drop put the hold
   down with nothing said; *Delete group* and the title field are offered on a
-  group its viewer can read only (its title is still shown); the comments and
-  the editor of a card hidden since they were opened close; and the votes a
+  group its viewer can read only (its title is still shown); the comments,
+  the editor and the tools (*Session tools*, `cardStillShown`) of a card
+  hidden since they were opened close, and its polls are no longer drawn on
+  it (`CardPolls`: under a readable card's words only); and the votes a
   viewer gave a card or group before it was hidden stay theirs to take back
   (they count against a limit, and taking one back tells nothing), though no
   vote is added. **Its words never reach the page**: a hidden card shows a
@@ -137,7 +139,10 @@ Eleven rules:
   — on a card or group its viewer cannot read, which has no vote button, to
   the card or group itself (`data-vote-focus-host`).
 - **The sort and the search belong to the person looking**
-  (`utils/boardView.ts`, `BoardViewControls`): newest first by default — a
+  (`utils/boardView.ts`, `BoardViewControls`; the field and its count are
+  `BoardSearch`, which the guided Brainstorm, Group and Vote bars draw too,
+  each phase starting with no search: *Session-shared* → *Searching a
+  board*): newest first by default — a
   board kept for weeks shows on top what nobody has talked about yet — then
   oldest first or most voted first; a search ignores accents, case and word
   order, reads the apostrophe a phone types (’) and the modifier letter (ʼ) as
@@ -287,6 +292,15 @@ settings. A board created before 42.2 keeps the settings it started with
 (anonymous, its cards shown, one vote per card and no limit): nothing is
 migrated, and its facilitator changes them in its settings.
 
+The board options of a guided retrospective (*Session-shared* → *A
+retrospective's board options*) reach the board where they mean something
+there: its settings dialog offers "Reset votes" in its votes fieldset (the
+same confirmation, without the line on finished marks, which a board has
+not), and its bar's search is the shared `BoardSearch`. "Must cast all votes"
+and the choice of the topics discussed are not in it: a board has no "I'm
+Finished" and no Discuss step. A board turned back into a guided retro
+honours both in its Vote and Discuss steps.
+
 Residuals of the board's own design (42.1), stated on purpose:
 
 - **Turning unlimited votes off takes back the votes above the number without
@@ -294,11 +308,11 @@ Residuals of the board's own design (42.1), stated on purpose:
   kept for weeks that can be many, so the board's settings say so under the
   box (the guided Vote bar's box carries no such line), and the number can be
   set before the box is unticked.
-- **A card written while a search is on, and not matching it, leaves its
-  writer's screen** until the search is cleared, while a group whose title its
-  reader focused during the search stays on it, uncounted, until the search
-  changes, whoever made it stop matching; the bar's count is what says the
-  board is filtered.
+- **A card written while a search is on, and not matching it, stays on its
+  writer's screen, uncounted, until the search changes** (it used to leave
+  as it was added), as a group whose title its reader focused during the
+  search does, whoever made it stop matching: the bar's count is what says
+  the board is filtered, and what it counts is what the search found.
 - **Newest first and most voted first move cards while people work**: a card
   written at the top of its column, or a vote that re-ranks a card, can move
   another one between the moment it is aimed at and the click or the drop.

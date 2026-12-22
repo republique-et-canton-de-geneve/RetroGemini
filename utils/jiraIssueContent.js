@@ -18,7 +18,7 @@
  * the session that holds the action, never in the language of whoever pressed
  * the button. `issueContentLanguage` reads, in order: a retrospective's
  * template language (a retro with none predates the feature and was English);
- * a built-in health check's template (`team_health_fr` / `team_health_en`);
+ * a built-in health check model's language (`utils/healthCheckModelLanguages.js`);
  * then, for a custom health check or a backlog action, the team's latest retro
  * by the dashboard's own rule (`initialTemplateLanguage`); then the clicker's
  * language; then English.
@@ -62,6 +62,7 @@
  */
 
 import { cutCodeUnits } from './textCut.js';
+import { builtInHealthCheckModelLanguage } from './healthCheckModelLanguages.js';
 
 /**
  * The id the client links a ROTI follow-up action to, in place of a card. It is
@@ -84,11 +85,6 @@ export const DESCRIPTION_MAX_LENGTH = 32767;
 
 const CONTENT_LANGUAGES = new Set(['en', 'fr']);
 const isContentLanguage = (value) => CONTENT_LANGUAGES.has(value);
-
-const BUILT_IN_HEALTH_CHECK_LANGUAGES = new Map([
-  ['team_health_en', 'en'],
-  ['team_health_fr', 'fr']
-]);
 
 // Control characters (C0, DEL, C1 — tab, CR and LF among them) and the Unicode
 // line and paragraph separators. Any of them could end a line for Jira, and a
@@ -177,7 +173,7 @@ export const issueContentLanguage = ({ session, sessionKind, team, fallbackLangu
     return isContentLanguage(session.templateLanguage) ? session.templateLanguage : 'en';
   }
   if (isObject(session) && sessionKind === 'healthcheck') {
-    const builtIn = BUILT_IN_HEALTH_CHECK_LANGUAGES.get(session.templateId);
+    const builtIn = builtInHealthCheckModelLanguage(session.templateId);
     if (builtIn) return builtIn;
   }
 

@@ -69,7 +69,35 @@ const SECURITY_ACTIONS = Object.freeze({
   // able to tell "the store was rolled back" from "one team was".
   TEAM_RESTORE: 'team.restore',
   BACKUP_DELETE: 'backup.delete',
+  // A backup's label or protection changed. Unprotecting hands the backup to
+  // the retention purge, and a protected snapshot — the one a restore or a
+  // deletion takes first — can be the only copy of what that replaced.
+  BACKUP_UPDATE: 'backup.update',
+  // Every save of the AI settings, `/test-ai`'s included (it saves the form it
+  // is sent first): the endpoint retrospective content and the key are sent
+  // to. Recorded with the address and what became of the key
+  // (`keyChange`), never the key.
   AI_SETTINGS_UPDATE: 'ai-settings.update',
+  // The banner every visitor reads, on the login screen too, in the
+  // deployment's name: the one place a credential holder speaks to everyone
+  // (a password phishing message included). Recorded with its beginning,
+  // because the next banner overwrites it.
+  INFO_MESSAGE_UPDATE: 'info-message.update',
+  // Where every feedback (its text and screenshots) and every new-team
+  // notification is mailed. Recorded as a team's recovery address is: whether
+  // it was cleared, never the address.
+  ADMIN_EMAIL_CHANGE: 'admin-email.change',
+  // The mail that tells the administrator a team was created. Turning it off
+  // removes a signal, for the reason clearing the log viewer is recorded.
+  NEW_TEAM_NOTIFICATION_CHANGE: 'new-team-notification.change',
+  // A team's feedback removed by the console, with its comments and
+  // screenshots, and no backup taken first.
+  FEEDBACK_DELETE: 'feedback.delete',
+  // Text written into a team's record in the administrator's name and mailed
+  // to the team. The row names the comment, which keeps the text. A status
+  // change is not recorded: it is a workflow flag the console can set back,
+  // and its mail has fixed text.
+  FEEDBACK_COMMENT: 'feedback.comment',
   // The Jira connection decides which server every team's Jira token is sent
   // to, and turning off certificate checks exposes all of them to whoever sits
   // on the path. Recorded with the address and the TLS choice, which are not
@@ -88,6 +116,11 @@ const SECURITY_ACTIONS = Object.freeze({
   // access ended.
   TEAM_SSO_LINK: 'team.sso-link',
   TEAM_SSO_UNLINK: 'team.sso-unlink',
+  // The facilitator mails a session's summary to members of the team
+  // (docs/agents/export-share.md): the one path that sends a session's
+  // content out of the application. Recorded with the session, how many mails
+  // left and failed, and the credential that sent them; never an address.
+  TEAM_SESSION_SUMMARY_EMAIL: 'team.session-summary-email',
   // Not in H45's own list, and it belongs there: wiping the log viewer is the
   // one action whose *purpose* can be to remove evidence, so a trail that does
   // not record it has a hole exactly where it matters. The row survives the
