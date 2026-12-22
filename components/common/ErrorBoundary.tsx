@@ -38,11 +38,11 @@ const ErrorFallback = ({ onReload, onLeave }: { onReload: () => void; onLeave?: 
       <h2 className="text-lg font-bold text-slate-900">{t('shared.errorBoundary.title')}</h2>
       <p className="mt-2 text-sm text-slate-600">{t('shared.errorBoundary.body')}</p>
       <div className="mt-4 flex flex-wrap justify-center gap-2">
-        <button type="button" onClick={onReload} className={PRIMARY_BUTTON}>
+        <button type="button" onClick={onReload} className={`${PRIMARY_BUTTON} px-4 py-2 text-sm`}>
           {t('shared.errorBoundary.reload')}
         </button>
         {onLeave && (
-          <button type="button" onClick={onLeave} className={SECONDARY_BUTTON}>
+          <button type="button" onClick={onLeave} className={`${SECONDARY_BUTTON} px-4 py-2 text-sm`}>
             {t('shared.errorBoundary.leave')}
           </button>
         )}

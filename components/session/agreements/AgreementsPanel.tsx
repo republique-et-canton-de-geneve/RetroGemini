@@ -123,7 +123,7 @@ const AgreementsPanel: React.FC<Props> = ({
             disabled={!isLive}
           />
           {/* The recipe carries no padding: the kudos' and the poll's submit buttons add theirs too. */}
-          <button type="submit" className={`${PRIMARY_BUTTON} shrink-0 px-4`} disabled={!isLive || busy || !draft.trim()}>
+          <button type="submit" className={`${PRIMARY_BUTTON} shrink-0 px-4 py-2`} disabled={!isLive || busy || !draft.trim()}>
             {isFacilitator ? t('agreements.add.submit') : t('agreements.session.propose')}
           </button>
         </div>
