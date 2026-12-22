@@ -74,11 +74,13 @@ Four rules when you touch it:
   re-asserted while the client is receiving nothing; editing is paused for the
   whole disconnect, so no new claim is made either. `extendOwnChanges` credits
   the offline span back on reconnect. Without it a slow reconnect burned the
-  claim and the re-join snapshot then silently overwrote the user's edit. The
-  trade is deliberate and written at the function: a claim that survives a long
-  reconnect can also re-assert a value another client of the same user has since
-  changed — bounded here, where before the ledger the local value won
-  unconditionally and forever.
+  claim and the re-join snapshot then silently overwrote the user's edit. It
+  credits the pending creations too (56.1): a card whose write was lost with the
+  connection was gone after a cut of over a minute, and the poll or the kudos it
+  was written with, a claim, came back without it. The trade is deliberate and
+  written at the function: a claim that survives a long reconnect can also
+  re-assert a value another client of the same user has since changed — bounded
+  here, where before the ledger the local value won unconditionally and forever.
 - **A stall stops the clock too, an ordinary refusal does not.** While
   `syncService` reports `stalled`, every refusal (and the transition itself)
   calls `holdOwnStateWhileRefused` through the shared

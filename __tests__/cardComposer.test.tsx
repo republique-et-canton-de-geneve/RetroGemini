@@ -5,6 +5,7 @@ import Session from '../components/Session';
 import { dataService } from '../services/dataService';
 import { syncService } from '../services/syncService';
 import type { RetroSession, SessionKudos, SessionPoll, Team, User } from '../types';
+import { QUIET_AFTER_LIVE_MS } from '../utils/sessionMotion';
 
 /**
  * A poll asked, or kudos given, where a card is written
@@ -100,7 +101,7 @@ const retro = (overrides: Partial<RetroSession> = {}): RetroSession => ({
   ...overrides,
 } as RetroSession);
 
-const show = (user: User, session: RetroSession) => {
+const show = (user: User, session: RetroSession, teamChange: Partial<Team> = {}) => {
   const team: Team = {
     id: 'team-1',
     name: 'Team',
@@ -109,6 +110,7 @@ const show = (user: User, session: RetroSession) => {
     customTemplates: [],
     retrospectives: [session],
     globalActions: [],
+    ...teamChange,
   };
   vi.mocked(dataService.getTeam).mockReturnValue(team);
   vi.mocked(syncService.getCurrentSessionId).mockReturnValue(session.id);
@@ -142,7 +144,10 @@ beforeEach(() => {
   Object.defineProperty(window.HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() });
   global.fetch = vi.fn(() => Promise.resolve({ json: () => Promise.resolve({ enabled: false }) })) as unknown as typeof fetch;
 });
-afterEach(() => act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))));
+afterEach(() => {
+  vi.useRealTimers();
+  return act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+});
 
 describe('a poll asked as its card is written', () => {
   it('lists what a poll can offer, and one write adds the card with its poll', () => {
@@ -411,8 +416,16 @@ describe('kudos given as a card', () => {
     expect(within(composer()).getByRole('button', { name: 'Poll' })).toBeInTheDocument();
   });
 
-  it('names nobody’s picture in an anonymous session, and offers the team only', () => {
-    show(alice, retro({ settings: { ...retro().settings, isAnonymous: true } }));
+  const zoeAsAFox: Partial<Team> = { memberAvatars: { zoe: { id: 'fox', at: 1 } } };
+
+  it('draws the picture each person chose beside their name', () => {
+    show(alice, retro(), zoeAsAFox);
+    pressed('Kudos');
+    expect(within(composer()).getByRole('button', { name: 'Zoé' }).querySelector('[data-avatar-art="fox"]')).not.toBeNull();
+  });
+
+  it('draws nobody’s picture in an anonymous session, and offers the team only', () => {
+    show(alice, retro({ settings: { ...retro().settings, isAnonymous: true } }), zoeAsAFox);
     pressed('Kudos');
     const people = within(composer()).getAllByRole('list').flatMap((list) => within(list).getAllByRole('button'));
     expect(people.map((person) => person.textContent)).toEqual([expect.stringMatching(/Bruno$/), expect.stringMatching(/Fiona$/), expect.stringMatching(/Zoé$/)]);
@@ -481,6 +494,41 @@ describe('the field and its two lists', () => {
     expect(within(composer()).getByRole('button', { name: 'Kudos' })).toBeDisabled();
   });
 
+  it('gives the focus back to the field once kudos are turned off under its open list', () => {
+    const session = retro();
+    show(alice, session);
+    pressed('Kudos');
+    expect(within(composer()).getByRole('searchbox')).toHaveFocus();
+    deliver({ ...session, settings: { ...session.settings, kudosDisabled: true }, _rev: 2 });
+    expect(within(composer()).queryByRole('searchbox')).toBeNull();
+    expect(field()).toHaveFocus();
+  });
+
+  // The write was lost with the connection: the card, the poll and the kudos
+  // are one thing, and come back together or not at all.
+  it.each([
+    ['poll', () => { pressed('Poll'); pressed('Yes / No'); type('Shall we pair?'); }],
+    ['kudos', () => { pressed('Kudos'); pressed('Bruno'); }],
+  ])('sends the card again with its %s after a cut of two minutes', async (_what, fill) => {
+    vi.useFakeTimers();
+    const later = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+    const session = retro({ settings: { ...retro().settings, revealBrainstorm: false } });
+    show(alice, session);
+    deliver(session);
+    fill();
+    enter();
+    const { id } = written().tickets[0];
+    vi.mocked(syncService.updateSession).mockClear();
+    act(() => connectionListener?.(false));
+    await later(120_000);
+    act(() => connectionListener?.(true));
+    deliver(session);
+    await later(6_000);
+    expect(written().tickets.map((ticket) => ticket.id)).toEqual([id]);
+    expect([...(written().polls ?? []), ...(written().kudos ?? [])].map((entry) => entry.ticketId)).toEqual([id]);
+    expect(cardById(id)).not.toBeNull();
+  });
+
   it('is on the open board too', () => {
     show(alice, retro({ phase: 'OPEN_BOARD' }));
     pressed('Poll');
@@ -517,6 +565,42 @@ describe('what a card carries', () => {
     await waitFor(() => expect(screen.queryByText('No kudos yet.')).toBeNull());
     expect(cardById('t-k').querySelector('[data-kudos-bubble="greatJob"]')).toHaveTextContent('For the release');
     expect(within(cardById('t-p')).getByRole('group', { name: 'Your answer to “Shall we pair?”' })).toBeInTheDocument();
+  });
+
+  it('stays hidden as the facilitator goes back to an earlier step, and is announced once its card shows', async () => {
+    vi.useFakeTimers();
+    const before = retro({ settings: hidden });
+    show(bruno, before);
+    deliver(before);
+    const later = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+    // Past the quiet seconds: what arrives from here on is announced.
+    await later(QUIET_AFTER_LIVE_MS + 1);
+    const announced = () => screen.getByTestId('session-tools-announcer').textContent;
+    const session = withBoth({ settings: hidden });
+    let rev = 2;
+    for (const phase of ['BRAINSTORM', 'OPEN_ACTIONS', 'WELCOME', 'ICEBREAKER', 'BRAINSTORM']) {
+      deliver({ ...session, phase, _rev: rev++ });
+      await later(100);
+      expect(announced(), phase).toBe('');
+      fireEvent.click(rail(/^Polls$/));
+      expect(screen.getByText('No polls yet.'), phase).toBeInTheDocument();
+      fireEvent.click(rail(/^Kudos$/));
+      expect(screen.getByText('No kudos yet.'), phase).toBeInTheDocument();
+      fireEvent.click(rail(/^Kudos$/));
+    }
+
+    deliver({ ...session, settings: { ...hidden, revealBrainstorm: true }, _rev: rev });
+    await later(100);
+    expect(announced()).toMatch(/^Alice /);
+    expect(rail(/^Polls/)).toHaveAccessibleName('Polls, 1 new');
+    expect(rail(/^Kudos/)).toHaveAccessibleName('Kudos, 1 new');
+  });
+
+  it('is listed on its own once its card is gone, other cards hidden or not', () => {
+    // Zoé asked it from the tools of a card its author deleted since.
+    show(bruno, retro({ settings: hidden, tickets: [card('t-o', 'Plain')], polls: [poll({ authorId: 'zoe' })] }));
+    fireEvent.click(rail(/^Polls, 1 new$/));
+    expect(screen.getByText('Shall we pair?')).toBeInTheDocument();
   });
 
   it('stays seen once read, its card hidden since and shown again', () => {

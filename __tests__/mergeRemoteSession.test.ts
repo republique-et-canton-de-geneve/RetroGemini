@@ -825,7 +825,7 @@ describe('mergeRemoteRetroSession', () => {
     const ownChanges = claiming(makeSession({ discussionNextTopicVotes: { topicA: [] } }), prev);
 
     const offlineMs = 5 * 60_000; // a slow reconnect, well past the 60s TTL
-    extendOwnChanges(ownChanges, offlineMs);
+    extendOwnChanges(noPending(), ownChanges, offlineMs);
 
     const { merged, divergent } = mergeRemoteRetroSession(
       incoming,
@@ -838,16 +838,39 @@ describe('mergeRemoteRetroSession', () => {
     expect(divergent).toBe(true);
   });
 
+  // A card is a creation, not a claim: it aged out alone, and what it had been
+  // written with (a poll, kudos: claims) came back without it.
+  it('does not let a creation age out while the client is offline', () => {
+    const prev = makeSession({ tickets: [makeTicket('mine')], actions: [makeAction('proposal')] });
+    const pending = new Map<string, PendingCreation>([
+      ['mine', { kind: 'ticket', expiresAt: NOW + 60_000 }],
+      ['proposal', { kind: 'action', expiresAt: NOW + 60_000 }]
+    ]);
+
+    const offlineMs = 5 * 60_000;
+    extendOwnChanges(pending, new Map(), offlineMs);
+
+    const { merged, divergent } = mergeRemoteRetroSession(makeSession(), prev, ctx({ now: NOW + offlineMs + 1_000 }), pending);
+    expect(merged.tickets.map(t => t.id)).toEqual(['mine']);
+    expect(merged.actions.map(a => a.id)).toEqual(['proposal']);
+    expect(divergent).toBe(true);
+    // The clock runs again once back: a card deleted elsewhere is not brought back forever.
+    const later = mergeRemoteRetroSession(makeSession(), merged, ctx({ now: NOW + offlineMs + 61_000 }), pending);
+    expect(later.merged.tickets).toEqual([]);
+  });
+
   it('ignores a non-positive offline span', () => {
     const prev = makeSession({ roti: { [ME]: 4 } });
     const ownChanges = claiming(makeSession(), prev);
+    const pending = new Map<string, PendingCreation>([['mine', { kind: 'ticket', expiresAt: NOW }]]);
     const before = [...ownChanges.values()].map(c => c.expiresAt);
 
-    extendOwnChanges(ownChanges, 0);
-    extendOwnChanges(ownChanges, -1_000);
-    extendOwnChanges(ownChanges, Number.NaN);
+    extendOwnChanges(pending, ownChanges, 0);
+    extendOwnChanges(pending, ownChanges, -1_000);
+    extendOwnChanges(pending, ownChanges, Number.NaN);
 
     expect([...ownChanges.values()].map(c => c.expiresAt)).toEqual(before);
+    expect(pending.get('mine')?.expiresAt).toBe(NOW);
   });
 
   it('re-adds historyActionsSnapshot entries the incoming state lost and flags divergence', () => {

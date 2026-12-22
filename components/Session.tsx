@@ -1272,13 +1272,13 @@ const Session: React.FC<Props> = ({ team, currentUser, sessionId, onExit, onTeam
     // must not clear a refused join: the socket comes back, the credential does
     // not, so editing stays paused until the user logs in again (audit H12).
     const unsubConn = syncService.onConnectionChange((connected) => {
-      // Own-change claims must not age out while we are offline — see
-      // extendOwnChanges. Editing is paused meanwhile, so nothing new is
+      // Own-change claims and creations must not age out while we are offline —
+      // see extendOwnChanges. Editing is paused meanwhile, so nothing new is
       // claimed; what is held is a write whose fate the reconnect will settle.
       if (!connected) {
         if (offlineSinceRef.current === null) offlineSinceRef.current = Date.now();
       } else if (offlineSinceRef.current !== null) {
-        extendOwnChanges(ownChangesRef.current, Date.now() - offlineSinceRef.current);
+        extendOwnChanges(pendingCreationsRef.current, ownChangesRef.current, Date.now() - offlineSinceRef.current);
         offlineSinceRef.current = null;
       }
       const live = isSessionLive(connected, joinDeniedRef.current);

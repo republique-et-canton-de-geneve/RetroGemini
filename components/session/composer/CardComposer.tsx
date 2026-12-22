@@ -93,8 +93,16 @@ const CardComposer: React.FC<Props> = ({ colId, isLive, placeholder, faceOf, onT
 
   // Offline, or kudos turned off, an open list closes for good: drawn again
   // once the session is back, it took the focus from the field being typed in.
+  // The keyboard that was in it goes to the field, never to the page.
   const recipients = tools?.recipients ?? null;
-  if (panel && (!isLive || (panel === 'kudos' && !recipients))) setPanel(null);
+  const [closedAlone, setClosedAlone] = useState(0);
+  if (panel && (!isLive || (panel === 'kudos' && !recipients))) {
+    setPanel(null);
+    setClosedAlone(closedAlone + 1);
+  }
+  useLayoutEffect(() => {
+    if (closedAlone > 0 && document.activeElement === document.body) fieldRef.current?.focus();
+  }, [closedAlone]);
 
   const closePanel = () => {
     const opener = panel;

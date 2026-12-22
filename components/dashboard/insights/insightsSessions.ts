@@ -1,6 +1,6 @@
 import type { ActionItem, HealthCheckSession, RetroSession } from '../../../types';
 import { isLanguage } from '../../../i18n/languages';
-import { cardsVisibleToEveryone, isOpenBoard } from '../../../utils/openBoard';
+import { cardsVisibleToEveryone, isOpenBoard, phaseShowsEveryCard } from '../../../utils/openBoard';
 import { effectiveSessionStatus } from '../../../utils/sessionStatus';
 import { DEFAULT_MOOD_QUESTION, moodAnswersOf, moodQuestionOf, type MoodQuestionId } from '../../../utils/moodQuestions.js';
 import { retroRotiSummary, type RetroRotiSummary, ROTI_MAX, rotiShown } from '../retroRoti';
@@ -120,9 +120,6 @@ export { rotiShown };
 export const moodShown = (retro: Pick<RetroSession, 'status' | 'phase' | 'settings'>): boolean =>
   isFinished(retro) || retro.settings?.revealHappiness === true;
 
-/** The guided phases that show every card to everyone, whatever "Reveal cards" says. */
-const PHASES_SHOWING_EVERY_CARD: readonly string[] = ['GROUP', 'VOTE', 'DISCUSS', 'REVIEW', 'CLOSE'];
-
 /**
  * Whether everyone could read a retrospective's cards: revealed, or past
  * Brainstorm, or finished. On an open board, only once revealed: until then
@@ -131,7 +128,7 @@ const PHASES_SHOWING_EVERY_CARD: readonly string[] = ['GROUP', 'VOTE', 'DISCUSS'
 export const cardsShownToEveryone = (retro: Pick<RetroSession, 'status' | 'phase' | 'settings'>): boolean => {
   if (cardsVisibleToEveryone(retro)) return true;
   if (isOpenBoard(retro)) return false;
-  return isFinished(retro) || PHASES_SHOWING_EVERY_CARD.includes(retro.phase);
+  return isFinished(retro) || phaseShowsEveryCard(retro);
 };
 
 const addKeys = (ids: Set<string>, record: Record<string, unknown> | undefined) => {

@@ -359,8 +359,8 @@ viewed last, in the drawer or the dialog (the team agreements to begin with).
   topic's group's (`cardPlace`, through `ToolDraft.pollPlace`, which is not
   a draft: it stays once the words are used).
 - **It closes once its card is hidden or gone** (from another tab too): the
-  card deleted, a topic's group gone, or the card hidden from its viewer by a
-  board or a Brainstorm that hides the cards, a group read whole as on the
+  card deleted, a topic's group gone, or the card hidden from its viewer on a
+  board, in Brainstorm or in a step before it, a group read whole as on the
   board (`cardStillShown`, which `useSessionTools` asks through the screen's
   `cardShown` and closes the dialog as the render finds it). As the card's
   comments and editor close (*Open board*): it went on quoting the card
@@ -419,8 +419,9 @@ the card's tools, which stay. A health check has no card, and changes nothing.
   `aria-expanded`; then "Press Enter to add" and the round "+", as before. The
   hint is drawn whole or not at all: in a narrow column its box, one line high,
   clips it, and it stays the field's description (`aria-describedby`). Kudos
-  turned off by the facilitator take their button away; offline, both wait
-  (`disabled`), as the field does.
+  turned off by the facilitator take their button away, and their open list,
+  whose focus goes to the field; offline, both wait (`disabled`), as the field
+  does.
 - **A list opens in the column, under the field**, and pushes the cards down:
   it is never a layer over the board, which would cover what is being written
   on a phone. One list at a time. It closes with its button, Escape
@@ -495,8 +496,12 @@ the card's tools, which stay. A health check has no card, and changes nothing.
   side panel lists neither, counts no news, rings nothing and says nothing,
   until the card is shown. The poll's question is the card's words, and the
   kudos' message too: listed there, they said what a card its reader was not
-  shown yet holds. Only the lists and the news leave them out: the limits and
-  the writes read the whole session. A card that is gone hides nothing.
+  shown yet holds. **In the steps before Brainstorm too**, which draw no card
+  but keep the side panel on screen: only Group and the steps after it show
+  every card (`phaseShowsEveryCard`), so a facilitator going back to Welcome
+  with the cards hidden shows nothing of them. Only the lists and the news
+  leave them out: the limits and the writes read the whole session. A card
+  that is gone hides nothing.
 - **Kudos given with a card count as any other**: listed in the Kudos section,
   counted on the Members tab, listed in the export's Kudos section, where the
   card is also among its column's. In the Insights words only the message
@@ -726,10 +731,10 @@ re-sends nothing: the server holds the newer state (review of PR #608, a
 Codex finding; `__tests__/sessionToolsLedger.test.ts`). **A poll that goes with
 its card is not claimed** (`wentWithItsCard`), as the card's deletion is not: a
 refused write brings the card back, and its poll and its kudos with it. A card
-written with a poll or kudos comes back whole from a broadcast that lost it:
-the card as a pending creation (*Realtime*), what it carries by its slice. The
-switch is
-facilitator-only, so its claim is dropped when the viewer stops facilitating
+written with a poll or kudos comes back whole from a broadcast that lost it,
+however long the connection was cut: the card as a pending creation
+(*Realtime*), what it carries by its slice. The switch is facilitator-only, so
+its claim is dropped when the viewer stops facilitating
 (`dropFacilitatorToolClaims`), as the agreements' decisions are.
 
 ## Merge, restore, backups
@@ -926,11 +931,15 @@ facilitator-only, so its claim is dropped when the viewer stops facilitating
   kept; what is missing or refused said, nothing written; options of one's own;
   ✕ keeping the words; the session's language and the reader's; the search,
   Enter on the one person left, "you"; kudos turned off, before and meanwhile;
-  an anonymous session; a list closed by Escape or its button, one at a time,
-  brought into view; offline; the open board; then what a card carries hidden
-  with it (the board, the side panel, the live region) and still seen once
-  shown again, its editor on the message alone, a message taken away, a poll
-  reworded and deleted with it, and the author's own poll never news to them.
+  each person's picture, and none in an anonymous session; a list closed by
+  Escape or its button, one at a time, brought into view, and its focus back in
+  the field when kudos are turned off; offline; the card sent again with what
+  it carries after a two-minute cut; the open board; then what a card carries
+  hidden with it (the board, the side panel, the live region, in Brainstorm and
+  in each step before it), listed on its own once the card is gone and still
+  seen once shown again, its editor on the message alone, a message taken away,
+  a poll reworded and deleted with it, and the author's own poll never news to
+  them.
 - `__tests__/cardExtras.test.ts`, `__tests__/kudosCard.test.ts` — the pure
   rules of what a card carries, and of a kudos card's words (every kind, both
   languages, any name, a message on several lines, a line reworded elsewhere,
@@ -994,9 +1003,10 @@ facilitator-only, so its claim is dropped when the viewer stops facilitating
   confirmation, entries this release cannot read kept on write.
 - `__tests__/cardTools.test.tsx` — the drafts (one line, cut without halving
   an emoji), whom a card offers kudos to, what still shows to its viewer
-  (`cardStillShown`: a card or a group hidden by a board or a Brainstorm,
-  deleted, gone), the button (its title, revealed on hover, nothing without
-  the tools, in French for a participant and the facilitator), the dialog
+  (`cardStillShown`: a card or a group hidden by a board, by a Brainstorm or
+  in a step before it, deleted, gone), the button (its title, revealed on
+  hover, nothing without the tools, in French for a participant and the
+  facilitator), the dialog
   (the quote, the tabs, each prefill, the focus; no Kudos tab for one's own
   card, a group, an anonymous session, kudos off or a guest who left; a
   member who wrote the card and left still thanked, already chosen; a
