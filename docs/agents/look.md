@@ -137,7 +137,14 @@ styles*; `.drag-over` and `.scrollbar-hide` went in 45.3). Ten rules:
   no colour per verb, no gradient and no control faded by an opacity, which
   `__tests__/superAdminConsoleLook.test.tsx` refuses and measures. Reuse the
   recipe of the screen you are on before writing a new one: one primary button
-  per area, a secondary or a quiet one beside it. A dialog taller than the
+  per area, a secondary or a quiet one beside it. The recipes of a button that
+  holds words (`PRIMARY_BUTTON`, `SECONDARY_BUTTON`, `DANGER_BUTTON`,
+  `DANGER_SECONDARY_BUTTON`, `GHOST_BUTTON`) set no size, where an icon
+  button's carries its own: the call site writes the room beside the recipe,
+  both ways and at every width (`px-4 py-2`, `flex-1 py-2.5`, never `sm:px-4`
+  alone). One of them named alone draws its words against the button's edge, as
+  the Agreements tab's did until 56.3; `__tests__/buttonRecipeSize.test.ts`
+  reads every place they are named. A dialog taller than the
   screen scrolls in its body alone, between a header and a footer that stay
   put (`shrink-0`, the footer `border-t bg-slate-50 rounded-b-2xl`), as the
   release analysis and "Start New Retrospective" do: never a box that scrolls

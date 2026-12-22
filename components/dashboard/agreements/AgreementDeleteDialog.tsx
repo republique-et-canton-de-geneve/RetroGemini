@@ -29,8 +29,8 @@ const AgreementDeleteDialog: React.FC<Props> = ({ text, busy, onCancel, onConfir
         <p className="text-slate-600 text-sm wrap-break-word">{t('agreements.delete.body', { text })}</p>
       </div>
       <div className="flex flex-col-reverse sm:flex-row gap-2 sm:justify-end">
-        <button type="button" className={SECONDARY_BUTTON} onClick={onCancel}>{t('agreements.cancel')}</button>
-        <button type="button" className={DANGER_BUTTON} disabled={busy} onClick={onConfirm}>{t('agreements.delete.confirm')}</button>
+        <button type="button" className={`${SECONDARY_BUTTON} px-4 py-2`} onClick={onCancel}>{t('agreements.cancel')}</button>
+        <button type="button" className={`${DANGER_BUTTON} px-4 py-2`} disabled={busy} onClick={onConfirm}>{t('agreements.delete.confirm')}</button>
       </div>
     </ModalDialog>
   );

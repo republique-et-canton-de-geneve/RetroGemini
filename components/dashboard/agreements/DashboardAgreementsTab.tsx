@@ -119,9 +119,9 @@ const DashboardAgreementsTab: React.FC<Props> = ({ team, canEdit, onRefresh }) =
               // eslint-disable-next-line jsx-a11y/no-autofocus -- the edit button it replaces is unmounted by this very click
               autoFocus
             />
-            <div className="flex justify-end gap-2">
-              <button type="button" className={SECONDARY_BUTTON} onClick={() => setEditing(null)}>{t('agreements.cancel')}</button>
-              <button type="button" className={PRIMARY_BUTTON} disabled={busy} onClick={() => void saveEdit()}>{t('agreements.save')}</button>
+            <div className="flex flex-wrap justify-end gap-2">
+              <button type="button" className={`${SECONDARY_BUTTON} px-3 py-2 text-sm sm:px-4`} onClick={() => setEditing(null)}>{t('agreements.cancel')}</button>
+              <button type="button" className={`${PRIMARY_BUTTON} px-3 py-2 text-sm sm:px-4`} disabled={busy} onClick={() => void saveEdit()}>{t('agreements.save')}</button>
             </div>
           </div>
         ) : (
@@ -181,7 +181,7 @@ const DashboardAgreementsTab: React.FC<Props> = ({ team, canEdit, onRefresh }) =
               placeholder={t('agreements.add.placeholder')}
               className={FIELD}
             />
-            <button type="submit" className={`${PRIMARY_BUTTON} shrink-0`} disabled={busy || !draft.trim()}>{t('agreements.add.submit')}</button>
+            <button type="submit" className={`${PRIMARY_BUTTON} shrink-0 px-4 py-2`} disabled={busy || !draft.trim()}>{t('agreements.add.submit')}</button>
           </div>
         </form>
       )}
