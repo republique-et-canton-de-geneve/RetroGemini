@@ -231,7 +231,8 @@ export function useSessionTools<S extends ToolsSession>({
 
   // ---- News ----
 
-  const items = toolItems({ session: listed, teamAgreements, viewerId: currentUserId, isFacilitator });
+  const itemsOf = (from: S) => toolItems({ session: from, teamAgreements, viewerId: currentUserId, isFacilitator });
+  const items = itemsOf(listed);
   const seenKey = `${sessionId}\n${currentUserId}`;
   const [seenState, setSeenState] = useState<{ key: string; marks: SeenMarks }>(() => ({ key: seenKey, marks: readSeenMarks(sessionId, currentUserId) }));
   // Another session or viewer on the same screen reads its own marks.
@@ -257,22 +258,27 @@ export function useSessionTools<S extends ToolsSession>({
   }, [sessionId, currentUserId]);
 
   // What a tool on screen holds is seen: written once the server's first
-  // state is drawn (a seed from the cache would prune marks it lacks). A mark
-  // the session takes back (a poll's results hidden) is no longer seen, the
-  // tool on screen or not.
+  // state is drawn (a seed from the cache would prune marks it lacks). What
+  // was seen of a card hidden since stays seen, for when it is shown again. A
+  // mark the session takes back (a poll's results hidden) is no longer seen,
+  // the tool on screen or not.
   const marksSignature = TOOL_IDS.map((id) => marksOf(items[id]).join(',')).join('|');
   const shownSignature = [...shown].sort().join(',');
   const itemsRef = useRef(items);
   itemsRef.current = items;
+  const heldItemsRef = useRef(() => items);
+  heldItemsRef.current = () => itemsOf(current);
   const takenBackRef = useRef<ReadonlySet<string>>(new Set());
   takenBackRef.current = takenBackMarks(current);
   useEffect(() => {
     if (!ready || !sessionId) return;
     const takenBack = takenBackRef.current;
+    const heldItems = heldItemsRef.current();
     for (const id of TOOL_IDS) {
-      const held = marksOf(itemsRef.current[id]);
+      const onScreen = marksOf(itemsRef.current[id]);
+      const held = new Set(marksOf(heldItems[id]));
       const change: SeenChange = shownRef.current.has(id)
-        ? () => held
+        ? (marks) => [...new Set([...onScreen, ...marks.filter((mark) => held.has(mark))])]
         : (marks) => marks.filter((mark) => !takenBack.has(mark));
       const known = seenRef.current[id];
       if (!sameMarks(change([...known]), known)) changeSeen(id, change);

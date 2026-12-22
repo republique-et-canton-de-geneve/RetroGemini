@@ -227,7 +227,9 @@ of its marks is unseen.
 - **What a card hidden from the viewer carries is no news until the card is
   shown** (`withoutHiddenCards`, *Written with the card*): neither listed, nor
   counted, rung or said. Listed there, a poll's question gave away the words
-  of a card its reader was not shown yet.
+  of a card its reader was not shown yet. What was seen of a card hidden since
+  stays seen: a tool on screen prunes its marks to what the whole session
+  holds, hidden cards included (`heldItemsRef`).
 - **The viewer's own writes are never news**: a kudos of theirs carries no
   mark, a proposal of theirs only the facilitator's decision on it, and a poll
   of theirs only its results and its close, which the facilitator may change
@@ -925,9 +927,9 @@ facilitator-only, so its claim is dropped when the viewer stops facilitating
   Enter on the one person left, "you"; kudos turned off, before and meanwhile;
   an anonymous session; a list closed by Escape or its button, one at a time,
   brought into view; offline; the open board; then what a card carries hidden
-  with it (the board, the side panel, the live region), its editor on the
-  message alone, a message taken away, a poll reworded and deleted with it, and
-  the author's own poll never news to them.
+  with it (the board, the side panel, the live region) and still seen once
+  shown again, its editor on the message alone, a message taken away, a poll
+  reworded and deleted with it, and the author's own poll never news to them.
 - `__tests__/cardExtras.test.ts`, `__tests__/kudosCard.test.ts` — the pure
   rules of what a card carries, and of a kudos card's words (every kind, both
   languages, any name, a message on several lines, a line reworded elsewhere,

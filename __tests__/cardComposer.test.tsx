@@ -503,6 +503,20 @@ describe('what a card carries', () => {
     expect(within(cardById('t-p')).getByRole('group', { name: 'Your answer to “Shall we pair?”' })).toBeInTheDocument();
   });
 
+  it('stays seen once read, its card hidden since and shown again', () => {
+    const session = withBoth();
+    show(bruno, session);
+    // Seen from the server's first state on.
+    deliver(session);
+    fireEvent.click(rail(/^Kudos, 1 new$/));
+    // Hidden while it is read, then shown once the drawer is closed.
+    deliver({ ...session, settings: hidden, _rev: 2 });
+    fireEvent.click(rail(/^Kudos$/));
+    deliver({ ...session, _rev: 3 });
+    expect(cardById('t-k').querySelector('[data-kudos-bubble]')).not.toBeNull();
+    expect(rail(/^Kudos/)).toHaveAccessibleName('Kudos');
+  });
+
   it('opens the editor on the message alone, and writes it to the card and the kudos', () => {
     show(alice, withBoth());
     fireEvent.click(within(cardById('t-k')).getByRole('button', { name: 'Edit ticket' }));
