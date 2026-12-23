@@ -25,6 +25,7 @@ import {
   marksOf,
   newsOf,
   readSeenMarks,
+  settledAgreementMarks,
   resultsMark,
   takenBackMarks,
   toolItems,
@@ -236,8 +237,16 @@ export function useSessionTools<S extends ToolsSession>({
   const seenKey = `${sessionId}\n${currentUserId}`;
   const [seenState, setSeenState] = useState<{ key: string; marks: SeenMarks }>(() => ({ key: seenKey, marks: readSeenMarks(sessionId, currentUserId) }));
   // Another session or viewer on the same screen reads its own marks.
-  const seen = seenState.key === seenKey ? seenState.marks : readSeenMarks(sessionId, currentUserId);
-  if (seenState.key !== seenKey) setSeenState({ key: seenKey, marks: seen });
+  const remembered = seenState.key === seenKey ? seenState.marks : readSeenMarks(sessionId, currentUserId);
+  if (seenState.key !== seenKey) setSeenState({ key: seenKey, marks: remembered });
+  // Opened for the first time here: the agreements already settled are no
+  // news, and only what changes from now on is. Remembered by the effect below.
+  const settled = remembered.agreementsKnown ? [] : settledAgreementMarks({ session: current, teamAgreements, viewerId: currentUserId });
+  const settledRef = useRef(settled);
+  settledRef.current = settled;
+  const seen: SeenMarks = remembered.agreementsKnown
+    ? remembered
+    : { ...remembered, agreements: new Set([...remembered.agreements, ...settled]) };
   const seenRef = useRef(seen);
   seenRef.current = seen;
 
@@ -254,7 +263,7 @@ export function useSessionTools<S extends ToolsSession>({
   // this one read it.
   const changeSeen = useCallback((id: ToolId, change: SeenChange) => {
     changeSeenMarks(sessionId, currentUserId, id, change);
-    setSeenState(({ key, marks }) => ({ key, marks: { ...marks, [id]: new Set(change([...marks[id]])) } }));
+    setSeenState(({ key, marks }) => ({ key, marks: { ...marks, [id]: new Set(change([...marks[id]])), ...(id === 'agreements' ? { agreementsKnown: true } : {}) } }));
   }, [sessionId, currentUserId]);
 
   // What a tool on screen holds is seen: written once the server's first
@@ -280,6 +289,12 @@ export function useSessionTools<S extends ToolsSession>({
       const change: SeenChange = shownRef.current.has(id)
         ? (marks) => [...new Set([...onScreen, ...marks.filter((mark) => held.has(mark))])]
         : (marks) => marks.filter((mark) => !takenBack.has(mark));
+      // Written even when empty: the first agreement of a team that had none is news.
+      if (id === 'agreements' && !seenRef.current.agreementsKnown) {
+        const first = settledRef.current;
+        changeSeen(id, (marks) => [...new Set([...change(marks), ...first])]);
+        continue;
+      }
       const known = seenRef.current[id];
       if (!sameMarks(change([...known]), known)) changeSeen(id, change);
     }

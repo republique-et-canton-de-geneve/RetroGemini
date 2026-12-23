@@ -133,14 +133,14 @@ describe('the side panel', () => {
   it('counts what is new on each tool’s button, said in words, and clears it once its section is on screen', () => {
     const proposals = [{ id: 'p1', text: 'Cameras on', authorId: 'ben', createdAt: 2 }];
     render(<Harness panel initial={base({ agreementProposals: proposals, kudos: [kudos('k1', 'ben', 'fac')] })} teamAgreements={[agreement('a1')]} userId="ana" />);
-    // A proposal and an agreement the viewer has not seen; a kudos someone gave.
-    expect(railButton(/^Agreements/)).toHaveAccessibleName('Agreements, 2 new');
+    // A proposal waiting for votes; a kudos someone gave. The agreement was there before the viewer came: no news.
+    expect(railButton(/^Agreements/)).toHaveAccessibleName('Agreements, 1 new');
     expect(railButton(/^Kudos/)).toHaveAccessibleName('Kudos, 1 new');
     expect(railButton(/^Polls/)).toHaveAccessibleName('Polls');
     const badges = within(rail()).getAllByTestId('rail-badge');
-    expect(badges.map((badge) => badge.textContent)).toEqual(['2', '1']);
+    expect(badges.map((badge) => badge.textContent)).toEqual(['1', '1']);
     expect(badges.every((badge) => badge.getAttribute('aria-hidden') === 'true')).toBe(true);
-    expect(screen.getByTestId('session-agreements-button')).toHaveAccessibleName('Session tools: team agreements, polls and kudos. 3 new');
+    expect(screen.getByTestId('session-agreements-button')).toHaveAccessibleName('Session tools: team agreements, polls and kudos. 2 new');
 
     fireEvent.click(railButton(/^Agreements/));
     expect(railButton(/^Agreements/)).toHaveAccessibleName('Agreements');
@@ -149,6 +149,40 @@ describe('the side panel', () => {
     fireEvent.click(railButton(/^Participants/));
     expect(railButton(/^Agreements/)).toHaveAccessibleName('Agreements');
     expect(within(rail()).getAllByTestId('rail-badge').map((badge) => badge.textContent)).toEqual(['1']);
+  });
+
+  it.each([['a participant', 'ana', false], ['the facilitator', 'fac', true]] as const)('counts no agreement the team already had when %s opens a session, and counts what changes from then on', (_who, userId, facilitator) => {
+    let setSession: (session: Session) => void = () => undefined;
+    const had = [agreement('a1'), agreement('a2')];
+    // An old session: a proposal decided in it, and the agreement it became.
+    const old = {
+      agreementProposals: [{ id: 'p1', text: 'Cameras on', authorId: 'ben', createdAt: 2 }, { id: 'p2', text: 'No calls', authorId: 'ben', createdAt: 2 }],
+      agreementDecisions: { p1: { status: 'rejected' as const }, p2: { status: 'rejected' as const } }
+    };
+    const screenOf = (ready: boolean) => (
+      <Harness panel initial={base(old)} teamAgreements={had} userId={userId} facilitator={facilitator} ready={ready} onSession={(set) => { setSession = set; }} />
+    );
+    // Not even before the server's first state.
+    const { rerender, unmount } = render(screenOf(false));
+    expect(railButton(/^Agreements/)).toHaveAccessibleName('Agreements');
+    rerender(screenOf(true));
+    expect(railButton(/^Agreements/)).toHaveAccessibleName('Agreements');
+    expect(screen.queryByTestId('rail-badge')).not.toBeInTheDocument();
+
+    // One added while they are there is news, and still is after a reload.
+    const changed = base({ ...old, teamAgreements: [...had, agreement('a3')] });
+    act(() => setSession(changed));
+    expect(railButton(/^Agreements/)).toHaveAccessibleName('Agreements, 1 new');
+    unmount();
+    render(<Harness panel initial={changed} teamAgreements={had} userId={userId} facilitator={facilitator} />);
+    expect(railButton(/^Agreements/)).toHaveAccessibleName('Agreements, 1 new');
+  });
+
+  it('counts the first agreement of a team that had none', () => {
+    const { unmount } = render(<Harness panel initial={base()} userId="ana" />);
+    unmount();
+    render(<Harness panel initial={base()} teamAgreements={[agreement('a1')]} userId="ana" />);
+    expect(railButton(/^Agreements/)).toHaveAccessibleName('Agreements, 1 new');
   });
 
   it.each(['en', 'fr'] as const)('holds its word and its badge’s figure in its name, as axe reads them (WCAG 2.5.3, %s)', (language) => {

@@ -8,6 +8,7 @@ import {
   newsOf,
   readSeenMarks,
   rememberSeenMarks,
+  settledAgreementMarks,
   takenBackMarks,
   toolItems,
   type NewsSession
@@ -138,6 +139,31 @@ describe('what is news in each tool', () => {
     const tools = items({ polls: [{ id: 'bad' } as unknown as SessionPoll], kudos: ['x' as unknown as SessionKudos] });
     expect(tools.polls).toEqual([]);
     expect(tools.kudos).toEqual([]);
+  });
+});
+
+describe('what was settled before the viewer came', () => {
+  it('is the agreements in force and the proposals decided, never one still open', () => {
+    const session = {
+      id: 's1',
+      agreementProposals: [proposal('open'), proposal('no'), proposal('yes', ME)],
+      agreementDecisions: { no: { status: 'rejected' as const } }
+    };
+    const teamAgreements = [
+      agreement('a1'),
+      agreement('gone', { archivedAt: 5 }),
+      agreement('a2', { source: { kind: 'retrospective', id: 's1', name: 'Retro', proposalId: 'yes' } })
+    ];
+    expect(settledAgreementMarks({ session, teamAgreements, viewerId: ME })).toEqual(['p:no', 'd:no:rejected', 'd:yes:accepted', 'a:a1']);
+  });
+
+  it('is remembered once written, even when there was nothing', () => {
+    window.localStorage.clear();
+    rememberSeenMarks('s1', ME, 'polls', ['p:x']);
+    expect(readSeenMarks('s1', ME).agreementsKnown).toBe(false);
+    rememberSeenMarks('s1', ME, 'agreements', []);
+    expect(readSeenMarks('s1', ME).agreementsKnown).toBe(true);
+    window.localStorage.clear();
   });
 });
 

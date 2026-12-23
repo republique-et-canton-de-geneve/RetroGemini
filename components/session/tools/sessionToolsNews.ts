@@ -22,7 +22,9 @@ import { answerOf, readPolls } from '../../../utils/polls.js';
  * tool's marks pruned to what it still holds. Every read and write is
  * guarded, and a storage that fails shows the news again rather than hiding
  * it: "at least once" is the promise, as for the one-time notes
- * (components/common/seenOnce.ts).
+ * (components/common/seenOnce.ts). The agreements settled before the viewer
+ * first opened the session are the exception: they were there already, so
+ * they are never news (`settledAgreementMarks`).
  */
 
 export type ToolId = 'agreements' | 'polls' | 'kudos';
@@ -42,7 +44,10 @@ export interface NewsItem {
 }
 
 export type ToolItems = Record<ToolId, NewsItem[]>;
-export type SeenMarks = Record<ToolId, ReadonlySet<string>>;
+export type SeenMarks = Record<ToolId, ReadonlySet<string>> & {
+  /** What the session's agreements held when the viewer first opened it is in the marks. */
+  agreementsKnown: boolean;
+};
 
 export type NewsSession = SessionAgreementFields & SessionToolFields & { id?: string };
 
@@ -81,6 +86,18 @@ const agreementItems = ({ session, teamAgreements, viewerId, isFacilitator }: It
   }
   return items;
 };
+
+/**
+ * The agreements' marks that are no change to someone opening the session for
+ * the first time in this browser: every agreement in force (the list is the
+ * team's, the same in each of its sessions) and every proposal already
+ * decided. A proposal still open is left out: it waits for votes. Read as a
+ * participant, whose marks hold the facilitator's too.
+ */
+export const settledAgreementMarks = (input: Omit<ItemsInput, 'isFacilitator'>): string[] =>
+  agreementItems({ ...input, isFacilitator: false })
+    .filter((item) => item.key.startsWith('a:') || item.marks.some((mark) => mark.startsWith('d:')))
+    .flatMap((item) => item.marks);
 
 /** The mark of a poll's results shown. */
 export const resultsMark = (pollId: string): string => `r:${pollId}`;
@@ -133,8 +150,8 @@ export const takenBackMarks = (session: NewsSession): ReadonlySet<string> =>
 
 export const SEEN_STORAGE_KEY = 'retro-session-tools-seen';
 
-/** The sessions whose seen marks a browser keeps, the most recently written. */
-export const MAX_REMEMBERED_SESSIONS = 20;
+/** The sessions whose seen marks a browser keeps, the most recently written: every session opened writes some. */
+export const MAX_REMEMBERED_SESSIONS = 60;
 
 interface StoredEntry {
   /** The session's id. */
@@ -148,7 +165,7 @@ interface StoredEntry {
   kudos?: string[];
 }
 
-export const emptySeen = (): SeenMarks => ({ agreements: new Set(), polls: new Set(), kudos: new Set() });
+export const emptySeen = (): SeenMarks => ({ agreements: new Set(), polls: new Set(), kudos: new Set(), agreementsKnown: false });
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -176,7 +193,8 @@ export const readSeenMarks = (sessionId: string, viewerId: string): SeenMarks =>
     return {
       agreements: new Set(strings(entry.agreements)),
       polls: new Set(strings(entry.polls)),
-      kudos: new Set(strings(entry.kudos))
+      kudos: new Set(strings(entry.kudos)),
+      agreementsKnown: Array.isArray(entry.agreements)
     };
   } catch {
     return emptySeen();

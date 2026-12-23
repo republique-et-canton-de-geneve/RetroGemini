@@ -217,7 +217,13 @@ of its marks is unseen.
   proposal (`d:id:state`; not for the facilitator, who makes them); each
   agreement in force in the list the tool shows (`a:id`). The agreement an
   accepted proposal became is counted once, through its decision; one the
-  facilitator added in this session is not news to them.
+  facilitator added in this session is not news to them. **What was settled
+  before the viewer first opened the session in this browser is no news**
+  (`settledAgreementMarks`): the agreements in force and the proposals already
+  decided are remembered as seen at the server's first state, and not counted
+  before it. The list is the team's, so until 56.4 each session opened, old or
+  new, counted all of it again. What changes from then on is news, while the
+  viewer is there or away; a proposal still open is news from the start.
 - **Polls**: a poll someone else asked (`p:id`), its results shown (`r:id`,
   from the start: seen with the poll, and one item with it), its close
   (`c:id`). An open poll the viewer has not answered is news until they answer
@@ -252,7 +258,8 @@ of its marks is unseen.
   from the render that shows them.
 - **Kept in this browser, never in the session**: `localStorage`
   (`retro-session-tools-seen`), one entry per session and viewer
-  (`{ s, u, t, agreements?, polls?, kudos? }`), the 20 written most recently
+  (`{ s, u, t, agreements?, polls?, kudos? }`; without `agreements`, the
+  session was not opened yet), the 60 written most recently
   (`MAX_REMEMBERED_SESSIONS`), each tool's marks pruned to what it holds when
   written. Written only once the server's first state is drawn (`ready`): a
   seed from the cache would prune marks it lacks. Two tabs on one session share
@@ -260,7 +267,8 @@ of its marks is unseen.
   only the marks concerned, in what the browser holds by then
   (`changeSeenMarks`), never the others, which the other tab may have seen
   since. **Every read and write is guarded and fails toward news**: storage
-  that cannot be read shows everything as new, and a write that throws
+  that cannot be read shows everything as new, the settled agreements
+  aside, and a write that throws
   (private mode, a full quota) keeps the marks for the page's life only.
 - **Signals.** A badge on each rail button (aria-hidden, `rail-badge`) and
   the count in words in its name ("Agreements, 2 new", its `aria-label`, with
@@ -821,14 +829,12 @@ its claim is dropped when the viewer stops facilitating
 - **What was seen is this browser's.** Another device or browser shows the
   same news again, and so does clearing the site's data; a browser that
   refuses storage (some private modes) shows it again after each reload. A
-  21st session written pushes out the oldest, whose news comes back if it is
+  61st session written pushes out the oldest, whose news comes back if it is
   opened again. A poll's results hidden, then shown again, while the viewer
   was away are not news to them: this browser never saw them hidden.
-- **The agreements in force are news once per session.** The list belongs to
-  the team and what was seen to the session: a team with ten agreements in
-  force reads "10 new" on Agreements in each new session until the viewer
-  looks at them (a literal reading of the brief: "agreements in the shown list
-  not seen").
+- **An agreement added outside a session is not news in the next one**: one
+  added on the Dashboard, or in another session, before the viewer first
+  opens this one counts as already there.
 - **Below lg there is no drawer**: a tool is seen only in the dialog, and
   from lg only in the drawer (the header's button is not drawn there).
 - **The reading order follows the screen**: the drawer comes before the
