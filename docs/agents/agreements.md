@@ -168,8 +168,8 @@ there is nothing to sync, to migrate or to merge.
     header says what is going on, and nothing can be written meanwhile. It
     comes back with "Live".
 - **News** (*Session tools*, *News*): a proposal someone else makes, a
-  decision the viewer has not seen and an agreement in force they have not
-  looked at in this session are counted on the rail's Agreements button and
+  decision the viewer has not seen and an agreement added since they first
+  opened this session (never those the team already had) are counted on the rail's Agreements button and
   the header's badge until the agreements are on screen; a proposal someone
   else makes is also said in the live region ("{name} proposed an agreement:
   {text}", nobody named in an anonymous session).
