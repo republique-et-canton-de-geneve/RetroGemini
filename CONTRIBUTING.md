@@ -8,19 +8,6 @@ Please be respectful and constructive in all interactions. We aim to maintain a 
 
 ## How to Contribute
 
-### Reporting Issues
-
-- Check existing issues to avoid duplicates
-- Use a clear, descriptive title
-- Provide steps to reproduce for bugs
-- Include browser/environment details when relevant
-
-### Suggesting Features
-
-- Open an issue with the "enhancement" label
-- Describe the use case and expected behavior
-- Consider how it fits with existing features
-
 ### Submitting Pull Requests
 
 1. **Fork and Clone**
@@ -112,10 +99,6 @@ npm run start
 # Docker
 docker-compose up app
 ```
-
-## Questions?
-
-Open an issue with the "question" label, and we'll be happy to help!
 
 ## License
 
